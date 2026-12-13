@@ -103,7 +103,7 @@ Item {
     property color themeGround: "#141414"
     property color themeText: "#f8f8ff"
     property color themeAccent: "#f8f8ff"
-    property color themeAccentText: "#102729"
+    property color themeAccentText: "#141414"
     readonly property bool dark: 0.299 * themeGround.r + 0.587 * themeGround.g + 0.114 * themeGround.b <= 0.5
     readonly property color ink: dark ? "#ffffff" : themeText
     // The ink at a given strength, see-through.
@@ -117,7 +117,9 @@ Item {
         return Qt.rgba(solid.r, solid.g, solid.b, opacity);
     }
     readonly property color text: dark ? "#f8f8ff" : themeText
-    readonly property color text2: wash(0.66)
+    // Light text steps are stronger (Itasca 2.0, 75 percent) for the same
+    // contrast as dark's.
+    readonly property color text2: wash(dark ? 0.66 : 0.75)
     readonly property color raised: dark ? Qt.rgba(36 / 255, 36 / 255, 36 / 255, 0.94) : over(0.07, 0.94)
     readonly property color hoverFill: dark ? Qt.rgba(63 / 255, 63 / 255, 63 / 255, 0.95) : over(0.12, 0.95)
     readonly property color selectedFill: dark ? Qt.rgba(89 / 255, 89 / 255, 89 / 255, 0.96) : over(0.22, 0.96)

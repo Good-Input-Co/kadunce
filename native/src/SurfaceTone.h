@@ -27,7 +27,7 @@ struct SurfaceTone
     QColor ground = QColor(20, 20, 20);
     QColor text = QColor(248, 248, 255);
     QColor accent = QColor(248, 248, 255);
-    QColor accentText = QColor(16, 39, 41);
+    QColor accentText = QColor(20, 20, 20);
 
     // Light or dark as Kirigami judges a colour: by its luma.
     static bool isDark(const QColor &colour)
