@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme/hero.webp" alt="Swiping up from the bottom edge shows every card in a line" width="100%">
+  <img src="assets/readme/hero.jpg" alt="Spread: every card in one row on a real Shuffle desktop" width="100%">
 </p>
 
 <h1><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/name-dark.png"><img src="assets/readme/name-light.png" alt="Kadunce" width="314"></picture></h1>
@@ -14,7 +14,7 @@ keyboard. Switch it off and everything goes back to the Plasma desktop.
   <a href="https://shuffleplasma.com"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/pill-shuffle-dark.png"><img src="assets/readme/pill-shuffle-light.png" alt="Shuffle for Plasma" width="189"></picture></a>
 </p>
 
-For KDE Plasma 6.7 or newer on Wayland. Free and open source.
+For KDE Plasma 6.7 or newer on Wayland, tested on Plasma 6.8.3. Free and open source.
 
 ## What you get
 
@@ -37,11 +37,11 @@ For KDE Plasma 6.7 or newer on Wayland. Free and open source.
 
 <table>
   <tr><th>Task</th><th>Touch</th><th>Keyboard</th></tr>
-  <tr><td><b>Spread</b></td><td>Swipe up from the bottom edge</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-meta-s-dark.png"><img src="assets/readme/key-meta-s-light.png" alt="Meta+S" width="75" height="16"></picture></td></tr>
-  <tr><td><b>Active card</b></td><td>Tap a card in Spread</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-enter-dark.png"><img src="assets/readme/key-enter-light.png" alt="Enter" width="58" height="16"></picture> in Spread</td></tr>
-  <tr><td><b>Bento</b></td><td>Drag a window to the left or right edge</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-meta-b-dark.png"><img src="assets/readme/key-meta-b-light.png" alt="Meta+B" width="75" height="16"></picture></td></tr>
-  <tr><td><b>Table</b></td><td>Pull down from the top edge</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-meta-w-dark.png"><img src="assets/readme/key-meta-w-light.png" alt="Meta+W" width="80" height="16"></picture></td></tr>
-  <tr><td><b>Plasma desktop</b></td><td>Switch Cards off in the tray</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-meta-esc-dark.png"><img src="assets/readme/key-meta-esc-light.png" alt="Meta+Esc" width="90" height="16"></picture></td></tr>
+  <tr><td><b>Spread</b></td><td>Swipe up from the bottom edge</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-meta-s-dark.png"><img src="assets/readme/key-meta-s-light.png" alt="Meta+S" width="53" height="22"></picture></td></tr>
+  <tr><td><b>Active card</b></td><td>Tap a card in Spread</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-enter-dark.png"><img src="assets/readme/key-enter-light.png" alt="Enter" width="42" height="22"></picture> in Spread</td></tr>
+  <tr><td><b>Bento</b></td><td>Drag a window to the left or right edge</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-meta-b-dark.png"><img src="assets/readme/key-meta-b-light.png" alt="Meta+B" width="53" height="22"></picture></td></tr>
+  <tr><td><b>Table</b></td><td>Pull down from the top edge</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-meta-w-dark.png"><img src="assets/readme/key-meta-w-light.png" alt="Meta+W" width="57" height="22"></picture></td></tr>
+  <tr><td><b>Plasma desktop</b></td><td>Switch Cards off in the tray</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-meta-esc-dark.png"><img src="assets/readme/key-meta-esc-light.png" alt="Meta+Esc" width="64" height="22"></picture></td></tr>
 </table>
 
 Kadunce's keys work only while it runs. Every other gesture, tap and key is in
