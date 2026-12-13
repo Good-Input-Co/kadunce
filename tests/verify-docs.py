@@ -191,7 +191,8 @@ LIVE_WORD_BUDGET = 33450
 
 
 def word_count(text: str) -> int:
-    return len(text.split())
+    # Words people read: HTML markup, such as the README's pictures, is not counted.
+    return len(re.sub(r"<[^>]+>", " ", text).split())
 
 
 def check_word_budgets() -> None:
