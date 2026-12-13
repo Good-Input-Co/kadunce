@@ -1,62 +1,48 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/banner-dark.png">
-    <img src="assets/readme/banner-light.png" alt="Kadunce: your windows as cards you flip through, pair and arrange by touch" width="100%">
-  </picture>
+  <img src="assets/readme/hero-dec.jpg" alt="Spread: every card in one row on a real Shuffle desktop" width="100%">
 </p>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/KDE_Plasma-6.7%2B-1d99f3?style=flat" alt="KDE Plasma 6.7+">
-  <img src="https://img.shields.io/badge/session-Wayland-555555?style=flat" alt="Wayland session">
-  <img src="https://img.shields.io/badge/input-touch%2C_mouse%2C_keys-6a5acd?style=flat" alt="Touch, mouse and keyboard">
-  <img src="https://img.shields.io/badge/license-GPL--2.0--or--later-blue?style=flat" alt="GPL-2.0-or-later">
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/name-dark.png"><img src="assets/readme/name-light.png" alt="Kadunce" width="314"></picture></h1>
+
+Your windows as cards you can flip through, pair and arrange by touch, mouse or
+keyboard. Switch it off and everything goes back to the Plasma desktop.
+
+<p>
+  <a href="#install"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/pill-install-dark.png"><img src="assets/readme/pill-install-light.png" alt="Install" width="88"></picture></a>
+  <a href="#controls"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/pill-controls-dark.png"><img src="assets/readme/pill-controls-light.png" alt="Controls" width="106"></picture></a>
+  <a href="docs/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/pill-docs-dark.png"><img src="assets/readme/pill-docs-light.png" alt="Docs" width="80"></picture></a>
+  <a href="https://shuffleplasma.com"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/pill-shuffle-dark.png"><img src="assets/readme/pill-shuffle-light.png" alt="Shuffle for Plasma" width="189"></picture></a>
 </p>
 
-<p align="center">
-  <a href="#install">Install</a> · <a href="#controls">Controls</a> · <a href="docs/README.md">Docs</a> · <a href="#used-in-shuffle">Used in Shuffle</a>
-</p>
-
-<p align="center">
-Kadunce turns your windows into cards you can flip through, pair and arrange by
-touch, mouse or keyboard. Switch it off and everything goes back to the Plasma
-desktop.
-</p>
-
-
-<p align="center">
-<b>Kadunce is the card engine in <a href="https://shuffleplasma.com">Shuffle for Plasma</a></b>, a touch-first desktop for KDE Plasma that comes with every free part already set up to work together.
-</p>
-
-
-
-https://github.com/user-attachments/assets/02c3e61f-bb2d-49e1-94b7-08f11d055059
-
-
+For KDE Plasma 6.7 or newer on Wayland, tested on Plasma 6.8.3. Free and open source.
 
 ## What you get
 
 <table>
   <tr>
-    <td width="33%" valign="top"><b>Cards</b><br>Every application window is a card, and opening an application adds one.</td>
-    <td width="33%" valign="top"><b>Spread</b><br>Your cards in one ordered row. The one you choose becomes the Active card, the card you are using.</td>
-    <td width="33%" valign="top"><b>Stacks</b><br>Related cards kept together. You step through them one at a time, round and round from the card you opened.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/cards-dec.jpg" alt="Cards on a real Shuffle desktop"><br><b>Cards</b><br>Every application window is a card, and opening an application adds one.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/spread-dec.jpg" alt="Spread on a real Shuffle desktop"><br><b>Spread</b><br>Your cards in one ordered row. The one you choose becomes the card you are using.</td>
   </tr>
   <tr>
-    <td width="33%" valign="top"><b>Bento</b><br>Several cards side by side in one layout. In Spread each pane is its own card, and choosing one brings the layout back.</td>
-    <td width="33%" valign="top"><b>Table</b><br>Your workspaces as tabs along the top, each with its cards hanging below. Go to one, or carry a card to another.</td>
-    <td width="33%" valign="top"><b>Auto layout</b><br>On a big display, cards lay themselves out side by side. Snap one to an edge to place it, and the rest fill in around it.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/stacks-dec.jpg" alt="Stacks on a real Shuffle desktop"><br><b>Stacks</b><br>Related cards kept together. You step through them one at a time, round and round.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/bento-dec.jpg" alt="Bento on a real Shuffle desktop"><br><b>Bento</b><br>Several cards side by side in one layout. Choosing one in Spread brings the layout back.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="assets/readme/features/table-dec.jpg" alt="Table on a real Shuffle desktop"><br><b>Table</b><br>Your workspaces as tabs along the top. Go to one, or carry a card to another.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/auto-dec.jpg" alt="Auto layout on a real Shuffle desktop"><br><b>Auto layout</b><br>On a big display, cards lay themselves out side by side. Snap one to an edge and the rest fill in.</td>
   </tr>
 </table>
 
 ## Controls
 
-| Task | Touch | Keyboard |
-| --- | --- | --- |
-| Spread | Swipe up from the bottom edge | `Meta+S` |
-| Active card | Tap a card in Spread | `Enter` in Spread |
-| Bento | Drag a window to the left or right edge | `Meta+B` |
-| Table | Pull down from the top edge | `Meta+W` |
-| Plasma desktop | Switch Cards off in the tray | `Meta+Esc` |
+<table>
+  <tr><th>Task</th><th>Touch</th><th>Keyboard</th></tr>
+  <tr><td><b>Spread</b></td><td>Swipe up from the bottom edge</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-meta-s-dark.png"><img src="assets/readme/key-meta-s-light.png" alt="Meta+S" width="53" height="22"></picture></td></tr>
+  <tr><td><b>Active card</b></td><td>Tap a card in Spread</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-enter-dark.png"><img src="assets/readme/key-enter-light.png" alt="Enter" width="42" height="22"></picture></td></tr>
+  <tr><td><b>Bento</b></td><td>Drag a window to the left or right edge</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-meta-b-dark.png"><img src="assets/readme/key-meta-b-light.png" alt="Meta+B" width="53" height="22"></picture></td></tr>
+  <tr><td><b>Table</b></td><td>Pull down from the top edge</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-meta-w-dark.png"><img src="assets/readme/key-meta-w-light.png" alt="Meta+W" width="57" height="22"></picture></td></tr>
+  <tr><td><b>Plasma desktop</b></td><td>Switch Cards off in the tray</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-meta-esc-dark.png"><img src="assets/readme/key-meta-esc-light.png" alt="Meta+Esc" width="64" height="22"></picture></td></tr>
+</table>
 
 Kadunce's keys work only while it runs. Every other gesture, tap and key is in
 [docs/INPUT.md](docs/INPUT.md).
@@ -65,6 +51,20 @@ If anything goes wrong, `Meta+Esc` puts every window back on the Plasma
 desktop, and the **Cards** switch in the system tray turns Kadunce off.
 
 ## Install
+
+**Quick start** for Arch Linux or CachyOS with Plasma 6.7 or newer, in Konsole:
+
+```bash
+sudo pacman -Syu
+git clone https://github.com/Good-Input-Co/kadunce.git
+cd kadunce && ./install.sh
+```
+
+Then sign out and back in. The packages the build needs, and every step
+explained, are below.
+
+<details>
+<summary>Step by step</summary>
 
 These steps are for Arch Linux or CachyOS running KDE Plasma 6.7 or newer in a
 Wayland session, the default on both. Kadunce is built on your computer from
@@ -107,7 +107,7 @@ This puts the code in a folder called `kadunce` in your home folder. Use
 
 ```bash
 cd ~
-git clone https://github.com/carlsonjm/kadunce.git
+git clone https://github.com/Good-Input-Co/kadunce.git
 cd kadunce
 ```
 
@@ -170,6 +170,8 @@ A password window asks to remove the plugin. Sign out and back in afterwards.
 Your settings stay, in `kaduncerc` and in kwinrc's `[Effect-kadunce]`, for a
 later install. To delete the download too, run `rm -rf ~/kadunce`. The
 packages from step 1 can stay; Plasma uses most of them.
+
+</details>
 
 ## Displays
 
@@ -279,16 +281,19 @@ proves.
 
 </details>
 
-## Used in Shuffle
+## Part of Shuffle
 
-Kadunce needs nothing beyond KDE Plasma. It also works with
-[Tettegouche](https://github.com/carlsonjm/tettegouche)'s launcher and
-[Gooseberry](https://github.com/carlsonjm/gooseberry)'s notes when they are
-installed. [Shuffle](https://shuffleplasma.com), a touch-first desktop for KDE
-Plasma, bundles Kadunce with them and with
-[Temperance](https://github.com/carlsonjm/temperance) and
-[Split Rock](https://github.com/carlsonjm/split-rock), and shows Kadunce as
-Cards.
+Kadunce works on its own. Shuffle calls it Cards.
+[Shuffle for Plasma](https://shuffleplasma.com) is a touch-first desktop with
+the parts already set up to work together.
+
+<p align="center">
+<a href="https://github.com/Good-Input-Co/kadunce"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-kadunce-dark.png"><img src="assets/readme/dock-kadunce-light.png" alt="Kadunce" width="112"></picture></a> <a href="https://github.com/Good-Input-Co/tettegouche"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-tettegouche-dark.png"><img src="assets/readme/dock-tettegouche-light.png" alt="Tettegouche" width="112"></picture></a> <a href="https://github.com/Good-Input-Co/temperance"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-temperance-dark.png"><img src="assets/readme/dock-temperance-light.png" alt="Temperance" width="112"></picture></a> <a href="https://github.com/Good-Input-Co/gooseberry"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-gooseberry-dark.png"><img src="assets/readme/dock-gooseberry-light.png" alt="Gooseberry" width="112"></picture></a> <a href="https://github.com/Good-Input-Co/split-rock"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-split-rock-dark.png"><img src="assets/readme/dock-split-rock-light.png" alt="Split Rock" width="112"></picture></a> <a href="https://github.com/Good-Input-Co/shuffle-keyboard"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-shuffle-keyboard-dark.png"><img src="assets/readme/dock-shuffle-keyboard-light.png" alt="Shuffle Keyboard" width="112"></picture></a> <a href="https://github.com/Good-Input-Co/output-browser"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-output-dark.png"><img src="assets/readme/dock-output-light.png" alt="Output Browser" width="112"></picture></a>
+</p>
+
+## Help and bugs
+
+Report a bug in this repository's [Issues](../../issues).
 
 ## License
 
@@ -297,4 +302,4 @@ Kadunce is licensed under GPL-2.0-or-later. See `LICENSE`.
 The project names and marks are not covered by that licence. See
 [TRADEMARKS.md](TRADEMARKS.md).
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/good-input-white.png"><img src="assets/readme/good-input-ink.png" alt="Good Input" width="140"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/good-input-white.png"><img src="assets/readme/good-input-ink.png" alt="Good Input" width="140"></picture><br><i>Good software starts with good input.</i></p>

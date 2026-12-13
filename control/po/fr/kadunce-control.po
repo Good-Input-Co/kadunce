@@ -4,7 +4,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: kadunce-control\n"
-"Report-Msgid-Bugs-To: https://github.com/carlsonjm/kadunce/issues\n"
+"Report-Msgid-Bugs-To: https://github.com/Good-Input-Co/kadunce/issues\n"
 "POT-Creation-Date: 2026-10-30 14:21+0000\n"
 "PO-Revision-Date: 2026-10-30 00:00+0000\n"
 "Last-Translator: Claude\n"
