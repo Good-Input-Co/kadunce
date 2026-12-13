@@ -22,8 +22,7 @@ card, Bento, admission, release, or Shuffle navigation task, read
 `docs/CARD-LIFECYCLE.md` before inspecting implementation, and for any input,
 `docs/INPUT.md`.
 
-Claude Code loads `CLAUDE.md` automatically. It routes into this same startup set
-and adds no separate protocol.
+`CLAUDE.md` routes into this same startup set.
 
 ## Holds
 
@@ -91,16 +90,18 @@ subject, and `docs/README.md` routes every subject to its owner.
 
 ## Git history
 
-Work freely on task branches and commit as needed during implementation. Before
-opening or merging a pull request, clean the branch so its history reflects
-meaningful product or engineering changes, not the debugging process.
+Commits and pull requests carry no AI-assistant credit lines or footers.
+
+Commit freely on task branches during implementation. Before opening or merging
+a pull request, clean the branch so its history reflects meaningful product or
+engineering changes, not the debugging process.
 
 - Keep commits that represent distinct behavior, architecture, migration or
   design decisions. Squash failed attempts, test-only repair churn, typo fixes,
   CI retries, forgotten-file follow-ups and other mechanical corrections into
   the commit they belong to.
-- Prefer one to three meaningful commits per pull request. Do not combine
-  unrelated changes merely to reduce the count.
+- Prefer one to three meaningful commits per pull request; never combine
+  unrelated changes to reduce the count.
 - Clean the branch before its head is handed over for an install or a hands-on
   check, so the head tested there is the head that merges. Rewriting a head
   after hand-over breaks the hand-over.
