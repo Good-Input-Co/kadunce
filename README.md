@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme/hero.jpg" alt="Spread: every card in one row on a real Shuffle desktop" width="100%">
+  <img src="assets/readme/hero-dec.jpg" alt="Spread: every card in one row on a real Shuffle desktop" width="100%">
 </p>
 
 <h1><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/name-dark.png"><img src="assets/readme/name-light.png" alt="Kadunce" width="314"></picture></h1>
@@ -20,16 +20,16 @@ For KDE Plasma 6.7 or newer on Wayland, tested on Plasma 6.8.3. Free and open so
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="assets/readme/features/cards.jpg" alt="Cards on a real Shuffle desktop"><br><b>Cards</b><br>Every application window is a card, and opening an application adds one.</td>
-    <td width="50%" valign="top"><img src="assets/readme/features/spread.jpg" alt="Spread on a real Shuffle desktop"><br><b>Spread</b><br>Your cards in one ordered row. The one you choose becomes the card you are using.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/cards-dec.jpg" alt="Cards on a real Shuffle desktop"><br><b>Cards</b><br>Every application window is a card, and opening an application adds one.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/spread-dec.jpg" alt="Spread on a real Shuffle desktop"><br><b>Spread</b><br>Your cards in one ordered row. The one you choose becomes the card you are using.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="assets/readme/features/stacks.jpg" alt="Stacks on a real Shuffle desktop"><br><b>Stacks</b><br>Related cards kept together. You step through them one at a time, round and round.</td>
-    <td width="50%" valign="top"><img src="assets/readme/features/bento.jpg" alt="Bento on a real Shuffle desktop"><br><b>Bento</b><br>Several cards side by side in one layout. Choosing one in Spread brings the layout back.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/stacks-dec.jpg" alt="Stacks on a real Shuffle desktop"><br><b>Stacks</b><br>Related cards kept together. You step through them one at a time, round and round.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/bento-dec.jpg" alt="Bento on a real Shuffle desktop"><br><b>Bento</b><br>Several cards side by side in one layout. Choosing one in Spread brings the layout back.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="assets/readme/features/table.jpg" alt="Table on a real Shuffle desktop"><br><b>Table</b><br>Your workspaces as tabs along the top. Go to one, or carry a card to another.</td>
-    <td width="50%" valign="top"><img src="assets/readme/features/auto.jpg" alt="Auto layout on a real Shuffle desktop"><br><b>Auto layout</b><br>On a big display, cards lay themselves out side by side. Snap one to an edge and the rest fill in.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/table-dec.jpg" alt="Table on a real Shuffle desktop"><br><b>Table</b><br>Your workspaces as tabs along the top. Go to one, or carry a card to another.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/auto-dec.jpg" alt="Auto layout on a real Shuffle desktop"><br><b>Auto layout</b><br>On a big display, cards lay themselves out side by side. Snap one to an edge and the rest fill in.</td>
   </tr>
 </table>
 
