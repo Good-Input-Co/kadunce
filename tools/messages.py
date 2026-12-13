@@ -83,7 +83,7 @@ def extract(domain, globs, out):
         sys.exit(f"messages: no sources match {domain}")
     common = ["xgettext", "--from-code=UTF-8", "--add-comments=i18n",
               "--add-location=file", "--sort-by-file", "--package-name=" + domain,
-              "--msgid-bugs-address=https://github.com/carlsonjm/" + REPO + "/issues"]
+              "--msgid-bugs-address=https://github.com/Good-Input-Co/" + REPO + "/issues"]
     common += ["-k"] + ["-k" + k for k in KEYWORDS]
     script = [s for s in sources if s.endswith((".qml", ".js"))]
     native = [s for s in sources if not s.endswith((".qml", ".js"))]

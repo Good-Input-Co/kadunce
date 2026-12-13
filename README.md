@@ -107,7 +107,7 @@ This puts the code in a folder called `kadunce` in your home folder. Use
 
 ```bash
 cd ~
-git clone https://github.com/carlsonjm/kadunce.git
+git clone https://github.com/Good-Input-Co/kadunce.git
 cd kadunce
 ```
 
@@ -282,12 +282,12 @@ proves.
 ## Used in Shuffle
 
 Kadunce needs nothing beyond KDE Plasma. It also works with
-[Tettegouche](https://github.com/carlsonjm/tettegouche)'s launcher and
-[Gooseberry](https://github.com/carlsonjm/gooseberry)'s notes when they are
+[Tettegouche](https://github.com/Good-Input-Co/tettegouche)'s launcher and
+[Gooseberry](https://github.com/Good-Input-Co/gooseberry)'s notes when they are
 installed. [Shuffle](https://shuffleplasma.com), a touch-first desktop for KDE
 Plasma, bundles Kadunce with them and with
-[Temperance](https://github.com/carlsonjm/temperance) and
-[Split Rock](https://github.com/carlsonjm/split-rock), and shows Kadunce as
+[Temperance](https://github.com/Good-Input-Co/temperance) and
+[Split Rock](https://github.com/Good-Input-Co/split-rock), and shows Kadunce as
 Cards.
 
 ## License
