@@ -134,6 +134,7 @@ bool WorkspaceInputRouter::pointerAxis(KWin::PointerAxisEvent *event)
 bool WorkspaceInputRouter::routePointerMotion(KWin::PointerMotionEvent *event)
 {
     m_target->pointerMovedForInput(event->position);
+    if (!pointerTransactionHeld() && m_target->systemSheetAtForInput(event->position)) return false;
     // An open Table has the pointer: over its rows it previews, and a held
     // button is a stroke like a finger's.
     if (m_target->tableOpenForInput()) {
@@ -209,6 +210,12 @@ bool WorkspaceInputRouter::routePointerMotion(KWin::PointerMotionEvent *event)
 
 bool WorkspaceInputRouter::routePointerButton(KWin::PointerButtonEvent *event)
 {
+    // A press on a system sheet is the sheet's, and so is its release.
+    if (event->state == KWin::PointerButtonState::Pressed && !pointerTransactionHeld()
+        && m_target->systemSheetAtForInput(event->position)) {
+        m_forwardedPointerButtons.insert(event->button);
+        return false;
+    }
     if (event->state == KWin::PointerButtonState::Pressed) m_target->settleChosenCardForInput(event->position);
     if (m_target->tableOpenForInput() || m_tablePointer) {
         // A button already held by a client when Table opened ends there.
@@ -437,6 +444,7 @@ bool WorkspaceInputRouter::routePointerButton(KWin::PointerButtonEvent *event)
 
 bool WorkspaceInputRouter::routePointerAxis(KWin::PointerAxisEvent *event)
 {
+    if (!pointerTransactionHeld() && m_target->systemSheetAtForInput(event->position)) return false;
     if (m_target->tableOpenForInput()) {
         m_tableWheel += event->deltaV120 != 0 ? event->deltaV120 / 120.0 * TableWheelStep : event->delta;
         const int steps = int(m_tableWheel / TableWheelStep);
@@ -543,6 +551,13 @@ bool WorkspaceInputRouter::routeTouchDown(KWin::TouchDownEvent *event)
 {
     m_target->touchReachedRouterForInput(event->id);
     forgetLiftedTouches(event->id);
+    if (m_target->systemSheetAtForInput(event->pos)) {
+        // The sheet's own, before anything here can act or take the focus.
+        // The contact is still counted, so a second finger is seen as one.
+        qInfo() << "Kadunce touch" << event->pos << "goes to the system sheet over it";
+        m_observedTouchIds.insert(event->id);
+        return false;
+    }
     m_target->settleChosenCardForInput(event->pos);
     m_observedTouchIds.insert(event->id);
     // Each contact in the bottom swipe's band says where it went, so a swipe
