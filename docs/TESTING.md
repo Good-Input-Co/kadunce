@@ -9,12 +9,12 @@ safety-control rule and who installs; this document gives the procedure.
 | Check | Target class | Proves | Does not prove |
 | --- | --- | --- | --- |
 | `bash tests/verify-headless.sh` | Source and build only | Domain rules that need no KWin: a C++20 compiler and Qt6Core | Anything KWin-linked; never promotion evidence |
-| `./verify.sh` | Source and build only | Documentation hygiene, source guards including the idle-repaint guard, package and control checks, and that every word the tray control and the compositor plugin show asks its catalog (`tools/messages.py`); run on every change | Runtime behavior |
+| `tests/verify.sh` | Source and build only | Documentation hygiene, source guards including the idle-repaint guard, package and control checks, and that every word the tray control and the compositor plugin show asks its catalog (`tools/messages.py`); run on every change | Runtime behavior |
 | `bash tests/verify-integrated-carry.sh` | Private compositors | Every scene of the private route matrix plus native tests | The installed system, appearance, hardware |
 | `bash tests/verify-live-control.sh` | Live, read-only | The tray control is registered, exposes its switch, and is wanted at session start | Any gesture |
 | Physical review | Live, by hand | What only real hardware shows: feel, touch, the bezel, a detachable keyboard, displays, keys | Anything a saved test already proves |
 
-The `Arch current` GitHub check runs `./verify.sh` on every pull request, on
+The `Arch current` GitHub check runs `tests/verify.sh` on every pull request, on
 `main` and daily, against Arch Linux's current KDE and Qt packages. It builds
 against stock KWin, and a pull request merges only once it passes.
 
@@ -30,9 +30,9 @@ provenance and physical acceptance as separate results. Source guards are weaker
 than runtime tests, private compositor tests are not physical acceptance, and a
 skipped live or infrastructure check is unverified, not a pass.
 
-`./verify.sh` piped into `grep` or `tail` reports the pipe's status, not its own.
+`tests/verify.sh` piped into `grep` or `tail` reports the pipe's status, not its own.
 Redirect it to a log and check its exit status on its own
-(`./verify.sh >LOG 2>&1; echo "EXIT=$?"`), and never chain a commit after a piped
+(`tests/verify.sh >LOG 2>&1; echo "EXIT=$?"`), and never chain a commit after a piped
 run.
 
 ## Private route matrix
@@ -136,7 +136,7 @@ A promotable candidate requires all of:
 
 1. Exact source identity and a clean expected diff.
 2. Production build and focused native tests pass.
-3. `./verify.sh` passes.
+3. `tests/verify.sh` passes.
 4. The integrated route matrix passes, every scene, without weakened assertions.
 5. After installation, installed provenance and `tests/verify-live-control.sh`
    pass.

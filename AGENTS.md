@@ -126,7 +126,7 @@ once froze the machine. Private compositor rules are in `docs/TESTING.md`.
 
 ## Verify
 
-Run `./verify.sh` before calling any change complete, and check its exit status
+Run `tests/verify.sh` before calling any change complete, and check its exit status
 rather than a pipe's. `docs/TESTING.md` says what each further check proves and
 when a candidate is promotable.
 
