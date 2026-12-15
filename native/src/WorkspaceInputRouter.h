@@ -94,6 +94,12 @@ public:
     // starts on it, even inside the bottom swipe's starting band. The band
     // reaches above the dock, where such a surface can have a pull of its own.
     [[nodiscard]] virtual bool surfaceOwnsTouchAt(const QPointF &) const { return false; }
+    // A system sheet over everything, such as the question before signing
+    // out, restarting or shutting down, or a password prompt, answers every
+    // press, tap and wheel on it. Kadunce takes none of them, wherever the
+    // cards under it stand: the sheet closes as soon as anything else takes
+    // the focus.
+    [[nodiscard]] virtual bool systemSheetAtForInput(const QPointF &) const { return false; }
     // Whether a touch here would reach an application or panel surface. A
     // window's frame and resize border are KWin's own, and so is bare screen:
     // a contact there is never a client's to cancel, so the bottom swipe has
@@ -317,6 +323,12 @@ private:
     bool keepTouch(bool kept);
     // The one contact the notes on Spread's cards hold, pointer or touch.
     [[nodiscard]] bool notesHeld() const { return m_notesPointer || m_notesTouch >= 0; }
+    // A press of the pointer Kadunce is already answering keeps its motion
+    // and release wherever they go.
+    [[nodiscard]] bool pointerTransactionHeld() const {
+        return m_pointerPressed || m_tablePointer || m_railPointer || m_notesPointer
+            || m_launcherGuestNavigationPointer;
+    }
     void moveNotes(const QPointF &position);
     void releaseNotes(const QPointF &position);
     void cancelNotes();

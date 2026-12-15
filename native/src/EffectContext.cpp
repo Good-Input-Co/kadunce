@@ -320,6 +320,22 @@ bool Effect::surfaceOwnsTouchAt(const QPointF &position) const
         && !window->isDock() && !window->isDesktop() && !window->isAppletPopup();
 }
 
+bool Effect::systemSheetAtForInput(const QPointF &position) const
+{
+    // A layer surface in the overlay layer stands over every window, panel
+    // and card: KDE's question before a sign out, restart or shut down,
+    // Shuffle's password prompt. KWin's own answer to where a touch lands
+    // cannot be asked while Kadunce holds the pointer in a gutter, so each
+    // such surface is asked whether it takes input at this point.
+    const auto stack = KWin::effects->stackingOrder();
+    for (KWin::EffectWindow *effectWindow : stack) {
+        KWin::Window *window = effectWindow && !effectWindow->isDeleted() ? effectWindow->window() : nullptr;
+        if (window && window->isShown() && window->inherits("KWin::LayerShellV1Window")
+            && window->layer() == KWin::OverlayLayer && window->hitTest(position)) return true;
+    }
+    return false;
+}
+
 bool Effect::clientReceivesTouchAt(const QPointF &position) const
 {
     // The window KWin would deliver the touch to. On its frame or the resize
