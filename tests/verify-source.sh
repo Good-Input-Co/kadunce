@@ -388,7 +388,7 @@ rg -q 'mapToDeviceCoordinatesAligned\(target\)' "${effect_cpp}" "${card_cpp}"
 rg -q 'roundedClip(deviceTarget, cardCornerRadius()' -F "${effect_cpp}"
 rg -q 'const bool useFanAperture = m_fanApertureShader' -F "${effect_cpp}"
 rg -q 'useFanAperture ? KWin::Region(deviceAperture)' -F "${effect_cpp}"
-rg -q 'DefaultCornerRadius = 10\.0' "${native_dir}/src/CardTuning.h"
+rg -q 'DefaultCornerRadius = 8\.0' "${native_dir}/src/CardTuning.h"
 rg -q 'path\.addRoundedRect' "${effect_cpp}" "${card_cpp}"
 rg -q 'cardCornerRadius\(\) \* viewport\.scale\(\)' "${effect_cpp}" "${card_cpp}"
 rg -q 'class WorkspaceInputRouter final : public KWin::InputEventFilter' \
