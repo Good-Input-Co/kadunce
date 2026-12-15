@@ -59,9 +59,9 @@ jobs:
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Run ./verify.sh
+      - name: Run tests/verify.sh
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          dbus-run-session -- ./verify.sh
+          dbus-run-session -- tests/verify.sh

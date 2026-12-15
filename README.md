@@ -266,7 +266,7 @@ uninstall.sh            installed component removal
 Run the repository checks before proposing a change:
 
 ```bash
-./verify.sh
+tests/verify.sh
 ```
 
 It runs the documentation, source, package and control checks. `install.sh`
@@ -300,6 +300,6 @@ Report a bug in this repository's [Issues](../../issues).
 Kadunce is licensed under GPL-2.0-or-later. See `LICENSE`.
 
 The project names and marks are not covered by that licence. See
-[TRADEMARKS.md](TRADEMARKS.md).
+[docs/TRADEMARKS.md](docs/TRADEMARKS.md).
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/good-input-white.png"><img src="assets/readme/good-input-ink.png" alt="Good Input" width="140"></picture><br><i>Good software starts with good input.</i></p>

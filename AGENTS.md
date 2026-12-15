@@ -5,14 +5,16 @@ For every task, read only this startup set, in order:
 1. `AGENTS.md`
 2. The suite record, kept privately in the Shuffle checkout beside this one:
    `../shuffle/docs/suite/CURRENT_STATE.md` and `../shuffle/docs/suite/SWARM.md`.
-   Its `ROADMAP-CC.md` is a frozen record, no longer the plan.
+   Its `ROADMAP.md` is the maintained plan, read when ordering work; its
+   `ROADMAP-CC.md` is a frozen record.
    The record's `README.md` says how it is written. When it is not checked out,
    say that the suite record was unavailable rather than inventing an order.
 
-Then run `git fetch --all` and check the `origin/claude/*` branches. Cloud sessions
-land work there, and one branch can be ahead of `main` in several Shuffle
-repositories at once. Read a newer one before planning, and reconcile it against
-what `main` holds, not against the state it forked from, before merging.
+Then run `git fetch --all` and list the task branches not yet in `main`:
+`git branch -r --no-merged origin/main`. Any agent lands unfinished work on a
+task branch, never `main`, and one can be ahead of `main` in several
+repositories at once. Read a newer one before planning, and reconcile it
+against what `main` holds, not against the state it forked from, before merging.
 
 Inspect the branch, working tree, and only the source or reference documents the
 assigned work needs; `docs/README.md` routes each subject to its document. Archived
@@ -124,7 +126,7 @@ once froze the machine. Private compositor rules are in `docs/TESTING.md`.
 
 ## Verify
 
-Run `./verify.sh` before calling any change complete, and check its exit status
+Run `tests/verify.sh` before calling any change complete, and check its exit status
 rather than a pipe's. `docs/TESTING.md` says what each further check proves and
 when a candidate is promotable.
 
