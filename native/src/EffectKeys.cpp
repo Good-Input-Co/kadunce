@@ -5,6 +5,8 @@
 
 // The on-screen keyboard's room and Kadunce's own keys (docs/INPUT.md).
 #include "EffectInternal.h"
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <input_event.h>
 #include <input_event_spy.h>
 
@@ -522,9 +524,14 @@ struct Effect::TypedKeyboardSpy final : KWin::InputEventSpy {
     // Where the person last pointed or touched, whichever came last: Search
     // and a new app open on that display (displayLastUsed).
     void pointerMotion(KWin::PointerMotionEvent *event) override { effect->m_lastInputPoint = event->position; }
-    void touchDown(KWin::TouchDownEvent *event) override { effect->m_lastInputPoint = event->pos; }
+    void pointerButton(KWin::PointerButtonEvent *event) override
+    {
+        if (event->state == KWin::PointerButtonState::Pressed) effect->countInput();
+    }
+    void touchDown(KWin::TouchDownEvent *event) override { effect->m_lastInputPoint = event->pos; effect->countInput(); }
     void keyboardKey(KWin::KeyboardKeyEvent *event) override
     {
+        if (event->state == KWin::KeyboardKeyState::Pressed) effect->countInput();
         if (event->state != KWin::KeyboardKeyState::Pressed
             || !TypedKeyboards::typesText(event->nativeScanCode) || !isRealKeyboard(event->device)) return;
         const auto device = quintptr(event->device);
@@ -543,6 +550,28 @@ struct Effect::TypedKeyboardSpy final : KWin::InputEventSpy {
         }, Qt::QueuedConnection);
     }
 };
+
+void Effect::countInput()
+{
+    QString app = KWin::effects ? applicationIdentity(KWin::effects->activeWindow()) : QString();
+    if (app.isEmpty()) app = QStringLiteral("desktop");
+    // A bounded table: applications seen in one session stay well under it.
+    if (!m_inputCounts.contains(app) && m_inputCounts.size() >= 256) return;
+    ++m_inputCounts[app];
+}
+
+QString Effect::inputCounts() const
+{
+    if (!callerMayDrive()) return {};
+    QJsonObject counts;
+    for (auto it = m_inputCounts.cbegin(); it != m_inputCounts.cend(); ++it)
+        counts.insert(it.key(), double(it.value()));
+    QJsonObject reply;
+    reply.insert(QStringLiteral("schema"), QStringLiteral("co.goodinput.kadunce.input-counts"));
+    reply.insert(QStringLiteral("version"), 1);
+    reply.insert(QStringLiteral("counts"), counts);
+    return QString::fromUtf8(QJsonDocument(reply).toJson(QJsonDocument::Compact));
+}
 
 void Effect::watchTypedKeyboards()
 {
