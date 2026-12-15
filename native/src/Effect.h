@@ -1108,11 +1108,11 @@ private:
     [[nodiscard]] bool centerCardContainsForInput(
         const QPointF &position) const override;
     [[nodiscard]] bool launcherGuestActiveForInput() const override;
-    [[nodiscard]] bool launcherGuestContainsForInput(
-        const QPointF &position) const override;
+    [[nodiscard]] bool launcherGuestContainsForInput(const QPointF &position) const override;
     [[nodiscard]] bool isPanelPoint(const QPointF &position) const override;
     [[nodiscard]] bool topEdgeClaimedForInput(const QPointF &position) const override;
     [[nodiscard]] bool surfaceOwnsTouchAt(const QPointF &position) const override;
+    [[nodiscard]] bool systemSheetAtForInput(const QPointF &position) const override;
     [[nodiscard]] bool clientReceivesTouchAt(const QPointF &position) const override;
     [[nodiscard]] std::optional<QSet<qint32>> touchesDownForInput() const override {
         if (!m_touchWitness) return std::nullopt;

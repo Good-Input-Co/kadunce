@@ -317,6 +317,9 @@ void Effect::quietCardGap(const QPointF &position)
         // Since the last touch the pointer is hidden and still: a hold would
         // keep every touch from the window under it.
         if (m_pointerResting) held = HeldPointer::None;
+        // A system sheet over the gutter keeps the pointer for itself: held
+        // here, it would hear no click.
+        else if (systemSheetAtForInput(position)) held = HeldPointer::None;
         else {
             // A panel, or a popup of one lying over a divider, keeps its
             // own pointer, as its clicks are its own.
