@@ -1,226 +1,250 @@
 # Visual language
 
-The visual grammar Kadunce shares with Tettegouche, Temperance, Gooseberry and
-the Shuffle Keyboard, and Kadunce's own geometry. How each component behaves is
-set by its own interaction documents. The file keeps an earlier name, Itasca,
-because code comments cite it.
+Itasca is the visual language of the suite: Kadunce, Tettegouche, Temperance,
+Gooseberry, the Shuffle Keyboard, Split Rock, Shuffle, Output and Mail. This
+sheet is its one core copy. Every repository that draws anything points here,
+and keeps one short local page for its own special parts; a local part is
+built from these pieces and never sets its own colour, corner or timing.
+§ Kadunce geometry is Kadunce's local page. How each part behaves is set by
+its own interaction documents, not here.
 
-## Intent
+Every rule lives in one layer, and each layer answers one question:
+Principles (what it should feel like), Colour (which colours, what each
+means), Type, Space, Shape (what an outline says it does), Light and depth,
+States, Motion, Icons, and Parts (each part named as a pick from every layer).
 
-These components should feel quiet, spatial, and touch-native. Shape, spacing,
-and contrast should explain what an object does before copy has to explain it.
-Preserve the character already visible in Tettegouche's launcher, Temperance's
-rail and popups, and Kadunce's cards rather than adopting a generic desktop
-theme wholesale.
+## Principles
 
-## Shape means function
+1. Quiet, spatial and made for touch. Shape explains what an object does
+   before any words have to.
+2. Our own chrome is black and white. Apps, pictures and the person's Look
+   bring the colour.
+3. No drop shadows. Depth is two hairlines on the object itself.
+4. No text on the desktop itself. Words live in a card, a sheet or a panel.
+5. Width reveals information, never capability. A narrow screen drops extras
+   before it crushes spacing.
+6. Motion explains what changed. It never decorates, and never claims
+   something finished that didn't.
+7. Never leave a person stuck: every screen has a way out.
+8. One look on every screen: a 2× tablet and a 1.75× monitor read the same.
+9. The weakest layer sets the style. Every rule must draw the same in the
+   suite's own surfaces, KDE apps under the Shuffle style, GTK apps, Plasma's
+   artwork, the web and Output: flat fills and hairlines. Effects only one
+   layer can draw (blurred glow, grain, banding gradients) are out; glass,
+   drawn only by the system for walls, is the one exception.
 
-### Pills are controls
+## Colour
 
-A pill means the user can act, choose, switch, filter, or change state.
+Five families: grounds, ink, washes, lines and signals. Values are the dark
+scheme; Light lays the same steps in reverse, dark ink over a pale ground.
 
-- Radius equals half the control height.
-- Related controls stay adjacent. A media transport is one compact cluster.
-- Icon-only controls may be circular when their hit area is square.
-- Selected controls may use a quiet fill. Hover may add a lighter fill. Focus may
-  add an outline.
-- Don't make a passive label a pill just because it is short.
+| Ground | Dark | Light | Used for |
+|---|---|---|---|
+| Piano | `#141414` | `#F8F8FF` | The suite's own surfaces, app content, cards and sheets |
+| Chrome | `#1C1C1C` | `#EEEEF4` | Title bars, toolbars and sidebars: one step above content |
+| Raised | `#2A2A2A` | `#FFFFFF` | A filled control at rest |
 
-Examples: search, Do Not Disturb, power actions, sort choices, file actions,
-previous/play/next, Cancel, and popup action buttons.
+Ink is always **Ghost White** (`#F8F8FF`) on dark and Piano on light, at a few
+strengths: Ghost for main labels and icons; Soft (95%) for large reading
+surfaces; Secondary (66%, 75% in Light) for supporting labels; Hint (53%, 62%
+in Light) for placeholders and edge invitations; Disabled 55% in Light.
 
-### Rounded boxes are information
+Washes are steps of one white laid over a surface, never new greys: Subtle 8%
+separates information cards at rest; Hover 13% (ink at 8% in Light) is the
+one hover everywhere, title bars included; Selected 24% marks the current
+row, result or option. Lines: Quiet `#333333` for dividers, Strong `#5A5A5A`
+for an outline that must be seen, such as keyboard focus.
 
-A rounded rectangle means content, context, or a bounded region of information.
+| Signal | On dark | On light | Means |
+|---|---|---|---|
+| Highlight | the Look's highlight (Ghost White out of the box) | | Active state, progress, sliders, a switch that is on, the pointer |
+| Green | `#3DDC84` | `#137A3E` | Done |
+| Yellow | `#F5B83D` | `#9A6700` | Needs a look, nothing broken |
+| Red | `#FF6B6B` | `#C21F1F` | Failed, with the fix beside it |
 
-- Corners come in three tiers. Paper takes 10 px: windows and cards, the sheets
-  that take a card's place, and everything laid in any surface, such as rows,
-  tiles, highlights and cards in a list. Notes that float above everything and
-  close take 12 px: pop-ups, menus, alerts and the dock sheet. Anything whose
-  job is to be pressed is a pill.
-- Nothing but a pill is rounder than the surface that holds it.
-- Keyboard keys are paper, since round keys read as dots; Table's cards keep
-  their own corners.
-- Information boxes may contain pills. The outer box stays distinct from the
-  controls inside it.
-- Do not make informational status button-shaped unless the whole object acts.
+Accent and highlight are one thing: the Look's Highlight. Each signal is one
+colour defined once; the ground picks its shade, so changing a signal changes
+both modes. Every pairing reads at about 5:1 or better, the bright shades stay
+apart for colour-blind eyes, and a signal never works alone: it comes with its
+icon or word. Text on the Highlight is whichever of the two inks reads better.
 
-Examples: notification cards, alert cards, file tiles, menus, transfer details,
-and expanded system surfaces.
-
-### Rounded continuity
-
-- Align the centerlines of adjacent controls.
-- Use one radius treatment for all members of a control family.
-- Keep a minimum 4 px visual gap between separate pills; use 6–8 px when controls
-  are not one tight transport cluster.
-- A highlight follows the object's silhouette instead of introducing another
-  unrelated corner radius.
-- Put surplus width after a complete activity or group, not between its children.
-
-## Spacing hierarchy
-
-Use a 4 px base rhythm. These are semantic roles, not a list of values to change
-right away.
-
-| Role | Value | Use |
-|---|---:|---|
-| Hairline | 2 px | Baseline correction, stacked-label gap, optical offset |
-| Tight | 4 px | One control cluster, icon/badge relationship |
-| Compact | 8 px | Icon-to-label, compact internal grouping |
-| Standard | 12 px | Card padding, ordinary row grouping |
-| Comfortable | 16 px | Larger control inset, related content groups |
-| Section | 20 px | Pane columns and major local groups |
-| Surface | 24 px | Popup breathing room and section separation |
-
-- Keep spacing within a group smaller than spacing between groups.
-- Preserve touch targets when glyphs are compact. Panel icon hit areas should
-  normally stay at least 40–44 px. Icons set closer so they read as one group,
-  as Temperance's status icons are 34 px apart, answer the panel's full height
-  instead. Test a control by pointer as well as by touch.
-- Responsive layouts remove optional information before crushing useful spacing.
-- If content fits naturally, show it. Do not leave usable space empty while
-  eliding or hiding information.
-
-## Color roles
-
-These values apply to everything these components draw themselves.
-
-| Role | Current baseline | Purpose |
-|---|---|---|
-| Surface | `#141414` | Primary dark popup/card surface |
-| App chrome | `#1C1C1C` | Applications' title bars, toolbars and sidebars, one step above content |
-| Raised control | `#242424` | Resting filled control |
-| Divider / quiet border | `#333333` | Low-emphasis separation |
-| Strong border | `#5A5A5A` | Focusable edge or control outline |
-| Primary text/glyph — Ghost White | `#F8F8FF` | Main labels and icons |
-| Soft primary | `#F2FFFFFF` | Large content surfaces where primary is too bright |
-| Secondary text | `#A8FFFFFF` | Supporting labels and metadata |
-| Edge hint | `#88FFFFFF` | Spatial invitations and quiet edge affordances |
-| Subtle fill | `7–8% white` | Resting information-card separation |
-| Hover fill | `12–13% white` | Pointer hover and light emphasis |
-| Selected fill | `24% white` | Current result, row, or local option |
-| Accent | Ghost White, or your Plasma accent | Active state, progress, high-value signal |
-| Dark accent foreground | `#102729` | Content on a bright accent fill |
-| Error | `#FFB5A8` | Actionable failure copy |
-
-- Accent signals state. Don't use it as decoration or as the default hover.
-- Prefer opacity steps of soft white over unrelated grays on translucent surfaces.
-- Keep primary text and glyphs near-white; use opacity for supporting context.
-- Application artwork and source icons keep their own color. Suite chrome stays
-  monochrome unless state requires accent or error color.
-- These are the dark values. Kadunce's own surfaces follow the color scheme:
-  these exactly on a dark scheme, and on a light one its text laid over its
-  ground in the same steps.
+Each Look brings a main colour the greys lean toward and a highlight borrowed
+from another Look. Windows always lean. The suite's own surfaces keep plain
+greys unless Color Shuffle is on; islands are see-through and take neither.
+The highlight reads as text at 4.5:1, body text above 7:1, on every Look.
 
 ### Terminal palette
 
-For a terminal that wants the same look; neither Kadunce nor Shuffle changes
-your terminal's colors. Each color comes from a role above.
+For a terminal that wants the same look; nothing in the suite changes a
+terminal's colours. Each slot comes from a role above.
 
 | Slot | Normal | Bright | Role |
 |---|---|---|---|
-| Black | `#141414` | `#5A5A5A` | Surface; strong border |
-| Red | `#FF8A7A` | `#FFB5A8` | Warm red; error |
-| Green | `#00D3B8` | `#5CEBD4` | The suite's teal, success |
-| Yellow | `#F2A65A` | `#FFC078` | Amber, warning |
+| Black | `#141414` | `#5A5A5A` | Piano; strong line |
+| Red | `#FF6B6B` | `#FFB5A8` | Red signal |
+| Green | `#3DDC84` | `#7BE8AA` | Green signal |
+| Yellow | `#F5B83D` | `#FFD27A` | Yellow signal |
 | Blue | `#7AA7FF` | `#A5C3FF` | A soft blue that reads on black |
 | Magenta | `#C49BFF` | `#DCC2FF` | Lavender |
 | Cyan | `#5ED8F0` | `#9BE8F7` | Cyan |
-| White | `#AFAFAF` | `#F8F8FF` | Secondary text; Ghost White |
+| White | `#AFAFAF` | `#F8F8FF` | Secondary ink; Ghost White |
 
-The background is `#141414` and solid; text and cursor are Ghost White, with
-`#141414` under the cursor; a selection is 24% white, `#4C4C4C`, under Ghost
-White. Programs print through these slots, not fixed colors, so they follow the
-terminal's palette.
+The background is Piano and solid; text and cursor are Ghost White over Piano;
+a selection is the Selected wash under Ghost White.
 
-## Highlights and state
+## Type
 
-| State | Treatment |
-|---|---|
-| Resting control | Transparent or `#242424`, based on whether its boundary must be visible |
-| Hover | 12–13% white fill, 100–150 ms ease-out |
-| Pressed | Slightly stronger fill; no dramatic scale change |
-| Selected/current | 24% white fill, or accent for durable active state |
-| Keyboard focus | Near-white/strong-border outline following the same silhouette |
-| Disabled | Reduced contrast without implying selection |
-| Attention | Small accent, badge, or purposeful motion |
-| Success | Brief check only when completion is authoritative |
-| Error | Warm error copy/icon and direct recovery action when available |
+One family, Manrope, everywhere; hierarchy comes from size, weight and ink
+strength. Sizes are logical pixels.
 
-Hover scale may reach roughly 1.06 for isolated panel icons. Do not combine scale,
-strong fill, outline, and color change for one ordinary hover.
+| Role | Size | Weight | Ink |
+|---|---|---|---|
+| Large transition label | 22–26 | DemiBold | Ghost, short words only |
+| Card or section title | 18–20 | DemiBold | Ghost |
+| Main content | 16–17 | Regular or Medium | Ghost |
+| Supporting detail | 13–14 | Regular or Medium | Secondary |
+| Tiny state tag | 11 | Bold, lightly spaced | Rare, such as OPEN |
+| System text in apps | 10 pt | Regular | Set at first Set up; the person can change it |
 
-## Motion and animation
+Labels inside controls stay a step below content: pill labels 13, tile names
+14 (13 in a tray of groups), state lines 12, group labels 12 DemiBold in
+Secondary. Sentence case for headings, menus, buttons and settings; lowercase
+for the day period (9:41 a.m.); capitals only for a tiny state tag. Names of
+people, apps, files and songs keep their own casing.
 
-Motion explains state, causality, spatial continuity, or completion. It should not
-decorate an idle interface or delay an action the system already understands.
+## Space
 
-### Timing tiers
+Everything sits on a 4 px rhythm, and space inside a group is always smaller
+than space between groups: Hairline 2 (optical nudges), Tight 4 (inside one
+cluster; the least gap between two pills), Compact 8 (icon to label; pills not
+in one cluster take 6–8), Standard 12 (card padding, rows), Comfortable 16,
+Section 20, Surface 24 (inside a pop-up). The Gutter between cards, and
+between a card and the screen edge, is 10 (0–48).
 
-| Tier | Duration | Use |
-|---|---:|---|
-| Immediate feedback | 80–120 ms | Press response, tiny color/opacity acknowledgement |
-| Micro transition | 120–160 ms | Hover, focus, toggle fill, icon state change |
-| State transition | 160–200 ms | Reveal/hide, popup opacity, compact content replacement |
-| Spatial transition | 220–280 ms | Drawer, card, sheet, responsive geometry, mode continuity |
-| Confirmation hold | 700–900 ms | Brief authoritative success/check state before removal |
+Touch targets are 40–44 px; a glyph can be small, its target can't. The title
+bar's 30 px is the one written exception. When room runs out: measure the real
+width, keep the actionable core and its spacing, add context in order of
+importance, use the exact remaining width before shortening a word, and only
+then drop optional information. Spare width goes after a finished group, never
+between its members.
 
-Durations describe perceived motion. Use platform-scaled/Kirigami durations where
-they preserve these relationships and respect the user's animation settings.
+## Shape
 
-### Easing
+| Outline | Means | Corner |
+|---|---|---|
+| Pill | You press, choose, switch or filter it | Half its height; icon-only on a square target may be a circle |
+| Paper | Something to read, laid on or in a surface: windows, cards, rows, tiles, keyboard keys | 8 px by default; the person sets it |
+| Note | Floats above everything and closes: pop-ups, menus, alerts, the dock sheet | 12 px |
 
-- Use ease-out cubic for entrances and direct manipulation settling.
-- Use ease-in-out cubic for reversible geometry or state morphs.
-- Exits may be slightly faster than entrances, but should not feel abrupt.
-- Use linear motion only for continuous progress or a constant-rate indicator.
-- Use springs only for physical or spatial continuity, such as an arriving
-  floating surface. Don't spring routine hover, text, or status changes.
+- Nothing but a pill is rounder than the surface holding it.
+- A box may hold pills, and stays visibly separate from them. A short passive
+  label is not a pill; status is not button-shaped unless the whole thing acts.
+- One family of controls uses one corner. A highlight follows its object's
+  outline, never a new corner.
+- Neighbouring controls share a centreline. A transport (previous, play, next)
+  is one tight cluster.
 
-### Choreography
+## Light and depth
 
-- Animate the container or relationship before individually animating its details.
-- Keep related controls together during motion; never scatter a cluster to fill
-  changing width.
-- The Active card turns along the row as one strip: the leaving and arriving
-  cards at full size, 10 px apart. Under the finger it follows 1:1 and settles
-  with ease-out cubic; a tap, the wheel or a key plays the turn over 260 ms with
-  ease-in-out cubic. At a row end the card gives about 6% of its width and
-  settles back. Bento, other displays and Table keep their own motion.
-- Responsive disclosure should fade/settle optional information without moving the
-  stable actionable core unnecessarily.
-- Small sequencing delays may clarify order, but repeated stagger should stay
-  subtle and normally below 60 ms.
-- A source-authoritative completed activity may become a check for 700–900 ms,
-  then leave. Filesystem quiet time alone cannot claim success.
-- Progress changes should stay legible and stable; don't bounce or overshoot a
-  factual value.
+How high a thing sits tells you what it does. Light comes from one fixed
+direction, above, on every screen.
 
-### Interruption and ownership
+| Depth | Means | Drawn as |
+|---|---|---|
+| Raised | You press it: buttons, a chosen pill, a switch's knob | Raised ground, 1 px white 10% on top, 1 px black 35% below; chosen `#3A3A3A` |
+| Flat | You read it: cards, sheets, rows, windows | Its ground, nothing else |
+| Sunk | You put something in: fields, switch and slider tracks | `#0E0E0E`, 1 px black 50% on top, 1 px white 6% below; in Light one step below the ground |
+| Glass | A wall you can't use right now | Frost, drawn only by the system |
 
-- Every transition must be safe to interrupt, reverse, or retarget from its current
-  visible state.
-- User input wins immediately over decorative or settling animation.
-- Whatever owns the state decides when it is complete. Presentation may
-  interpolate known state but never invents progress, success, or failure.
-- Source loss removes stale activity without playing a false success animation.
-- Repeated events update an existing surface when identity is stable instead of
-  replaying the full entrance.
+- Nothing casts a shadow onto anything else: no glow, gradient or grain.
+- A set of options is not a container. No tray, track or well behind a row of
+  choices: options sit flat, 4 px apart, set off from their neighbours by
+  larger space, and the chosen one is a raised key.
+- Glass is only for a surface you cannot act on at that moment: the work
+  behind Settings, the power question, Table, session end, and the box where a
+  carried window will land. Nothing at rest is glass.
+- The Look stays out of depth; colour and light do separate jobs.
 
-### Reduced motion
+## States
 
-- Follow the platform animation scale and accessibility preference where exposed.
-- Motion that carries on from the hand (a flicked row, a row parting under a
-  carried card, a card springing back or thrown away) keeps the hand's pace at
-  every speed, and at instant lands where it was going on the next frame.
-- Under reduced motion, preserve state communication with short opacity/color
-  changes and final geometry; remove travel, overshoot, and stagger.
-- Never make animation the only indication of state.
+A state changes as few layers as it can; a hover never stacks a size change,
+a strong wash, an outline and a colour at once.
+
+| State | Colour | Shape | Motion |
+|---|---|---|---|
+| Rest | Transparent, or Raised when its edge must show | Its outline | None |
+| Hover | The Hover wash, on every part | Same | 100–150 ms ease-out; a lone panel icon may grow to 1.06 |
+| Pressed | A slightly stronger wash | Squeezes to 0.96 | 80–120 ms |
+| Selected | Pills: a raised key. Rows: the Selected wash. A lasting active state: Highlight | Same | Glides between options |
+| Keyboard focus | Strong line | Follows the outline | 120–160 ms |
+| Disabled | Less contrast, never looks selected | Same | None |
+| Attention | A small Highlight mark or badge | Same | Purposeful, never looping |
+| Success | Green check, only when the source confirms it | Same | Held 700–900 ms, then leaves |
+| Error | Red ink and icon, the fix beside it | Same | None |
+
+## Motion
+
+Motion explains state, cause, place or completion, and follows the system's
+animation speed. Tiers: Immediate 80–120 ms (press, tiny colour change);
+Micro 120–160 ms (hover, focus, a switch filling); State 160–200 ms (show and
+hide, small swaps); Spatial 220–280 ms (drawers, cards, sheets, geometry);
+Confirmation hold 700–900 ms.
+
+- Ease-out cubic for arrivals and anything settling under the hand;
+  ease-in-out cubic for changes that can reverse; exits a little quicker than
+  entrances; linear only for steady progress; springs only for physical
+  movement, never for hover or text.
+- Move the container before its details; keep a cluster together while it
+  moves; staggers stay under 60 ms.
+- Every motion can be interrupted or reversed from where it is, and the hand
+  always wins over a settling animation. Only the owner of a state says it is
+  done: no invented progress, success or failure.
+- Reduced motion keeps the state change as a short fade and the final
+  position, and drops travel, overshoot and stagger. Motion carried on from
+  the hand keeps the hand's pace. Motion is never the only sign of a state.
+
+## Icons
+
+Three families, each with one job, never mixed inside one control cluster.
+
+- **The Shuffle window set** for window and card actions: the marks in
+  Shuffle's `appearance/window-set/`, copied under the same `shuffle-*` names.
+  Directions are single chevrons; an action on a thing is one lit piece over a
+  faint one.
+- **Lucide** (Static 1.46.0, ISC, with its inherited Feather MIT notice) for
+  every other action in the suite's chrome: one colour, rounded, tested at real
+  panel size, 14 px in title bars, no Unicode symbols as icons. Each repository
+  vendors a pinned subset under the same names and loads no other's assets.
+- **The source's own** for apps, files, weather and anything another source
+  owns, in its own colour and look.
+
+Protected marks stay exactly as drawn, never redrawn with Lucide: the Tette
+Dot; Temperance's animated Bell (Lucide's bell, redrawn for its clapper and
+slash) and Weather glyph; Kadunce's pearl-card mark, shared with the dock's
+Spread button.
+
+## Parts
+
+Each part is a pick from the layers, nothing of its own.
+
+| Part | Shape | Colour | Type | Size | Depth |
+|---|---|---|---|---|---|
+| Main button ("do this") | Pill | Ghost with Piano text; inverted in Light; on every Look | Medium | 40–44 tall | Raised, bottom hairline only |
+| Second button (Later, Cancel) | Pill | Raised | Medium | 40–44 tall | Raised |
+| Title-bar button | A bare mark in a 32 × 30 target | Nothing at rest; the Hover wash as a 24 px circle, close included | 14 px Lucide | 30 px bar | Flat |
+| Mode pills | Pill | Chosen = raised key | Medium; DemiBold when chosen | 34 tall | Raised |
+| Search field | Pill | Sunk | Main content | About 40 tall | Sunk |
+| Switch, slider | Pill track | Highlight when on, or as the fill | | | Sunk track, raised knob |
+| List row | Paper | Subtle at rest, Selected when chosen | Main + supporting | Standard padding | Flat |
+| Card, sheet, window | Paper | Piano; app chrome on Chrome | Title 18–20 | Gutter 10 | Flat |
+| Pop-up, menu, alert | Note | Piano | Title 18–20 | Surface 24 | Flat |
+| Where a window will land | Paper | Glass, no ring | | | Glass |
 
 ## Kadunce geometry
 
-- Kadunce cuts every application window and dialog to the paper tier, 10 px
+Kadunce's local page: its own parts, each built from the layers above.
+
+- Kadunce cuts every application window and dialog to the paper corner, 8 px
   unless set, with no outline, whether it is a card, a pane or loose on the desktop, and
   whether it has a title bar or draws its own. A window that casts its own
   shadow, or is maximized or full screen, keeps its corners, and Kadunce trims
@@ -233,7 +257,7 @@ they preserve these relationships and respect the user's animation settings.
   hidden panel's strip, which then lies over the card's edge.
 - kwinrc `[Effect-kadunce]` tunes the cards, each key read as it changes and
   listed in the installed `kadunce/settings-keys`: `ActiveCardGutter`;
-  `CardCornerRadius`, the paper tier at 0–30 px; `SleepingDimmed`, true to
+  `CardCornerRadius`, the paper corner at 0–30 px; `SleepingDimmed`, true to
   dim every sleeping card in Spread and false to draw each at full strength;
   `StackPauseMs`, 100–2000 ms (450 unset), how long a carried pane rests on
   another before they stack;
@@ -328,111 +352,11 @@ they preserve these relationships and respect the user's animation settings.
   note's top-right corner. On a card it stands in the same place, scaled with
   the card, but keeps its size on every card.
 
-## Type hierarchy and casing
-
-Use the system UI family. Create hierarchy with size, weight, opacity, and spacing.
-
-| Role | Treatment |
-|---|---|
-| Primary content | 15–16 px, regular/medium, primary color |
-| Section/card title | 15–16 px, demi-bold only when needed |
-| Supporting metadata | 11–13 px, regular/medium, secondary color |
-| Compact panel content | Established panel size; restrained weight |
-| Large transition label | 20–24 px, demi-bold, short text only |
-| Tiny state tag | 10–11 px, bold, lightly tracked; rare |
-
-### Casing
-
-- Use **sentence case** for headings, menus, buttons, settings, and descriptive
-  labels: `Open system settings`, `Keep for review`, `New folder`.
-- Use **lowercase** for the time's day period: `9:41 a.m.`.
-- Use **ALL CAPS** only for a tiny established state tag such as `OPEN`; never for
-  headings or ordinary actions.
-- Preserve casing from people, applications, files, songs, artists, and sources.
-- Use title case only for proper names. Existing Title Case controls can migrate
-  to sentence case when their surface is next touched.
-
-## Icons
-
-### The Shuffle window set
-
-Window and card actions use the **Shuffle window set**: marks and
-meanings in Shuffle's `appearance/window-set/`, copied under the same
-`shuffle-*` names. Directions are single chevrons; an action on a thing is
-one lit piece over a faint one.
-
-### Lucide
-
-**Lucide** is the icon family for the rest of the suite's own action chrome. Each repository
-vendors a pinned subset of the SVGs it uses. The pinned version is Lucide Static
-1.46.0 under the ISC license, including its inherited Feather MIT notice.
-
-- Use rounded, optically balanced geometry on a consistent grid.
-- Use monochrome/current-color SVGs for suite chrome.
-- Test optical size and stroke weight at actual panel scale.
-- Keep media transport ordered previous, play/pause, next.
-- Do not ship raw Unicode symbols as control icons.
-- Do not mix families inside one control cluster.
-- Draw custom glyphs only for genuine suite-specific gaps.
-- Keep KDE Breeze/provider lookup for application, file, weather, and other
-  externally owned identity.
-- Use identical semantic names across repositories even when each repository
-  vendors only its required subset.
-
-Temperance's bell uses Lucide Bell geometry, redrawn locally for its animated
-clapper and slash. It is the one exception so far.
-
-### Protected custom icon work
-
-These are each component's own marks, and stay as they are:
-
-- Tette Dot, Tettegouche's launcher dot.
-- Temperance's animated Bell and custom Weather glyph.
-- Kadunce's pearl-card tray mark: one card between its neighbours' edges,
-  shared with Shuffle's dock Spread button.
-
-Don't replace, redraw or simplify them with Lucide, or fold them into it. Keep
-their geometry and behavior unless a deliberate redesign changes them.
-
-## Responsive composition
-
-Width reveals information, not capability.
-
-- Measure the real available span.
-- Reserve the actionable core and the spacing that keeps it legible.
-- Add context in order of importance at natural widths.
-- Use the exact remaining width before eliding.
-- Remove optional information only when its useful minimum cannot fit.
-- Keep activities compact and left-packed; place unused width afterward.
-- Concurrent activities retain recognizable cores.
-
-Ambient media is the reference:
-
-`[previous · play/pause · next]  Song  Artist  runtime`
-
 ## Review checklist
 
-1. Can shape alone distinguish controls from information?
-2. Are related controls grouped and aligned?
-3. Does spacing show which elements belong together?
-4. Does the layout use available space before truncating content?
-5. Are hover, selection, focus, and attention visibly different?
-6. Does copy follow the casing rule for its role?
-7. Do colors come from semantic roles rather than one-off decoration?
-8. Does the result remain coherent at tablet and monitor widths?
-9. Are icons from one approved family at a consistent optical size?
-10. Does motion explain state or continuity rather than decorate the interface?
-11. Can every animation be interrupted or retargeted without jumping or lying?
-
-## Durable decisions
-
-- Lucide is the suite's action icon family.
-- `#F8F8FF` is named **Ghost White** and is the primary foreground.
-- The animated Temperance bell is a documented Lucide-derived exception.
-- Tette Dot, Bell, Weather, and Kadunce's pearl-card tray mark are protected.
-- Corners come in three tiers: 10 px paper, 12 px notes, pills for actions.
-- Each repository keeps its own pinned Lucide subset; no repository loads
-  another's assets at run time.
-
-Soft primary (`#F2FFFFFF`) is a separate foreground level. App-specific outer
-silhouettes may differ when they encode a component's identity or interaction.
+1. Does shape alone tell a control from information, and depth what it does?
+2. Does every colour come from a role, and every signal come with a word or icon?
+3. Could the weakest layer draw it the same?
+4. Does spacing show what belongs together, using the width before cutting?
+5. Are hover, selection, focus and attention visibly different?
+6. Can every motion be interrupted without jumping or lying?

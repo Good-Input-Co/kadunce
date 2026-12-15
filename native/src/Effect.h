@@ -378,7 +378,7 @@ private:
     // buffer stop lining up; true when the picture is new.
     bool redirectSource(KWin::EffectWindow *window, bool reportChange);
     // Whether Kadunce cuts this window's corners to the paper tier itself
-    // (ITASCA-VISUAL-LANGUAGE.md § Rounded boxes are information).
+    // (ITASCA-VISUAL-LANGUAGE.md § Shape).
     [[nodiscard]] bool trimsCorners(KWin::EffectWindow *window) const;
     [[nodiscard]] bool drawsOutsideFrame(const KWin::EffectWindow *window) const;
     PaintResult drawTrimmedWindow(const KWin::RenderTarget &renderTarget,
