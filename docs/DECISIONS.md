@@ -611,11 +611,14 @@ monochrome until they ask for color. Rejected: the first appearance's teal. Rule
 
 ### Corners come in three tiers
 
-10 px paper, 12 px floating notes, pills for actions.
-The 10 px cut reads modern and cuts little content by accident; notes stay a
-step softer, reading as temporary. Rejected: one corner everywhere, 8 px
-paper, the earlier 14 to 18 px boxes. Rule: `ITASCA-VISUAL-LANGUAGE.md` § Rounded
-boxes.
+8 px paper by default; 12 px notes; pills for actions. Rejected: 10 px
+paper. Rule:
+`ITASCA-VISUAL-LANGUAGE.md` § Shape.
+
+### Depth is a flat fill and two hairlines
+
+So every layer draws it the same. Rejected: glow, gradients, grain, cast
+shadows. Rule: `ITASCA-VISUAL-LANGUAGE.md` § Light and depth.
 
 ### Kadunce trims window corners itself
 
