@@ -58,7 +58,8 @@ open Spread, the display in use first; else on the focused window's display;
 else on the display KWin treats as current; else on the primary
 (`DECISIONS.md` § A Spread on every display).
 
-Search, and a new app, open where the person last pointed or touched.
+Search and a new app open where the person last pointed or touched; Search, with
+the keys up, on theirs.
 
 ## 3. Becoming a card
 
