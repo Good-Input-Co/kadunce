@@ -53,7 +53,7 @@ REQUIRED_DOCUMENTS = [
     "AGENTS.md",
     "CLAUDE.md",
     "README.md",
-    "TRADEMARKS.md",
+    "docs/TRADEMARKS.md",
     "docs/README.md",
     "docs/ARCHITECTURE.md",
     "docs/CARD-LIFECYCLE.md",
