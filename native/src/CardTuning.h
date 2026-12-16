@@ -9,11 +9,11 @@ namespace Kadunce
 // How a person has tuned the cards, read from kwinrc [Effect-kadunce] by
 // ActiveSettings.h. Each stands at Kadunce's own value until it is set.
 struct CardTuning {
-    static constexpr double DefaultCornerRadius = 10.0;
+    static constexpr double DefaultCornerRadius = 8.0;
     static constexpr int DefaultStackPauseMs = 450;
     static constexpr double DefaultSpreadPeek = 0.5;
 
-    // CardCornerRadius: the paper tier every window is cut to, from 0, square,
+    // CardCornerRadius: the paper corner every window is cut to, from 0, square,
     // to 30 px.
     double cornerRadius = DefaultCornerRadius;
     // SleepingDimmed: whether Spread dims a sleeping card. Unset, it is dimmed
