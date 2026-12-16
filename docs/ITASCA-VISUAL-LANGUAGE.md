@@ -42,7 +42,7 @@ scheme; Light lays the same steps in reverse, dark ink over a pale ground.
 |---|---|---|---|
 | Piano | `#141414` | `#F8F8FF` | The suite's own surfaces, app content, cards and sheets |
 | Chrome | `#1C1C1C` | `#EEEEF4` | Title bars, toolbars and sidebars: one step above content |
-| Raised | `#2A2A2A` | `#FFFFFF` | A filled control at rest |
+| Raised | `#2E2E2E` | `#FFFFFF` | A filled control at rest |
 
 Ink is always **Ghost White** (`#F8F8FF`) on dark and Piano on light, at a few
 strengths: Ghost for main labels and icons; Soft (95%) for large reading
@@ -151,9 +151,9 @@ direction, above, on every screen.
 
 | Depth | Means | Drawn as |
 |---|---|---|
-| Raised | You press it: buttons, a chosen pill, a switch's knob | Raised ground, 1 px white 10% on top, 1 px black 35% below; chosen `#3A3A3A` |
+| Raised | You press it: buttons, a chosen pill, a switch's knob | Raised ground, 1 px white 24% on top, 2 px black 45% base, 1 px black 35% under it; chosen `#3A3A3A` |
 | Flat | You read it: cards, sheets, rows, windows | Its ground, nothing else |
-| Sunk | You put something in: fields, switch and slider tracks | `#0E0E0E`, 1 px black 50% on top, 1 px white 6% below; in Light one step below the ground |
+| Sunk | You put something in: fields, switch and slider tracks | `#0E0E0E`, top shaded inside (2 px black 85%, 1 px black 35%), 1 px black 35% above, 1 px white 28% lip below; in Light one step below the ground |
 | Glass | A wall you can't use right now | Frost, drawn only by the system |
 
 - Nothing casts a shadow onto anything else: no glow, gradient or grain.
