@@ -248,7 +248,10 @@ Kadunce's local page: its own parts, each built from the layers above.
   unless set, with no outline, whether it is a card, a pane or loose on the desktop, and
   whether it has a title bar or draws its own. A window that casts its own
   shadow, or is maximized or full screen, keeps its corners, and Kadunce trims
-  nothing while the separately installed Rounded Corners effect runs.
+  nothing while the separately installed Rounded Corners effect runs. A window
+  that has just left maximized or full screen keeps square corners, and no
+  keyboard outline, for the 300 ms KDE's own animation of that change runs,
+  then is cut from its new picture.
 - The Active card's gutter is output-relative, 10 px by default and bounded to
   0–48 px, the same on every edge. Bento's panes stand that far apart and that
   far in from the screen's edges too, on every display, so they stand 10 px

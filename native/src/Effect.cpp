@@ -285,7 +285,7 @@ Effect::Effect()
                 m_shadowTraces.erase(trace);
             }
             m_previewRefs.remove(window);
-            m_drawnAs.remove(window);
+            m_drawnAs.remove(window); m_fillSeen.remove(window); m_fillLeft.remove(window);
             releaseHeldPicture(window);
             m_offerPictures.erase(window);
             if (m_capturingHeld == window) m_capturingHeld = nullptr;

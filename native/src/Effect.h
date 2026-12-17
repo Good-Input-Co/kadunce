@@ -338,8 +338,8 @@ private:
     void adoptDirectSystemEdges();
     // Source-local bounds only: ordinary window movement does not recapture.
     QHash<KWin::EffectWindow *, std::array<QRectF, 3>> m_previewSourceBounds;
-    // How each window was last drawn, for the workspace context's corners.
-    QHash<const KWin::EffectWindow *, QString> m_drawnAs;
+    // How each window was last drawn, for the workspace context's corners; whether it filled the screen, and when it left that (EffectScreenFill.cpp).
+    QHash<const KWin::EffectWindow *, QString> m_drawnAs; QHash<const KWin::EffectWindow *, bool> m_fillSeen; QHash<const KWin::EffectWindow *, QElapsedTimer> m_fillLeft;
     // Spread's last frame on the display that owns cards, in the order it was
     // drawn: each window, and where the chosen card's ring went among them.
     QJsonArray m_spreadPaintOrder;
@@ -379,7 +379,7 @@ private:
     bool redirectSource(KWin::EffectWindow *window, bool reportChange);
     // Whether Kadunce cuts this window's corners to the paper tier itself
     // (ITASCA-VISUAL-LANGUAGE.md § Shape).
-    [[nodiscard]] bool trimsCorners(KWin::EffectWindow *window) const;
+    [[nodiscard]] bool trimsCorners(KWin::EffectWindow *window) const; void noteScreenFill(KWin::EffectWindow *window); [[nodiscard]] bool leavingScreenFill(const KWin::EffectWindow *window) const;
     [[nodiscard]] bool drawsOutsideFrame(const KWin::EffectWindow *window) const;
     PaintResult drawTrimmedWindow(const KWin::RenderTarget &renderTarget,
                                   const KWin::RenderViewport &viewport,
