@@ -522,9 +522,14 @@ struct Effect::TypedKeyboardSpy final : KWin::InputEventSpy {
     // Where the person last pointed or touched, whichever came last: Search
     // and a new app open on that display (displayLastUsed).
     void pointerMotion(KWin::PointerMotionEvent *event) override { effect->m_lastInputPoint = event->position; }
-    void touchDown(KWin::TouchDownEvent *event) override { effect->m_lastInputPoint = event->pos; }
+    void pointerButton(KWin::PointerButtonEvent *event) override
+    {
+        if (event->state == KWin::PointerButtonState::Pressed) effect->countInput();
+    }
+    void touchDown(KWin::TouchDownEvent *event) override { effect->m_lastInputPoint = event->pos; effect->countInput(); }
     void keyboardKey(KWin::KeyboardKeyEvent *event) override
     {
+        if (event->state == KWin::KeyboardKeyState::Pressed) effect->countInput();
         if (event->state != KWin::KeyboardKeyState::Pressed
             || !TypedKeyboards::typesText(event->nativeScanCode) || !isRealKeyboard(event->device)) return;
         const auto device = quintptr(event->device);

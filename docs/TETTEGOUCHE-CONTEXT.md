@@ -345,6 +345,19 @@ starts it: while Tettegouche is absent, Spread takes no typing. A Tettegouche
 without `typeToSearch` answers with an error, and Kadunce then calls its
 `toggleToType`, which opens Search without the text.
 
+## Input counts
+
+`inputCounts` answers how many keys, clicks and touches each application has
+received since Kadunce started, keyed by the `appId` of the window that had
+focus at the time (`desktop` when none did). It never says which key or where.
+The desktop's wallpaper reads it to let typing feed its streams. A reader keeps
+the last totals it saw and uses the difference; reading changes nothing. Only
+the suite's own programs may call it (§ Who may call).
+
+```json
+{"schema":"co.goodinput.kadunce.input-counts","version":1,"counts":{"org.kde.konsole":214}}
+```
+
 ## Stuck notes from Gooseberry
 
 Kadunce also reads from Gooseberry, the optional notes application, which can
