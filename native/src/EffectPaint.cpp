@@ -473,7 +473,7 @@ void Effect::prePaintWindow(KWin::RenderView *view,
 {
     // Asked of the stage holding the window, else its display's.
     SessionScope scope(this, m_currentSession, stageKeyOf(window));
-    grabPaneClosing(window);
+    grabPaneClosing(window); noteScreenFill(window);
     if (m_signInGlass.on && window == m_signInGlass.front) { data.setTransformed(); data.setTranslucent(); }
     else if (m_signInGlass.on && window->window() && window->window()->inherits("KWin::LayerShellV1Window")) data.setTranslucent();
     if (window == m_carriedWindow || (window == m_settlingWindow && dropSettleRect()) || bentoMotionRect(window) || m_sentAway.contains(window) || roomPreviewRect(window)
@@ -1173,7 +1173,7 @@ bool Effect::drawsOutsideFrame(const KWin::EffectWindow *window) const
 
 bool Effect::trimsCorners(KWin::EffectWindow *window) const
 {
-    if (!roundsCorners()) return false;
+    if (!roundsCorners() || leavingScreenFill(window)) return false;
     // Application windows and their dialogs, with or without a title bar;
     // panels, pop-ups and the keys keep their own shapes.
     if (!(window->isNormalWindow() || window->isDialog()) || window->isFullScreen()) return false;
@@ -1399,7 +1399,7 @@ PaintResult Effect::drawWindow(const KWin::RenderTarget &renderTarget,
             return drawTrimmedWindow(renderTarget, viewport, window, mask, deviceRegion, data);
         }
         if (const float outline = m_keyboardEdgeShader ? keyboardOutlineOpacity(window, data) : 0.0F;
-            outline > 0.0F) {
+            outline > 0.0F && !leavingScreenFill(window)) {
             m_drawnAs.insert(window, QStringLiteral("outlined"));
             (void)redirectSource(window, false);
             setShader(window, m_keyboardEdgeShader.get());

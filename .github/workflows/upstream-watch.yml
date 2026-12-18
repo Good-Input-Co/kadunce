@@ -214,17 +214,20 @@ jobs:
           repository: Good-Input-Co/${{ matrix.part }}
           fetch-depth: 0
 
-      - name: Run ./verify.sh
+      - name: Run tests/verify.sh
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          # A part's check moved from the top of the repository into tests/.
+          verify=tests/verify.sh
+          [ -f "$verify" ] || verify=./verify.sh
           case "${{ matrix.part }}" in
             tettegouche)
               chown -R user: "$GITHUB_WORKSPACE"
-              runuser -u user -- env HOME=/home/user LANG=en_US.UTF-8 CMAKE_GENERATOR=Ninja ./verify.sh ;;
+              runuser -u user -- env HOME=/home/user LANG=en_US.UTF-8 CMAKE_GENERATOR=Ninja "$verify" ;;
             temperance)
-              ./verify.sh ;;
+              "$verify" ;;
             *)
-              QT_QPA_PLATFORM=offscreen dbus-run-session -- ./verify.sh ;;
+              QT_QPA_PLATFORM=offscreen dbus-run-session -- "$verify" ;;
           esac
 
       - name: Run the Keyboard's sealed sessions on this KWin

@@ -5,22 +5,25 @@ For every task, read only this startup set, in order:
 1. `AGENTS.md`
 2. The suite record, kept privately in the Shuffle checkout beside this one:
    `../shuffle/docs/suite/CURRENT_STATE.md` and `../shuffle/docs/suite/SWARM.md`.
-   Its `ROADMAP-CC.md` is a frozen record, no longer the plan.
+   The maintained plan is the Shuffle Desk board linked from
+   `../shuffle/AGENTS.md`, read when ordering work; `ROADMAP-CC.md` is a frozen
+   record.
    The record's `README.md` says how it is written. When it is not checked out,
    say that the suite record was unavailable rather than inventing an order.
 
-Then run `git fetch --all` and check the `origin/claude/*` branches. Cloud sessions
-land work there, and one branch can be ahead of `main` in several Shuffle
-repositories at once. Read a newer one before planning, and reconcile it against
-what `main` holds, not against the state it forked from, before merging.
+Then run `git fetch --all` and list the task branches not yet in `main`:
+`git branch -r --no-merged origin/main`. Any agent lands unfinished work on a
+task branch, never `main`, and one can be ahead of `main` in several
+repositories at once. Read a newer one before planning, and reconcile it
+against what `main` holds, not against the state it forked from, before merging.
 
 Inspect the branch, working tree, and only the source or reference documents the
 assigned work needs; `docs/README.md` routes each subject to its document. Archived
-evidence is no longer kept in this repository; maintainers hold it privately
-for diagnosing a regression, a provenance question, or a failed candidate. For any
+evidence is kept privately, not here. For any
 card, Bento, admission, release, or Shuffle navigation task, read
-`docs/CARD-LIFECYCLE.md` before inspecting implementation, and for any input,
-`docs/INPUT.md`.
+`docs/CARD-LIFECYCLE.md` before inspecting implementation; for any input,
+`docs/INPUT.md`; and for anything a person sees, `docs/ITASCA-VISUAL-LANGUAGE.md`,
+the suite's visual language.
 
 `CLAUDE.md` routes into this same startup set.
 
@@ -90,7 +93,8 @@ subject, and `docs/README.md` routes every subject to its owner.
 
 ## Git history
 
-Commits and pull requests carry no AI-assistant credit lines or footers.
+Commits carry no AI-assistant author, committer or credit lines; the
+`Commit credit` check enforces it.
 
 Commit freely on task branches during implementation. Before opening or merging
 a pull request, clean the branch so its history reflects meaningful product or
@@ -124,7 +128,7 @@ once froze the machine. Private compositor rules are in `docs/TESTING.md`.
 
 ## Verify
 
-Run `./verify.sh` before calling any change complete, and check its exit status
+Run `tests/verify.sh` before calling any change complete, and check its exit status
 rather than a pipe's. `docs/TESTING.md` says what each further check proves and
 when a candidate is promotable.
 

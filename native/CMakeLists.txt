@@ -88,6 +88,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/EffectInput.cpp
         src/EffectEdgeSwipe.cpp
         src/EffectSentAway.cpp
+        src/EffectScreenFill.cpp
         src/EffectStackKeys.cpp
         src/EffectTouchCarry.cpp
         src/EffectRoom.cpp

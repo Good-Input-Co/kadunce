@@ -12,7 +12,7 @@ for the subject wins.
 | `../README.md` | what Kadunce is and how to install it, for users |
 | `../AGENTS.md` | the startup set, holds, writing rules, safety control and handover: the only rulebook for agents |
 | `../CLAUDE.md` | the Claude Code entry point; routes to `AGENTS.md` |
-| `../TRADEMARKS.md` | the project's names and marks, which the code licence does not cover |
+| `TRADEMARKS.md` | the project's names and marks, which the code licence does not cover |
 | `ARCHITECTURE.md` | subsystem ownership, the transfer transaction, input ownership, teardown and the invariants |
 | `CARD-LIFECYCLE.md` | who owns each window, how it is presented, and what every transition does |
 | `INPUT.md` | every input Kadunce answers and what it does |
@@ -28,7 +28,7 @@ for the subject wins.
 
 ## Keeping documentation small
 
-`tests/verify-docs.py`, run by `../verify.sh`, sets a word budget for the
+`tests/verify-docs.py`, run by `../tests/verify.sh`, sets a word budget for the
 largest documents and for all live documents together. When a budget fails,
 trim; removed text stays in Git history. Only the maintainer can agree to raise
 a budget.
