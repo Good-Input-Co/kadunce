@@ -12,6 +12,9 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
+namespace Kadunce
+{
+
 void Effect::countInput()
 {
     QString app = KWin::effects ? applicationIdentity(KWin::effects->activeWindow()) : QString();
@@ -33,3 +36,5 @@ QString Effect::inputCounts() const
     reply.insert(QStringLiteral("counts"), counts);
     return QString::fromUtf8(QJsonDocument(reply).toJson(QJsonDocument::Compact));
 }
+
+} // namespace Kadunce
