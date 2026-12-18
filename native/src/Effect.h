@@ -207,10 +207,7 @@ public Q_SLOTS:
     // outside KWin and, under a restricted-ptrace kernel, cannot read its maps;
     // KWin can always read its own. Reported as "<inode> present|deleted".
     Q_SCRIPTABLE QString loadedPluginProvenance() const;
-    Q_SCRIPTABLE QString workspaceContext() const;
-    // How many keys, clicks and touches each application received, totalled
-    // since Kadunce started (TETTEGOUCHE-CONTEXT.md § Input counts).
-    Q_SCRIPTABLE QString inputCounts() const;
+    Q_SCRIPTABLE QString workspaceContext() const; Q_SCRIPTABLE QString inputCounts() const; // keys, clicks, touches per app (EffectInputCounts.cpp)
     Q_SCRIPTABLE QString nativeCarryState() const;
     Q_SCRIPTABLE QStringList nativeMoveTrace() const { return m_nativeMoveTrace; }
     Q_SCRIPTABLE bool activateApplicationWindow(const QString &windowId); Q_SCRIPTABLE bool carryOpenedWindow(const QString &token, uint pid, const QString &appId, double grabX, double grabY); Q_SCRIPTABLE bool carryActiveWindow(const QString &token, uint pid, const QString &appId, double grabX, double grabY); Q_SCRIPTABLE bool carryCardReady(const QString &token); // a tab torn off by the mouse (EffectTouchCarry.cpp)
@@ -1400,11 +1397,7 @@ private:
     std::shared_ptr<TypedKeyboardSpy> m_typedKeyboardSpy; // shared: see m_signInGlassSpy
     void watchTypedKeyboards(); QString typedHold() const;
     void dropTypedKeyboardSpy(); void dropEdgeSwipeKeyboard();
-    void keyboardTypedOn(quintptr device, quint32 code);
-    // Counts only: never which key or where. Keyed by the focused window's
-    // application at the moment of the press.
-    void countInput();
-    QHash<QString, quint64> m_inputCounts;
+    void keyboardTypedOn(quintptr device, quint32 code); void countInput(); QHash<QString, quint64> m_inputCounts; // counts only (EffectInputCounts.cpp)
     void typedKeyboardsForgotten(const char *why);
     // Whether raiseKeyboard asked for the keys a moment ago.
     [[nodiscard]] bool keyboardJustAsked() const;
