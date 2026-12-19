@@ -20,6 +20,7 @@ void Effect::dropDrawingHolds(KWin::EffectWindow *window)
     m_roomOfferShown.remove(window);
     m_stackScrubShown.remove(window);
     m_sentAway.remove(window);
+    m_drawnDialogs.erase(window);
 }
 
 void Effect::grabPaneClosing(KWin::EffectWindow *window)

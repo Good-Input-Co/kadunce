@@ -11,6 +11,8 @@ trap 'echo "FAIL: closing sleeper runtime $LINENO" >&2' ERR
 probe() { qdbus6 org.kde.KWin /UnloadProbe "$@"; }
 client() { qdbus6 co.goodinput.UnloadClient /Client "$@"; }
 kad() { qdbus6 org.kde.KWin /Kadunce "$@"; }
+# A failed bus call prints nothing, so KWin is asked whether it still runs.
+alive() { qdbus6 org.kde.KWin /KWin org.kde.KWin.currentDesktop >/dev/null; }
 for attempt in {1..40}; do
     if qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kadunce_unload_probe; then break; fi
     sleep .1
@@ -37,9 +39,10 @@ kad workspaceContext | jq -e --arg id "$awake" '.cardStage.selectedCardId == $id
 client closeCompanion "Awake"
 sleep .5
 kad workspaceContext | jq -e --arg id "$sleeper" '.cardStage.selectedCardId == $id and .cardStage.presentation == "cardLine"'
-# The sleeping card closes while Spread draws it, the first close still fading.
+# The sleeping card closes while Spread draws it.
 client closeCompanion "Sleeper"
 sleep 1
+alive
 test -z "$(probe windowIdByCaption "Sleeper")"
 kad workspaceContext | jq -e '.cardStage.presentation == "cardLine" and .cardStage.spreadEmpty == true'
 echo 'PASS: a sleeping card closed while Spread draws it leaves Spread empty and KWin running'
@@ -56,6 +59,7 @@ sleep .8
 kad workspaceContext | jq -e --arg id "$sleeper" '.cardStage.selectedCardId == $id and .cardStage.presentation == "cardLine"'
 client closeCompanion "Sleeper"
 sleep 1
+alive
 test -z "$(probe windowIdByCaption "Sleeper")"
 kad workspaceContext | jq -e '.cardStage.spreadEmpty == true'
 echo 'PASS: a sleeping card closed in a standing Spread leaves it, and KWin running'
