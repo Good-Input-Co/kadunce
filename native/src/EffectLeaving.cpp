@@ -8,6 +8,20 @@
 namespace Kadunce
 {
 
+void Effect::dropDrawingHolds(KWin::EffectWindow *window)
+{
+    // Every hold that keeps a window drawn names the window, and lets go
+    // through it: each is given up here, as KWin is about to free the window,
+    // and none outlives it. A sleeping card closed while Spread draws it, a
+    // card closed on the offer, the ladder or on its way to the display
+    // beside are freed at once, with no closing animation to wait for.
+    m_previewRefs.remove(window);
+    m_sleepingShown.remove(window);
+    m_roomOfferShown.remove(window);
+    m_stackScrubShown.remove(window);
+    m_sentAway.remove(window);
+}
+
 void Effect::grabPaneClosing(KWin::EffectWindow *window)
 {
     // KDE's closing animation shrinks a window toward its centre; a pane's
