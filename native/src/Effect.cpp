@@ -284,7 +284,7 @@ Effect::Effect()
                 KWin::effects->addRepaint(KWin::RectF(trace->drawn.united(trace->expected)).toAlignedRect());
                 m_shadowTraces.erase(trace);
             }
-            m_previewRefs.remove(window);
+            dropDrawingHolds(window);
             m_drawnAs.remove(window); m_fillSeen.remove(window); m_fillLeft.remove(window);
             releaseHeldPicture(window);
             m_offerPictures.erase(window);
