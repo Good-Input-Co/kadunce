@@ -1,0 +1,399 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+
+// The per-display Board switch, its keys, and how Board windows are drawn.
+#include "BoardStage.h"
+
+#include "EffectInternal.h"
+
+#include <KConfigGroup>
+#include <KSharedConfig>
+
+#include <core/output.h>
+#include <effect/effecthandler.h>
+#include <opengl/glshader.h>
+#include <opengl/glshadermanager.h>
+#include <opengl/gltexture.h>
+#include <window.h>
+
+#include <QDBusConnection>
+#include <QEasingCurve>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QPainter>
+
+#include <algorithm>
+
+namespace Kadunce
+{
+namespace
+{
+const QString BoardGroup = QStringLiteral("Board");
+const QString BoardDisplaysGroup = QStringLiteral("BoardDisplays");
+
+const char *tierName(Board::Tier tier)
+{
+    switch (tier) {
+    case Board::Tier::Live: return "live";
+    case Board::Tier::Picture: return "picture";
+    case Board::Tier::Icon: return "icon";
+    case Board::Tier::Parked: return "parked";
+    }
+    return "?";
+}
+
+QRectF outputRect(const KWin::LogicalOutput *output)
+{
+    const auto g = output->geometry();
+    return QRectF(g.x(), g.y(), g.width(), g.height());
+}
+
+bool onAnyDisplay(const QRectF &frame)
+{
+    const auto screens = KWin::effects->screens();
+    return std::any_of(screens.cbegin(), screens.cend(), [&](const KWin::LogicalOutput *output) {
+        return output && outputRect(output).intersects(frame);
+    });
+}
+}
+
+BoardStage::BoardStage(Effect *effect)
+    : m_effect(effect)
+{
+    m_watcher = KConfigWatcher::create(KSharedConfig::openConfig(QStringLiteral("kaduncerc")));
+    connect(m_watcher.data(), &KConfigWatcher::configChanged, this, [this](const KConfigGroup &group) {
+        if (group.name() == BoardGroup || group.name() == BoardDisplaysGroup) reload();
+    });
+    connect(KWin::effects, &KWin::EffectsHandler::screenAdded, this, [this] { reload(); });
+    connect(KWin::effects, &KWin::EffectsHandler::screenRemoved, this, [this] { reload(); });
+    m_frames.setInterval(16);
+    connect(&m_frames, &QTimer::timeout, this, &BoardStage::tick);
+    if (!QDBusConnection::sessionBus().registerObject(QStringLiteral("/Kadunce/Board"), this,
+            QDBusConnection::ExportScriptableSlots)) {
+        qWarning() << "Kadunce" << Revision << "could not publish the Board interface";
+    }
+    // Read once the effect has its stages.
+    QTimer::singleShot(0, this, [this] { reload(); });
+}
+
+BoardStage::~BoardStage()
+{
+    QDBusConnection::sessionBus().unregisterObject(QStringLiteral("/Kadunce/Board"));
+}
+
+QString BoardStage::refusal(const KWin::LogicalOutput *output) const
+{
+    if (!output) return QStringLiteral("no such display");
+    if (output->name().startsWith(QStringLiteral("eDP"))) return QStringLiteral("refused: built-in panel");
+    if (output->name() == m_effect->m_cardOutputName) return QStringLiteral("refused: primary card display");
+    return QString();
+}
+
+bool BoardStage::isOn(const KWin::LogicalOutput *output) const
+{
+    return output && m_onNow.contains(output->name()) && refusal(output).isEmpty();
+}
+
+void BoardStage::reload()
+{
+    const KSharedConfigPtr config = KSharedConfig::openConfig(QStringLiteral("kaduncerc"));
+    config->reparseConfiguration();
+    const KConfigGroup group = config->group(BoardGroup);
+    const KConfigGroup displays = config->group(BoardDisplaysGroup);
+    m_switchedOn.clear();
+    for (const QString &name : group.keyList())
+        if (group.readEntry(name, false)) m_switchedOn.insert(name, displays.readEntry(name, QString()));
+    QSet<QString> now;
+    for (const KWin::LogicalOutput *output : KWin::effects->screens()) {
+        if (!output) continue;
+        bool on = m_switchedOn.contains(output->name());
+        if (!on && !output->uuid().isEmpty())
+            for (const QString &identity : std::as_const(m_switchedOn)) on = on || identity == output->uuid();
+        if (on && !refusal(output).isEmpty()) {
+            qInfo() << "Kadunce" << Revision << "Board stays off on" << output->name() << ":" << refusal(output);
+            on = false;
+        }
+        if (on) now.insert(output->name());
+    }
+    const QSet<QString> was = m_onNow;
+    m_onNow = now;
+    for (const QString &name : now - was) {
+        qInfo() << "Kadunce" << Revision << "Board on for" << name;
+        if (m_effect->m_desktopStage) m_effect->m_desktopStage->boardSwitched(name, true);
+    }
+    for (const QString &name : was - now) {
+        qInfo() << "Kadunce" << Revision << "Board off for" << name;
+        if (m_effect->m_desktopStage) m_effect->m_desktopStage->boardSwitched(name, false);
+    }
+}
+
+bool BoardStage::board(const QString &output) const
+{
+    return m_onNow.contains(output);
+}
+
+QString BoardStage::setBoard(const QString &outputName, bool on)
+{
+    KWin::LogicalOutput *output = KWin::effects->findScreen(outputName);
+    if (output && output->name() != outputName) output = nullptr;
+    if (on) {
+        if (const QString refused = refusal(output); !refused.isEmpty()) return refused;
+    }
+    const KSharedConfigPtr config = KSharedConfig::openConfig(QStringLiteral("kaduncerc"));
+    KConfigGroup group = config->group(BoardGroup);
+    KConfigGroup displays = config->group(BoardDisplaysGroup);
+    if (on) {
+        group.writeEntry(outputName, true);
+        if (output && !output->uuid().isEmpty()) displays.writeEntry(outputName, output->uuid());
+    } else {
+        group.deleteEntry(outputName);
+        displays.deleteEntry(outputName);
+    }
+    config->sync();
+    reload();
+    return on ? QStringLiteral("on") : QStringLiteral("off");
+}
+
+bool BoardStage::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat)
+{
+    const Qt::KeyboardModifiers wanted = Qt::MetaModifier | Qt::AltModifier;
+    if ((modifiers & (wanted | Qt::ControlModifier | Qt::ShiftModifier)) != wanted || m_onNow.isEmpty()) return false;
+    std::optional<BoardStep> step;
+    if (key == Qt::Key_Up) step = BoardStep::In;
+    else if (key == Qt::Key_Down) step = BoardStep::Out;
+    else if (key == Qt::Key_Left) step = BoardStep::Back;
+    else if (key == Qt::Key_Return || key == Qt::Key_Enter) step = BoardStep::Alone;
+    if (!step) return false;
+    if (repeat) return true;
+    qInfo() << "Kadunce" << Revision << "Board key Meta+Alt+" << key;
+    if (m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardStep(*step, KWin::effects->cursorPos());
+    return true;
+}
+
+bool BoardStage::step(const QString &which)
+{
+    static const QHash<QString, BoardStep> steps{{QStringLiteral("in"), BoardStep::In},
+        {QStringLiteral("out"), BoardStep::Out}, {QStringLiteral("back"), BoardStep::Back},
+        {QStringLiteral("alone"), BoardStep::Alone}};
+    if (!steps.contains(which) || !m_effect->m_desktopStage) return false;
+    return m_effect->m_desktopStage->boardStep(steps.value(which), KWin::effects->cursorPos());
+}
+
+QRectF BoardStage::drawnNow(const Drawn &drawn) const
+{
+    if (!travelling(drawn)) return drawn.to;
+    const double t = QEasingCurve(QEasingCurve::OutCubic)
+                         .valueForProgress(std::clamp(double(drawn.clock.elapsed()) / travelDuration(), 0.0, 1.0));
+    return QRectF(drawn.from.topLeft() + (drawn.to.topLeft() - drawn.from.topLeft()) * t,
+                  drawn.from.size() + (drawn.to.size() - drawn.from.size()) * t);
+}
+
+bool BoardStage::travelling(const Drawn &drawn) const
+{
+    return drawn.clock.isValid() && drawn.clock.elapsed() < travelDuration() && drawn.from != drawn.to;
+}
+
+void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, bool settleAfter)
+{
+    for (const BoardDrawn &next : drawn) {
+        KWin::EffectWindow *window = next.window.data();
+        if (!window || window->isDeleted()) continue;
+        auto found = m_drawn.find(window);
+        QRectF from;
+        if (found != m_drawn.end()) {
+            from = found->tier == Board::Tier::Parked ? next.screen : drawnNow(*found);
+        } else {
+            from = QRectF(window->frameGeometry());
+            if (!onAnyDisplay(from)) from = next.screen;
+        }
+        Drawn entry = found != m_drawn.end() ? *found : Drawn{};
+        entry.window = window;
+        entry.output = output;
+        entry.tier = next.tier;
+        entry.from = from;
+        entry.to = next.screen;
+        if (next.frame != entry.frame) {
+            if (!entry.frame.isNull() && next.frame.size() != entry.frame.size()
+                && next.frame.size() != QRectF(window->frameGeometry()).size()) {
+                QElapsedTimer since;
+                since.start();
+                entry.resizing = since;
+            }
+            entry.frame = next.frame;
+        }
+        entry.clock.start();
+        m_drawn.insert(window, entry);
+        watch(window);
+    }
+    if (settleAfter) {
+        QTimer *&timer = m_settles[output];
+        if (!timer) {
+            timer = new QTimer(this);
+            timer->setSingleShot(true);
+            connect(timer, &QTimer::timeout, this, [this, output] {
+                if (m_effect->m_desktopStage) m_effect->m_desktopStage->boardSettle(output);
+            });
+        }
+        timer->start(travelDuration() + 16);
+    }
+    m_frames.start();
+    KWin::effects->addRepaintFull();
+}
+
+void BoardStage::watch(KWin::EffectWindow *window)
+{
+    if (m_watched.contains(window)) return;
+    m_watched.insert(window);
+    const QPointer<KWin::EffectWindow> guarded(window);
+    connect(window, &KWin::EffectWindow::windowFrameGeometryChanged, this, [this, guarded] {
+        if (guarded) frameChanged(guarded.data());
+    });
+    connect(window, &QObject::destroyed, this, [this, window] {
+        m_watched.remove(window);
+        m_drawn.remove(window);
+        m_icons.remove(window);
+    });
+}
+
+void BoardStage::frameChanged(KWin::EffectWindow *window)
+{
+    auto found = m_drawn.find(window);
+    if (found == m_drawn.end() || !window->window()) return;
+    const QRectF frame(window->frameGeometry());
+    if (found->tier == Board::Tier::Parked && onAnyDisplay(frame)) {
+        // Something other than the Board moved a parked window onto a
+        // display: it goes back where it was parked.
+        qWarning() << "Kadunce" << Revision << "Board parked" << logNameOf(window) << "was moved to" << frame
+                   << "; parked again at" << found->frame;
+        window->window()->moveResize(KWin::RectF(found->frame));
+        return;
+    }
+    if (found->resizing && frame.size() == found->frame.size()) {
+        qInfo().nospace() << "Kadunce " << Revision << " Board " << logNameOf(window) << " drew its new size "
+                          << frame.size() << " " << found->resizing->elapsed() << " ms after it was asked";
+        found->resizing.reset();
+    }
+    KWin::effects->addRepaintFull();
+}
+
+void BoardStage::tick()
+{
+    const bool moving = std::any_of(m_drawn.cbegin(), m_drawn.cend(), [this](const Drawn &d) { return travelling(d); });
+    KWin::effects->addRepaintFull();
+    if (!moving) m_frames.stop();
+}
+
+void BoardStage::forget(KWin::EffectWindow *window)
+{
+    m_drawn.remove(window);
+    m_icons.remove(window);
+    KWin::effects->addRepaintFull();
+}
+
+bool BoardStage::holds(const KWin::EffectWindow *window) const
+{
+    return m_drawn.contains(window);
+}
+
+bool BoardStage::parked(const KWin::EffectWindow *window) const
+{
+    const auto found = m_drawn.constFind(window);
+    return found != m_drawn.cend() && found->tier == Board::Tier::Parked;
+}
+
+bool BoardStage::transforms(const KWin::EffectWindow *window) const
+{
+    const auto found = m_drawn.constFind(window);
+    if (found == m_drawn.cend()) return false;
+    return found->tier != Board::Tier::Live || travelling(*found) || QRectF(window->frameGeometry()) != found->to;
+}
+
+std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarget,
+                                            const KWin::RenderViewport &viewport, KWin::EffectWindow *window,
+                                            int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data)
+{
+    const auto found = m_drawn.constFind(window);
+    if (found == m_drawn.cend() || !window->window()) return std::nullopt;
+    // A Board window is drawn on its own display only.
+    if (m_effect->m_paintingOutput && m_effect->m_paintingOutput->name() != found->output) return true;
+    QRectF box = drawnNow(*found);
+    if (found->tier == Board::Tier::Parked && !travelling(*found)) return true;
+    if (found->tier == Board::Tier::Icon && !travelling(*found)) {
+        drawIcon(renderTarget, viewport, window, box);
+        return true;
+    }
+    const QRectF frame(window->frameGeometry());
+    if (frame.width() <= 0.0 || frame.height() <= 0.0) return true;
+    if (box == frame) return std::nullopt;
+    // The window's whole frame is fitted into its box. A picture keeps its
+    // window's shape, centred in its place.
+    double sx = box.width() / frame.width();
+    double sy = box.height() / frame.height();
+    if (found->tier == Board::Tier::Picture) {
+        sx = sy = std::min(sx, sy);
+        box = QRectF(box.center() - QPointF(frame.width() * sx, frame.height() * sy) / 2.0,
+                     QSizeF(frame.width() * sx, frame.height() * sy));
+    }
+    data.setXScale(data.xScale() * sx);
+    data.setYScale(data.yScale() * sy);
+    data.setXTranslation(data.xTranslation() + box.x() - frame.x());
+    data.setYTranslation(data.yTranslation() + box.y() - frame.y());
+    return KWin::effects->paintWindow(renderTarget, viewport, window, mask | KWin::Effect::PAINT_WINDOW_TRANSFORMED,
+                                      deviceRegion, data);
+}
+
+void BoardStage::drawIcon(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                          KWin::EffectWindow *window, const QRectF &box)
+{
+    constexpr int Side = 160;
+    auto &texture = m_icons[window];
+    if (!texture) {
+        QImage image(Side, Side, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QPainter painter(&image);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(255, 255, 255, 40));
+        painter.drawRoundedRect(image.rect(), 24, 24);
+        const QPixmap icon = window->icon().pixmap(96, 96);
+        painter.drawPixmap((Side - icon.width()) / 2, (Side - icon.height()) / 2, icon);
+        painter.end();
+        texture = std::shared_ptr<KWin::GLTexture>(KWin::GLTexture::upload(image).release());
+    }
+    if (!texture) return;
+    const double side = std::max(24.0, std::min({box.width(), box.height(), double(Side)}));
+    KWin::ShaderBinder binder(KWin::ShaderTrait::MapTexture);
+    auto *shader = KWin::ShaderManager::instance()->getBoundShader();
+    auto matrix = viewport.projectionMatrix();
+    matrix.scale(viewport.scale(), viewport.scale());
+    matrix.translate(box.center().x() - side / 2.0, box.center().y() - side / 2.0);
+    shader->setUniform(KWin::GLShader::Mat4Uniform::ModelViewProjectionMatrix, matrix);
+    shader->setColorspaceUniforms(KWin::ColorDescription::sRGB, renderTarget.colorDescription(),
+                                  KWin::RenderingIntent::Perceptual);
+    const bool blended = glIsEnabled(GL_BLEND);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    texture->bind();
+    texture->render(QSizeF(side, side));
+    texture->unbind();
+    if (!blended) glDisable(GL_BLEND);
+}
+
+QString BoardStage::boardState() const
+{
+    QJsonArray out;
+    for (const Drawn &drawn : m_drawn) {
+        if (!drawn.window) continue;
+        const QRectF frame(drawn.window->frameGeometry());
+        const QRectF now = drawnNow(drawn);
+        out.append(QJsonObject{{QStringLiteral("window"), logNameOf(drawn.window)},
+            {QStringLiteral("output"), drawn.output},
+            {QStringLiteral("screenOutput"), drawn.window->screen() ? drawn.window->screen()->name() : QString()},
+            {QStringLiteral("tier"), QString::fromLatin1(tierName(drawn.tier))},
+            {QStringLiteral("drawn"), QJsonArray{now.x(), now.y(), now.width(), now.height()}},
+            {QStringLiteral("frame"), QJsonArray{frame.x(), frame.y(), frame.width(), frame.height()}},
+            {QStringLiteral("active"), KWin::effects->activeWindow() == drawn.window}});
+    }
+    return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
+}
+}

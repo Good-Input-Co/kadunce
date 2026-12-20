@@ -677,6 +677,7 @@ void DesktopStageController::removeWindow(KWin::EffectWindow *window,
     if (source == m_sessions.end()) {
         return;
     }
+    if (boardRemoved(sourceKey, window)) return;
     if (source->snapshots.isEmpty()) {
         // §11, Connected: a placed card was the layout's last pane, so the
         // display no longer presents one.

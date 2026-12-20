@@ -687,6 +687,7 @@ bool Effect::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat, co
     if (KWin::waylandServer() && KWin::waylandServer()->isKeyboardShortcutsInhibited()) return false;
     const QString stage = keyStageKey();
     SessionScope scope(this, m_scopedSession, stage);
+    if (m_board && m_board->answerKey(key, modifiers, repeat)) return true;
     KeyContext context;
     context.table = true;
     context.cardsShown = m_cardsShownForKeys.value(m_scopedKey);

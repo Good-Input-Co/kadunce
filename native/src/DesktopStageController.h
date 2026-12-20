@@ -6,6 +6,7 @@
 #pragma once
 
 #include "BentoLayout.h"
+#include "BoardCamera.h"
 #include "BentoSidePlacement.h"
 #include "LoneCardPlace.h"
 #include "NaturalSize.h"
@@ -36,6 +37,8 @@ class LogicalOutput;
 
 namespace Kadunce
 {
+class BoardStage;
+enum class BoardStep;
 
 // Cross-stage operations stay explicit. Desktop Stage owns physical monitor
 // composition; its host owns tablet admission and product-wide window rules.
@@ -108,6 +111,8 @@ public:
     // The display no longer has a Bento layout. Whatever else owns windows on
     // it can no longer be presenting one behind these panes.
     virtual void retireOutputFromDesktopStage(KWin::LogicalOutput *) {}
+    // The per-display Board switch and drawing (BoardStage.h); none in a host without it.
+    [[nodiscard]] virtual BoardStage *boardStage() const { return nullptr; }
     virtual QRectF bentoPresentationRect(KWin::EffectWindow *window) const {
         return window && !window->isMinimized() ? QRectF(window->frameGeometry()) : QRectF{};
     }
@@ -766,6 +771,35 @@ private:
     QSet<const KWin::EffectWindow *> m_paneLooks;
     void settlePaneInPlace(const QPointer<KWin::EffectWindow> &window);
     QElapsedTimer m_paneClock;
+
+public:
+    // The Board (DesktopStageBoard.cpp): on a display whose switch is on,
+    // windows take places on a Board instead of Bento's layouts.
+    bool boardStep(BoardStep step, QPointF at);
+    void boardSwitched(const QString &outputName, bool on);
+    void boardSettle(const QString &outputName);
+
+private:
+    struct BoardOnDisplay {
+        Board::Layout layout;
+        Board::Camera camera;
+        QHash<Board::WindowId, QPointer<KWin::EffectWindow>> windows;
+        QElapsedTimer opened;
+    };
+    QHash<QString, BoardOnDisplay> m_boards;
+    QHash<const KWin::EffectWindow *, Board::WindowId> m_boardIds;
+    Board::WindowId m_nextBoardWindow = 1;
+    QSet<QString> m_boardLogged;
+    [[nodiscard]] bool isBoardSession(const Session &session) const;
+    Board::WindowId boardId(KWin::EffectWindow *window);
+    BoardOnDisplay &openBoard(const QString &key);
+    bool boardAdmits(KWin::EffectWindow *window);
+    bool boardRemoved(const QString &key, KWin::EffectWindow *window);
+    bool boardMinimizedChanged(KWin::EffectWindow *window);
+    bool boardKeeps(Session &session, const char *path);
+    [[nodiscard]] bool boardHoldsRailAt(QPointF position);
+    bool applyBoard(Session &session, bool activate, KWin::EffectWindow *focus, bool geometryNow = true);
+    void saveBoard(const QString &key) const;
 };
 
 } // namespace Kadunce

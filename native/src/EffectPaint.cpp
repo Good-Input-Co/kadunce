@@ -91,7 +91,6 @@ bool paintPointerAbove(const KWin::RenderTarget &renderTarget, const KWin::Rende
             [](KWin::Item *) { return false; });
     });
 }
-
 // Card backing and vacant seam share one rigid transform and neutral material.
 void paintCardSurface(KWin::GLShader *shader, const KWin::RenderTarget &renderTarget,
     const KWin::RenderViewport &viewport, const KWin::Region &clip,
@@ -138,7 +137,6 @@ void paintCardSurface(KWin::GLShader *shader, const KWin::RenderTarget &renderTa
     glBlendFuncSeparate(sr, dr, sa, da);
     if (!blended) glDisable(GL_BLEND);
 }
-
 KWin::Region roundedClip(const KWin::Rect &rect, double radius)
 {
     QPainterPath path;
@@ -481,6 +479,7 @@ void Effect::prePaintWindow(KWin::RenderView *view,
         || m_roomOfferShown.contains(window) || stackJoinShrink(window) || stackJoinFan(window)) {
         data.setTransformed(); data.setTranslucent();
     }
+    if (m_board && m_board->transforms(window)) { data.setTransformed(); data.setTranslucent(); }
     // Left undrawn, so it must not hide what is under it from the scene.
     if (m_previewDesktop ? hiddenByDesktopPreview(window) : hiddenOnOtherDesktop(window)) data.setTranslucent();
     // Left undrawn while Spread draws its notes on the card.
@@ -1541,6 +1540,7 @@ PaintResult Effect::paintWindow(const KWin::RenderTarget &renderTarget,
     // a window opened into a layout until it has drawn its pane.
     if (steppingInUnseen(window) || openingUnseen(window)) return paintResult(true);
     if (const auto card = paintOpeningCard(renderTarget, viewport, window, mask, deviceRegion, data)) return paintResult(*card);
+    if (const auto board = m_board && !m_previewDesktop ? m_board->paintWindow(renderTarget, viewport, window, mask, deviceRegion, data) : std::nullopt) return paintResult(*board);
     // A previewed desktop is drawn as it stands, with nothing of the current desktop's presentation over or under it.
     if (m_previewDesktop) {
         if (!hiddenByDesktopPreview(window))

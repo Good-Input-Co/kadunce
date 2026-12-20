@@ -157,6 +157,7 @@ bool DesktopStageController::reflowSession(Session &session,
                                 bool invalidateApplication,
                                 QList<QPointer<KWin::EffectWindow>> *evicted)
 {
+    if (isBoardSession(session)) return boardKeeps(session, "reflowSession");
     if (invalidateApplication) m_applicationGuard.invalidate();
     return planSession(session, preferred, requirePreferred, evicted);
 }
@@ -931,7 +932,7 @@ bool DesktopStageController::layoutEndsIntoCards(const Session &session) const
 
 void DesktopStageController::endLayoutIntoCardOwnership(const QString &key)
 {
-    if (m_restoring) return;
+    if (m_restoring || m_boards.contains(key)) return;
     if (m_interactionWindow || m_railDrag) {
         m_heldDepartures.insert(key);
         return;
@@ -1046,6 +1047,7 @@ bool DesktopStageController::shedUnshowable(const QString &key, Session probe,
 bool DesktopStageController::applySession(Session &session, bool activateLead,
                                           KWin::EffectWindow *focus)
 {
+    if (isBoardSession(session)) return applyBoard(session, activateLead, focus);
     if (session.participationDirty) {
         // §7's participation change is settled by whoever observed it, because
         // it can owe an eviction and this is already committed to placing
@@ -1310,6 +1312,7 @@ bool DesktopStageController::replacePaneShortOfPlace(KWin::EffectWindow *window)
 
 bool DesktopStageController::sessionGeometryMatches(const Session &session, bool shortOfPlace) const
 {
+    if (isBoardSession(session)) return true;
     auto *output = outputForKey(session.outputName);
     if (!output || session.windows.size() != static_cast<int>(session.rects.size())) return false;
     const auto area = stageArea(output);

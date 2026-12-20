@@ -797,7 +797,6 @@ private:
     // Whether the session may be ending, so that no workspace emptied while
     // it signs out is tidied away (SessionEndHold.h).
     SessionEndHold m_sessionHold;
-
     // Workspace memory (WorkspaceMemory.h): this sign-in's record and the one
     // offered from the last, in the person's data folder; written every
     // minute and once more as the session ends, before cards are given back.
@@ -1486,6 +1485,7 @@ private:
     int m_scopeDepth = 0;
     QString m_inUseKey;
     DesktopStageController *m_desktopStage = nullptr;
+    BoardStage *boardStage() const override { return m_board.get(); } std::unique_ptr<BoardStage> m_board; friend class BoardStage;
     CardStageController *m_cardStage = nullptr;
     KWin::LogicalOutput *m_paintingOutput = nullptr;
     bool m_continueRepaint = false;

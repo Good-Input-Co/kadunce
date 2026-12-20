@@ -16,6 +16,7 @@ bool DesktopStageController::handleWindowAdded(KWin::EffectWindow *window)
     if (!window || !m_host->isManagedWindowForDesktopStage(window)) {
         return false;
     }
+    if (boardAdmits(window)) return true;
     Session *session = sessionForOutput(window->screen());
     if (!session) {
         return false;
@@ -115,6 +116,7 @@ void DesktopStageController::releaseWindow(KWin::EffectWindow *window)
 void DesktopStageController::handleWindowMinimizedChanged(KWin::EffectWindow *window)
 {
     if (m_restoring || m_parking || !window || !window->window()) return;
+    if (boardMinimizedChanged(window)) return;
     QString key;
     std::optional<RestoreSnapshot> picked;
     for (auto it = m_sessions.begin(); it != m_sessions.end(); ++it) {

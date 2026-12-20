@@ -7,6 +7,7 @@
 // the hosts those stages call back through, and the helpers more than one of the
 // files needs. Not for the stages.
 #include "Effect.h"
+#include "BoardStage.h"
 #include "EffectShared.h"
 #include "LogName.h"
 #include "MotionTime.h"
@@ -489,6 +490,7 @@ public:
         SessionScope scope(m_effect, m_session, on(output));
         return layouts().allowsDesktopStageOnOutput(output);
     }
+    BoardStage *boardStage() const override { return m_effect->m_board.get(); }
     bool isManagedWindowForDesktopStage(const KWin::EffectWindow *window) const override
     {
         SessionScope scope(m_effect, m_session);

@@ -5,6 +5,7 @@
 
 #include <KLocalizedString>
 #include "EffectInternal.h"
+#include "BoardStage.h"
 #include "OpenedFromWatch.h"
 
 namespace Kadunce
@@ -169,14 +170,11 @@ void main(void)
 )GLSL";
 
 constexpr auto FanApertureFragmentShader = R"GLSL(#version 140
-
 in vec2 texcoord0;
 in vec2 cardPoint;
 out vec4 fragColor;
-
 #include "colormanagement.glsl"
 #include "saturation.glsl"
-
 uniform sampler2D sampler;
 uniform vec4 modulation;
 uniform vec2 apertureSize;
@@ -822,6 +820,7 @@ Effect::Effect()
         qWarning() << "Kadunce" << Revision
                    << "could not publish the workspace context interface";
     }
+    m_board = std::make_unique<BoardStage>(this);
     // Before any window of this sign-in arrives, so the first one opened by
     // hand starts the gathering of apps opened together.
     startWorkspaceMemory();
@@ -1005,6 +1004,7 @@ Effect::~Effect()
     }
     QDBusConnection::sessionBus().unregisterObject(
         QStringLiteral("/Kadunce"));
+    m_board.reset();
     if (m_overviewHeld) {
         // Overview comes back as Kadunce stops, unless the person turned it
         // off. It loads after this effect has gone.

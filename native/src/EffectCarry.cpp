@@ -111,7 +111,7 @@ void Effect::handleWindowOutputChanged()
 {
     auto *client = qobject_cast<KWin::Window *>(sender());
     const QPointer<KWin::EffectWindow> window = client ? client->effectWindow() : nullptr;
-    if (!window) return;
+    if (!window || (m_board && m_board->parked(window))) return;
     // The window learns how large it may grow on the display it is on now, and
     // a pane it fell short of there is asked for again within those bounds.
     if (sendDisplayBounds(client, client->moveResizeOutput()) && m_desktopStage->managesWindow(window))

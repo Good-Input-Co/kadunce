@@ -384,7 +384,7 @@ bool DesktopStageController::railValid() const
 
 bool DesktopStageController::beginRail(QPointF position)
 {
-    if (m_railDrag) return false;
+    if (m_railDrag || boardHoldsRailAt(position)) return false;
     for (const auto &rail : grabRails()) {
         // Claim the entire shared divider at down, before Plasma sees a hold.
         // The centered pill is feedback, not the extent of the input target.
