@@ -1866,7 +1866,8 @@ OwnFill paneFillOf(const KWin::Window *client)
 void DesktopStageController::keepPaneInPlace(KWin::EffectWindow *window)
 {
     if (!window) return;
-    if (window->isDeleted() || !window->window() || outputHoldingPane(window).isEmpty()) {
+    if (window->isDeleted() || !window->window() || outputHoldingPane(window).isEmpty()
+        || m_boards.contains(outputHoldingPane(window))) {
         m_paneHolds.remove(window);
         return;
     }

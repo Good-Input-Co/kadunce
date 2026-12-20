@@ -216,8 +216,7 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
         entry.from = from;
         entry.to = next.screen;
         if (next.frame != entry.frame) {
-            if (!entry.frame.isNull() && next.frame.size() != entry.frame.size()
-                && next.frame.size() != QRectF(window->frameGeometry()).size()) {
+            if (next.frame.size() != QRectF(window->frameGeometry()).size()) {
                 QElapsedTimer since;
                 since.start();
                 entry.resizing = since;
