@@ -1,0 +1,479 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+#pragma once
+
+#include <QHash>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QList>
+#include <QRectF>
+#include <QSizeF>
+#include <QString>
+
+#include <algorithm>
+#include <cmath>
+#include <optional>
+
+namespace Kadunce::Board
+{
+// A Board is one display's arrangement on one workspace: a tree whose leaves
+// are places, each holding one window, and whose inner nodes are nests that
+// set their children side by side or one above another. The Board says where
+// windows go and owns none of them. It never removes a window to make room:
+// every place keeps its share whatever its window's minimum size, and a
+// window whose place is smaller than its minimum is drawn smaller than it is
+// (BoardCamera.h), so no arrival or minimum ever moves a neighbour.
+
+using WindowId = quint64;
+using NodeId = int;
+
+inline constexpr NodeId NoNode = -1;
+inline constexpr WindowId NoWindow = 0;
+
+enum class Axis {
+    Across, // children side by side, left to right
+    Down, // children one above another, top to bottom
+};
+
+struct Node {
+    NodeId id = NoNode;
+    NodeId parent = NoNode;
+    // A place holds a window; a nest holds children.
+    bool isPlace = true;
+    // Place: the window, or NoWindow while a restored place waits for it.
+    WindowId window = NoWindow;
+    QSizeF minimum;
+    QString app;
+    QString title;
+    // Nest.
+    Axis axis = Axis::Across;
+    QList<NodeId> children;
+    // Each child's share of the nest along its axis; they add up to 1.
+    QList<double> weights;
+};
+
+// A window arriving on the Board: its smallest usable size, and what a
+// restored Board recognises it by.
+struct Arrival {
+    WindowId window = NoWindow;
+    QSizeF minimum;
+    QString app;
+    QString title;
+};
+
+// Where a window's place lies on the Board, in the Board's own coordinates,
+// which are the display's work area when the camera frames the whole Board.
+struct Slot {
+    WindowId window = NoWindow;
+    NodeId place = NoNode;
+    QRectF rect;
+    QSizeF minimum;
+};
+
+class Layout
+{
+public:
+    explicit Layout(QRectF area = QRectF(), double gap = 8.0)
+        : m_area(area)
+        , m_gap(gap)
+    {
+    }
+
+    void setArea(QRectF area) { m_area = area; }
+    [[nodiscard]] QRectF area() const { return m_area; }
+    [[nodiscard]] double gap() const { return m_gap; }
+    [[nodiscard]] NodeId root() const { return m_root; }
+    [[nodiscard]] bool isEmpty() const { return m_root == NoNode; }
+    [[nodiscard]] const Node *node(NodeId id) const
+    {
+        const auto it = m_nodes.constFind(id);
+        return it == m_nodes.cend() ? nullptr : &*it;
+    }
+    [[nodiscard]] NodeId placeOf(WindowId window) const
+    {
+        if (window == NoWindow) return NoNode;
+        for (const Node &n : m_nodes) {
+            if (n.isPlace && n.window == window) return n.id;
+        }
+        return NoNode;
+    }
+    [[nodiscard]] bool contains(WindowId window) const { return placeOf(window) != NoNode; }
+
+    // Places in reading order: depth first, each nest's children in order.
+    [[nodiscard]] QList<NodeId> places(NodeId from = NoNode) const
+    {
+        QList<NodeId> out;
+        collectPlaces(from == NoNode ? m_root : from, out);
+        return out;
+    }
+    [[nodiscard]] QList<WindowId> windows() const
+    {
+        QList<WindowId> out;
+        for (NodeId id : places()) {
+            if (const Node *n = node(id); n && n->window != NoWindow) out.append(n->window);
+        }
+        return out;
+    }
+
+    // A window arrives. It splits the place of `inUse` when that window is on
+    // this Board; otherwise the last place under `inView` (the camera's
+    // framed node), otherwise the last place on the Board. The split runs
+    // along the place's longer side, and the newcomer takes the right or
+    // lower half. No other place moves. A place a restored Board kept for
+    // this window's app takes it in instead. Returns the window's place.
+    NodeId add(const Arrival &arrival, WindowId inUse = NoWindow, NodeId inView = NoNode)
+    {
+        if (arrival.window == NoWindow) return NoNode;
+        if (const NodeId existing = placeOf(arrival.window); existing != NoNode) return existing;
+        if (const NodeId kept = reclaim(arrival); kept != NoNode) return kept;
+        const NodeId place = newPlace(arrival);
+        if (m_root == NoNode) {
+            m_root = place;
+            return place;
+        }
+        NodeId target = placeOf(inUse);
+        if (target == NoNode && inView != NoNode && m_nodes.contains(inView)) {
+            const QList<NodeId> under = places(inView);
+            if (!under.isEmpty()) target = under.last();
+        }
+        if (target == NoNode) target = places().last();
+        QRectF at = rectOf(target);
+        if (at.isEmpty()) at = m_area;
+        const Axis axis = at.height() > at.width() ? Axis::Down : Axis::Across;
+        splitBeside(target, place, axis);
+        return place;
+    }
+
+    // A window leaves. Its space goes to the child of its nest before it, or
+    // after it when it was first, so a window that opens and closes again
+    // leaves the Board as it was. A nest left with one child folds into its
+    // own parent. Nothing else moves.
+    bool remove(WindowId window)
+    {
+        const NodeId place = placeOf(window);
+        if (place == NoNode) return false;
+        removeNode(place);
+        return true;
+    }
+
+    // A window's title or minimum size changed; a saved Board keeps the latest.
+    void update(WindowId window, const QString &title, QSizeF minimum)
+    {
+        const NodeId place = placeOf(window);
+        if (place == NoNode) return;
+        m_nodes[place].title = title;
+        m_nodes[place].minimum = minimum;
+    }
+
+    // The node that now stands where `id` stood: itself while it is on the
+    // Board; the child a folded nest gave its place to; the nest a joining
+    // nest merged into; the nest a removed node left. NoNode once nothing does.
+    [[nodiscard]] NodeId resolve(NodeId id) const
+    {
+        for (int hops = 0; id != NoNode && !m_nodes.contains(id) && hops < 64; ++hops) id = m_movedTo.value(id, NoNode);
+        return m_nodes.contains(id) ? id : NoNode;
+    }
+
+    // Places a restored Board kept for windows that have not come back.
+    [[nodiscard]] QList<NodeId> waitingPlaces() const
+    {
+        QList<NodeId> out;
+        for (NodeId id : places()) {
+            if (node(id)->window == NoWindow) out.append(id);
+        }
+        return out;
+    }
+    // Gives every place still waiting to its neighbours.
+    void forgetWaiting()
+    {
+        for (NodeId id : waitingPlaces()) removeNode(id);
+    }
+
+    // A node's rectangle on the Board, as `rects()` lays it out.
+    [[nodiscard]] QRectF rectOf(NodeId id) const { return rects().value(id); }
+
+    // Each node's rectangle on the Board: every nest shares its own
+    // rectangle among its children by their shares.
+    [[nodiscard]] QHash<NodeId, QRectF> rects() const
+    {
+        QHash<NodeId, QRectF> out;
+        if (m_root != NoNode) layoutNode(m_root, m_area, out);
+        return out;
+    }
+
+    // Every place holding a window, at its rectangle less half a gap on each
+    // side, so neighbours sit one gap apart and the Board's edge half a gap in.
+    [[nodiscard]] QList<Slot> placed() const
+    {
+        QList<Slot> out;
+        const auto all = rects();
+        for (NodeId id : places()) {
+            const Node *n = node(id);
+            if (n->window == NoWindow) continue;
+            const QRectF r = all.value(id);
+            // A place thinner than the gap keeps half its own extent.
+            const double dx = std::min(m_gap / 2.0, r.width() / 4.0);
+            const double dy = std::min(m_gap / 2.0, r.height() / 4.0);
+            out.append(Slot{n->window, id, r.adjusted(dx, dy, -dx, -dy), n->minimum});
+        }
+        return out;
+    }
+
+    // The deepest node under `point`, or NoNode.
+    [[nodiscard]] NodeId nodeAt(QPointF point, NodeId within = NoNode) const
+    {
+        const auto all = rects();
+        NodeId at = within == NoNode ? m_root : within;
+        if (at == NoNode || !all.value(at).contains(point)) return NoNode;
+        for (;;) {
+            const Node *n = node(at);
+            if (n->isPlace) return at;
+            NodeId next = NoNode;
+            for (NodeId child : n->children) {
+                if (all.value(child).contains(point)) {
+                    next = child;
+                    break;
+                }
+            }
+            if (next == NoNode) return at;
+            at = next;
+        }
+    }
+
+    // The Board's shape and what each place held, so a later session can
+    // rebuild it and windows can reclaim their places by app and title.
+    [[nodiscard]] QJsonObject save() const
+    {
+        QJsonObject out;
+        if (m_root != NoNode) out.insert(QStringLiteral("root"), saveNode(m_root));
+        return out;
+    }
+    // Rebuilds a saved Board with every place waiting for its window.
+    void restore(const QJsonObject &saved)
+    {
+        m_nodes.clear();
+        m_movedTo.clear();
+        m_root = NoNode;
+        const QJsonValue root = saved.value(QStringLiteral("root"));
+        if (root.isObject()) m_root = restoreNode(root.toObject(), NoNode);
+    }
+
+private:
+    void collectPlaces(NodeId id, QList<NodeId> &out) const
+    {
+        const Node *n = node(id);
+        if (!n) return;
+        if (n->isPlace) {
+            out.append(id);
+            return;
+        }
+        for (NodeId child : n->children) collectPlaces(child, out);
+    }
+
+    NodeId newPlace(const Arrival &arrival)
+    {
+        Node n;
+        n.id = m_next++;
+        n.isPlace = true;
+        n.window = arrival.window;
+        n.minimum = arrival.minimum;
+        n.app = arrival.app;
+        n.title = arrival.title;
+        m_nodes.insert(n.id, n);
+        return n.id;
+    }
+
+    // A waiting place of the same app, one with the same title first.
+    NodeId reclaim(const Arrival &arrival)
+    {
+        NodeId best = NoNode;
+        for (NodeId id : waitingPlaces()) {
+            const Node *n = node(id);
+            if (arrival.app.isEmpty() || n->app != arrival.app) continue;
+            if (n->title == arrival.title) {
+                best = id;
+                break;
+            }
+            if (best == NoNode) best = id;
+        }
+        if (best == NoNode) return NoNode;
+        Node &n = m_nodes[best];
+        n.window = arrival.window;
+        n.minimum = arrival.minimum;
+        n.title = arrival.title;
+        return best;
+    }
+
+    void splitBeside(NodeId target, NodeId place, Axis axis)
+    {
+        const NodeId parent = m_nodes[target].parent;
+        if (parent != NoNode && m_nodes[parent].axis == axis) {
+            Node &nest = m_nodes[parent];
+            const qsizetype at = nest.children.indexOf(target);
+            const double half = nest.weights[at] / 2.0;
+            nest.weights[at] = half;
+            nest.children.insert(at + 1, place);
+            nest.weights.insert(at + 1, half);
+            m_nodes[place].parent = parent;
+            return;
+        }
+        Node nest;
+        nest.id = m_next++;
+        nest.isPlace = false;
+        nest.axis = axis;
+        nest.parent = parent;
+        nest.children = {target, place};
+        nest.weights = {0.5, 0.5};
+        m_nodes.insert(nest.id, nest);
+        replaceChild(parent, target, nest.id);
+        m_nodes[target].parent = nest.id;
+        m_nodes[place].parent = nest.id;
+    }
+
+    void replaceChild(NodeId parent, NodeId from, NodeId to)
+    {
+        if (parent == NoNode) {
+            m_root = to;
+            return;
+        }
+        Node &p = m_nodes[parent];
+        p.children[p.children.indexOf(from)] = to;
+    }
+
+    void removeNode(NodeId id)
+    {
+        const NodeId parent = m_nodes[id].parent;
+        m_nodes.remove(id);
+        m_movedTo.insert(id, parent);
+        if (parent == NoNode) {
+            m_root = NoNode;
+            return;
+        }
+        Node &nest = m_nodes[parent];
+        const qsizetype at = nest.children.indexOf(id);
+        const double share = nest.weights[at];
+        nest.children.removeAt(at);
+        nest.weights.removeAt(at);
+        nest.weights[at > 0 ? at - 1 : 0] += share;
+        if (nest.children.size() == 1) fold(parent);
+    }
+
+    // A nest with one child gives its place in its parent to that child. A
+    // child nest running the same way as its new parent joins it, each of its
+    // children keeping its share of the space.
+    void fold(NodeId nestId)
+    {
+        const Node nest = m_nodes.take(nestId);
+        const NodeId child = nest.children.first();
+        const NodeId parent = nest.parent;
+        m_movedTo.insert(nestId, child);
+        m_nodes[child].parent = parent;
+        replaceChild(parent, nestId, child);
+        if (parent == NoNode) return;
+        Node &p = m_nodes[parent];
+        Node &c = m_nodes[child];
+        if (c.isPlace || c.axis != p.axis) return;
+        const qsizetype at = p.children.indexOf(child);
+        const double share = p.weights[at];
+        p.children.removeAt(at);
+        p.weights.removeAt(at);
+        for (qsizetype i = 0; i < c.children.size(); ++i) {
+            p.children.insert(at + i, c.children[i]);
+            p.weights.insert(at + i, share * c.weights[i]);
+            m_nodes[c.children[i]].parent = parent;
+        }
+        m_nodes.remove(child);
+        m_movedTo.insert(child, parent);
+    }
+
+    void layoutNode(NodeId id, QRectF rect, QHash<NodeId, QRectF> &out) const
+    {
+        out.insert(id, rect);
+        const Node *n = node(id);
+        if (n->isPlace) return;
+        const bool across = n->axis == Axis::Across;
+        double offset = across ? rect.left() : rect.top();
+        const double total = across ? rect.width() : rect.height();
+        const double end = offset + total;
+        for (qsizetype i = 0; i < n->children.size(); ++i) {
+            // The last child ends exactly at the nest's edge.
+            const double extent = i + 1 == n->children.size() ? end - offset : total * n->weights[i];
+            const QRectF childRect = across ? QRectF(offset, rect.top(), extent, rect.height())
+                                            : QRectF(rect.left(), offset, rect.width(), extent);
+            layoutNode(n->children[i], childRect, out);
+            offset += extent;
+        }
+    }
+
+    QJsonObject saveNode(NodeId id) const
+    {
+        const Node *n = node(id);
+        QJsonObject out;
+        if (n->isPlace) {
+            out.insert(QStringLiteral("app"), n->app);
+            out.insert(QStringLiteral("title"), n->title);
+            out.insert(QStringLiteral("minWidth"), n->minimum.width());
+            out.insert(QStringLiteral("minHeight"), n->minimum.height());
+            return out;
+        }
+        out.insert(QStringLiteral("axis"), n->axis == Axis::Across ? QStringLiteral("across") : QStringLiteral("down"));
+        QJsonArray children;
+        QJsonArray weights;
+        for (qsizetype i = 0; i < n->children.size(); ++i) {
+            children.append(saveNode(n->children[i]));
+            weights.append(n->weights[i]);
+        }
+        out.insert(QStringLiteral("children"), children);
+        out.insert(QStringLiteral("weights"), weights);
+        return out;
+    }
+
+    NodeId restoreNode(const QJsonObject &saved, NodeId parent)
+    {
+        Node n;
+        n.id = m_next++;
+        n.parent = parent;
+        const QJsonArray children = saved.value(QStringLiteral("children")).toArray();
+        if (children.isEmpty()) {
+            n.isPlace = true;
+            n.app = saved.value(QStringLiteral("app")).toString();
+            n.title = saved.value(QStringLiteral("title")).toString();
+            n.minimum = QSizeF(saved.value(QStringLiteral("minWidth")).toDouble(), saved.value(QStringLiteral("minHeight")).toDouble());
+            m_nodes.insert(n.id, n);
+            return n.id;
+        }
+        n.isPlace = false;
+        n.axis = saved.value(QStringLiteral("axis")).toString() == QStringLiteral("down") ? Axis::Down : Axis::Across;
+        const QJsonArray weights = saved.value(QStringLiteral("weights")).toArray();
+        m_nodes.insert(n.id, n);
+        QList<NodeId> kids;
+        QList<double> shares;
+        double sum = 0.0;
+        for (qsizetype i = 0; i < children.size(); ++i) {
+            kids.append(restoreNode(children[i].toObject(), n.id));
+            const double w = i < weights.size() ? std::max(0.0, weights[i].toDouble()) : 0.0;
+            shares.append(w);
+            sum += w;
+        }
+        for (double &w : shares) w = sum > 0.0 ? w / sum : 1.0 / shares.size();
+        Node &stored = m_nodes[n.id];
+        stored.children = kids;
+        stored.weights = shares;
+        if (kids.size() == 1) {
+            // A saved nest of one folds as a live one would.
+            const NodeId only = kids.first();
+            m_nodes[only].parent = parent;
+            m_nodes.remove(n.id);
+            return only;
+        }
+        return n.id;
+    }
+
+    QRectF m_area;
+    double m_gap = 8.0;
+    NodeId m_root = NoNode;
+    NodeId m_next = 1;
+    QHash<NodeId, Node> m_nodes;
+    // Where nodes that left the tree went, for `resolve`.
+    QHash<NodeId, NodeId> m_movedTo;
+};
+}

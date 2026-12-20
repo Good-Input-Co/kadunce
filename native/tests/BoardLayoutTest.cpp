@@ -1,0 +1,307 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "BoardLayout.h"
+
+#include <QJsonDocument>
+
+#include <cstdlib>
+#include <iostream>
+
+namespace
+{
+using namespace Kadunce::Board;
+
+void require(bool condition, const char *message)
+{
+    if (!condition) {
+        std::cerr << message << '\n';
+        std::exit(EXIT_FAILURE);
+    }
+}
+
+bool near(double a, double b)
+{
+    return std::abs(a - b) < 0.01;
+}
+
+bool same(QRectF a, QRectF b)
+{
+    return near(a.left(), b.left()) && near(a.top(), b.top()) && near(a.width(), b.width()) && near(a.height(), b.height());
+}
+
+// The BenQ's work area at its scale, in logical pixels.
+const QRectF BenQ(0, 0, 2174, 1367);
+const QSizeF Small(300, 200);
+
+Arrival window(WindowId id, QSizeF minimum = Small, const QString &app = QString(), const QString &title = QString())
+{
+    return Arrival{id, minimum, app.isEmpty() ? QStringLiteral("app%1").arg(id) : app, title};
+}
+
+QHash<WindowId, QRectF> slotsByWindow(const Layout &layout)
+{
+    QHash<WindowId, QRectF> out;
+    for (const Slot &slot : layout.placed()) out.insert(slot.window, slot.rect);
+    return out;
+}
+
+void firstWindowFillsTheBoard()
+{
+    Layout board(BenQ, 8);
+    board.add(window(1));
+    const auto all = board.placed();
+    require(all.size() == 1, "The first window did not get a place");
+    require(same(all.first().rect, BenQ.adjusted(4, 4, -4, -4)), "The first window did not fill the Board");
+}
+
+void arrivalSplitsTheWindowInUseAlongItsLongerSide()
+{
+    Layout board(BenQ, 8);
+    board.add(window(1));
+    board.add(window(2), 1);
+    auto at = slotsByWindow(board);
+    // The Board is wider than tall: the newcomer goes to the right.
+    require(near(at[1].left(), 4) && near(at[2].left(), BenQ.width() / 2 + 4), "A wide place was not split side by side");
+    require(near(at[1].width(), at[2].width()), "The split did not halve the place");
+    // Each half is taller than wide: the next arrival in the left half goes below it.
+    board.add(window(3), 1);
+    at = slotsByWindow(board);
+    require(near(at[3].left(), at[1].left()) && at[3].top() > at[1].bottom(), "A tall place was not split one above the other");
+    require(near(at[1].height(), at[3].height()), "The tall place was not halved");
+}
+
+void withNothingInUseTheLastPlaceInViewIsSplit()
+{
+    Layout board(BenQ, 8);
+    board.add(window(1));
+    board.add(window(2), 1);
+    board.add(window(3), 1);
+    // In view: the left nest, whose last place is window 3.
+    const NodeId leftNest = board.node(board.placeOf(1))->parent;
+    const auto before = slotsByWindow(board);
+    board.add(window(4), NoWindow, leftNest);
+    const auto after = slotsByWindow(board);
+    require(same(before[1], after[1]) && same(before[2], after[2]), "With nothing in use, a place other than the last in view was split");
+    require(before[3].adjusted(-4.01, -4.01, 4.01, 4.01).contains(after[4]), "With nothing in use, the last place in view was not split");
+    // Nothing in use and nothing framed: the last place on the Board.
+    Layout fresh(BenQ, 8);
+    fresh.add(window(1));
+    fresh.add(window(2), 1);
+    fresh.add(window(3));
+    const auto at = slotsByWindow(fresh);
+    require(at[3].left() >= at[2].left() - 0.01 && at[3].top() > at[2].top(), "The last place was not the one split");
+}
+
+void arrivalMovesNothingOutsideTheSplitPlace()
+{
+    Layout board(BenQ, 8);
+    for (WindowId id = 1; id <= 4; ++id) board.add(window(id), id == 1 ? NoWindow : id - 1);
+    const auto before = slotsByWindow(board);
+    board.add(window(5), 2);
+    const auto after = slotsByWindow(board);
+    for (WindowId id : {WindowId(1), WindowId(3), WindowId(4)}) {
+        require(same(before[id], after[id]), "An arrival moved a window outside the place it split");
+    }
+    // The two halves and the gap between them are the place that was split.
+    require(same(after[2].united(after[5]), before[2]), "The arrival did not take exactly the place it split");
+}
+
+void arrivalNeverRemovesAWindow()
+{
+    Layout board(BenQ, 8);
+    for (WindowId id = 1; id <= 12; ++id) board.add(window(id, QSizeF(900, 700)), id == 1 ? NoWindow : id - 1);
+    require(board.windows().size() == 12, "An arrival removed a window");
+    require(board.placed().size() == 12, "A window lost its place");
+}
+
+void closingGivesSpaceToNeighboursAndFolds()
+{
+    Layout board(BenQ, 8);
+    board.add(window(1));
+    board.add(window(2), 1);
+    board.add(window(3), 2);
+    board.add(window(4), 3);
+    const auto before = slotsByWindow(board);
+    // Window 4 split window 3, which split window 2: closing 4 gives 3 its space back.
+    board.remove(4);
+    auto after = slotsByWindow(board);
+    require(same(before[1], after[1]) && same(before[2], after[2]), "Closing moved a window outside its nest");
+    require(after[3].height() > before[3].height() + 1 || after[3].width() > before[3].width() + 1, "The space was not given back");
+    // Window 3 alone in its nest after 2 leaves: the nest folds.
+    board.remove(2);
+    after = slotsByWindow(board);
+    require(board.node(board.root())->children.size() == 2, "A nest left with one window did not fold");
+    require(same(after[1], before[1]), "Folding moved the window beside it");
+    require(near(after[3].left(), before[2].left()) && near(after[3].height(), BenQ.height() - 8), "The folded window did not take its nest's place");
+    board.remove(1);
+    board.remove(3);
+    require(board.isEmpty(), "The Board was not empty after every window left");
+}
+
+void minimumsNeverMoveNeighbours()
+{
+    Layout board(BenQ, 8);
+    board.add(window(1, QSizeF(800, 600)));
+    board.add(window(2, QSizeF(500, 300)), 1);
+    const auto before = slotsByWindow(board);
+    // A window wider than any share it could get still only splits the place in use.
+    board.add(window(3, QSizeF(1600, 300)), 2);
+    const auto after = slotsByWindow(board);
+    require(same(before[1], after[1]), "A large minimum moved a neighbour");
+    require(after[3].width() < 1600, "The test's window fitted, so it proved nothing");
+    require(board.placed().size() == 3, "A window too large for its place lost it");
+}
+
+void focusMovesNothing()
+{
+    Layout board(BenQ, 8);
+    for (WindowId id = 1; id <= 5; ++id) board.add(window(id), id == 1 ? NoWindow : 1);
+    const auto before = slotsByWindow(board);
+    // The engine has no notion of focus beyond where the next window goes:
+    // asking where windows are, with any window in use, changes nothing.
+    for (WindowId id = 1; id <= 5; ++id) {
+        board.add(window(id), id);
+        require(same(slotsByWindow(board)[id], before[id]), "Adding a window already placed moved it");
+    }
+    require(slotsByWindow(board) == before, "Focus changed the Board");
+}
+
+void movingBetweenBoardsArrivesAsNew()
+{
+    Layout benq(BenQ, 8);
+    Layout tablet(QRectF(-1280, 0, 1280, 800), 8);
+    benq.add(window(1));
+    benq.add(window(2), 1);
+    tablet.add(window(3));
+    benq.remove(2);
+    tablet.add(window(2), 3);
+    require(!benq.contains(2) && tablet.contains(2), "The window did not move Boards");
+    require(same(slotsByWindow(benq)[1], BenQ.adjusted(4, 4, -4, -4)), "The Board it left did not give its space back");
+    require(slotsByWindow(tablet)[2].left() > slotsByWindow(tablet)[3].left(), "It did not arrive as a new window does");
+}
+
+void savedBoardIsReclaimedByAppAndTitle()
+{
+    Layout board(BenQ, 8);
+    board.add(window(1, Small, QStringLiteral("ferrite"), QStringLiteral("notes.md")));
+    board.add(window(2, Small, QStringLiteral("ghostty"), QStringLiteral("shell")), 1);
+    board.add(window(3, Small, QStringLiteral("ghostty"), QStringLiteral("build")), 2);
+    const auto before = slotsByWindow(board);
+    const QJsonObject saved = board.save();
+
+    Layout again(BenQ, 8);
+    again.restore(saved);
+    require(again.waitingPlaces().size() == 3, "A restored Board did not keep a place for every window");
+    require(again.placed().isEmpty(), "A waiting place showed as a window");
+    // New window ids after a restart; the build terminal comes back first.
+    again.add(window(30, Small, QStringLiteral("ghostty"), QStringLiteral("build")));
+    again.add(window(10, Small, QStringLiteral("ferrite"), QStringLiteral("notes.md")));
+    const auto after = slotsByWindow(again);
+    require(same(after[30], before[3]), "A window did not reclaim the place with its title");
+    require(same(after[10], before[1]), "A window did not reclaim its app's place");
+    // The shell never comes back: its place goes to its neighbours.
+    again.forgetWaiting();
+    require(again.waitingPlaces().isEmpty(), "A place was still waiting after it was given away");
+    const auto settled = slotsByWindow(again);
+    require(settled[30].height() > before[3].height() + 1 || settled[30].width() > before[3].width() + 1,
+            "The forgotten place's space was not given to its neighbour");
+    require(same(settled[10], before[1]), "Giving away a place moved a window outside its nest");
+}
+
+void openingAndClosingLeavesTheBoardAsItWas()
+{
+    // A wide monitor: window 3 joins the row of 1 and 2 beside 2.
+    Layout board(QRectF(0, 0, 3440, 1440), 8);
+    board.add(window(1));
+    board.add(window(2), 1);
+    const auto before = slotsByWindow(board);
+    board.add(window(3), 2);
+    require(board.node(board.root())->children.size() == 3, "A same-way split did not join its nest");
+    require(same(slotsByWindow(board)[1], before[1]), "Joining the row moved the window beside it");
+    board.remove(3);
+    require(slotsByWindow(board) == before, "Opening and closing a window changed the Board");
+    // The same after a nest flattens into a row running the same way.
+    Layout flat(BenQ, 8);
+    flat.add(window(1));
+    flat.add(window(2), 1); // across
+    flat.add(window(3), 2); // down, in the right half
+    flat.add(window(4), 3); // across, inside the lower right
+    flat.remove(2); // the right nest folds; 3 and 4 run across like the root
+    require(flat.node(flat.root())->children.size() == 3, "A nest folding into one running the same way did not join it");
+    const auto row = slotsByWindow(flat);
+    flat.add(window(5), 4);
+    flat.remove(5);
+    require(slotsByWindow(flat) == row, "Opening and closing after a fold changed the Board");
+}
+
+void reclaimMatchesTitleThenApp()
+{
+    Layout board(BenQ, 8);
+    board.add(window(1, Small, QStringLiteral("ghostty"), QStringLiteral("shell")));
+    board.add(window(2, Small, QStringLiteral("ghostty"), QStringLiteral("build")), 1);
+    board.add(window(3, Small, QStringLiteral("kwrite"), QStringLiteral("a.txt")), 2);
+    const auto before = slotsByWindow(board);
+    Layout again(BenQ, 8);
+    again.restore(board.save());
+    // A terminal with a new title takes a terminal's place; KWrite with a new
+    // title takes KWrite's; an app the Board never held arrives as new.
+    again.add(window(20, Small, QStringLiteral("ghostty"), QStringLiteral("build")));
+    again.add(window(30, Small, QStringLiteral("kwrite"), QStringLiteral("b.txt")));
+    require(same(slotsByWindow(again)[20], before[2]), "Two places waiting for one app: the title did not decide");
+    require(same(slotsByWindow(again)[30], before[3]), "A window did not reclaim its app's place by app alone");
+    again.add(window(40, Small, QString(), QString()));
+    require(again.waitingPlaces().size() == 1, "A window with no app reclaimed a place");
+    // A title change is what a later save keeps.
+    again.update(30, QStringLiteral("c.txt"), QSizeF(320, 240));
+    const QByteArray saved = QJsonDocument(again.save()).toJson();
+    require(saved.contains("c.txt") && !saved.contains("b.txt"), "The saved title was not the latest one");
+}
+
+void restoreReadsOddSavesSafely()
+{
+    Layout board(BenQ, 8);
+    board.restore(QJsonObject{{QStringLiteral("root"), 5}});
+    require(board.isEmpty(), "A root that is not a node made a place");
+    const QJsonObject single{{QStringLiteral("root"),
+                              QJsonObject{{QStringLiteral("axis"), QStringLiteral("down")},
+                                          {QStringLiteral("children"), QJsonArray{QJsonObject{{QStringLiteral("app"), QStringLiteral("a")}}}},
+                                          {QStringLiteral("weights"), QJsonArray{1.0}}}}};
+    board.restore(single);
+    require(board.waitingPlaces().size() == 1 && board.node(board.root())->isPlace, "A saved nest of one did not fold");
+    const QJsonObject unweighted{{QStringLiteral("root"),
+                                  QJsonObject{{QStringLiteral("children"), QJsonArray{QJsonObject{{QStringLiteral("app"), QStringLiteral("a")}},
+                                                                                     QJsonObject{{QStringLiteral("app"), QStringLiteral("b")}}}}}}};
+    board.restore(unweighted);
+    const Node *root = board.node(board.root());
+    require(root->weights.size() == 2 && near(root->weights[0] + root->weights[1], 1.0), "A nest saved without shares did not share evenly");
+}
+
+void nodeAtFindsTheDeepestNode()
+{
+    Layout board(BenQ, 8);
+    board.add(window(1));
+    board.add(window(2), 1);
+    const auto at = slotsByWindow(board);
+    require(board.nodeAt(at[2].center()) == board.placeOf(2), "The place under a point was not found");
+    require(board.nodeAt(QPointF(-10, -10)) == NoNode, "A point off the Board found a node");
+}
+}
+
+int main()
+{
+    firstWindowFillsTheBoard();
+    arrivalSplitsTheWindowInUseAlongItsLongerSide();
+    withNothingInUseTheLastPlaceInViewIsSplit();
+    arrivalMovesNothingOutsideTheSplitPlace();
+    arrivalNeverRemovesAWindow();
+    closingGivesSpaceToNeighboursAndFolds();
+    minimumsNeverMoveNeighbours();
+    focusMovesNothing();
+    movingBetweenBoardsArrivesAsNew();
+    savedBoardIsReclaimedByAppAndTitle();
+    openingAndClosingLeavesTheBoardAsItWas();
+    reclaimMatchesTitleThenApp();
+    restoreReadsOddSavesSafely();
+    nodeAtFindsTheDeepestNode();
+    std::cout << "Board layout checks passed\n";
+    return 0;
+}
