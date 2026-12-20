@@ -338,8 +338,10 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     data.setYScale(data.yScale() * sy);
     data.setXTranslation(data.xTranslation() + box.x() - frame.x());
     data.setYTranslation(data.yTranslation() + box.y() - frame.y());
-    return KWin::effects->paintWindow(renderTarget, viewport, window, mask | KWin::Effect::PAINT_WINDOW_TRANSFORMED,
-                                      deviceRegion, data);
+    return painted([&] {
+        return KWin::effects->paintWindow(renderTarget, viewport, window,
+                                          mask | KWin::Effect::PAINT_WINDOW_TRANSFORMED, deviceRegion, data);
+    });
 }
 
 void BoardStage::drawIcon(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
