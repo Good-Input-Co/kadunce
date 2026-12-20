@@ -72,7 +72,9 @@ BoardStage::BoardStage(Effect *effect)
             QDBusConnection::ExportScriptableSlots)) {
         qWarning() << "Kadunce" << Revision << "could not publish the Board interface";
     }
-    // Read once the effect has its stages.
+    // Known before any window is admitted, and read again once the effect
+    // has named its primary display.
+    reload();
     QTimer::singleShot(0, this, [this] { reload(); });
 }
 
@@ -86,6 +88,7 @@ QString BoardStage::refusal(const KWin::LogicalOutput *output) const
     if (!output) return QStringLiteral("no such display");
     if (output->name().startsWith(QStringLiteral("eDP"))) return QStringLiteral("refused: built-in panel");
     if (output->name() == m_effect->m_cardOutputName) return QStringLiteral("refused: primary card display");
+    if (m_effect->m_cardOutputName.isEmpty()) return QStringLiteral("refused: no primary display yet");
     return QString();
 }
 
@@ -288,6 +291,11 @@ void BoardStage::forget(KWin::EffectWindow *window)
     m_drawn.remove(window);
     m_icons.remove(window);
     KWin::effects->addRepaintFull();
+}
+
+bool BoardStage::sessionEnding() const
+{
+    return m_effect->m_sessionHold.ending();
 }
 
 bool BoardStage::holds(const KWin::EffectWindow *window) const

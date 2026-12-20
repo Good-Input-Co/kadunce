@@ -78,6 +78,9 @@ public:
                                     KWin::EffectWindow *window, int mask, const KWin::Region &deviceRegion,
                                     KWin::WindowPaintData &data);
     [[nodiscard]] static int travelDuration() { return 220; }
+    // The session may be ending (SessionEndHold.h): windows closing now are
+    // not given up by the person.
+    [[nodiscard]] bool sessionEnding() const;
 
 public Q_SLOTS:
     Q_SCRIPTABLE bool board(const QString &output) const;

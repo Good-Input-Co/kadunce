@@ -784,6 +784,8 @@ private:
         Board::Layout layout;
         Board::Camera camera;
         QHash<Board::WindowId, QPointer<KWin::EffectWindow>> windows;
+        // Since a window last arrived; places a restored Board kept are let
+        // go once none has reclaimed one for a while.
         QElapsedTimer opened;
     };
     QHash<QString, BoardOnDisplay> m_boards;

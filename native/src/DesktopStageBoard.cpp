@@ -88,7 +88,6 @@ DesktopStageController::BoardOnDisplay &DesktopStageController::openBoard(const 
     auto found = m_boards.find(key);
     if (found != m_boards.end()) return *found;
     BoardOnDisplay board;
-    board.opened.start();
     const KConfigGroup saved = KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(QStringLiteral("BoardSaved"));
     const QByteArray text = saved.readEntry(savedKey(key), QByteArray());
     if (!text.isEmpty()) {
@@ -103,6 +102,10 @@ void DesktopStageController::saveBoard(const QString &key) const
 {
     const auto board = m_boards.constFind(key);
     if (board == m_boards.cend()) return;
+    if (const BoardStage *stage = m_host->boardStage(); stage && stage->sessionEnding()) {
+        qInfo() << "Kadunce" << Revision << "Board on" << key << "is not saved while the session may be ending";
+        return;
+    }
     KConfigGroup saved = KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(QStringLiteral("BoardSaved"));
     saved.writeEntry(savedKey(key), QJsonDocument(board->layout.save()).toJson(QJsonDocument::Compact));
     saved.sync();
@@ -213,11 +216,14 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         if (board->layout.contains(id)) continue;
         const QSizeF minimum = window->window() ? QSizeF(window->window()->minSize()) : QSizeF();
         const Board::WindowId inUse = active && active != window ? m_boardIds.value(active, Board::NoWindow) : Board::NoWindow;
+        const qsizetype waiting = board->layout.waitingPlaces().size();
         const Board::NodeId place = board->layout.add(
             Board::Arrival{id, minimum, boardAppOf(window), window->caption()}, inUse, board->camera.view().framed);
         board->windows.insert(id, window);
-        qInfo() << "Kadunce" << Revision << "Board on" << key << "places" << logNameOf(window) << "at"
-                << board->layout.rectOf(place) << "minimum" << minimum;
+        const bool reclaimed = board->layout.waitingPlaces().size() < waiting;
+        if (reclaimed || !board->opened.isValid()) board->opened.start();
+        qInfo() << "Kadunce" << Revision << "Board on" << key << (reclaimed ? "gives back its saved place to" : "places")
+                << logNameOf(window) << "at" << board->layout.rectOf(place) << "minimum" << minimum;
     }
     for (const Board::WindowId id : board->layout.windows()) {
         const auto window = board->windows.value(id);
@@ -225,7 +231,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         board->layout.remove(id);
         board->windows.remove(id);
     }
-    if (!board->layout.waitingPlaces().isEmpty() && board->opened.elapsed() > 10000) {
+    if (!board->layout.waitingPlaces().isEmpty() && board->opened.isValid() && board->opened.elapsed() > 20000) {
         qInfo() << "Kadunce" << Revision << "Board on" << key << "lets go of"
                 << board->layout.waitingPlaces().size() << "places whose windows did not come back";
         board->layout.forgetWaiting();
