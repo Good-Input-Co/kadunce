@@ -1436,7 +1436,7 @@ private:
     // Sleeping cards Spread keeps drawn, dimmed.
     QHash<KWin::EffectWindow *, KWin::EffectWindowVisibleRef> m_sleepingShown;
     static constexpr qreal SleepingCardOpacity = 0.45;
-    void showSleepingCardsInSpread();
+    void showSleepingCardsInSpread(); void dropDrawingHolds(KWin::EffectWindow *window); // EffectLeaving.cpp
     // Unredirects the neighbours the scoped Spread no longer prepares.
     void prepareNeighbors(KWin::LogicalOutput *screen);
     // The stage key of the display in use, and whether a display is it.

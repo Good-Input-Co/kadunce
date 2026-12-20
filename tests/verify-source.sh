@@ -763,6 +763,18 @@ if ! grep -A12 '^void Effect::dissolveEmptyWorkspaces()' "$project_dir/native/sr
     exit 1
 fi
 
+# Every hold that keeps a window drawn lets go before KWin frees the window:
+# one held past it frees KWin's memory twice (closing-sleeper-runtime).
+drop_holds=$(sed -n '/^void Effect::dropDrawingHolds/,/^}/p' "$project_dir/native/src/EffectLeaving.cpp")
+holds=$(rg -o 'QHash<KWin::EffectWindow \*, (KWin::EffectWindowVisibleRef|SentAway)> (m_\w+)' -r '$2' "$project_dir/native/src/Effect.h")
+[[ -n $holds ]]
+for hold in $holds; do
+    if ! grep -Fq "${hold}.remove(window);" <<<"$drop_holds"; then
+        echo "${hold} keeps a window drawn but dropDrawingHolds does not let it go" >&2
+        exit 1
+    fi
+done
+
 # A scene the gate does not run is not evidence, and it goes stale unseen.
 for scene in "$project_dir"/tests/unload-probe/*session.sh; do
     name=$(basename "$scene" .sh)
