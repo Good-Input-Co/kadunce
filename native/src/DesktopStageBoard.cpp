@@ -260,7 +260,10 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
             if (!canPark)
                 qWarning() << "Kadunce" << Revision << "Board on" << key
                            << "is not the rightmost display, so a parked window would fall onto another";
-            next.frame = parkedFrame(size, area.top());
+            // A parked window keeps the size it has; it is resized when it
+            // comes back into view.
+            const QSizeF kept = QRectF(window->frameGeometry()).size();
+            next.frame = parkedFrame(kept.isEmpty() ? size : kept, area.top());
             next.screen = QRectF(next.frame.topLeft(), size);
         } else if (next.tier == Board::Tier::Live) {
             next.frame = QRectF(QPointF(std::round(shown.screen.x()), std::round(shown.screen.y())), size);
@@ -304,6 +307,12 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
             return window && !window->isDeleted() && client && window->window() == client && output
                 && !window->isUserMove() && !window->isUserResize();
         };
+        if (next.tier == Board::Tier::Parked) {
+            // Moved only: KWin brings a window it resizes off every display
+            // back into view once the client draws the new size.
+            if (valid()) client->moveResize(KWin::RectF(next.frame));
+            continue;
+        }
         if (!applyNativePlacement(client.data(), output.data(), KWin::RectF(next.frame), valid)) continue;
     }
     // Live windows stand over pictures and icons, which are larger than they look.
