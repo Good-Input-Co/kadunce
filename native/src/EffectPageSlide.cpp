@@ -70,6 +70,13 @@ std::optional<bool> Effect::paintPageSlide(const KWin::RenderTarget &renderTarge
     // The card the Active card would pair or stack with shows under it while
     // it is carried, faint, as the card under the hand does on the Board.
     if (window && window == m_carryPartner && m_carriedWindow && m_paintingOutput && isTabletOutput(m_paintingOutput)) {
+        // Making room, or gliding back from it, it is drawn as a layout's
+        // pane is, cropped by its box, and stands whole while the room is open.
+        if (const auto box = roomPreviewRect(window)) {
+            const double full = std::max(1.0, double(window->frameGeometry().width()));
+            data.multiplyOpacity(0.55 + 0.45 * std::clamp((full - box->width()) / (0.35 * full), 0.0, 1.0));
+            return std::nullopt;
+        }
         data.multiplyOpacity(0.55);
         return painted([&] { return KWin::effects->paintWindow(renderTarget, viewport, window,
             mask | PAINT_WINDOW_TRANSLUCENT, deviceRegion, data); });

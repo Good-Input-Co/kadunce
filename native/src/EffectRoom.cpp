@@ -99,7 +99,10 @@ void Effect::openRoom()
     (void)m_desktopStage->cardDropPreview(*m_carryDestination, &plan);
     int moved = 0;
     for (const auto &[window, rect] : std::as_const(plan)) {
-        if (!window || window == m_carriedWindow || !m_desktopStage->managesWindow(window)) continue;
+        // On the tablet the card the Active card would pair with is no pane
+        // yet: it makes room as one does (EffectPageSlide.cpp draws it).
+        if (!window || window == m_carriedWindow
+            || (!m_desktopStage->managesWindow(window) && window != m_carryPartner)) continue;
         const QRectF from = roomPreviewRect(window).value_or(QRectF(window->frameGeometry()));
         if (from == QRectF(rect)) continue;
         m_roomPreview.removeIf([&window](const RoomPreview &room) { return room.window == window; });

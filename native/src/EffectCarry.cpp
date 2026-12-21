@@ -683,7 +683,9 @@ void Effect::updateNativeCarryDestination(QPointF contact)
     // Moment 3: a hand over the room open for it aims as it did when the room
     // opened, so the place stays, filled as it was and never a Stack ring;
     // elsewhere, panes are found where the open room has drawn them.
-    const bool inRoom = m_roomOpen && m_roomAim && QRectF(*m_roomAim).contains(contact);
+    // The tablet's map is read from a card that does not move (EffectPageSlide.cpp),
+    // so the hand is free to leave that room for the card's middle or other side.
+    const bool inRoom = m_roomOpen && m_roomAim && !m_carryPartner && QRectF(*m_roomAim).contains(contact);
     if (inRoom) contact = m_roomContact;
     // A Stack being scrubbed has no destination: it goes back in its pane.
     if (m_stackScrub.active()) return;
