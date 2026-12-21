@@ -72,6 +72,12 @@ check "a click above the pane leaves the pair" is "$(panes)" "$before"
 probe down 81 "$cx" "$y"; sleep .06; probe up 81; sleep .8
 check "a tap above the pane leaves the pair" is "$(panes)" "$before"
 check "no hidden card took the focus" is "$(hiddenFocused)" 0
+# The gutter between the panes is their divider: a click there pages nothing.
+inner=$(kad workspaceContext | jq -r '[.applications[] | select(.pane) | .corners.frame | split(" ")[0] | split(",")[0] | tonumber] | max - 5')
+probe pointer "$inner" "$my"; sleep .2
+probe button true; sleep .08; probe button false; sleep 1
+check "a click between the panes leaves the pair" is "$(panes)" "$before"
+check "and pages nothing" is "$(kad workspaceContext | jq -r '.cardStage.presentation')" bento
 # Beside the pair: the pair is the row's last entry, so the right side stays,
 # and the left pages to the entry before it, as beside the Active card.
 probe pointer "$rx" "$my"; sleep .2
