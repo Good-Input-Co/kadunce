@@ -341,6 +341,12 @@ public:
         moved.parent = NoNode;
         m_nodes.insert(moved.id, moved);
         m_movedTo.insert(from, moved.id);
+        // With a useful size set, a window set at the Board's left or right
+        // end opens a column of its own there, and nothing else narrows.
+        if (target == m_root && !m_useful.isEmpty() && axisOf(side) == Axis::Across) {
+            growAfter(columns().last(), moved.id, moved.minimum, !comesAfter(side));
+            return true;
+        }
         splitBeside(target, moved.id, axisOf(side), comesAfter(side));
         return true;
     }
@@ -482,9 +488,9 @@ private:
         return size.width() + 0.5 >= need.width() && size.height() + 0.5 >= need.height();
     }
 
-    // A new column right after `after`: half a screen wide, or what the
-    // window needs, full height. Every other column keeps its width.
-    void growAfter(NodeId after, NodeId place, QSizeF minimum)
+    // A new column right after `after`, or first: half a screen wide, or what
+    // the window needs, full height. Every other column keeps its width.
+    void growAfter(NodeId after, NodeId place, QSizeF minimum, bool first = false)
     {
         const double was = bounds().width();
         const double width = std::max({m_area.width() / 2.0, m_useful.width(), minimum.width()});
@@ -504,7 +510,7 @@ private:
         const double now = was + width;
         Node &strip = m_nodes[m_root];
         for (double &w : strip.weights) w = w * was / now;
-        const qsizetype at = std::max<qsizetype>(0, strip.children.indexOf(after)) + 1;
+        const qsizetype at = first ? 0 : std::max<qsizetype>(0, strip.children.indexOf(after)) + 1;
         strip.children.insert(at, place);
         strip.weights.insert(at, width / now);
         m_nodes[place].parent = m_root;

@@ -105,6 +105,22 @@ void closingAGrownColumnClosesUpAndFillsTheScreen()
     require(near(other.rectOf(other.placeOf(3)).width(), BenQ.width() / 2), "Columns did not widen together to fill the display");
 }
 
+void aWindowSetAtTheBoardsEndOpensAColumnThere()
+{
+    Layout board = grownBoard();
+    require(board.move(1, board.root(), Side::Right), "A window was not set at the Board's right end");
+    require(near(board.bounds().width(), BenQ.width() * 1.5), "Setting a window at the end changed the Board's width");
+    double x = 0;
+    for (WindowId id : {2, 3, 1}) {
+        const QRectF r = board.rectOf(board.placeOf(id));
+        require(same(r, QRectF(x, 0, BenQ.width() / 2, BenQ.height())), "A column narrowed or moved out of order");
+        x += r.width();
+    }
+    require(board.move(1, board.root(), Side::Left), "A window was not set at the Board's left end");
+    require(near(board.rectOf(board.placeOf(1)).left(), 0) && near(board.rectOf(board.placeOf(1)).width(), BenQ.width() / 2),
+            "A window set at the left end is not the first half-screen column");
+}
+
 void pagingRestsOnColumnsAndStopsAtTheEnds()
 {
     const Layout board = grownBoard();
@@ -146,6 +162,7 @@ int main()
 {
     anArrivalWithoutUsefulRoomGrowsTheBoard();
     arrivalsNeverMakeQuarters();
+    aWindowSetAtTheBoardsEndOpensAColumnThere();
     aBigAppGetsAColumnItsSize();
     closingAGrownColumnClosesUpAndFillsTheScreen();
     pagingRestsOnColumnsAndStopsAtTheEnds();
