@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # INPUT.md § Active card and CARD-LIFECYCLE.md §6 on the display that can own
-# cards: a Bento pair stands in Spread as two cards side by side, the chosen
-# one naming its partner; either chosen opens the layout, and a pane of it
+# cards: a Bento pair stands in Spread as one entry (as two cards side by
+# side, the chosen one naming its partner, with [Spread] PairsAsOne=false); either chosen opens the layout, and a pane of it
 # dragged by its title bar to the top edge leaves the layout as the Active
 # card. A layout resumed from Spread is a placed one, so its panes carry as
 # they do when the layout is first made: with no other card, beside a sleeping
@@ -33,6 +33,11 @@ done
 touch=90
 for pass in alone sleeper closed; do
     touch=$((touch + 3))
+    # The pair stands as one entry in the first two passes, and as two cards
+    # with [Spread] PairsAsOne=false in the last.
+    pairs_as_one=true
+    [[ $pass == closed ]] && pairs_as_one=false
+    kwriteconfig6 --file kaduncerc --group Spread --key PairsAsOne "$pairs_as_one"
     probe pointer 600 400
     "${KADUNCE_UNLOAD_PROBE_BUILD}/bin/unload-client" &
     client_pid=$!
@@ -112,14 +117,26 @@ for pass in alone sleeper closed; do
     check "$pass: the pane in use shrinks into its card" \
         jq -se --argjson r "$rest" '$r > 0 and (map(select(. > $r)) | length > 0)' < <(printf '%s\n' "${shrink[@]}")
     report "$pass-spread"
-    # Each pane is a card of its own, side by side in the layout's order: the
-    # card carried to the left edge stands just before its partner.
-    check "$pass: each pane is a card of its own" context --arg m "$main" --arg n "$neighbour" \
-        '[.applications[] | select((.windowId == $m or .windowId == $n) and .hasCard and .stackSize == 1)] | length == 2'
-    check "$pass: the pair stands side by side, left pane first" context --arg m "$main" --arg n "$neighbour" \
-        '(first(.applications[] | select(.windowId == $m)) | .entry) + 1 == (first(.applications[] | select(.windowId == $n)) | .entry)'
-    check "$pass: the chosen card names its partner" context \
-        '.cardStage.spreadEntry.bento and (.cardStage.spreadEntry.name | test(" · with "))'
+    if [[ $pairs_as_one == true ]]; then
+        # §4: the pair is one entry, drawn as the display shows it, the card
+        # carried to the left edge on the left, and named as the pair.
+        check "$pass: the pair is one entry" context --arg m "$main" --arg n "$neighbour" \
+            '[.applications[] | select(.windowId == $m or .windowId == $n) | .entry] | (length == 2 and .[0] == .[1] and .[0] != null)'
+        check "$pass: the pair stands left pane first" context --arg m "$main" --arg n "$neighbour" \
+            '(first(.applications[] | select(.windowId == $m)) | .spreadRect.x) < (first(.applications[] | select(.windowId == $n)) | .spreadRect.x)'
+        check "$pass: the entry names both panes" context \
+            '.cardStage.spreadEntry.bento and (.cardStage.spreadEntry.name | test(" and "))'
+    else
+        # [Spread] PairsAsOne=false: each pane is a card of its own, side by
+        # side in the layout's order: the card carried to the left edge stands
+        # just before its partner.
+        check "$pass: each pane is a card of its own" context --arg m "$main" --arg n "$neighbour" \
+            '[.applications[] | select((.windowId == $m or .windowId == $n) and .hasCard and .stackSize == 1)] | length == 2'
+        check "$pass: the pair stands side by side, left pane first" context --arg m "$main" --arg n "$neighbour" \
+            '(first(.applications[] | select(.windowId == $m)) | .entry) + 1 == (first(.applications[] | select(.windowId == $n)) | .entry)'
+        check "$pass: the chosen card names its partner" context \
+            '.cardStage.spreadEntry.bento and (.cardStage.spreadEntry.name | test(" · with "))'
+    fi
 
     # A tap on the chosen pane's card opens the layout on it.
     read -r gx gy < <(kad workspaceContext | jq -r 'first(.applications[] | select(.selected and .spreadRect)) | .spreadRect

@@ -62,6 +62,9 @@ echo 'PASS: waking the sleeping card does not put it back into Bento'
 # In Spread each pane is a card of its own, side by side. A pane's card pulled
 # down leaves the layout, and a layout down to one pane ends, so both panes
 # are cards.
+# Held to [Spread] PairsAsOne=false, which keeps that row; the pair as one
+# entry is spread-bento-top's.
+kwriteconfig6 --file kaduncerc --group Spread --key PairsAsOne false
 kad showActive
 sleep .4
 # The card that ended the layout grew into the Active card's place.
