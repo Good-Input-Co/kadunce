@@ -22,6 +22,11 @@ namespace Kadunce::Board
 // every place keeps its share whatever its window's minimum size, and a
 // window whose place is smaller than its minimum is drawn smaller than it is
 // (BoardCamera.h), so no arrival or minimum ever moves a neighbour.
+//
+// The Board can be wider than its display. A window splits the window in use
+// only while both halves keep a useful size; otherwise the Board grows a new
+// column to the right, so no arrival ever makes an existing window smaller.
+// The display then shows part of the Board (BoardView.h).
 
 using WindowId = quint64;
 using NodeId = int;
@@ -111,7 +116,38 @@ public:
     }
 
     void setArea(QRectF area) { m_area = area; }
+    // The display's work area: the part of the Board one screen shows.
     [[nodiscard]] QRectF area() const { return m_area; }
+    // The whole Board: the display's height, and at least its width.
+    [[nodiscard]] QRectF bounds() const
+    {
+        return QRectF(m_area.topLeft(), QSizeF(std::max(m_extent, m_area.width()), m_area.height()));
+    }
+    // The smallest a window is split to, unless its app needs more. With
+    // none set, every arrival splits whatever its minimum, and a window too
+    // big for its place is drawn smaller; a display's Board sets UsefulSize.
+    static constexpr QSizeF UsefulSize = QSizeF(720.0, 480.0);
+    void setUseful(QSizeF useful) { m_useful = useful; }
+    [[nodiscard]] QSizeF useful() const { return m_useful; }
+    // The Board's columns, left to right: the root's children when it lays
+    // them side by side, else the root alone.
+    [[nodiscard]] QList<NodeId> columns() const
+    {
+        const Node *r = node(m_root);
+        if (!r) return {};
+        if (!r->isPlace && r->axis == Axis::Across) return r->children;
+        return {m_root};
+    }
+    // The column a node lies in.
+    [[nodiscard]] NodeId columnOf(NodeId id) const
+    {
+        const QList<NodeId> all = columns();
+        for (int hops = 0; id != NoNode && hops < 256; ++hops) {
+            if (all.contains(id)) return id;
+            id = node(id) ? node(id)->parent : NoNode;
+        }
+        return NoNode;
+    }
     [[nodiscard]] double gap() const { return m_gap; }
     [[nodiscard]] NodeId root() const { return m_root; }
     [[nodiscard]] bool isEmpty() const { return m_root == NoNode; }
@@ -171,7 +207,12 @@ public:
         QRectF at = rectOf(target);
         if (at.isEmpty()) at = m_area;
         const Axis axis = at.height() > at.width() ? Axis::Down : Axis::Across;
-        splitBeside(target, place, axis);
+        const QSizeF half = axis == Axis::Across ? QSizeF(at.width() / 2.0, at.height()) : QSizeF(at.width(), at.height() / 2.0);
+        if (fits(half, arrival.minimum) && fits(half, m_nodes[target].minimum)) {
+            splitBeside(target, place, axis);
+        } else {
+            growAfter(columnOf(target), place, arrival.minimum);
+        }
         return place;
     }
 
@@ -186,6 +227,9 @@ public:
         removeNode(place);
         return true;
     }
+
+    // The width the Board last grew to, kept by a saved Board.
+    [[nodiscard]] double extent() const { return m_extent; }
 
     // A window's title or minimum size changed; a saved Board keeps the latest.
     void update(WindowId window, const QString &title, QSizeF minimum)
@@ -228,7 +272,7 @@ public:
     [[nodiscard]] QHash<NodeId, QRectF> rects() const
     {
         QHash<NodeId, QRectF> out;
-        if (m_root != NoNode) layoutNode(m_root, m_area, out);
+        if (m_root != NoNode) layoutNode(m_root, bounds(), out);
         return out;
     }
 
@@ -409,6 +453,7 @@ public:
     {
         QJsonObject out;
         if (m_root != NoNode) out.insert(QStringLiteral("root"), saveNode(m_root));
+        if (m_extent > 0.0) out.insert(QStringLiteral("extent"), m_extent);
         return out;
     }
     // Rebuilds a saved Board with every place waiting for its window.
@@ -417,11 +462,71 @@ public:
         m_nodes.clear();
         m_movedTo.clear();
         m_root = NoNode;
+        m_extent = 0.0;
         const QJsonValue root = saved.value(QStringLiteral("root"));
         if (root.isObject()) m_root = restoreNode(root.toObject(), NoNode);
+        m_extent = m_root == NoNode ? 0.0 : std::max(0.0, saved.value(QStringLiteral("extent")).toDouble());
     }
 
 private:
+    [[nodiscard]] bool fits(QSizeF size, QSizeF minimum) const
+    {
+        if (m_useful.isEmpty()) return true;
+        const QSizeF need = m_useful.expandedTo(minimum);
+        return size.width() + 0.5 >= need.width() && size.height() + 0.5 >= need.height();
+    }
+
+    // A new column right after `after`: half a screen wide, or what the
+    // window needs, full height. Every other column keeps its width.
+    void growAfter(NodeId after, NodeId place, QSizeF minimum)
+    {
+        const double was = bounds().width();
+        const double width = std::max({m_area.width() / 2.0, m_useful.width(), minimum.width()});
+        if (m_nodes[m_root].isPlace || m_nodes[m_root].axis != Axis::Across) {
+            Node strip;
+            strip.id = m_next++;
+            strip.isPlace = false;
+            strip.axis = Axis::Across;
+            strip.children = {m_root};
+            strip.weights = {1.0};
+            m_nodes.insert(strip.id, strip);
+            m_nodes[m_root].parent = strip.id;
+            m_movedTo.insert(m_root, strip.id);
+            if (after == m_root) after = m_root;
+            m_root = strip.id;
+        }
+        const double now = was + width;
+        Node &strip = m_nodes[m_root];
+        for (double &w : strip.weights) w = w * was / now;
+        const qsizetype at = std::max<qsizetype>(0, strip.children.indexOf(after)) + 1;
+        strip.children.insert(at, place);
+        strip.weights.insert(at, width / now);
+        m_nodes[place].parent = m_root;
+        m_extent = now;
+    }
+
+    // A column leaves a Board wider than its display: the others keep their
+    // widths and close up, and a Board that would end narrower than the
+    // display widens them together, in proportion, until it fills it.
+    void removeColumn(NodeId id)
+    {
+        const double was = bounds().width();
+        Node &strip = m_nodes[m_root];
+        const qsizetype at = strip.children.indexOf(id);
+        m_nodes.remove(id);
+        m_movedTo.insert(id, at > 0 ? strip.children[at - 1] : (strip.children.size() > 1 ? strip.children[1] : m_root));
+        strip.children.removeAt(at);
+        strip.weights.removeAt(at);
+        double sum = 0.0;
+        for (double &w : strip.weights) {
+            w *= was;
+            sum += w;
+        }
+        for (double &w : strip.weights) w = sum > 0.0 ? w / sum : 1.0 / strip.weights.size();
+        m_extent = sum > m_area.width() ? sum : 0.0;
+        if (strip.children.size() == 1) fold(m_root);
+    }
+
     // Whether `id` lies inside `ancestor` (or is it).
     [[nodiscard]] bool isWithin(NodeId id, NodeId ancestor) const
     {
@@ -546,6 +651,10 @@ private:
     void removeNode(NodeId id)
     {
         const NodeId parent = m_nodes[id].parent;
+        if (parent != NoNode && parent == m_root && m_extent > m_area.width() && m_nodes[parent].axis == Axis::Across) {
+            removeColumn(id);
+            return;
+        }
         m_nodes.remove(id);
         m_movedTo.insert(id, parent);
         if (parent == NoNode) {
@@ -674,6 +783,9 @@ private:
 
     QRectF m_area;
     double m_gap = 8.0;
+    // How wide the Board has grown; 0 while it is the display's width.
+    double m_extent = 0.0;
+    QSizeF m_useful;
     NodeId m_root = NoNode;
     NodeId m_next = 1;
     QHash<NodeId, Node> m_nodes;

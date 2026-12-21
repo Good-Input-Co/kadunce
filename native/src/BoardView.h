@@ -1,0 +1,128 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+#pragma once
+
+#include "BoardLayout.h"
+
+#include <QList>
+#include <QRectF>
+
+#include <algorithm>
+#include <cmath>
+
+namespace Kadunce::Board
+{
+// Which part of a Board its display shows. A Board wider than its display is
+// seen one screenful at a time, and the view moves along it; the windows never
+// move for it. The view only ever rests where it shows whole columns, or at the
+// Board's start or end.
+class View
+{
+public:
+    // How far along the Board the display's left edge is, in Board pixels.
+    [[nodiscard]] double offset() const { return m_offset; }
+    void setOffset(const Layout &layout, double offset) { m_offset = clamped(layout, offset); }
+
+    // The part of the Board on screen.
+    [[nodiscard]] QRectF shown(const Layout &layout) const
+    {
+        const QRectF area = layout.area();
+        return QRectF(area.left() + m_offset, area.top(), area.width(), area.height());
+    }
+    // Where a rectangle on the Board is on the display.
+    [[nodiscard]] QRectF toScreen(QRectF onBoard) const
+    {
+        return onBoard.translated(-m_offset, 0.0);
+    }
+    [[nodiscard]] bool fullyShown(const Layout &layout, QRectF onBoard) const
+    {
+        const QRectF s = shown(layout);
+        return onBoard.left() >= s.left() - Slack && onBoard.right() <= s.right() + Slack;
+    }
+
+    // Moves the least distance, to a resting place, that shows all of
+    // `onBoard`, or its left part when it is wider than the display. A
+    // rectangle already on screen moves nothing. Returns whether it moved.
+    bool reveal(const Layout &layout, QRectF onBoard)
+    {
+        if (fullyShown(layout, onBoard)) return false;
+        const double width = layout.area().width();
+        const double left = layout.area().left();
+        double best = onBoard.left() - left;
+        double bestDistance = -1.0;
+        for (double at : restingPlaces(layout)) {
+            const bool covers = onBoard.left() - left >= at - Slack && onBoard.right() - left <= at + width + Slack;
+            if (!covers) continue;
+            const double distance = std::abs(at - m_offset);
+            if (bestDistance < 0.0 || distance < bestDistance) {
+                best = at;
+                bestDistance = distance;
+            }
+        }
+        const double was = m_offset;
+        m_offset = clamped(layout, best);
+        return std::abs(m_offset - was) > Slack;
+    }
+    // Shows a window's place.
+    bool reveal(const Layout &layout, WindowId window)
+    {
+        const NodeId place = layout.placeOf(window);
+        return place != NoNode && reveal(layout, layout.rectOf(place));
+    }
+
+    // The next screenful: the first column not wholly shown on the right is
+    // brought into view. Returns false at the Board's end.
+    bool next(const Layout &layout)
+    {
+        const auto all = layout.rects();
+        const QRectF s = shown(layout);
+        for (NodeId column : layout.columns()) {
+            const QRectF r = all.value(column);
+            if (r.right() > s.right() + Slack) return reveal(layout, r);
+        }
+        return false;
+    }
+    // The previous screenful: the last column not wholly shown on the left.
+    bool previous(const Layout &layout)
+    {
+        const auto all = layout.rects();
+        const QRectF s = shown(layout);
+        const QList<NodeId> columns = layout.columns();
+        for (auto it = columns.crbegin(); it != columns.crend(); ++it) {
+            const QRectF r = all.value(*it);
+            if (r.left() < s.left() - Slack) return reveal(layout, r);
+        }
+        return false;
+    }
+
+    // After the Board changed: the view keeps within it.
+    void settle(const Layout &layout) { m_offset = clamped(layout, m_offset); }
+
+    // Where the view may rest: each column's left edge, the Board's start
+    // and its last screenful.
+    [[nodiscard]] QList<double> restingPlaces(const Layout &layout) const
+    {
+        const auto all = layout.rects();
+        const double left = layout.area().left();
+        QList<double> out{0.0, furthest(layout)};
+        for (NodeId column : layout.columns()) out.append(all.value(column).left() - left);
+        for (double &at : out) at = clamped(layout, at);
+        std::sort(out.begin(), out.end());
+        out.erase(std::unique(out.begin(), out.end(), [](double a, double b) { return std::abs(a - b) <= Slack; }), out.end());
+        return out;
+    }
+
+private:
+    static constexpr double Slack = 0.5;
+
+    [[nodiscard]] static double furthest(const Layout &layout)
+    {
+        return std::max(0.0, layout.bounds().width() - layout.area().width());
+    }
+    [[nodiscard]] static double clamped(const Layout &layout, double offset)
+    {
+        return std::clamp(offset, 0.0, furthest(layout));
+    }
+
+    double m_offset = 0.0;
+};
+}
