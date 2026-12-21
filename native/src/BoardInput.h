@@ -98,7 +98,7 @@ public:
     }
     bool touchMotion(KWin::TouchMotionEvent *event) override
     {
-        if (event->id == m_gutterTouch) {
+        if (gutterHolds(event->id)) {
             // A tap pages on its lift; a finger that travels pages nothing.
             if (std::hypot(event->pos.x() - m_gutterStart.x(), event->pos.y() - m_gutterStart.y()) > 12.0)
                 m_gutterSide = 0;
@@ -111,7 +111,7 @@ public:
     }
     bool touchUp(KWin::TouchUpEvent *event) override
     {
-        if (event->id == m_gutterTouch) {
+        if (gutterHolds(event->id)) {
             m_gutterTouch = -1;
             if (m_gutterSide != 0 && page) (void)page(m_gutterStart, m_gutterSide);
             return true;
@@ -132,6 +132,9 @@ public:
     }
 
 private:
+    // No finger is held at -1, which is also the id of the lift Kadunce sends
+    // KWin after a carry by touch (StaleTouchRelease): that one goes through.
+    bool gutterHolds(qint32 id) const { return m_gutterTouch >= 0 && id == m_gutterTouch; }
     void finish(bool commit)
     {
         carrying = false;
