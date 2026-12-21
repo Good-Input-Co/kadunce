@@ -41,6 +41,8 @@ constexpr double SidePull = 60.0;
 // One notch of a mouse wheel; a touchpad's travel adds up to the same step.
 constexpr double TableWheelStep = 15.0;
 constexpr double CardHoldMotion = 12.0;
+// A swipe from beside a layout pages once it has gone this far across.
+constexpr double LayoutSwipeTravel = 48.0;
 // A gap swipe carries the Active card's strip once it has gone this far across.
 constexpr double ActiveSwipeLock = 12.0;
 constexpr int CardHoldDelay = 300;
@@ -695,7 +697,10 @@ bool WorkspaceInputRouter::routeTouchDown(KWin::TouchDownEvent *event)
         m_topCandidateId = event->id;
         m_topCandidateStart = event->pos;
         m_topCandidateLast = event->pos;
-        m_topCandidateOwned = (aboveActive || m_target->inCardGapForInput(event->pos))
+        // A card a layout hides behind its panes, drawing its own title bar,
+        // reaches up here with its resize border: the strip is Kadunce's.
+        m_topCandidateOwned = (aboveActive || m_target->inCardGapForInput(event->pos)
+                                  || m_target->hiddenCardTakesForInput(event->pos))
             && !m_target->isPanelPoint(event->pos);
         if (m_topCandidateOwned) m_ownedTouchIds.insert(event->id);
         return m_topCandidateOwned;
@@ -761,10 +766,14 @@ bool WorkspaceInputRouter::routeTouchDown(KWin::TouchDownEvent *event)
             m_sideCandidateStart = event->pos;
             m_sideCandidateSide = side;
         }
-        if (m_sideCandidateId != event->id && m_touchId < 0 && m_observedTouchIds.size() == 1) {
+        if (m_touchId < 0 && m_observedTouchIds.size() == 1) {
             if (const int layoutSide = m_target->layoutSideForInput(event->pos)) {
-                // A tap pages on its lift, so a finger resting there pages nothing.
+                // Beside a layout the margin is the layout's, as the gap
+                // beside the Active card is: a tap pages that side, and a
+                // swipe across pages the way it goes, the edge key included.
+                if (m_sideCandidateId == event->id) m_sideCandidateId = -1;
                 m_layoutSideTouch = event->id;
+                m_layoutSideLast = event->pos;
                 m_layoutSide = layoutSide;
                 m_layoutSideStart = event->pos;
                 m_drainingTouchIds.insert(event->id);
@@ -839,10 +848,7 @@ bool WorkspaceInputRouter::routeTouchMotion(KWin::TouchMotionEvent *event)
         return true;
     }
     const bool native = reconcileNativeInteraction();
-    if (event->id == m_layoutSideTouch) {
-        const QPointF moved = event->pos - m_layoutSideStart;
-        if (std::hypot(moved.x(), moved.y()) > CardHoldMotion) m_layoutSideTouch = -1;
-    }
+    if (event->id == m_layoutSideTouch) m_layoutSideLast = event->pos;
     if (m_drainingTouchIds.contains(event->id)) return true;
     if (native) return false;
     if (event->id == m_topCandidateId) {
@@ -1034,7 +1040,11 @@ bool WorkspaceInputRouter::routeTouchUp(KWin::TouchUpEvent *event)
     m_observedTouchIds.remove(event->id);
     if (event->id == m_layoutSideTouch) {
         m_layoutSideTouch = -1;
-        m_target->pageBesideLayoutFromInput(m_layoutSide);
+        const QPointF moved = m_layoutSideLast - m_layoutSideStart;
+        if (std::abs(moved.x()) > LayoutSwipeTravel && std::abs(moved.x()) > std::abs(moved.y()))
+            m_target->pageBesideLayoutFromInput(moved.x() > 0 ? -1 : 1);
+        else if (std::hypot(moved.x(), moved.y()) <= CardHoldMotion)
+            m_target->pageBesideLayoutFromInput(m_layoutSide);
     }
     if (m_drainingTouchIds.remove(event->id)) return true;
     if (m_bottomCandidateId == event->id) m_bottomCandidateId = -1;

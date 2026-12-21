@@ -416,6 +416,7 @@ private:
     qint32 m_layoutSideTouch = -1;
     int m_layoutSide = 0;
     QPointF m_layoutSideStart;
+    QPointF m_layoutSideLast;
     QPointF m_sideCandidateStart;
     int m_sideCandidateSide = 0;
     // The committed bezel swipe that is opening Spread: where it committed,

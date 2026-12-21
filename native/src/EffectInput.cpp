@@ -335,8 +335,11 @@ void Effect::quietCardGap(const QPointF &position)
             // own pointer.
             if (!panel && !inputPanelContainsForInput(position)
                 && !(launcherGuestActiveForInput() && launcherGuestContainsForInput(position)))
-                place.activeSide = isTabletPoint(position) ? activeSideForPoint(position)
-                                                           : stackSideForPoint(position);
+                // Beside a Solo layout the margin pages as beside the Active
+                // card, so it shows the same page tab.
+                place.activeSide = isTabletPoint(position)
+                    ? (activeSideForPoint(position) != 0 ? activeSideForPoint(position) : layoutSideForInput(position))
+                    : stackSideForPoint(position);
             place.cardGap = !panel && place.divider == 0 && inCardGap(position);
             held = heldPointer(place);
         }
