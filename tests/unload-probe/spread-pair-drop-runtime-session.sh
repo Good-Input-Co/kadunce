@@ -38,8 +38,8 @@ echo 'PASS: Spread opens with the carried card centred'
 # Held still past the hold, then carried left: the row closes up behind it.
 probe down 81 "$cx" "$cy"
 sleep .45
-for step in 1 2 3 4 5 6 7 8 9 10; do probe motion 81 "$((cx - step * 19))" "$((cy + 20))"; sleep .04; done
-sleep 1
+for step in 1 2 3 4 5 6 7 8 9 10; do probe motion 81 "$((cx - step * 30))" "$((cy + 20))"; sleep .04; done
+sleep 1.5
 echo "state carried $(kad workspaceContext | jq -c '[.applications[] | {title, windowId, spreadRect}]') $(kad nativeCarryState | jq -c '{aim: .carryAim, line: .lineRect}' 2>/dev/null)"
 centred=$(kad workspaceContext | jq -r --arg c "$carried" --argjson m "$middle" \
     'first(.applications[] | select(.windowId != $c and .spreadRect and .spreadRect.x <= $m and .spreadRect.x + .spreadRect.width >= $m)) | .windowId')
@@ -50,7 +50,7 @@ echo "the centred card is $centred at x $nx, width $nw"
 echo 'PASS: carried aside, the row closes up and a neighbour is centred'
 # Its right third, wholly on screen.
 tx=$((nx + nw * 5 / 6))
-for step in 1 2 3 4 5 6; do probe motion 81 "$(( (cx - 190) + (tx - (cx - 190)) * step / 6 ))" "$((cy + 20))"; sleep .05; done
+for step in 1 2 3 4 5 6; do probe motion 81 "$(( (cx - 300) + (tx - (cx - 300)) * step / 6 ))" "$((cy + 20))"; sleep .05; done
 sleep 1
 probe up 81
 sleep 1.5
