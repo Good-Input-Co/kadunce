@@ -571,8 +571,12 @@ KWin::Rect CardStageController::restingPreviewTarget(
         const double p = spreadOpenProgress();
         const bool fromActive = window == selectedWindow();
         const QRectF to(target.x(), target.y(), target.width(), target.height());
-        QRectF from = fromActive ? QRectF(activeTargetFor(output, window)) : to;
-        if (!fromActive) from.translate(slot * output->geometry().width() / 2.0, 0);
+        // A Single pair's panes leave from where the layout stands them,
+        // both together, as one entry, as they come back to it.
+        const bool pane = m_workspace.joinedForId(liveCardIndex(window) + 1);
+        QRectF from = pane ? QRectF(window->frameGeometry())
+            : fromActive ? QRectF(activeTargetFor(output, window)) : to;
+        if (!fromActive && !pane) from.translate(slot * output->geometry().width() / 2.0, 0);
         const auto blend = [p](double a, double b) { return qRound(a + (b - a) * p); };
         return KWin::Rect(blend(from.x(), to.x()), blend(from.y(), to.y()),
                           blend(from.width(), to.width()), blend(from.height(), to.height()));
