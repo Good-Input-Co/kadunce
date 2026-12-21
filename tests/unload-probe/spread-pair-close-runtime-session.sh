@@ -52,8 +52,11 @@ kad workspaceContext | jq -e '.cardStage.presentation == "cardLine"'
 kad workspaceContext | jq -e '[.displayContext.displays[] | select(.name == "Virtual-0" and .bentoActive)] | length == 0'
 kad workspaceContext | jq -e --arg s "$survivor" 'first(.applications[] | select(.windowId == $s)) | .hasCard and .stackSize == 1'
 echo 'PASS: a window of the pair closed in Spread ends the layout, and the other is a lone card'
-probe activateWindowId "$survivor" >/dev/null
+# Opened from Spread, as Enter or a tap on it opens the entry chosen.
+kad workspaceContext | jq -e --arg s "$survivor" '.cardStage.selectedCardId == $s'
+kad showActive
 sleep 1.2
+echo "state opened $(kad workspaceContext | jq -c '{p: .cardStage.presentation, sel: .cardStage.selectedCardId}')"
 kad workspaceContext | jq -e --arg s "$survivor" '.cardStage.presentation == "active" and .cardStage.selectedCardId == $s'
 kad workspaceContext | jq -e '[.displayContext.displays[] | select(.name == "Virtual-0" and .bentoActive)] | length == 0'
 echo "the window left: $(probe windowGeometry "$survivor" | jq -c .)"
