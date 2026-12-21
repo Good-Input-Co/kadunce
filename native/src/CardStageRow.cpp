@@ -583,6 +583,15 @@ bool CardStageController::pullOut(KWin::EffectWindow *window, bool group)
     if (group && cardId > 0 && m_workspace.stackSizeForId(cardId) > 1)
         for (auto *member : stackFrontToBack(window))
             if (member != window) { next = member; break; }
+    // §4: pulled down out of a Single pair, a pane parts the pair as one
+    // carried out of it does: both stand as cards, side by side, and the
+    // layout ends.
+    QPointer<KWin::EffectWindow> pairPartner;
+    if (group && cardId > 0 && m_workspace.joinedForId(cardId)) {
+        const auto pair = m_workspace.stackMembersForId(cardId);
+        pairPartner = m_workspace.windowForId(pair.front() == cardId ? pair.back() : pair.front());
+        (void)m_workspace.unjoin(cardId);
+    }
     KWin::EffectWindow *holder = group ? nullptr : paneHolding(window);
     const bool pulled = cardId > 0
         && (next ? handProjectedPaneTo(window, next) && m_workspace.releaseMember(cardId)
@@ -592,6 +601,12 @@ bool CardStageController::pullOut(KWin::EffectWindow *window, bool group)
         clearCardTransition();
         KWin::effects->addRepaintFull();
         return false;
+    }
+    if (pairPartner && !pairPartner->isDeleted() && !pairPartner->isMinimized()) {
+        if (inProjectedLayout(pairPartner)) (void)detachProjectedPane(pairPartner);
+        settleCardsInActivePlace({pairPartner});
+        qInfo() << "Kadunce" << Revision << "pulled" << logNameOf(window) << "out of the Single pair with"
+                << logNameOf(pairPartner);
     }
     m_slideLeavers = true;
     syncSelectedElevation();
