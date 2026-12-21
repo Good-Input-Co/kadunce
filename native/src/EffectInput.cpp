@@ -465,11 +465,13 @@ void Effect::pageBesideLayoutFromInput(int side)
     onThisStageLater(0, [this, side] {
         KWin::LogicalOutput *tablet = tabletOutput();
         if (!tablet || !m_cardStage->presentsBento() || side == 0) return;
+        startPageSlide(side);
         toggleOwnedPresentation(false);
         if (m_cardStage->presentation() != CardPresentation::Spread) return;
         const int from = m_cardStage->selectedEntryForInput();
         m_cardStage->pageHorizontal(side);
         const bool stepped = m_cardStage->selectedEntryForInput() != from;
+        if (!stepped) m_pageSlide.reset();
         qInfo() << "Kadunce" << Revision << "press beside the layout" << (side < 0 ? "left" : "right")
                 << (stepped ? "pages to entry" : "is at the row's end; the layout stays, entry")
                 << m_cardStage->selectedEntryForInput() + 1;

@@ -1026,6 +1026,7 @@ void Effect::pageHorizontal(int delta)
     // its layout, whole, as picking it in Spread does, never one pane alone.
     if (m_cardStage->presentation() == CardPresentation::Active
         && m_cardStage->activeStepLandsOnPair(delta)) {
+        startPageSlide(delta);
         toggleOwnedPresentation(false);
         if (m_cardStage->presentation() == CardPresentation::Spread) {
             m_cardStage->pageHorizontal(delta);

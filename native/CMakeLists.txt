@@ -105,6 +105,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/EffectOffers.cpp
         src/EffectOpenedFrom.cpp
         src/EffectLeaving.cpp
+        src/EffectPageSlide.cpp
         src/EffectReveal.cpp
         src/EffectPaint.cpp
         src/EffectGuest.cpp

@@ -237,7 +237,7 @@ void Effect::prePaintScreen(KWin::ScreenPrePaintData &data)
         m_continueRepaint = true;
     }
     // Frames come while a window just opened has yet to draw its pane.
-    if (openingsWait()) m_continueRepaint = true; if (stepKeysSentDown()) { data.mask |= PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS; m_continueRepaint = true; }
+    if (openingsWait()) m_continueRepaint = true; if (stepKeysSentDown() || stepPageSlide()) { data.mask |= PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS; m_continueRepaint = true; }
     for (auto it = m_bentoMotions.begin(); it != m_bentoMotions.end();) {
         if (const char *ended = bentoMotionEnd(*it)) {
             reportBentoMotionEnd(*it, ended);
@@ -479,7 +479,7 @@ void Effect::prePaintWindow(KWin::RenderView *view,
         || m_roomOfferShown.contains(window) || stackJoinShrink(window) || stackJoinFan(window)) {
         data.setTransformed(); data.setTranslucent();
     }
-    if (m_board && m_board->transforms(window)) { data.setTransformed(); data.setTranslucent(); }
+    if ((m_board && m_board->transforms(window)) || pageSlideShows(window)) { data.setTransformed(); data.setTranslucent(); }
     // Left undrawn, so it must not hide what is under it from the scene.
     if (m_previewDesktop ? hiddenByDesktopPreview(window) : hiddenOnOtherDesktop(window)) data.setTranslucent();
     // Left undrawn while Spread draws its notes on the card.
@@ -1495,7 +1495,7 @@ PaintResult Effect::paintWindow(const KWin::RenderTarget &renderTarget,
                          KWin::WindowPaintData &data)
 {
     // A card held in another display's Spread is drawn here by the stage carrying it (HeldDrawScope).
-    HeldDrawScope held(this, window);
+    HeldDrawScope held(this, window); if (const auto slide = paintPageSlide(renderTarget, viewport, window, mask, deviceRegion, data)) return paintResult(*slide); // paging to or from a pair slides (EffectPageSlide.cpp)
     traceSpreadPaint(QJsonObject{{QStringLiteral("title"), window->caption()},
         {QStringLiteral("layer"), window->window() ? int(window->window()->layer()) : -1},
         {QStringLiteral("card"), m_cardStage->liveCardIndex(window) >= 0}});
