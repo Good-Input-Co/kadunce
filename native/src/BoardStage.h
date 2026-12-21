@@ -30,6 +30,7 @@ class WindowPaintData;
 
 namespace Kadunce
 {
+class BoardInput;
 class Effect;
 
 // The camera's steps: one level in, one level out, back to the view before,
@@ -129,5 +130,6 @@ private:
     QHash<const KWin::EffectWindow *, std::shared_ptr<KWin::GLTexture>> m_icons;
     QHash<QString, QTimer *> m_settles;
     QTimer m_frames;
+    std::unique_ptr<BoardInput> m_input;
 };
 }

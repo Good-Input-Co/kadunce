@@ -24,12 +24,12 @@ struct Shown {
 };
 
 // What the camera shows, so Back can return to it exactly.
-struct View {
+struct Framing {
     // The node framed, or NoNode for the whole Board.
     NodeId framed = NoNode;
     // A window framed on its own at the display's full size.
     WindowId alone = NoWindow;
-    friend bool operator==(const View &, const View &) = default;
+    friend bool operator==(const Framing &, const Framing &) = default;
 };
 
 // Below this size on screen a window shows as its app's icon.
@@ -39,26 +39,26 @@ inline constexpr QSizeF IconBelow(160.0, 100.0);
 class Camera
 {
 public:
-    [[nodiscard]] View view() const { return m_view; }
+    [[nodiscard]] Framing view() const { return m_view; }
 
     // Frames a node: a place, a nest, or NoNode for the whole Board.
-    void frame(NodeId node) { go(View{node, NoWindow}); }
+    void frame(NodeId node) { go(Framing{node, NoWindow}); }
     // Frames one window on its own at the display's full size.
-    void frameAlone(WindowId window) { go(View{NoNode, window}); }
-    void frameAll() { go(View{}); }
+    void frameAlone(WindowId window) { go(Framing{NoNode, window}); }
+    void frameAll() { go(Framing{}); }
 
     // One step out: the framed node's nest, then the whole Board.
     bool zoomOut(const Layout &layout)
     {
-        const View now = current(layout);
+        const Framing now = current(layout);
         if (now.alone != NoWindow) {
-            go(View{layout.placeOf(now.alone), NoWindow});
+            go(Framing{layout.placeOf(now.alone), NoWindow});
             return true;
         }
         if (now.framed == NoNode) return false;
         // The root's nest is the whole Board.
         const NodeId parent = layout.node(now.framed)->parent;
-        go(View{parent == layout.root() ? NoNode : parent, NoWindow});
+        go(Framing{parent == layout.root() ? NoNode : parent, NoWindow});
         return true;
     }
 
@@ -66,7 +66,7 @@ public:
     // lies under it.
     bool zoomIn(const Layout &layout, QPointF screenPoint)
     {
-        const View now = current(layout);
+        const Framing now = current(layout);
         if (now.alone != NoWindow || layout.isEmpty()) return false;
         const NodeId from = now.framed == NoNode ? layout.root() : now.framed;
         const QPointF onBoard = toBoard(layout, screenPoint);
@@ -76,7 +76,7 @@ public:
         NodeId step = deepest;
         while (layout.node(step)->parent != from && layout.node(step)->parent != NoNode) step = layout.node(step)->parent;
         if (step == from) return false;
-        go(View{step, NoWindow});
+        go(Framing{step, NoWindow});
         return true;
     }
 
@@ -89,7 +89,7 @@ public:
     // node's rectangle grown to the display's shape, centred on it.
     [[nodiscard]] QRectF visible(const Layout &layout) const
     {
-        const View now = current(layout);
+        const Framing now = current(layout);
         const QRectF area = layout.area();
         if (now.alone != NoWindow) return area;
         const QRectF target = now.framed == NoNode ? area : layout.rectOf(now.framed);
@@ -124,7 +124,7 @@ public:
     [[nodiscard]] QList<Shown> shown(const Layout &layout, QSizeF iconBelow = IconBelow) const
     {
         QList<Shown> out;
-        const View now = current(layout);
+        const Framing now = current(layout);
         const QRectF area = layout.area();
         const QRectF seenPart = visible(layout);
         const double s = seenPart.width() > 0.0 ? area.width() / seenPart.width() : 1.0;
@@ -175,15 +175,15 @@ private:
     // The view as the Board stands now: a framed node that folded or left
     // reads as the node standing in its place, a window framed alone that
     // left as the whole Board.
-    [[nodiscard]] View current(const Layout &layout) const { return resolved(layout, m_view); }
-    static View resolved(const Layout &layout, View v)
+    [[nodiscard]] Framing current(const Layout &layout) const { return resolved(layout, m_view); }
+    static Framing resolved(const Layout &layout, Framing v)
     {
         if (v.alone != NoWindow && !layout.contains(v.alone)) v.alone = NoWindow;
         if (v.framed != NoNode) v.framed = layout.resolve(v.framed);
         if (v.framed == layout.root()) v.framed = NoNode;
         return v;
     }
-    void go(View next)
+    void go(Framing next)
     {
         if (next == m_view) return;
         m_back.append(m_view);
@@ -191,11 +191,11 @@ private:
         m_forward.clear();
         m_view = next;
     }
-    bool travel(const Layout &layout, QList<View> &from, QList<View> &to)
+    bool travel(const Layout &layout, QList<Framing> &from, QList<Framing> &to)
     {
-        const View here = current(layout);
+        const Framing here = current(layout);
         while (!from.isEmpty()) {
-            const View next = from.takeLast();
+            const Framing next = from.takeLast();
             if (resolved(layout, next) == here) continue;
             to.append(m_view);
             m_view = next;
@@ -204,8 +204,8 @@ private:
         return false;
     }
 
-    View m_view;
-    QList<View> m_back;
-    QList<View> m_forward;
+    Framing m_view;
+    QList<Framing> m_back;
+    QList<Framing> m_forward;
 };
 }

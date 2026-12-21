@@ -4,7 +4,7 @@
 */
 
 // A display whose Board switch is on places its windows by the Board
-// (BoardLayout.h) and shows them through its camera (BoardCamera.h). The
+// (BoardLayout.h) and shows them a screenful at a time (BoardView.h). The
 // windows stay panes of this stage's session on that display: the Board says
 // where each goes, and owns none of them.
 #include "DesktopStageInternal.h"
@@ -57,16 +57,6 @@ QString savedKey(const QString &key)
     return key + QLatin1Char('@') + (desktop ? desktop->id() : QString());
 }
 
-const char *stepName(BoardStep step)
-{
-    switch (step) {
-    case BoardStep::In: return "in";
-    case BoardStep::Out: return "out";
-    case BoardStep::Back: return "back";
-    case BoardStep::Alone: return "alone";
-    }
-    return "?";
-}
 }
 
 bool DesktopStageController::isBoardSession(const Session &session) const
@@ -88,6 +78,9 @@ DesktopStageController::BoardOnDisplay &DesktopStageController::openBoard(const 
     auto found = m_boards.find(key);
     if (found != m_boards.end()) return *found;
     BoardOnDisplay board;
+    // Halves first: an arrival splits a place only while both halves stay
+    // useful, else it opens a half-screen column and the Board grows.
+    board.layout.setUseful(Board::Layout::UsefulSize);
     const KConfigGroup saved = KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(QStringLiteral("BoardSaved"));
     const QByteArray text = saved.readEntry(savedKey(key), QByteArray());
     if (!text.isEmpty()) {
@@ -209,6 +202,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
     board->layout.setArea(area);
     (void)boardKeeps(session, "applySession");
     KWin::EffectWindow *active = KWin::effects->activeWindow();
+    Board::WindowId arrived = Board::NoWindow;
     // Windows the session holds that the Board has no place for arrive, the
     // place of the window in use split for them; places whose windows left go.
     for (const auto &window : std::as_const(session.windows)) {
@@ -218,8 +212,9 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         const Board::WindowId inUse = active && active != window ? m_boardIds.value(active, Board::NoWindow) : Board::NoWindow;
         const qsizetype waiting = board->layout.waitingPlaces().size();
         const Board::NodeId place = board->layout.add(
-            Board::Arrival{id, minimum, boardAppOf(window), window->caption()}, inUse, board->camera.view().framed);
+            Board::Arrival{id, minimum, boardAppOf(window), window->caption()}, inUse);
         board->windows.insert(id, window);
+        arrived = id;
         const bool reclaimed = board->layout.waitingPlaces().size() < waiting;
         if (reclaimed || !board->opened.isValid()) board->opened.start();
         qInfo() << "Kadunce" << Revision << "Board on" << key << (reclaimed ? "gives back its saved place to" : "places")
@@ -236,6 +231,10 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
                 << board->layout.waitingPlaces().size() << "places whose windows did not come back";
         board->layout.forgetWaiting();
     }
+    // The view keeps within the Board, and an arrival is brought on screen.
+    board->view.settle(board->layout);
+    if (arrived != Board::NoWindow && board->view.reveal(board->layout, arrived))
+        qInfo() << "Kadunce" << Revision << "Board on" << key << "pages to its arrival at offset" << board->view.offset();
     if (geometryNow) saveBoard(key);
     const QRectF display = boardRect(output->geometry());
     const bool canPark = isRightmost(output);
@@ -243,7 +242,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
     session.rects.assign(std::size_t(session.windows.size()), BentoRect{});
     QList<QPointer<KWin::EffectWindow>> live;
     QPointer<KWin::EffectWindow> firstLive;
-    for (const Board::Shown &shown : board->camera.shown(board->layout)) {
+    for (const Board::Shown &shown : board->view.drawn(board->layout)) {
         const QPointer<KWin::EffectWindow> window = board->windows.value(shown.window);
         if (!window || window->isDeleted() || !window->window()) continue;
         BoardDrawn next;
@@ -304,7 +303,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         if (!window || window->isDeleted() || !window->window()) continue;
         const QRectF frame(window->frameGeometry());
         if (frame == next.frame) continue;
-        // While the camera travels, only a window coming out of its park is
+        // While the view slides, only a window coming out of its park is
         // moved; the rest are moved once it stops.
         const bool wasParked = frame.left() >= display.right() + 1000.0;
         if (!geometryNow && !(wasParked && next.tier != Board::Tier::Parked)) continue;
@@ -335,44 +334,62 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
     return true;
 }
 
-bool DesktopStageController::boardStep(BoardStep step, QPointF at)
+QString DesktopStageController::boardKeyAt(QPointF at) const
 {
-    KWin::EffectWindow *active = KWin::effects->activeWindow();
-    QString key;
     for (auto it = m_boards.cbegin(); it != m_boards.cend(); ++it) {
         const KWin::LogicalOutput *output = outputForKey(it.key());
-        if (output && boardRect(output->geometry()).contains(at)) key = it.key();
+        if (output && boardRect(output->geometry()).contains(at)) return it.key();
     }
-    if (active && m_boardIds.contains(active))
-        for (auto it = m_boards.cbegin(); it != m_boards.cend(); ++it)
-            if (it->windows.contains(m_boardIds.value(active))) key = it.key();
+    return QString();
+}
+
+bool DesktopStageController::boardPage(QPointF at, int direction)
+{
+    const QString key = boardKeyAt(at);
     auto board = m_boards.find(key);
     auto session = m_sessions.find(key);
-    if (board == m_boards.end() || session == m_sessions.end()) return false;
-    const Board::WindowId inUse = active ? m_boardIds.value(active, Board::NoWindow) : Board::NoWindow;
-    bool moved = false;
-    QPointF toward = at;
-    switch (step) {
-    case BoardStep::In:
-        for (const Board::Shown &shown : board->camera.shown(board->layout))
-            if (shown.window == inUse && shown.tier != Board::Tier::Parked) toward = shown.screen.center();
-        moved = board->camera.zoomIn(board->layout, toward);
-        break;
-    case BoardStep::Out: moved = board->camera.zoomOut(board->layout); break;
-    case BoardStep::Back: moved = board->camera.back(board->layout); break;
-    case BoardStep::Alone:
-        if (inUse == Board::NoWindow || !board->layout.contains(inUse)) break;
-        if (board->camera.view().alone == inUse) board->camera.frame(board->layout.placeOf(inUse));
-        else board->camera.frameAlone(inUse);
-        moved = true;
-        break;
+    if (board == m_boards.end()) return false;
+    const double was = board->view.offset();
+    const bool moved = direction > 0 ? board->view.next(board->layout) : board->view.previous(board->layout);
+    qInfo() << "Kadunce" << Revision << "Board on" << key << (direction > 0 ? "next" : "previous") << "screenful:"
+            << (moved ? "pages from" : "stays at") << was << (moved ? "to" : "") << (moved ? board->view.offset() : was);
+    if (moved && session != m_sessions.end()) (void)applyBoard(session.value(), false, nullptr, false);
+    return true;
+}
+
+void DesktopStageController::boardReveal(KWin::EffectWindow *window)
+{
+    if (!window) return;
+    const auto id = m_boardIds.constFind(window);
+    if (id == m_boardIds.cend()) return;
+    for (auto board = m_boards.begin(); board != m_boards.end(); ++board) {
+        if (!board->windows.contains(*id)) continue;
+        if (!board->view.reveal(board->layout, *id)) return;
+        qInfo() << "Kadunce" << Revision << "Board on" << board.key() << "pages to" << logNameOf(window)
+                << "in use, offset" << board->view.offset();
+        auto session = m_sessions.find(board.key());
+        if (session != m_sessions.end()) (void)applyBoard(session.value(), false, nullptr, false);
+        return;
     }
-    const Board::View view = board->camera.view();
-    qInfo() << "Kadunce" << Revision << "Board on" << key << "step" << stepName(step)
-            << (moved ? "frames" : "stays at") << "node" << view.framed << board->layout.rectOf(view.framed)
-            << "alone" << view.alone << "toward" << toward << "in use" << inUse;
-    if (moved) (void)applyBoard(session.value(), false, nullptr, false);
-    return moved;
+}
+
+bool DesktopStageController::boardStep(BoardStep step, QPointF at)
+{
+    // The camera's keys, kept as a fallback now that the Board pages:
+    // Left and Right page, Up and Return bring the window in use on screen.
+    qInfo() << "Kadunce" << Revision << "Board key Meta+Alt is deprecated; Meta+wheel pages the Board";
+    switch (step) {
+    case BoardStep::Back: return boardPage(at, -1);
+    case BoardStep::Out: return boardPage(at, 1);
+    case BoardStep::In:
+    case BoardStep::Alone: {
+        KWin::EffectWindow *active = KWin::effects->activeWindow();
+        if (!active || !m_boardIds.contains(active)) return false;
+        boardReveal(active);
+        return true;
+    }
+    }
+    return false;
 }
 
 void DesktopStageController::boardSettle(const QString &outputName)

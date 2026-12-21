@@ -3,6 +3,8 @@
 // The per-display Board switch, its keys, and how Board windows are drawn.
 #include "BoardStage.h"
 
+#include "BoardInput.h"
+
 #include "EffectInternal.h"
 
 #include <KConfigGroup>
@@ -86,6 +88,22 @@ BoardStage::BoardStage(Effect *effect)
             QDBusConnection::ExportScriptableSlots)) {
         qWarning() << "Kadunce" << Revision << "could not publish the Board interface";
     }
+    m_input = std::make_unique<BoardInput>();
+    m_input->onBoard = [this](QPointF at) {
+        if (m_onNow.isEmpty()) return false;
+        KWin::LogicalOutput *output = KWin::effects->screenAt(at.toPoint());
+        return output && isOn(output);
+    };
+    m_input->page = [this](QPointF at, int direction) {
+        // One screenful per slide: turns while the view still slides wait.
+        if (m_frames.isActive() || !m_effect->m_desktopStage) return true;
+        return m_effect->m_desktopStage->boardPage(at, direction);
+    };
+    // A window brought into use (a click in a list, Alt+Tab, Search) is
+    // brought on screen when its place is off it.
+    connect(KWin::effects, &KWin::EffectsHandler::windowActivated, this, [this](KWin::EffectWindow *window) {
+        if (window && !m_onNow.isEmpty() && m_effect->m_desktopStage) m_effect->m_desktopStage->boardReveal(window);
+    });
     // Known before any window is admitted, and read again once the effect
     // has named its primary display.
     reload();
@@ -177,7 +195,7 @@ bool BoardStage::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat
     if ((modifiers & (wanted | Qt::ControlModifier | Qt::ShiftModifier)) != wanted || m_onNow.isEmpty()) return false;
     std::optional<BoardStep> step;
     if (key == Qt::Key_Up) step = BoardStep::In;
-    else if (key == Qt::Key_Down) step = BoardStep::Out;
+    else if (key == Qt::Key_Down || key == Qt::Key_Right) step = BoardStep::Out;
     else if (key == Qt::Key_Left) step = BoardStep::Back;
     else if (key == Qt::Key_Return || key == Qt::Key_Enter) step = BoardStep::Alone;
     if (!step) return false;

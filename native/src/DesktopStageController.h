@@ -7,6 +7,7 @@
 
 #include "BentoLayout.h"
 #include "BoardCamera.h"
+#include "BoardView.h"
 #include "BentoSidePlacement.h"
 #include "LoneCardPlace.h"
 #include "NaturalSize.h"
@@ -778,11 +779,17 @@ public:
     bool boardStep(BoardStep step, QPointF at);
     void boardSwitched(const QString &outputName, bool on);
     void boardSettle(const QString &outputName);
+    // Meta+wheel over a Board display: the next (+1) or previous (-1)
+    // screenful. Returns whether the pointer was over a Board display.
+    bool boardPage(QPointF at, int direction);
+    // A window on a Board came into use: its place is brought on screen.
+    void boardReveal(KWin::EffectWindow *window);
 
 private:
     struct BoardOnDisplay {
         Board::Layout layout;
-        Board::Camera camera;
+        // The screenful of the Board its display shows (BoardView.h).
+        Board::View view;
         QHash<Board::WindowId, QPointer<KWin::EffectWindow>> windows;
         // Since a window last arrived; places a restored Board kept are let
         // go once none has reclaimed one for a while.
@@ -802,6 +809,7 @@ private:
     [[nodiscard]] bool boardHoldsRailAt(QPointF position);
     bool applyBoard(Session &session, bool activate, KWin::EffectWindow *focus, bool geometryNow = true);
     void saveBoard(const QString &key) const;
+    [[nodiscard]] QString boardKeyAt(QPointF at) const;
 };
 
 } // namespace Kadunce

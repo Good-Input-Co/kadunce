@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #pragma once
 
+#include "BoardCamera.h"
 #include "BoardLayout.h"
 
 #include <QList>
@@ -92,6 +93,27 @@ public:
             if (r.left() < s.left() - Slack) return reveal(layout, r);
         }
         return false;
+    }
+
+    // How every window is drawn from here, at 1:1: a place wholly on screen
+    // is live, one partly on screen is a picture of its window at its place's
+    // size, and one off screen is parked.
+    [[nodiscard]] QList<Shown> drawn(const Layout &layout) const
+    {
+        QList<Shown> out;
+        const QRectF area = layout.area();
+        for (const Slot &slot : layout.placed()) {
+            Shown s;
+            s.window = slot.window;
+            s.screen = toScreen(slot.rect);
+            const QSizeF size(std::floor(slot.rect.width()), std::floor(slot.rect.height()));
+            s.size = size.expandedTo(slot.minimum);
+            if (!s.screen.intersects(area.adjusted(Slack, Slack, -Slack, -Slack))) s.tier = Tier::Parked;
+            else if (fullyShown(layout, slot.rect)) s.tier = Tier::Live;
+            else s.tier = Tier::Picture;
+            out.append(s);
+        }
+        return out;
     }
 
     // After the Board changed: the view keeps within it.
