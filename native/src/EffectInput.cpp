@@ -414,6 +414,27 @@ bool Effect::inCardGap(const QPointF &position) const
     return false;
 }
 
+// The cards a presented layout hides stand behind its panes at the Active
+// card's size, so their frames and resize borders reach past the panes into
+// the gutter and the margins, where nothing of the layout is drawn. A press
+// there would go to the hidden card, which KWin raises and the layout then
+// calls into a pane, swapping a pane out from under the person.
+bool Effect::hiddenCardTakesForInput(const QPointF &position) const
+{
+    if (!m_cardStage->presentsBento()) return false;
+    for (const auto &rail : m_desktopStage->grabRails())
+        if (rail.hitArea.contains(position)) return false;
+    const auto stack = KWin::workspace()->stackingOrder();
+    for (auto it = stack.crbegin(); it != stack.crend(); ++it) {
+        KWin::Window *window = *it;
+        if (!window || window->isDeleted() || !window->isShown() || !window->isOnCurrentDesktop()
+            || window->isHiddenByShowDesktop()) continue;
+        if (!window->frameGeometry().contains(position) && !window->hitTest(position)) continue;
+        return window->effectWindow() && m_cardStage->liveCardIndex(window->effectWindow()) >= 0;
+    }
+    return false;
+}
+
 int Effect::activeSideForPoint(const QPointF &position) const
 {
     // A window floating at its own size takes what lands on it.

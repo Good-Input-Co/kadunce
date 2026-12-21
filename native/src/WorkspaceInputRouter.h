@@ -204,6 +204,9 @@ public:
     // Outside every window's frame, where only the invisible resize border of
     // a card or pane reaches.
     [[nodiscard]] virtual bool inCardGapForInput(const QPointF &) const { return false; }
+    // A card a presented layout hides would take a press here, in the
+    // layout's gutter or margin: the press is the layout's, and goes nowhere.
+    [[nodiscard]] virtual bool hiddenCardTakesForInput(const QPointF &) const { return false; }
     // Edge swipes (INPUT.md): the key a swipe in from a touchscreen's side
     // edge sends, -1 the left, 1 the right; none leaves the edge as it was.
     [[nodiscard]] virtual bool edgeSwipeSetForInput(int) const { return false; }

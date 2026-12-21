@@ -94,6 +94,7 @@ scenes=(
     gap-runtime tablet
     active-slide-runtime tablet
     bento-top-runtime tablet
+    bento-hidden-gap-runtime tablet
     bento-gap-runtime tablet
     dialog-runtime tablet
     dialog-late-runtime tablet

@@ -216,6 +216,13 @@ bool WorkspaceInputRouter::routePointerButton(KWin::PointerButtonEvent *event)
         m_forwardedPointerButtons.insert(event->button);
         return false;
     }
+    if (event->state == KWin::PointerButtonState::Pressed && !pointerTransactionHeld()
+        && m_drainingPointerButtons.isEmpty() && m_forwardedPointerButtons.isEmpty()
+        && m_target->hiddenCardTakesForInput(event->position)) {
+        qInfo() << "Kadunce press" << event->position << "is the layout's: a card it hides lies under it";
+        m_drainingPointerButtons.insert(event->button);
+        return true;
+    }
     if (event->state == KWin::PointerButtonState::Pressed) m_target->settleChosenCardForInput(event->position);
     if (m_target->tableOpenForInput() || m_tablePointer) {
         // A button already held by a client when Table opened ends there.
@@ -745,6 +752,11 @@ bool WorkspaceInputRouter::routeTouchDown(KWin::TouchDownEvent *event)
             m_sideCandidateId = event->id;
             m_sideCandidateStart = event->pos;
             m_sideCandidateSide = side;
+        }
+        if (m_sideCandidateId != event->id && m_target->hiddenCardTakesForInput(event->pos)) {
+            qInfo() << "Kadunce touch" << event->pos << "is the layout's: a card it hides lies under it";
+            m_drainingTouchIds.insert(event->id);
+            return true;
         }
         return false;
     }
