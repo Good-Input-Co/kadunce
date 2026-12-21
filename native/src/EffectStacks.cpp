@@ -1022,6 +1022,19 @@ void Effect::pageHorizontal(int delta)
     if (m_cardStage->launcherGuestActive()) {
         dismissLauncherGuestFromInput();
     }
+    // A step from the Active card onto a Single pair brings the pair back as
+    // its layout, whole, as picking it in Spread does, never one pane alone.
+    if (m_cardStage->presentation() == CardPresentation::Active
+        && m_cardStage->activeStepLandsOnPair(delta)) {
+        toggleOwnedPresentation(false);
+        if (m_cardStage->presentation() == CardPresentation::Spread) {
+            m_cardStage->pageHorizontal(delta);
+            qInfo() << "Kadunce" << Revision << "steps from the Active card onto the Single pair at entry"
+                    << m_cardStage->selectedEntryForInput() + 1;
+            activateSelectedFromInput();
+            return;
+        }
+    }
     m_cardStage->pageHorizontal(delta);
 }
 

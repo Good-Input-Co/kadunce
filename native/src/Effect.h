@@ -715,7 +715,7 @@ private:
     [[nodiscard]] int tableCardAt(const QPointF &local) const;
     [[nodiscard]] bool tableOpenForInput() const override { return m_table.isOpen(); }
     [[nodiscard]] bool aboveActiveCardForInput(const QPointF &position) const override;
-    [[nodiscard]] bool inCardGapForInput(const QPointF &position) const override { return inCardGap(position); } [[nodiscard]] bool hiddenCardTakesForInput(const QPointF &position) const override; [[nodiscard]] bool edgeSwipeSetForInput(int side) const override; void sendEdgeSwipeKeyFromInput(int side) override;
+    [[nodiscard]] bool inCardGapForInput(const QPointF &position) const override { return inCardGap(position); } [[nodiscard]] bool hiddenCardTakesForInput(const QPointF &position) const override; [[nodiscard]] int layoutSideForInput(const QPointF &position) const override; void pageBesideLayoutFromInput(int side) override; [[nodiscard]] bool edgeSwipeSetForInput(int side) const override; void sendEdgeSwipeKeyFromInput(int side) override;
     void beginTableFromInput(const QPointF &position) override;
     void pressTableFromInput(const QPointF &position, bool touch) override;
     void contextTableFromInput(const QPointF &position) override;

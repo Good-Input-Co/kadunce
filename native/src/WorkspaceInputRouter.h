@@ -207,6 +207,11 @@ public:
     // A card a presented layout hides would take a press here, in the
     // layout's gutter or margin: the press is the layout's, and goes nowhere.
     [[nodiscard]] virtual bool hiddenCardTakesForInput(const QPointF &) const { return false; }
+    // Beside a Solo layout on the tablet, in the margin left or right of its
+    // panes: -1 or 1, and a press there pages to the Spread entry that side,
+    // as one beside the Active card does. 0 elsewhere.
+    [[nodiscard]] virtual int layoutSideForInput(const QPointF &) const { return 0; }
+    virtual void pageBesideLayoutFromInput(int) {}
     // Edge swipes (INPUT.md): the key a swipe in from a touchscreen's side
     // edge sends, -1 the left, 1 the right; none leaves the edge as it was.
     [[nodiscard]] virtual bool edgeSwipeSetForInput(int) const { return false; }
@@ -407,6 +412,10 @@ private:
     QPointF m_bottomCandidateStart;
     // A contact at a bare side edge whose swipe in sends that edge's key.
     qint32 m_sideCandidateId = -1;
+    // A tap beside a layout, which pages on its lift.
+    qint32 m_layoutSideTouch = -1;
+    int m_layoutSide = 0;
+    QPointF m_layoutSideStart;
     QPointF m_sideCandidateStart;
     int m_sideCandidateSide = 0;
     // The committed bezel swipe that is opening Spread: where it committed,

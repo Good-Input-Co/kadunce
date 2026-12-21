@@ -51,7 +51,7 @@ jobs:
           fi
           pacman $refresh --noconfirm --needed \
             base-devel cmake extra-cmake-modules git ripgrep python file perl dbus jq patch libkscreen python-dbus python-gobject \
-            qt6-base qt6-declarative qt6-tools qt6-wayland \
+            qt6-base qt6-declarative qt6-tools qt6-wayland gtk3 \
             kwin kdecoration kcoreaddons kconfig kservice kglobalaccel \
             kstatusnotifieritem libxcb vulkan-headers vulkan-icd-loader mesa xorg-xwayland
 

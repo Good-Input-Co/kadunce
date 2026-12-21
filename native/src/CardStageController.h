@@ -658,6 +658,12 @@ public:
     }
     // Whether this stage is presenting the display's Bento layout rather than
     // its own cards, so a caller can route an activation to the layout.
+    [[nodiscard]] int selectedEntryForInput() const { return m_workspace.selectedIndex(); }
+    // Whether a step of the Active card lands on a Single pair.
+    [[nodiscard]] bool activeStepLandsOnPair(int delta) const {
+        const KWin::EffectWindow *window = activeStepPeek(delta);
+        return window && m_workspace.joinedForId(liveCardIndex(window) + 1);
+    }
     [[nodiscard]] bool presentsBento() const {
         return m_active && m_presentation == CardPresentation::Bento;
     }

@@ -216,6 +216,14 @@ bool WorkspaceInputRouter::routePointerButton(KWin::PointerButtonEvent *event)
         m_forwardedPointerButtons.insert(event->button);
         return false;
     }
+    if (event->state == KWin::PointerButtonState::Pressed && event->button == Qt::LeftButton
+        && !pointerTransactionHeld() && m_drainingPointerButtons.isEmpty() && m_forwardedPointerButtons.isEmpty()) {
+        if (const int side = m_target->layoutSideForInput(event->position)) {
+            m_drainingPointerButtons.insert(event->button);
+            m_target->pageBesideLayoutFromInput(side);
+            return true;
+        }
+    }
     if (event->state == KWin::PointerButtonState::Pressed && !pointerTransactionHeld()
         && m_drainingPointerButtons.isEmpty() && m_forwardedPointerButtons.isEmpty()
         && m_target->hiddenCardTakesForInput(event->position)) {
@@ -753,6 +761,16 @@ bool WorkspaceInputRouter::routeTouchDown(KWin::TouchDownEvent *event)
             m_sideCandidateStart = event->pos;
             m_sideCandidateSide = side;
         }
+        if (m_sideCandidateId != event->id && m_touchId < 0 && m_observedTouchIds.size() == 1) {
+            if (const int layoutSide = m_target->layoutSideForInput(event->pos)) {
+                // A tap pages on its lift, so a finger resting there pages nothing.
+                m_layoutSideTouch = event->id;
+                m_layoutSide = layoutSide;
+                m_layoutSideStart = event->pos;
+                m_drainingTouchIds.insert(event->id);
+                return true;
+            }
+        }
         if (m_sideCandidateId != event->id && m_target->hiddenCardTakesForInput(event->pos)) {
             qInfo() << "Kadunce touch" << event->pos << "is the layout's: a card it hides lies under it";
             m_drainingTouchIds.insert(event->id);
@@ -821,6 +839,10 @@ bool WorkspaceInputRouter::routeTouchMotion(KWin::TouchMotionEvent *event)
         return true;
     }
     const bool native = reconcileNativeInteraction();
+    if (event->id == m_layoutSideTouch) {
+        const QPointF moved = event->pos - m_layoutSideStart;
+        if (std::hypot(moved.x(), moved.y()) > CardHoldMotion) m_layoutSideTouch = -1;
+    }
     if (m_drainingTouchIds.contains(event->id)) return true;
     if (native) return false;
     if (event->id == m_topCandidateId) {
@@ -1010,6 +1032,10 @@ bool WorkspaceInputRouter::routeTouchUp(KWin::TouchUpEvent *event)
     }
     reconcileNativeInteraction();
     m_observedTouchIds.remove(event->id);
+    if (event->id == m_layoutSideTouch) {
+        m_layoutSideTouch = -1;
+        m_target->pageBesideLayoutFromInput(m_layoutSide);
+    }
     if (m_drainingTouchIds.remove(event->id)) return true;
     if (m_bottomCandidateId == event->id) m_bottomCandidateId = -1;
     if (m_sideCandidateId == event->id) m_sideCandidateId = -1;
@@ -1057,6 +1083,7 @@ bool WorkspaceInputRouter::touchCancel()
 
 bool WorkspaceInputRouter::routeTouchCancel()
 {
+    m_layoutSideTouch = -1;
     // A cancelled swipe takes the strip back to the card it started on.
     if (m_activeSwipe.live) {
         m_activeSwipe = {};

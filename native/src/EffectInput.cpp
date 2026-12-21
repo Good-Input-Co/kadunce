@@ -435,6 +435,45 @@ bool Effect::hiddenCardTakesForInput(const QPointF &position) const
     return false;
 }
 
+int Effect::layoutSideForInput(const QPointF &position) const
+{
+    KWin::LogicalOutput *tablet = tabletOutput();
+    if (!m_cardStage->presentsBento() || !tablet || connectedForCardStage()
+        || !tablet->geometry().contains(position.toPoint())) return 0;
+    for (const auto &rail : m_desktopStage->grabRails())
+        if (rail.hitArea.contains(position)) return 0;
+    const auto panes = m_desktopStage->panesOn(tablet);
+    if (panes.isEmpty()) return 0;
+    double left = tablet->geometry().right(), right = tablet->geometry().x();
+    for (const auto *pane : panes) {
+        const QRectF frame(pane->frameGeometry());
+        left = std::min(left, frame.left());
+        right = std::max(right, frame.right());
+    }
+    return position.x() < left ? -1 : position.x() >= right ? 1 : 0;
+}
+
+// A press beside a Solo layout pages as one beside the Active card does: the
+// layout goes to Spread as its one entry, the row steps that side, and the
+// entry there opens, a lone card Active, a pair as its layout. At a row end
+// the layout stays as it was.
+void Effect::pageBesideLayoutFromInput(int side)
+{
+    onThisStageLater(0, [this, side] {
+        KWin::LogicalOutput *tablet = tabletOutput();
+        if (!tablet || !m_cardStage->presentsBento() || side == 0) return;
+        toggleOwnedPresentation(false);
+        if (m_cardStage->presentation() != CardPresentation::Spread) return;
+        const int from = m_cardStage->selectedEntryForInput();
+        m_cardStage->pageHorizontal(side);
+        const bool stepped = m_cardStage->selectedEntryForInput() != from;
+        qInfo() << "Kadunce" << Revision << "press beside the layout" << (side < 0 ? "left" : "right")
+                << (stepped ? "pages to entry" : "is at the row's end; the layout stays, entry")
+                << m_cardStage->selectedEntryForInput() + 1;
+        activateSelectedFromInput();
+    });
+}
+
 int Effect::activeSideForPoint(const QPointF &position) const
 {
     // A window floating at its own size takes what lands on it.
