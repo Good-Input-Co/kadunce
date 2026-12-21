@@ -55,6 +55,16 @@ bool onAnyDisplay(const QRectF &frame)
         return output && outputRect(output).intersects(frame);
     });
 }
+
+// A window drawn where it stands, give or take the pixel a fractional scale
+// rounds its frame by. Drawing it transformed for that would cost a full
+// repaint, wallpaper and all, on every frame it draws, and show nothing.
+bool standsAt(const QRectF &frame, const QRectF &box)
+{
+    constexpr double Pixel = 1.5;
+    return std::abs(frame.left() - box.left()) <= Pixel && std::abs(frame.top() - box.top()) <= Pixel
+        && std::abs(frame.right() - box.right()) <= Pixel && std::abs(frame.bottom() - box.bottom()) <= Pixel;
+}
 }
 
 BoardStage::BoardStage(Effect *effect)
@@ -275,7 +285,8 @@ void BoardStage::frameChanged(KWin::EffectWindow *window)
                           << frame.size() << " " << found->resizing->elapsed() << " ms after it was asked";
         found->resizing.reset();
     }
-    KWin::effects->addRepaintFull();
+    // Only where it was drawn and where it stands now needs drawing again.
+    KWin::effects->addRepaint(KWin::Rect(frame.united(drawnNow(*found)).toAlignedRect()));
 }
 
 void BoardStage::tick()
@@ -312,7 +323,7 @@ bool BoardStage::transforms(const KWin::EffectWindow *window) const
 {
     const auto found = m_drawn.constFind(window);
     if (found == m_drawn.cend()) return false;
-    return found->tier != Board::Tier::Live || travelling(*found) || QRectF(window->frameGeometry()) != found->to;
+    return found->tier != Board::Tier::Live || travelling(*found) || !standsAt(QRectF(window->frameGeometry()), found->to);
 }
 
 std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarget,
@@ -331,7 +342,7 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     }
     const QRectF frame(window->frameGeometry());
     if (frame.width() <= 0.0 || frame.height() <= 0.0) return true;
-    if (box == frame) return std::nullopt;
+    if (found->tier == Board::Tier::Live && standsAt(frame, box)) return std::nullopt;
     // The window's whole frame is fitted into its box. A picture keeps its
     // window's shape, centred in its place.
     double sx = box.width() / frame.width();
