@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #pragma once
 
+#include <array>
+#include <QElapsedTimer>
 #include "BoardCamera.h"
 
 #include <KConfigWatcher>
@@ -92,6 +94,10 @@ public Q_SLOTS:
     Q_SCRIPTABLE QString boardState() const;
 
 private:
+    enum class Repaint { Show, FrameChanged, Tick, Forget };
+    void repaint(Repaint source, const QRectF &area = {});
+    std::array<int, 4> m_repaints{};
+    QElapsedTimer m_repaintClock;
     struct Drawn {
         QPointer<KWin::EffectWindow> window;
         QString output;

@@ -15,6 +15,10 @@
 #include <opengl/gltexture.h>
 #include <window.h>
 
+#include <QLoggingCategory>
+
+Q_LOGGING_CATEGORY(KadunceBoardRepaints, "kadunce.board.repaints", QtWarningMsg)
+
 #include <QDBusConnection>
 #include <QEasingCurve>
 #include <QJsonArray>
@@ -249,7 +253,7 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
         timer->start(travelDuration() + 16);
     }
     m_frames.start();
-    KWin::effects->addRepaintFull();
+    repaint(Repaint::Show);
 }
 
 void BoardStage::watch(KWin::EffectWindow *window)
@@ -286,13 +290,13 @@ void BoardStage::frameChanged(KWin::EffectWindow *window)
         found->resizing.reset();
     }
     // Only where it was drawn and where it stands now needs drawing again.
-    KWin::effects->addRepaint(KWin::Rect(frame.united(drawnNow(*found)).toAlignedRect()));
+    repaint(Repaint::FrameChanged, frame.united(drawnNow(*found)));
 }
 
 void BoardStage::tick()
 {
     const bool moving = std::any_of(m_drawn.cbegin(), m_drawn.cend(), [this](const Drawn &d) { return travelling(d); });
-    KWin::effects->addRepaintFull();
+    repaint(Repaint::Tick);
     if (!moving) m_frames.stop();
 }
 
@@ -300,7 +304,28 @@ void BoardStage::forget(KWin::EffectWindow *window)
 {
     m_drawn.remove(window);
     m_icons.remove(window);
-    KWin::effects->addRepaintFull();
+    repaint(Repaint::Forget);
+}
+
+void BoardStage::repaint(Repaint source, const QRectF &area)
+{
+    // Counted by what asked for it, and logged at most once a second when
+    // kadunce.board.repaints is switched on (QT_LOGGING_RULES).
+    if (KadunceBoardRepaints().isInfoEnabled()) {
+        ++m_repaints[static_cast<int>(source)];
+        if (!m_repaintClock.isValid()) m_repaintClock.start();
+        if (m_repaintClock.elapsed() >= 1000) {
+            qCInfo(KadunceBoardRepaints).nospace() << "Kadunce " << Revision << " Board asked for " << m_repaints[0] << " show, "
+                                                  << m_repaints[1] << " frame, " << m_repaints[2] << " tick and " << m_repaints[3]
+                                                  << " forget repaints in " << m_repaintClock.elapsed() << " ms";
+            m_repaints.fill(0);
+            m_repaintClock.restart();
+        }
+    }
+    if (area.isEmpty())
+        KWin::effects->addRepaintFull();
+    else
+        KWin::effects->addRepaint(KWin::Rect(area.toAlignedRect()));
 }
 
 bool BoardStage::sessionEnding() const
