@@ -186,7 +186,8 @@ public:
     // this Board; otherwise the last place under `inView` (the camera's
     // framed node), otherwise the last place on the Board. The split runs
     // along the place's longer side, and the newcomer takes the right or
-    // lower half. No other place moves. A place a restored Board kept for
+    // lower half; with a useful size set, only a full-height place splits,
+    // always side by side, so arrivals make halves and never quarters. No other place moves. A place a restored Board kept for
     // this window's app takes it in instead. Returns the window's place.
     NodeId add(const Arrival &arrival, WindowId inUse = NoWindow, NodeId inView = NoNode)
     {
@@ -206,9 +207,14 @@ public:
         if (target == NoNode) target = places().last();
         QRectF at = rectOf(target);
         if (at.isEmpty()) at = m_area;
-        const Axis axis = at.height() > at.width() ? Axis::Down : Axis::Across;
+        const Axis axis = !m_useful.isEmpty() || at.width() >= at.height() ? Axis::Across : Axis::Down;
         const QSizeF half = axis == Axis::Across ? QSizeF(at.width() / 2.0, at.height()) : QSizeF(at.width(), at.height() / 2.0);
-        if (fits(half, arrival.minimum) && fits(half, m_nodes[target].minimum)) {
+        // With a useful size set, an arrival never makes a quarter: it splits
+        // only a place that runs the Board's full height, side by side, and
+        // otherwise opens a column of its own. Quarters come only by hand.
+        const bool fullHeight = at.height() + m_gap + 0.5 >= m_area.height();
+        const bool halves = m_useful.isEmpty() || fullHeight;
+        if (halves && fits(half, arrival.minimum) && fits(half, m_nodes[target].minimum)) {
             splitBeside(target, place, axis);
         } else {
             growAfter(columnOf(target), place, arrival.minimum);
