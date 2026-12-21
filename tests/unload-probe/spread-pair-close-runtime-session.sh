@@ -62,3 +62,28 @@ kad workspaceContext | jq -e '[.displayContext.displays[] | select(.name == "Vir
 echo "the window left: $(probe windowGeometry "$survivor" | jq -c .)"
 test "$(probe windowGeometry "$survivor" | jq -c .)" = "$place"
 echo 'PASS: opened, the window left fills the Active card'"'"'s place, not its old half'
+# A pane pulled down out of a Single pair parts it, as one carried out does:
+# two entries, no layout, and the pane left stands at the Active card's size.
+client colouredCompanion "Pulled" "3a7ac0" 700 500
+sleep .8
+pulled=$(probe windowIdByCaption "Pulled")
+kad showActive
+sleep .6
+test "$(kad toggleBentoOnOutput Virtual-0)" = true
+sleep .8
+kad showCardLine
+sleep .9
+kad workspaceContext | jq -e --arg s "$survivor" --arg p "$pulled" \
+    '[.applications[] | select(.windowId == $s or .windowId == $p) | .entry] | length == 2 and .[0] == .[1] and .[0] != null'
+read -r px py < <(kad workspaceContext | jq -r --arg p "$pulled" 'first(.applications[] | select(.windowId == $p)) | .spreadRect
+    | "\(.x + .width / 2 | floor) \(.y + .height / 2 | floor)"')
+probe down 91 "$px" "$py"
+for step in 1 2 3 4 5 6 7 8; do probe motion 91 "$px" "$((py + step * 30))"; sleep .04; done
+probe up 91
+sleep 1.5
+echo "state pulled $(kad workspaceContext | jq -c --arg s "$survivor" --arg p "$pulled" '[.applications[] | select(.windowId == $s or .windowId == $p) | {title, entry, stackSize, spreadRect}]')"
+kad workspaceContext | jq -e --arg s "$survivor" --arg p "$pulled" \
+    '[.applications[] | select(.windowId == $s or .windowId == $p) | .entry] | length == 2 and .[0] != .[1]'
+kad workspaceContext | jq -e '[.displayContext.displays[] | select(.name == "Virtual-0" and .bentoActive)] | length == 0'
+test "$(probe windowGeometry "$survivor" | jq -c .)" = "$place"
+echo 'PASS: a pane pulled down out of a pair parts it; the other stands at the Active card'"'"'s place'
