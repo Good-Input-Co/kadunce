@@ -62,6 +62,6 @@ probe up 81
 sleep 1.5
 kad workspaceContext | jq -e '[.displayContext.displays[] | select(.name == "Virtual-0" and .bentoActive)] | length == 1'
 echo "panes: $(probe windowGeometry "$centred" | jq -c .) $(probe windowGeometry "$carried" | jq -c .)"
-test "$(probe windowGeometry "$carried" | jq '.x')" -gt "$(probe windowGeometry "$centred" | jq '.x')"
-test "$(probe windowGeometry "$carried" | jq '.width')" -lt "$(probe windowGeometry "$centred" | jq '.width')"
+test "$(probe windowGeometry "$carried" | jq '.x | floor')" -gt "$(probe windowGeometry "$centred" | jq '.x | floor')"
+test "$(probe windowGeometry "$carried" | jq '.width | floor')" -lt "$(probe windowGeometry "$centred" | jq '.width | floor')"
 echo 'PASS: dropped on the centred card'"'"'s right third, the two pair, the carried card on the right in a third'
