@@ -280,7 +280,7 @@ public:
     void joinSpreadPair();
     // A pane of a joined pair is drawn in its share of the entry's place.
     [[nodiscard]] KWin::Rect pairPaneTarget(const KWin::EffectWindow *window, const KWin::Rect &place) const;
-    // §5: over the left or right third of a lone card in the row, the held
+    // §5: over the left or right third of the centred lone card, the held
     // lone card would pair with it on that side.
     struct PairDrop {
         KWin::EffectWindow *partner = nullptr;

@@ -83,7 +83,10 @@ std::optional<CardStageController::PairDrop> CardStageController::pairDropAt(con
         auto *card = m_workspace.windows().value(id - 1).data();
         if (!card || card == held || m_workspace.stackSizeForId(id) != 1 || card->isMinimized()) continue;
         const QRectF drawn(previewTargetForWindow(tablet, card));
-        if (!drawn.contains(position)) continue;
+        // Only the centred entry takes a pair: the row closes up under the
+        // held card, so whichever entry is centred has both thirds on screen.
+        const double middle = QRectF(tablet->geometry()).center().x();
+        if (middle < drawn.left() || middle > drawn.right() || !drawn.contains(position)) continue;
         const PairThird third = pairThirdAt(position.x(), drawn);
         if (third != PairThird::Left && third != PairThird::Right) return std::nullopt;
         return PairDrop{card, third == PairThird::Right, pairThirdRect(drawn, third)};
