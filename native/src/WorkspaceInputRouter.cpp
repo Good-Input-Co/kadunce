@@ -1041,6 +1041,7 @@ bool WorkspaceInputRouter::routeTouchUp(KWin::TouchUpEvent *event)
     if (event->id == m_layoutSideTouch) {
         m_layoutSideTouch = -1;
         const QPointF moved = m_layoutSideLast - m_layoutSideStart;
+        qInfo() << "Kadunce touch beside the layout lifted after moving" << moved;
         if (std::abs(moved.x()) > LayoutSwipeTravel && std::abs(moved.x()) > std::abs(moved.y()))
             m_target->pageBesideLayoutFromInput(moved.x() > 0 ? -1 : 1);
         else if (std::hypot(moved.x(), moved.y()) <= CardHoldMotion)
