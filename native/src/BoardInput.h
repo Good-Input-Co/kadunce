@@ -21,6 +21,11 @@ public:
     std::function<bool(QPointF)> onBoard;
     // One screenful: +1 next, -1 previous. Returns whether it was taken.
     std::function<bool(QPointF, int)> page;
+    // A window carried by its title bar onto the Board's map: the hand
+    // moves, then lets go (true) or Escape puts it back (false).
+    bool carrying = false;
+    std::function<void(QPointF)> carryMove;
+    std::function<void(bool)> carryEnd;
 
     BoardInput()
         : InputEventFilter(KWin::InputFilterOrder::ScreenEdge)
@@ -49,7 +54,48 @@ public:
         return true;
     }
 
+    // While carrying, the hand's motion is the Board's, so the title bar does
+    // not start a move again; its lift still reaches the window that took the
+    // press, so nothing is left held.
+    bool pointerMotion(KWin::PointerMotionEvent *event) override
+    {
+        if (!carrying) return false;
+        if (carryMove) carryMove(event->position);
+        return true;
+    }
+    bool pointerButton(KWin::PointerButtonEvent *event) override
+    {
+        if (!carrying || m_touch) return false;
+        if (event->button == Qt::LeftButton && event->state == KWin::PointerButtonState::Released) finish(true);
+        return false;
+    }
+    bool touchMotion(KWin::TouchMotionEvent *event) override
+    {
+        if (!carrying || event->id < 0) return false;
+        m_touch = true;
+        if (carryMove) carryMove(event->pos);
+        return true;
+    }
+    bool touchUp(KWin::TouchUpEvent *event) override
+    {
+        if (carrying && event->id >= 0) finish(true);
+        return false;
+    }
+    bool keyboardKey(KWin::KeyboardKeyEvent *event) override
+    {
+        if (!carrying || event->key != Qt::Key_Escape) return false;
+        if (event->state == KWin::KeyboardKeyState::Pressed) finish(false);
+        return true;
+    }
+
 private:
+    void finish(bool commit)
+    {
+        carrying = false;
+        m_touch = false;
+        if (carryEnd) carryEnd(commit);
+    }
+    bool m_touch = false;
     double m_turned = 0.0;
 };
 }

@@ -3,6 +3,7 @@
 // The per-display Board switch, its keys, and how Board windows are drawn.
 #include "BoardStage.h"
 
+#include "BoardCarry.h"
 #include "BoardInput.h"
 
 #include "EffectInternal.h"
@@ -99,6 +100,8 @@ BoardStage::BoardStage(Effect *effect)
         if (m_frames.isActive() || !m_effect->m_desktopStage) return true;
         return m_effect->m_desktopStage->boardPage(at, direction);
     };
+    m_input->carryMove = [this](QPointF at) { carryMove(at); };
+    m_input->carryEnd = [this](bool commit) { carryEnd(commit); };
     // A window brought into use (a click in a list, Alt+Tab, Search) is
     // brought on screen when its place is off it.
     connect(KWin::effects, &KWin::EffectsHandler::windowActivated, this, [this](KWin::EffectWindow *window) {
@@ -374,7 +377,7 @@ bool BoardStage::transforms(const KWin::EffectWindow *window) const
 {
     const auto found = m_drawn.constFind(window);
     if (found == m_drawn.cend()) return false;
-    return found->tier != Board::Tier::Live || travelling(*found) || !standsAt(QRectF(window->frameGeometry()), found->to);
+    return carries(window) || found->tier != Board::Tier::Live || travelling(*found) || !standsAt(QRectF(window->frameGeometry()), found->to);
 }
 
 std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarget,
@@ -385,15 +388,19 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     if (found == m_drawn.cend() || !window->window()) return std::nullopt;
     // A Board window is drawn on its own display only.
     if (m_effect->m_paintingOutput && m_effect->m_paintingOutput->name() != found->output) return true;
-    QRectF box = drawnNow(*found);
-    if (found->tier == Board::Tier::Parked && !travelling(*found)) return true;
-    if (found->tier == Board::Tier::Icon && !travelling(*found)) {
+    // The window in hand follows it, a little faint, so the map shows
+    // through, even once the view has paged its place away.
+    const bool carried = carries(window);
+    QRectF box = carried ? m_carry->lifted.translated(m_carry->now - m_carry->contact) : drawnNow(*found);
+    if (carried) data.multiplyOpacity(0.8);
+    if (!carried && found->tier == Board::Tier::Parked && !travelling(*found)) return true;
+    if (!carried && found->tier == Board::Tier::Icon && !travelling(*found)) {
         drawIcon(renderTarget, viewport, window, box);
         return true;
     }
     const QRectF frame(window->frameGeometry());
     if (frame.width() <= 0.0 || frame.height() <= 0.0) return true;
-    if (found->tier == Board::Tier::Live && standsAt(frame, box)) return std::nullopt;
+    if (!carried && found->tier == Board::Tier::Live && standsAt(frame, box)) return std::nullopt;
     // The window's whole frame is fitted into its box. A picture keeps its
     // window's shape, centred in its place.
     double sx = box.width() / frame.width();

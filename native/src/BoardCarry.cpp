@@ -1,0 +1,188 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+// The Board's title-bar carry: a Board window dragged by its title bar on a
+// Board display is carried onto the Board's place map instead of moved by
+// KWin. The card under the hand shows its five places, as Connected's does:
+// a side sets the window beside it there, the middle trades their places,
+// and the Board's own outer band gives it a column or row of its own at that
+// edge. Letting go does it; let go where it started, nothing changes.
+
+#include "BoardCarry.h"
+#include "BoardInput.h"
+#include "BoardStage.h"
+#include "EffectInternal.h"
+#include "PanePlaces.h"
+#include "StaleTouchRelease.h"
+
+#include <core/output.h>
+#include <effect/effecthandler.h>
+#include <input.h>
+#include <window.h>
+
+#include <QGuiApplication>
+#include <QPalette>
+
+namespace Kadunce
+{
+namespace
+{
+// How near the display's left or right edge the hand pages the view, and how
+// long it rests there first.
+constexpr double EdgeReach = 24.0;
+constexpr int EdgeRestMs = 400;
+
+const char *kindName(DesktopStageController::BoardAim::Kind kind)
+{
+    switch (kind) {
+    case DesktopStageController::BoardAim::Kind::None: return "nothing";
+    case DesktopStageController::BoardAim::Kind::Beside: return "a side";
+    case DesktopStageController::BoardAim::Kind::Swap: return "the middle";
+    case DesktopStageController::BoardAim::Kind::Edge: return "the Board's edge";
+    }
+    return "nothing";
+}
+}
+
+bool BoardStage::beginCarry(KWin::EffectWindow *window)
+{
+    if (!window || !window->window() || !window->isUserMove() || window->isUserResize() || !m_effect->m_desktopStage)
+        return false;
+    // The title bar asks again while the carry still holds it: KWin's move
+    // is ended again, and the carry goes on.
+    const bool again = m_carry && m_carry->window == window;
+    const auto found = m_drawn.constFind(window);
+    if (!again && (m_carry || found == m_drawn.cend() || !m_onNow.contains(found->output))) return false;
+    const auto *touch = KWin::input() ? KWin::input()->touch() : nullptr;
+    const bool touched = touch && touch->touchPointCount() > 0;
+    QPointer<KWin::EffectWindow> guarded = window;
+    QTimer::singleShot(0, this, [guarded, touched] {
+        if (guarded && guarded->window()) StaleTouchRelease::cancel(guarded->window(), touched);
+    });
+    if (again) return true;
+    m_carry = std::make_unique<BoardCarry>();
+    m_carry->window = window;
+    m_carry->output = found->output;
+    m_carry->lifted = drawnNow(*found);
+    m_carry->contact = m_carry->now = KWin::effects->cursorPos();
+    m_carry->edge.setSingleShot(true);
+    m_carry->edge.setInterval(EdgeRestMs);
+    connect(&m_carry->edge, &QTimer::timeout, this, [this] { carryPage(); });
+    m_input->carrying = true;
+    qInfo() << "Kadunce" << Revision << "Board on" << found->output << "carries" << applicationIdentity(window)
+            << "by its title bar onto its place map" << (touched ? "by touch" : "by the pointer");
+    repaint(Repaint::Tick);
+    return true;
+}
+
+bool BoardStage::carries(const KWin::EffectWindow *window) const
+{
+    return m_carry && window && m_carry->window == window;
+}
+
+void BoardStage::carryMove(QPointF at)
+{
+    if (!m_carry || !m_carry->window) {
+        carryEnd(false);
+        return;
+    }
+    // The first contact of a touch carry is where the hand is.
+    if (m_carry->contact == m_carry->now && m_carry->now != at && !KWin::effects->cursorPos().isNull()
+        && QLineF(m_carry->now, at).length() > 200.0)
+        m_carry->contact = at;
+    m_carry->now = at;
+    const auto aim = m_effect->m_desktopStage->boardAim(m_carry->output, m_carry->window, at, m_carry->aim);
+    if (aim.kind != m_carry->aim.kind || aim.target != m_carry->aim.target || aim.side != m_carry->aim.side)
+        qInfo() << "Kadunce" << Revision << "Board carry of" << applicationIdentity(m_carry->window) << "names"
+                << kindName(aim.kind) << int(aim.side);
+    m_carry->aim = aim;
+    // Rested near the display's left or right edge, the view pages that way.
+    int direction = 0;
+    if (KWin::LogicalOutput *output = KWin::effects->screenAt(at.toPoint()); output && output->name() == m_carry->output) {
+        const QRectF area(output->geometry());
+        if (at.x() < area.left() + EdgeReach) direction = -1;
+        else if (at.x() > area.right() - EdgeReach) direction = 1;
+    }
+    if (direction != m_carry->edgeDirection) {
+        m_carry->edgeDirection = direction;
+        if (direction) m_carry->edge.start();
+        else m_carry->edge.stop();
+    }
+    repaint(Repaint::Tick);
+}
+
+void BoardStage::carryPage()
+{
+    if (!m_carry || !m_carry->edgeDirection || !m_effect->m_desktopStage) return;
+    qInfo() << "Kadunce" << Revision << "Board carry rests at the" << (m_carry->edgeDirection > 0 ? "right" : "left")
+            << "edge, so the view pages";
+    (void)m_effect->m_desktopStage->boardPage(m_carry->now, m_carry->edgeDirection);
+    m_carry->aim = m_effect->m_desktopStage->boardAim(m_carry->output, m_carry->window, m_carry->now, m_carry->aim);
+    // Held there, it pages on once the slide has settled.
+    m_carry->edge.start(EdgeRestMs + travelDuration());
+}
+
+void BoardStage::carryEnd(bool commit)
+{
+    if (!m_carry) return;
+    std::unique_ptr<BoardCarry> carry = std::move(m_carry);
+    m_input->carrying = false;
+    carry->edge.stop();
+    if (carry->window && m_effect->m_desktopStage) {
+        const auto aim = m_effect->m_desktopStage->boardAim(carry->output, carry->window, carry->now, carry->aim);
+        if (commit && aim.kind != DesktopStageController::BoardAim::Kind::None) {
+            if (!m_effect->m_desktopStage->boardDrop(carry->output, carry->window, aim))
+                qInfo() << "Kadunce" << Revision << "Board carry of" << applicationIdentity(carry->window)
+                        << "changed nothing";
+        } else {
+            qInfo() << "Kadunce" << Revision << "Board puts" << applicationIdentity(carry->window) << "back where it was:"
+                    << (commit ? "let go over its own place" : "Escape");
+        }
+    }
+    repaint(Repaint::Tick);
+}
+
+void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                           const KWin::Region &deviceRegion, KWin::LogicalOutput *screen)
+{
+    if (!m_carry || !m_carry->window || !screen || screen->name() != m_carry->output || !m_effect->m_desktopStage)
+        return;
+    const auto partsOf = [&](const QRectF &box) {
+        QList<QRectF> parts;
+        for (const auto &dirty : deviceRegion.rects()) {
+            const QRectF part = QRectF(viewport.mapFromDeviceCoordinates(KWin::RectF(dirty))).intersected(box);
+            if (!part.isEmpty()) parts.append(part);
+        }
+        return parts;
+    };
+    const QColor accent = QGuiApplication::palette().color(QPalette::Highlight);
+    const QVector3D ink(float(accent.redF()), float(accent.greenF()), float(accent.blueF()));
+    const auto fill = [&](const QRectF &box, float surface, float ring) {
+        if (box.width() > 0 && box.height() > 0)
+            m_effect->fillDestinationParts(renderTarget, viewport, partsOf(box), box, surface, ring, ink);
+    };
+    // Each card faintly; the one under the hand with its four side bars, the
+    // named place strong.
+    for (const QRectF &card : m_effect->m_desktopStage->boardCards(m_carry->output, m_carry->window))
+        fill(card, 0.03f, 0.35f);
+    const auto &aim = m_carry->aim;
+    using Kind = DesktopStageController::BoardAim::Kind;
+    if (aim.kind == Kind::Swap) {
+        fill(aim.card, 0.08f, 0.9f);
+        return;
+    }
+    if (aim.kind == Kind::Edge) {
+        fill(aim.named, 0.85f, 0.f);
+        return;
+    }
+    if (aim.kind != Kind::Beside) return;
+    const QRectF f = aim.card;
+    const double share = PanePlaceMiddleShare;
+    const QRectF middle(f.center().x() - f.width() * share / 2, f.center().y() - f.height() * share / 2,
+                        f.width() * share, f.height() * share);
+    const double inset = 14.0, thick = 8.0;
+    const QRectF bars[4] = {QRectF(f.left() + inset, middle.top(), thick, middle.height()),
+                            QRectF(f.right() - inset - thick, middle.top(), thick, middle.height()),
+                            QRectF(middle.left(), f.top() + inset, middle.width(), thick),
+                            QRectF(middle.left(), f.bottom() - inset - thick, middle.width(), thick)};
+    for (const QRectF &bar : bars) fill(bar, bar == aim.named ? 0.85f : 0.25f, 0.f);
+}
+}

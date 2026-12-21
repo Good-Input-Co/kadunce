@@ -829,6 +829,27 @@ private:
     };
     std::optional<BoardRail> m_boardRail;
     bool boardBeginRail(const QString &key, QPointF position);
+public:
+    // Where a window carried by its title bar over a Board display would go:
+    // beside a card on one of its sides, in a card's place (swap), or along
+    // the Board's own edge. None over its own card, or off the Board.
+    struct BoardAim {
+        enum class Kind { None, Beside, Swap, Edge };
+        Kind kind = Kind::None;
+        Board::WindowId target = Board::NoWindow;
+        Board::Side side = Board::Side::Right;
+        // On screen: the card under the hand (the Board shown, for an edge),
+        // and the zone it names.
+        QRectF card;
+        QRectF named;
+        std::optional<PanePlace> place;
+    };
+    [[nodiscard]] BoardAim boardAim(const QString &key, KWin::EffectWindow *carried, QPointF at,
+                                    const BoardAim &previous) const;
+    bool boardDrop(const QString &key, KWin::EffectWindow *carried, const BoardAim &aim);
+    // On screen, every Board card of the display but `except`.
+    [[nodiscard]] QList<QRectF> boardCards(const QString &key, const KWin::EffectWindow *except) const;
+private:
     void boardUpdateRail(QPointF position);
     void boardFinishRail(bool commit);
     bool applyBoard(Session &session, bool activate, KWin::EffectWindow *focus, bool geometryNow = true);

@@ -537,10 +537,10 @@ std::optional<QRectF> Effect::heldDestinationOn(KWin::LogicalOutput *screen)
 void Effect::drawPlaceMap(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                           const KWin::Region &deviceRegion, KWin::LogicalOutput *screen)
 {
-    // §11, Connected: in hand from another display, each pane of the
-    // layout shows faintly, and the pane under the card its five places
-    // (PanePlaces.h): its middle, and a bar along each side. The place named
-    // is drawn stronger; where the card would land is the frosted box.
+    // §11, Connected: in hand from another display, each pane shows faintly, the one under the card
+    // its five places (PanePlaces.h): its middle, and a bar along each side, the one named stronger;
+    // where the card would land is the frosted box. A Board display draws its own (BoardCarry.cpp).
+    if (m_board) m_board->drawCarry(renderTarget, viewport, deviceRegion, screen);
     if (!(m_carriedWindow || grabStageKey()) || !screen || m_carryMapOutput != screen || !m_destinationShader) return;
     const auto partsOf = [&](const QRectF &box) {
         QList<QRectF> parts;

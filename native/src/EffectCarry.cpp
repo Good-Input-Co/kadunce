@@ -382,6 +382,8 @@ void Effect::handleWindowMoveResizeStarted(KWin::EffectWindow *window)
     SessionScope scope(this, m_scopedSession, stageKeyOf(window));
     noteDisplayInUse(window ? window->screen() : nullptr);
     if (window && window == m_letGoOnDisplay) m_letGoOnDisplay.clear();
+    // A Board window's title bar on a Board display is the Board's to carry (BoardCarry.cpp).
+    if (m_board && m_board->beginCarry(window)) return;
     if (window && window->window()) {
         qInfo() << "Kadunce sees KWin begin a" << (window->isUserResize() ? "resize" : "move")
                 << "of" << window->window()->resourceClass()

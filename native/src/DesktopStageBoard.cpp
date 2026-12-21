@@ -10,6 +10,7 @@
 #include "DesktopStageInternal.h"
 
 #include "BoardStage.h"
+#include "PanePlaces.h"
 
 #include <KConfigGroup>
 #include <KSharedConfig>
@@ -475,6 +476,114 @@ bool DesktopStageController::boardReturn(BoardOnDisplay &board, KWin::EffectWind
     qInfo() << "Kadunce" << Revision << "Board returns" << logNameOf(window) << "to its address beside"
             << logNameOf(board.windows.value(address.beside)) << "share" << address.share;
     return true;
+}
+
+DesktopStageController::BoardAim DesktopStageController::boardAim(const QString &key, KWin::EffectWindow *carried,
+                                                                 QPointF at, const BoardAim &previous) const
+{
+    BoardAim aim;
+    const auto board = m_boards.constFind(key);
+    const auto id = m_boardIds.constFind(carried);
+    if (board == m_boards.cend() || id == m_boardIds.cend()) return aim;
+    const Board::Layout &layout = board->layout;
+    const Board::View &view = board->view;
+    QPointF p = at + QPointF(view.offset(), 0.0);
+    const QRectF whole = layout.rectOf(layout.root());
+    // The display's margin round the Board counts as its edge.
+    const QRectF shown = view.shown(layout);
+    constexpr double Margin = 24.0;
+    if (!shown.adjusted(-Margin, -Margin, Margin, Margin).contains(p)) return aim;
+    p = QPointF(std::clamp(p.x(), shown.left(), shown.right()), std::clamp(p.y(), shown.top(), shown.bottom()));
+    // The Board's own outer band: a column or row of its own at that edge.
+    constexpr double Band = 28.0;
+    struct Edge { Board::Side side; bool within; QRectF band; };
+    const Edge edges[4] = {
+        {Board::Side::Left, p.x() < whole.left() + Band, QRectF(whole.left(), shown.top(), Band, shown.height())},
+        {Board::Side::Right, p.x() > whole.right() - Band, QRectF(whole.right() - Band, shown.top(), Band, shown.height())},
+        {Board::Side::Above, p.y() < whole.top() + Band, QRectF(shown.left(), whole.top(), shown.width(), Band)},
+        {Board::Side::Below, p.y() > whole.bottom() - Band, QRectF(shown.left(), whole.bottom() - Band, shown.width(), Band)}};
+    for (const Edge &edge : edges) {
+        if (!edge.within) continue;
+        aim.kind = BoardAim::Kind::Edge;
+        aim.side = edge.side;
+        aim.card = view.toScreen(shown);
+        aim.named = view.toScreen(edge.band.intersected(shown));
+        return aim;
+    }
+    for (const Board::Slot &slot : layout.placed()) {
+        if (!slot.rect.contains(p)) continue;
+        const BentoRect pane{slot.rect.x(), slot.rect.y(), slot.rect.width(), slot.rect.height()};
+        const auto place = panePlaceAt(pane, p.x(), p.y(), previous.target == slot.window ? previous.place : std::nullopt);
+        if (!place || slot.window == *id) return aim;
+        aim.target = slot.window;
+        aim.place = place;
+        aim.card = view.toScreen(slot.rect);
+        const QRectF f = slot.rect;
+        const double share = PanePlaceMiddleShare;
+        const QRectF middle(f.center().x() - f.width() * share / 2, f.center().y() - f.height() * share / 2,
+                            f.width() * share, f.height() * share);
+        // The same bars as Connected's place map: inset from each edge.
+        const double inset = 14.0, thick = 8.0;
+        switch (*place) {
+        case PanePlace::Middle: aim.kind = BoardAim::Kind::Swap; aim.named = aim.card; return aim;
+        case PanePlace::Left: aim.side = Board::Side::Left;
+            aim.named = QRectF(f.left() + inset, middle.top(), thick, middle.height()); break;
+        case PanePlace::Right: aim.side = Board::Side::Right;
+            aim.named = QRectF(f.right() - inset - thick, middle.top(), thick, middle.height()); break;
+        case PanePlace::Top: aim.side = Board::Side::Above;
+            aim.named = QRectF(middle.left(), f.top() + inset, middle.width(), thick); break;
+        case PanePlace::Bottom: aim.side = Board::Side::Below;
+            aim.named = QRectF(middle.left(), f.bottom() - inset - thick, middle.width(), thick); break;
+        }
+        aim.kind = BoardAim::Kind::Beside;
+        aim.named = view.toScreen(aim.named);
+        return aim;
+    }
+    return aim;
+}
+
+QList<QRectF> DesktopStageController::boardCards(const QString &key, const KWin::EffectWindow *except) const
+{
+    QList<QRectF> cards;
+    const auto board = m_boards.constFind(key);
+    if (board == m_boards.cend()) return cards;
+    const Board::WindowId skip = m_boardIds.value(except, Board::NoWindow);
+    for (const Board::Slot &slot : board->layout.placed())
+        if (slot.window != skip) cards.append(board->view.toScreen(slot.rect));
+    return cards;
+}
+
+bool DesktopStageController::boardDrop(const QString &key, KWin::EffectWindow *carried, const BoardAim &aim)
+{
+    auto board = m_boards.find(key);
+    auto session = m_sessions.find(key);
+    const auto id = m_boardIds.constFind(carried);
+    if (board == m_boards.end() || session == m_sessions.end() || id == m_boardIds.cend()) return false;
+    Board::Layout &layout = board->layout;
+    static const char *const sides[] = {"left", "right", "top", "bottom"};
+    const char *side = sides[int(aim.side)];
+    bool done = false;
+    switch (aim.kind) {
+    case BoardAim::Kind::None: break;
+    case BoardAim::Kind::Beside:
+        done = layout.moveBeside(*id, aim.target, aim.side);
+        qInfo() << "Kadunce" << Revision << "Board on" << key << "sets" << logNameOf(carried) << "at the" << side << "of"
+                << logNameOf(board->windows.value(aim.target)) << (done ? "" : ": refused");
+        break;
+    case BoardAim::Kind::Swap:
+        done = layout.swap(*id, aim.target);
+        qInfo() << "Kadunce" << Revision << "Board on" << key << "swaps" << logNameOf(carried) << "with"
+                << logNameOf(board->windows.value(aim.target)) << "by carrying it there" << (done ? "" : ": refused");
+        break;
+    case BoardAim::Kind::Edge:
+        done = layout.move(*id, layout.root(), aim.side);
+        qInfo() << "Kadunce" << Revision << "Board on" << key << "sets" << logNameOf(carried) << "along the Board's" << side
+                << "edge" << (done ? "" : ": refused");
+        break;
+    }
+    if (!done) return false;
+    (void)board->view.reveal(layout, *id);
+    return applyBoard(session.value(), true, carried);
 }
 
 bool DesktopStageController::boardHoldsActive() const

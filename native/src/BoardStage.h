@@ -31,6 +31,7 @@ class WindowPaintData;
 namespace Kadunce
 {
 class BoardInput;
+struct BoardCarry;
 class Effect;
 
 // The camera's steps: one level in, one level out, back to the view before,
@@ -82,6 +83,13 @@ public:
                                     KWin::EffectWindow *window, int mask, const KWin::Region &deviceRegion,
                                     KWin::WindowPaintData &data);
     [[nodiscard]] static int travelDuration() { return 220; }
+    // A Board window's title bar is dragged on a Board display: the Board
+    // takes the carry from KWin (BoardCarry.cpp). False for any other move.
+    bool beginCarry(KWin::EffectWindow *window);
+    [[nodiscard]] bool carries(const KWin::EffectWindow *window) const;
+    // Over the windows: the place map of a carry on `screen`.
+    void drawCarry(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                   const KWin::Region &deviceRegion, KWin::LogicalOutput *screen);
     // The session may be ending (SessionEndHold.h): windows closing now are
     // not given up by the person.
     [[nodiscard]] bool sessionEnding() const;
@@ -132,5 +140,9 @@ private:
     QHash<QString, QTimer *> m_settles;
     QTimer m_frames;
     std::unique_ptr<BoardInput> m_input;
+    void carryMove(QPointF at);
+    void carryEnd(bool commit);
+    void carryPage();
+    std::unique_ptr<BoardCarry> m_carry;
 };
 }
