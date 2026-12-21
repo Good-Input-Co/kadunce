@@ -43,7 +43,12 @@ live() { board boardState | jq -c '[.[] | select(.output == "Virtual-1" and .tie
 start=$(live)
 echo "live: $start"
 check "the Board holds more than one screenful" is "$(board boardState | jq '[.[] | select(.output == "Virtual-1" and .tier != "live")] | length > 0')" true
-read -r left right gap mid < <(jq -r '"\(map(.[0]) | min - 4 | floor) \(map(.[0] + .[2]) | max + 3 | floor) \(if length > 1 then (.[0][0] + .[0][2] + .[1][0]) / 2 | floor else -1 end) \(.[0][1] + .[0][3] / 2 | floor)"' <<<"$start")
+# The gutter reaches the screen's edge, over a sliver of a column partly
+# shown; the line between a sliver and a window is a divider, so the presses
+# go at the edges themselves.
+read -r gap mid < <(jq -r '"\(if length > 1 then (.[0][0] + .[0][2] + .[1][0]) / 2 | floor else -1 end) \(.[0][1] + .[0][3] / 2 | floor)"' <<<"$start")
+left=$((mx + 3))
+right=$((mx + mw - 3))
 echo "left gutter $left, right gutter $right, gap $gap, at height $mid"
 press() { probe pointer "$1" "$mid"; sleep .2; probe button true; sleep .08; probe button false; sleep 1.2; }
 tap() { probe down "$2" "$1" "$mid"; sleep .06; probe up "$2"; sleep 1.2; }
