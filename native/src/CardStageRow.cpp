@@ -861,6 +861,12 @@ CardStageController::SpreadTap CardStageController::tapSpread(const QPointF &pos
     const int entry = cardId > 0 ? m_workspace.model().entryIndexForId(cardId) : -1;
     if (entry < 0) return SpreadTap::None;
     const auto &model = m_workspace.model();
+    // A Single pair opens with the pane tapped in use.
+    if (model.joinedForId(cardId)) {
+        (void)m_workspace.selectCard(cardId);
+        qInfo() << "Kadunce" << Revision << "tap opens the pair at entry" << entry + 1 << "with card" << cardId << "in use";
+        return SpreadTap::Open;
+    }
     const bool face = model.stackPositionForId(cardId) == model.stackActivePositionForId(cardId);
     if (!face && entry == m_workspace.selectedIndex()) {
         // A card fanned behind the centred Stack's face comes forward, and

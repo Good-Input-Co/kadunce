@@ -562,6 +562,22 @@ void Effect::updateCardGrab(const QPointF &position)
         // Spread's side edges only move the row under the card: Bento comes
         // from the Active card (CARD-LIFECYCLE.md §3). The top edge still
         // makes the carried card Active (§10).
+        // §5: over the left or right third of a lone card in the row, a lone
+        // card pairs with it on that side, taking a third as an edge snap does.
+        if (m_cardStage->canOwnCards(output) && !edge) {
+            if (const auto third = m_cardStage->pairDropAt(position)) {
+                m_lineDestination = m_desktopStage->prepareCardDrop(held, output,
+                    KWin::RectF(QRectF(m_cardStage->cardGrabTarget()).translated(m_cardStage->cardGrabOffset())),
+                    DesktopStageController::CardDropIntent::ActivateBento,
+                    BentoSidePlacement{third->right, false}, third->partner);
+                if (m_lineDestination) {
+                    m_linePreview = KWin::RectF(third->outline);
+                    m_lineDestinationWindow = held;
+                    m_lineDestinationContact = position;
+                }
+                break;
+            }
+        }
         if (m_cardStage->canOwnCards(output) && edge != CarryEdge::Top) continue;
         const KWin::RectF geometry(QRectF(m_cardStage->cardGrabTarget())
             .translated(m_cardStage->cardGrabOffset()));

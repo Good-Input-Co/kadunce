@@ -35,6 +35,17 @@ public:
     // The entry a card belongs to, counted along the row, or -1.
     [[nodiscard]] int entryIndexForId(int cardId) const { return stackIndexForId(cardId); }
     [[nodiscard]] bool invariantHolds() const;
+    // A Single pair (CARD-LIFECYCLE.md §4, Spread): the two panes of a live
+    // layout stand as one entry, drawn side by side as the display shows
+    // them. Its cards are ordered left to right; the one in front is the pane
+    // last in use. A joined entry is never a Stack: nothing stacks onto it,
+    // and it stops being joined once a card leaves it.
+    [[nodiscard]] bool joinedForId(int cardId) const;
+    // Joins two single cards whose entries stand next to each other, the
+    // first on the left. Selection stays on the card it was on.
+    bool join(int leftId, int rightId);
+    // The joined entry holding cardId parts into its two cards, side by side.
+    bool unjoin(int cardId);
 
     void page(int delta);
     void pageStack(int delta);
@@ -63,6 +74,7 @@ private:
     struct CardStack {
         std::vector<int> cards;
         int activeIndex = 0;
+        bool joined = false;
     };
 
     struct DetachedMember {
@@ -70,6 +82,7 @@ private:
         int sourceStackIndex = -1;
         int sourceMemberIndex = -1;
         int sourceActiveIndex = -1;
+        bool sourceJoined = false;
         bool valid = false;
     };
 

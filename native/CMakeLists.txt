@@ -31,6 +31,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
     SOURCES
         src/SpreadModel.cpp
         src/SpreadModel.h
+        src/SpreadPairs.h
         src/SpreadLayout.cpp
         src/SpreadLayout.h
         src/ProjectedCardGeometry.h
@@ -58,6 +59,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/BringHere.h
         src/NewWindowApps.h
         src/CardStagePoses.cpp
+        src/CardStagePairs.cpp
         src/CardStageKeyboard.cpp
         src/CardStageCarry.cpp
         src/CardStageBento.cpp
@@ -463,6 +465,13 @@ if(BUILD_TESTING)
     )
     target_include_directories(kadunce-spread-model-test PRIVATE src)
     add_test(NAME spread-model COMMAND kadunce-spread-model-test)
+    add_executable(kadunce-spread-pairs-test
+        tests/SpreadPairsTest.cpp
+        src/SpreadModel.cpp
+    )
+    target_include_directories(kadunce-spread-pairs-test PRIVATE src)
+    target_link_libraries(kadunce-spread-pairs-test PRIVATE Qt6::Core)
+    add_test(NAME spread-pairs COMMAND kadunce-spread-pairs-test)
 
     add_executable(kadunce-spread-layout-test
         tests/SpreadLayoutTest.cpp

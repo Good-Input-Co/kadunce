@@ -184,6 +184,7 @@ bool CardStageController::admitBentoStack(const BentoProjectionSession &projecti
     // own, and each pane's Stack whole around it.
     settlePaneStacks();
     if (projection.lead) (void)selectCardEntry(projection.lead);
+    joinSpreadPair();
     // The pane in front shrinks from where it stood into its card in the row,
     // as the Active card does, and the cards beside it slide in.
     formRowFromActive();
@@ -549,6 +550,8 @@ void CardStageController::standPanesInCardPlace()
     for (const auto &window : std::as_const(m_bentoProjectionWindows)) {
         KWin::Window *client = window && !window->isDeleted() ? window->window() : nullptr;
         if (!client || window->isMinimized()) continue;
+        // A Single pair stands in Spread as it stood on the display.
+        if (m_workspace.joinedForId(liveCardIndex(window) + 1)) continue;
         if (client->isFullScreen()) client->setFullScreen(false);
         if (client->maximizeMode() != KWin::MaximizeRestore)
             client->maximize(KWin::MaximizeRestore);

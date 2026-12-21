@@ -1485,6 +1485,7 @@ void CardStageController::handleWindowClosed(KWin::EffectWindow *window)
         m_activeRestore = ActiveRestoreSnapshot{};
     }
     forgetManagedRestore(window);
+    const bool fromPair = m_workspace.joinedForId(closedIndex + 1);
     const bool removed = m_workspace.removeAt(closedIndex);
     if (m_workspace.windows().isEmpty()) {
         // Closed from Spread, the last card leaves Spread open and empty; closed
@@ -1506,6 +1507,8 @@ void CardStageController::handleWindowClosed(KWin::EffectWindow *window)
         m_presentation = CardPresentation::Spread;
         formRowFromActive();
     }
+    // The pane left of a Single pair stands as a lone card, at a card's size.
+    if (removed && fromPair && m_presentation == CardPresentation::Spread) standPanesInCardPlace();
     syncSelectedElevation();
     KWin::effects->addRepaintFull();
 }

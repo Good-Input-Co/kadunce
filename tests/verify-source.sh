@@ -623,10 +623,12 @@ test "$(sha256sum "${native_dir}/src/SpreadLayout.h" | cut -d' ' -f1)" = \
 # are covered in SpreadModelTest; fixed aperture/layout hashes above remain unchanged.
 # Updated deliberately when a gathered Stack learned to merge whole into another
 # (mergeSelectedInto, covered in SpreadModelTest); no existing path changed.
+# Updated deliberately when a Single pair became one joined entry (join and
+# unjoin, covered in SpreadPairsTest); a joined entry refuses every Stack path.
 test "$(sha256sum "${native_dir}/src/SpreadModel.cpp" | cut -d' ' -f1)" = \
-    "39e0ecfaa6fdf346d0e03402ef52c482f687e389e84f86267d797d3a6942baf5"
+    "063f147b7d3b5c6726eed9f7a42ff69139ee420cf3ae944aecc5b115216727aa"
 test "$(sha256sum "${native_dir}/src/SpreadModel.h" | cut -d' ' -f1)" = \
-    "a0e2a210d66a506d958c02e398ed160d6de2361d49f8d7cd53b2aeda70021be6"
+    "d5c52c2c4e713957a696a0907cdc1d2f6834df3833fea1557ede3081aabaf4eb"
 rg -q 'appendCenteredCard' "${native_dir}/src/CardWorkspaceState.h"
 rg -q 'window == m_arrivalWindow' "${card_cpp}"
 rg -q 'ArrivalExpandDuration = 220' "${card_cpp}"

@@ -193,6 +193,41 @@ std::vector<int> SpreadModel::stackPaintOrderForId(int cardId) const
     return paintOrder;
 }
 
+bool SpreadModel::joinedForId(int cardId) const
+{
+    const int index = stackIndexForId(cardId);
+    return index >= 0 && m_stacks.at(static_cast<std::size_t>(index)).joined;
+}
+
+bool SpreadModel::join(int leftId, int rightId)
+{
+    const int left = stackIndexForId(leftId);
+    const int right = stackIndexForId(rightId);
+    if (m_detachedMember.valid || left < 0 || right != left + 1 || stackSizeForId(leftId) != 1
+        || stackSizeForId(rightId) != 1) {
+        return false;
+    }
+    CardStack joined{{leftId, rightId}, m_selectedIndex == right ? 1 : 0, true};
+    m_stacks.at(static_cast<std::size_t>(left)) = joined;
+    m_stacks.erase(m_stacks.begin() + right);
+    if (m_selectedIndex >= right) --m_selectedIndex;
+    return invariantHolds();
+}
+
+bool SpreadModel::unjoin(int cardId)
+{
+    const int index = stackIndexForId(cardId);
+    if (m_detachedMember.valid || index < 0 || !m_stacks.at(static_cast<std::size_t>(index)).joined) {
+        return false;
+    }
+    const CardStack joined = m_stacks.at(static_cast<std::size_t>(index));
+    m_stacks.at(static_cast<std::size_t>(index)) = CardStack{{joined.cards.front()}, 0};
+    m_stacks.insert(m_stacks.begin() + index + 1, CardStack{{joined.cards.back()}, 0});
+    if (m_selectedIndex == index) m_selectedIndex += joined.activeIndex;
+    else if (m_selectedIndex > index) ++m_selectedIndex;
+    return invariantHolds();
+}
+
 bool SpreadModel::selectedIsStandalone() const
 {
     return stackSizeForId(selectedId()) == 1;
@@ -296,6 +331,7 @@ bool SpreadModel::removeCard(int cardId)
         }
         stack.activeIndex = std::min(
             stack.activeIndex, static_cast<int>(stack.cards.size()) - 1);
+        if (stack.cards.size() < 2) stack.joined = false;
     }
 
     for (CardStack &remaining : m_stacks) {
@@ -332,7 +368,8 @@ bool SpreadModel::stackSelectedWith(int destinationId, int insertionIndex,
     }
     const int sourceIndex = m_selectedIndex;
     int destinationIndex = stackIndexForId(destinationId);
-    if (destinationIndex < 0 || destinationIndex == sourceIndex) {
+    if (destinationIndex < 0 || destinationIndex == sourceIndex
+        || m_stacks.at(static_cast<std::size_t>(destinationIndex)).joined) {
         return false;
     }
 
@@ -361,7 +398,9 @@ bool SpreadModel::mergeSelectedInto(int destinationId)
 {
     const int sourceIndex = m_selectedIndex;
     int destinationIndex = stackIndexForId(destinationId);
-    if (m_detachedMember.valid || destinationIndex < 0 || destinationIndex == sourceIndex) {
+    if (m_detachedMember.valid || destinationIndex < 0 || destinationIndex == sourceIndex
+        || m_stacks.at(static_cast<std::size_t>(sourceIndex)).joined
+        || m_stacks.at(static_cast<std::size_t>(destinationIndex)).joined) {
         return false;
     }
     // A Stack's cards front to back: its face, then each one deeper, the
@@ -405,6 +444,7 @@ bool SpreadModel::releaseMember(int cardId)
     } else if (memberIndex < source.activeIndex) {
         --source.activeIndex;
     }
+    source.joined = false;
     m_stacks.insert(m_stacks.begin() + stackIndex + 1, CardStack{{cardId}, 0});
     if (m_selectedIndex > stackIndex) {
         ++m_selectedIndex;
@@ -429,8 +469,10 @@ bool SpreadModel::detachSelectedMember()
         .sourceStackIndex = sourceStackIndex + 1,
         .sourceMemberIndex = sourceMemberIndex,
         .sourceActiveIndex = source.activeIndex,
+        .sourceJoined = source.joined,
         .valid = true,
     };
+    source.joined = false;
 
     source.cards.erase(source.cards.begin() + sourceMemberIndex);
     // The fan exposes preceding members nearest-first. Removing its front
@@ -474,6 +516,7 @@ bool SpreadModel::restoreDetachedMember()
     source.activeIndex = std::clamp(
         detached.sourceActiveIndex, 0,
         static_cast<int>(source.cards.size()) - 1);
+    source.joined = detached.sourceJoined && source.cards.size() == 2;
     m_selectedIndex = sourceStackIndex;
     m_detachedMember = DetachedMember{};
     return invariantHolds();

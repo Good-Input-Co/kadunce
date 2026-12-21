@@ -146,8 +146,12 @@ shown on top of live panes (§5, Arrivals).
 
 ### Spread
 
-Spread shows every card, every Stack, and each pane of the display's layout as a
-card of its own. While Spread is open a new window becomes its selected entry.
+Spread shows every card, every Stack, and the display's layout. On a Single
+display a two-pane layout is one entry, drawn as shown and paged as one step. Tapping a pane opens the layout with it in use; a pane flicked up
+closes alone; dropping a held pane in a gap parts the pair into two cards.
+Other layouts, a pane fronting a Stack, and `[Spread] PairsAsOne=false` in
+`kaduncerc` show each pane as a card of its own. While
+Spread is open a new window becomes its selected entry.
 
 With nothing open, Spread still opens, empty, as closing the last card from it
 leaves it. It ends as any Spread does, or with a press off the panels.
@@ -201,7 +205,9 @@ On a display with cards and no live layout, a left or right snap asks for a
 pair of exactly two named windows: the carried window and a partner.
 
 - When the carried window is not the Active card, a window still on the native
-  desktop, the partner is the Active card. A card carried in Spread never pairs.
+  desktop, the partner is the Active card.
+- A lone card carried in Spread onto a side third of another lone card pairs
+  there, taking a third, under the placement outline; the middle third stacks.
 - When it is the Active card, the partner is the card Active just before it,
   from either side. Failing that, it is the nearest eligible card on the
   contacted side in Spread order, walking round from the carried window's

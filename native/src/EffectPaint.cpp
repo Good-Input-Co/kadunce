@@ -1105,7 +1105,7 @@ PaintResult Effect::paintScreen(const KWin::RenderTarget &renderTarget,
             const int cardId = index + 1;
             if (model.stackPositionForId(cardId) != model.stackActivePositionForId(cardId)) continue;
             const QString applicationName = spreadCardName(window, cardId);
-            const int count = model.stackSizeForId(cardId);
+            const int count = model.joinedForId(cardId) ? 1 : model.stackSizeForId(cardId);
             const auto target = m_cardLabelTargets.constFind(window);
             if (target == m_cardLabelTargets.cend()) continue;
             if (window != held && !heldRect.isEmpty()
@@ -1896,7 +1896,7 @@ PaintResult Effect::paintWindow(const KWin::RenderTarget &renderTarget,
             qRound(fitted.width()), qRound(fitted.height()));
     }
     const bool rotatedFanCard = !qFuzzyIsNull(paintPose.rotation);
-    m_cardLabelTargets.insert(window, QRectF(target));
+    m_cardLabelTargets.insert(window, m_cardStage->pairLabelPlace(tablet, window, QRectF(target)));
     KWin::Effect::setPositionTransformations(
         data, logicalRegion, window, visualTarget,
         Qt::KeepAspectRatio);

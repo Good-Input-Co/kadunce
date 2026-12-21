@@ -77,7 +77,8 @@ public:
     QList<Handle> stackFrontToBack(const Handle &member) const {
         const int id = indexOf(member) + 1;
         const std::vector<int> cards = m_model.stackMembersForId(id);
-        if (cards.size() <= 1) return {};
+        // A Single pair is two panes side by side, not a Stack.
+        if (cards.size() <= 1 || m_model.joinedForId(id)) return {};
         const int count = static_cast<int>(cards.size());
         const int active = m_model.stackActivePositionForId(id);
         QList<Handle> result;
@@ -329,6 +330,9 @@ public:
     Handle windowForId(int cardId) const { return m_windows.value(cardId - 1); }
     std::vector<int> stackPaintOrderForId(int cardId) const { return m_model.stackPaintOrderForId(cardId); }
     bool selectedIsStandalone() const { return m_model.selectedIsStandalone(); }
+    bool joinedForId(int cardId) const { return m_model.joinedForId(cardId); }
+    bool join(int leftId, int rightId) { ++m_revision; ++m_ownershipRevision; return m_model.join(leftId, rightId); }
+    bool unjoin(int cardId) { ++m_revision; ++m_ownershipRevision; return m_model.unjoin(cardId); }
     bool hasDetachedMember() const { return m_model.hasDetachedMember(); }
     void setPairNeighborSide(int side) { ++m_revision; return m_model.setPairNeighborSide(side); }
     void page(int delta) { ++m_revision; return m_model.page(delta); }

@@ -299,8 +299,8 @@ KWin::Rect CardStageController::carryTarget(KWin::LogicalOutput *output,
     }
     const double width = frame->width * scale;
     const double height = frame->height * scale;
-    return KWin::Rect(qRound(centreX - width / 2.0), qRound(frame->centreY - height / 2.0 - lift),
-                      qRound(width), qRound(height));
+    return pairPaneTarget(window, KWin::Rect(qRound(centreX - width / 2.0),
+        qRound(frame->centreY - height / 2.0 - lift), qRound(width), qRound(height)));
 }
 
 bool CardStageController::animationsRunning() const
@@ -396,7 +396,7 @@ KWin::Rect CardStageController::cardTargetForSlot(
         if (!reserves || centre < 0 || index < 0 || index >= spread.count()) return {0.0, 0.0};
         const int id = spread.idAtOffset(index - spread.selectedIndex());
         const int memberCount = spread.stackSizeForId(id);
-        if (memberCount <= 1) return {0.0, 0.0};
+        if (memberCount <= 1 || spread.joinedForId(id)) return {0.0, 0.0};
         // A Stack parted for a held card keeps room for the cards either side
         // of its seam.
         if (m_cardGrabActive && offset == 0) {
@@ -554,6 +554,8 @@ KWin::Rect CardStageController::restingPreviewTarget(
     if (!output || slot == 99) return {};
     auto target = m_launcherGuestActive && !m_launcherGuestArrival ? launcherGuestTargetForSlot(output, slot)
                                        : cardTargetForSlot(output, slot);
+    // A Single pair's panes share their entry's place as the display shows them.
+    target = pairPaneTarget(window, target);
     if (m_rowPageTransition && visibleSlot(window) == 99) {
         const auto work = workArea(output);
         target.translate(slot < 0 ? work.x() - target.right() - 32
@@ -729,6 +731,8 @@ CardStackPose CardStageController::stackPoseForWindow(const KWin::EffectWindow *
     const int memberIndex = spread.stackPositionForId(cardId);
     const int activeIndex = spread.stackActivePositionForId(cardId);
     CardStackPose pose{0.0, 0.0, 0.0, true};
+    // A Single pair's panes stand side by side in their place, never fanned.
+    if (spread.joinedForId(cardId)) return pose;
     if (memberCount > 1) {
         // Compact neighbors around their selected face, not storage order.
         // Keep the same visible identities as the open fan (three shoulders).

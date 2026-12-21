@@ -273,6 +273,25 @@ public:
     [[nodiscard]] bool resumeSelectedBentoProjection();
     // Whether Spread holds the display's layout, as its panes' cards.
     [[nodiscard]] bool hasBentoGroup() const;
+    // CARD-LIFECYCLE.md §4, Spread: a Single pair, the two panes of a live
+    // layout on a display sized Single, stands as one entry (CardStagePairs.cpp).
+    // kaduncerc [Spread] PairsAsOne, on unless set false.
+    [[nodiscard]] bool pairsAsOne() const;
+    void joinSpreadPair();
+    // A pane of a joined pair is drawn in its share of the entry's place.
+    [[nodiscard]] KWin::Rect pairPaneTarget(const KWin::EffectWindow *window, const KWin::Rect &place) const;
+    // §5: over the left or right third of a lone card in the row, the held
+    // lone card would pair with it on that side.
+    struct PairDrop {
+        KWin::EffectWindow *partner = nullptr;
+        bool right = false;
+        QRectF outline;
+    };
+    [[nodiscard]] std::optional<PairDrop> pairDropAt(const QPointF &position) const;
+    void closePairAgain(KWin::EffectWindow *held, KWin::EffectWindow *partner, bool heldLeft);
+    // A joined pair's name stands under the whole pair.
+    [[nodiscard]] QRectF pairLabelPlace(KWin::LogicalOutput *output, const KWin::EffectWindow *window,
+                                        const QRectF &drawn) const;
     // CARD-LIFECYCLE.md §11, Connected: the layout resumes whichever entry
     // is selected, so a picked card can join it. A refused
     // resume leaves the selection where it was.
@@ -1107,6 +1126,10 @@ private:
         int gap = 0;
         QPointer<KWin::EffectWindow> selectedBefore;
         QPointer<KWin::EffectWindow> faceBefore;
+        // A pane lifted out of a Single pair's entry: the pane left, and
+        // whether the held one stood on the left.
+        QPointer<KWin::EffectWindow> pairPartner;
+        bool pairLeft = false;
         CarryAim aim;
         CarryAim candidate;
         QElapsedTimer candidateSince;

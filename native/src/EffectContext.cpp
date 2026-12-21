@@ -37,6 +37,13 @@ QStringList Effect::namesBehindInSpread(int cardId) const
 
 QString Effect::spreadCardName(KWin::EffectWindow *window, int cardId) const
 {
+    // A Single pair is named as it stands, left to right.
+    if (m_cardStage->model().joinedForId(cardId)) {
+        QStringList both;
+        for (const int id : m_cardStage->model().stackMembersForId(cardId))
+            both.append(applicationDisplayName(m_cardStage->liveCards().value(id - 1).data()));
+        return namesInLine(both);
+    }
     const QStringList behind = namesBehindInSpread(cardId);
     if (!behind.isEmpty()) return stackedApplicationName(applicationDisplayName(window), behind);
     QStringList partners;
