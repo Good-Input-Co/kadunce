@@ -8,9 +8,15 @@
 #include "EffectInternal.h"
 #include "ActiveSlide.h"
 #include <algorithm>
+#include <QTimer>
 
 namespace Kadunce
 {
+namespace
+{
+// How long the hand rests on the middle before letting go stacks there.
+constexpr int PartnerMiddleRestMs = 450;
+}
 
 void Effect::startPageSlide(int side)
 {
@@ -52,6 +58,7 @@ bool Effect::stepPageSlide()
 
 bool Effect::pageSlideShows(KWin::EffectWindow *window) const
 {
+    if (window && window == m_carryPartner && m_carriedWindow) return true;
     if (!m_pageSlide || !window) return false;
     return m_pageSlide->leaving.contains(window) || window == selectedWindow()
         || (m_pageSlide->output && m_desktopStage->panesOn(m_pageSlide->output.data()).contains(window));
@@ -60,6 +67,13 @@ bool Effect::pageSlideShows(KWin::EffectWindow *window) const
 std::optional<bool> Effect::paintPageSlide(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
     KWin::EffectWindow *window, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data)
 {
+    // The card the Active card would pair or stack with shows under it while
+    // it is carried, faint, as the card under the hand does on the Board.
+    if (window && window == m_carryPartner && m_carriedWindow && m_paintingOutput && isTabletOutput(m_paintingOutput)) {
+        data.multiplyOpacity(0.55);
+        return painted([&] { return KWin::effects->paintWindow(renderTarget, viewport, window,
+            mask | PAINT_WINDOW_TRANSLUCENT, deviceRegion, data); });
+    }
     if (!m_pageSlide || !window || !m_paintingOutput || m_paintingOutput != m_pageSlide->output) return std::nullopt;
     const bool card = m_cardStage->liveCardIndex(window) >= 0 || m_desktopStage->managesWindow(window);
     const bool leaving = m_pageSlide->leaving.contains(window);
@@ -79,6 +93,74 @@ std::optional<bool> Effect::paintPageSlide(const KWin::RenderTarget &renderTarge
         & KWin::Region(viewport.mapToDeviceCoordinatesAligned(KWin::RectF(m_paintingOutput->geometry())));
     return painted([&] { return KWin::effects->paintWindow(renderTarget, viewport, window,
         mask | PAINT_WINDOW_TRANSFORMED, clip, data); });
+}
+
+// The tablet's map of places for the Active card carried by its title bar:
+// the card used before it shows under the hand with its places, as a card
+// on the Board does. A tablet holds two windows side by side, so it offers
+// only its middle, which stacks the card onto it once the hand has rested
+// there, and its two sides, which pair the two as the screen's edges do.
+std::optional<CarryEdge> Effect::aimActiveCarryMap(KWin::LogicalOutput *target, const QPointF &contact,
+                                                   KWin::EffectWindow *beforePane, std::optional<PanePlace> beforePlace)
+{
+    KWin::EffectWindow *carried = m_carriedWindow;
+    KWin::EffectWindow *partner = nullptr;
+    if (carried && target && isTabletOutput(target) && !connectedForCardStage() && m_cardStage->isActive()
+        && m_cardStage->activeCardIdentity() == carried && !m_desktopStage->hasSessionOnOutput(target->name())
+        // A card of a Stack pairs with a partner the edge names from the
+        // Stack's order, which this map would not show: it keeps the edges.
+        && m_cardStage->stackFrontToBack(carried).size() < 2) {
+        QString reason;
+        partner = m_cardStage->partnerForSideSnap(carried, false, &reason);
+    }
+    if (!partner || partner == carried || partner->isDeleted() || partner->isMinimized()) {
+        m_carryPartner.clear();
+        m_partnerMiddle.clear();
+        return std::nullopt;
+    }
+    m_carryPartner = partner;
+    const QRectF f(partner->frameGeometry());
+    auto place = panePlaceAt({f.x(), f.y(), f.width(), f.height()}, contact.x(), contact.y(),
+                             beforePane == partner ? beforePlace : std::nullopt);
+    if (!place) {
+        m_partnerMiddle.clear();
+        return std::nullopt;
+    }
+    if (*place == PanePlace::Top || *place == PanePlace::Bottom) place = PanePlace::Middle;
+    m_carryMapOutput = target;
+    m_carryPlacePane = partner;
+    m_carryPanePlace = place;
+    m_carryPlaceAcross = true;
+    if (*place == PanePlace::Middle) {
+        // Resting is the hand still: each move past a touch's slop starts it again.
+        if (m_partnerMiddle != partner || QLineF(m_partnerMiddleAt, contact).length() > 12.0) {
+            if (m_partnerMiddle != partner) qInfo() << "Kadunce" << Revision << "the Active card is over the middle of" << logNameOf(partner);
+            m_partnerMiddle = partner;
+            m_partnerMiddleAt = contact;
+            m_partnerMiddleRest.start();
+        }
+        return std::nullopt;
+    }
+    m_partnerMiddle.clear();
+    return *place == PanePlace::Left ? CarryEdge::Left : CarryEdge::Right;
+}
+
+// Let go after resting on the middle of the card under it, the Active card
+// joins that card's Stack in front and stays the Active card.
+bool Effect::stackActiveCarryOnPartner(KWin::EffectWindow *window, KWin::LogicalOutput *output)
+{
+    const QPointer<KWin::EffectWindow> onto = m_partnerMiddle;
+    const bool rested = onto && m_partnerMiddleRest.isValid() && m_partnerMiddleRest.elapsed() >= PartnerMiddleRestMs;
+    m_partnerMiddle.clear();
+    if (!window || !output || !rested || onto == window || onto->isDeleted()) return false;
+    if (!m_cardStage->stackCardOnto(window, onto)) {
+        qInfo() << "Kadunce" << Revision << "could not stack" << logNameOf(window) << "onto" << logNameOf(onto.data());
+        return false;
+    }
+    (void)m_cardStage->selectEntryOf(window);
+    qInfo() << "Kadunce" << Revision << "stacks the Active card" << logNameOf(window) << "onto" << logNameOf(onto.data());
+    glideIntoActive(window, output, carriedPose());
+    return true;
 }
 
 } // namespace Kadunce

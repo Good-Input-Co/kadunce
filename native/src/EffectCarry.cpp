@@ -537,7 +537,7 @@ void Effect::endNativeCarryPresentation()
     m_carryWidthHeld = m_carryWidthInPlace = false;
     m_carryCardEntryOutput.clear(); m_carryCardExitOutput.clear();
     m_carryStackOnto.clear(); m_paneStackAim.clear(); m_paneStackDwell.stop();
-    m_carryPlacePane.clear(); m_carryPanePlace.reset(); m_carryMapOutput.clear(); m_carryPlaceWhole = m_carryPlaceAcross = false;
+    m_carryPlacePane.clear(); m_carryPanePlace.reset(); m_carryMapOutput.clear(); m_carryPlaceWhole = m_carryPlaceAcross = false; m_carryPartner.clear();
     endStackScrub();
     if (m_dialogsLead) m_carriedDialogsRelease.start();
     syncSelectedElevation();
@@ -757,7 +757,14 @@ void Effect::updateNativeCarryDestination(QPointF contact)
     const bool desktopWindow = handoff.source()->isDesktopWindow();
     const bool local = target->name() == handoff.source()->origin().output;
     const bool tablet = isTabletOutput(target);
-    auto edge = carryEdgeAt(target, contact);
+    auto edge = carryEdgeAt(target, contact); if (!edge && local && tablet && !bento && !desktopWindow) edge = aimActiveCarryMap(target, contact, previousPlacePane, previousPanePlace);
+    if (!edge && m_partnerMiddle && m_carryPartner) { // the tablet map's middle: rested there, the card stacks on (EffectPageSlide.cpp)
+        if (const auto there = monitorDropIntent(target->name(), 0, std::nullopt, CarryEdge::Top))
+            previewDrop(*there, [this] { return m_partnerMiddle && m_partnerMiddleRest.isValid() && m_partnerMiddleRest.elapsed() >= 450; },
+                [this, carried = QPointer<KWin::EffectWindow>(m_carriedWindow), output = QPointer<KWin::LogicalOutput>(target)](const PreparedCarrySource &source) {
+                    return cardCarrySourceValid(source) && stackActiveCarryOnPartner(carried, output); });
+        return;
+    }
     // A pane whose wheel was turned over its own place, which reaches into
     // the top band and often a side's, is resized there until it leaves it.
     if (m_carryWidthInPlace && !m_carryPickup.contains(contact)) m_carryWidthInPlace = false;
