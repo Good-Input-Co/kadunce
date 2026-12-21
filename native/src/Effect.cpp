@@ -1468,8 +1468,8 @@ void Effect::handleWindowAdded(KWin::EffectWindow *window)
         // before the card stage puts a card where the panes were. Without
         // this the card is drawn over a running layout, which is the one
         // state §2 does not name.
-        (void)retireLayoutIntoSpreadGroup(candidate->screen());
-        (void)m_cardStage->handleWindowAdded(candidate);
+        const auto pair = m_desktopStage->keepsFullPair(candidate->screen()) ? m_desktopStage->panesOn(candidate->screen()) : QList<KWin::EffectWindow *>{};
+        (void)m_cardStage->handleWindowAdded(candidate, retireLayoutIntoSpreadGroup(candidate->screen()) && !pair.isEmpty());
         // §9: opened from a card, it stands in front of that card's Stack
         // rather than beside the card.
         if (!joinStackOpenedFrom(candidate, false) && !m_openedFrom->standsAlone(candidate)
@@ -1485,7 +1485,7 @@ void Effect::handleWindowAdded(KWin::EffectWindow *window)
             KWin::effects->activateWindow(candidate);
         }
         completeLauncherGuestForWindow(candidate);
-        openedAsCard(candidate, shownBefore);
+        openedAsCard(candidate, shownBefore, pair);
         observeCardOwnership();
         completePlacementForWindow(candidate);
         completeBringBackForWindow(candidate);
@@ -1742,12 +1742,12 @@ bool Effect::admitActivatedCardToLiveBento(KWin::EffectWindow *window)
     qInfo() << "Kadunce" << Revision << "a hidden card was activated while Bento shows:"
             << logNameOf(window);
     noteWoken(window, takeLaunchOrigin(window)); // never drawn here as a pane, it comes up in its place
-    if (m_desktopStage->admitCardToLiveBento(window,
+    if (!m_desktopStage->keepsFullPair(output) && m_desktopStage->admitCardToLiveBento(window,
             [this, window] { return m_cardStage->releaseCardToLiveBento(window); }, false, true, ownPlace)) {
         observeCardOwnership();
         return true;
     }
-    // No slot fits the card's minimum size, so §8's other answer applies: the layout becomes a Spread group.
+    // A Solo pair stays whole, or no slot fits the card: the layout becomes a Spread group, the card Active.
     if (!retireLayoutIntoSpreadGroup(output)) {
         // Rejection retains Bento. Answering here is what keeps the refusal
         // from falling through to a card drawn over it.

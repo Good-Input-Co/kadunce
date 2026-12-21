@@ -66,6 +66,12 @@ bool DesktopStageController::admitArrival(Session *session, KWin::EffectWindow *
         visible = true;
     }
     if (!visible) {
+        // A Solo pair is one entry in Spread and stays whole: the arrival is
+        // a card of its own, and the caller retires the pair beside it.
+        if (keepsFullPair(outputForKey(key))) {
+            qInfo() << "Kadunce" << Revision << "keeps the pair whole; what opened is its own card";
+            return false;
+        }
         // Full: the arrival takes the one slot it fits, and the rest of the
         // layout keeps its shape and its places.
         const auto slot = slotForArrival(live, window);
@@ -318,6 +324,16 @@ std::optional<int> DesktopStageController::paneCap(const KWin::LogicalOutput *ou
     if (m_host->isTabletOutputForDesktopStage(output) || m_host->holdsOwnCardsForDesktopStage(output))
         return sizingPaneCap(DisplaySizing::Solo);
     return std::nullopt;
+}
+
+bool DesktopStageController::keepsFullPair(const KWin::LogicalOutput *output) const
+{
+    if (!output || paneCap(output) != std::optional<int>(sizingPaneCap(DisplaySizing::Solo))) return false;
+    const auto session = m_sessions.constFind(outputKey(output));
+    if (session == m_sessions.cend()) return false;
+    // A sleeping pane leaves room, which the layout still grows into.
+    return std::count_if(session->windows.cbegin(), session->windows.cend(), [](const auto &pane) {
+        return pane && !pane->isDeleted() && !pane->isMinimized(); }) >= sizingPaneCap(DisplaySizing::Solo);
 }
 
 bool DesktopStageController::admitCardToLiveBento(KWin::EffectWindow *window,

@@ -708,7 +708,9 @@ public:
     // The display's Bento layout ended, so this stage cannot still be
     // presenting one. §12: what this stage owns returns to Spread.
     void leaveBentoPresentation();
-    [[nodiscard]] bool handleWindowAdded(KWin::EffectWindow *window);
+    // fromLayout: opened over a layout that just became an entry in Spread,
+    // it is Active at once, never by way of the row.
+    [[nodiscard]] bool handleWindowAdded(KWin::EffectWindow *window, bool fromLayout = false);
     void stageWindowArrival(KWin::EffectWindow *window);
     void handleWindowClosed(KWin::EffectWindow *window);
     // A window KWin keeps above applications, opened while a card is drawn

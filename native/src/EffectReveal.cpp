@@ -112,7 +112,7 @@ KWin::EffectWindow *Effect::openingAmong(const QList<QPointer<KWin::EffectWindow
     return nullptr;
 }
 
-void Effect::openedAsCard(KWin::EffectWindow *window, KWin::EffectWindow *over)
+void Effect::openedAsCard(KWin::EffectWindow *window, KWin::EffectWindow *over, const QList<KWin::EffectWindow *> &pair)
 {
     // Only as the one card its display shows: a card that joined a layout
     // or Spread's row arrives as those do.
@@ -128,10 +128,14 @@ void Effect::openedAsCard(KWin::EffectWindow *window, KWin::EffectWindow *over)
         opening.since.restart();
         if (over && over != window && !over->isDeleted() && !over->isMinimized() && over->screen() == window->screen()
             && !m_desktopStage->managesWindow(over)) opening.over = over;
+        // Opened over a pair, both its panes stay until then.
+        for (KWin::EffectWindow *pane : pair)
+            if (pane && pane != window && !pane->isDeleted() && !pane->isMinimized()) opening.pair.append(pane);
         // Opened from the dock, it grows out of the icon it was opened from.
         opening.from = takeLaunchOrigin(window);
         qInfo().nospace() << "Kadunce " << Revision << " opened " << logNameOf(window) << " comes up as a card over "
-                          << (opening.over ? logNameOf(opening.over.data()) : QStringLiteral("nothing"))
+                          << (opening.over ? logNameOf(opening.over.data())
+                              : opening.pair.isEmpty() ? QStringLiteral("nothing") : QStringLiteral("the pair"))
                           << (opening.from.isValid() ? ", growing from its dock icon at " : ", rising from 90%");
         if (opening.from.isValid()) qInfo() << "Kadunce" << Revision << "  dock icon" << opening.from;
         KWin::effects->addRepaintFull();
@@ -171,7 +175,8 @@ int Effect::Opening::rise() const
 bool Effect::openingCardDrawn(const KWin::EffectWindow *window) const
 {
     return window && std::any_of(m_opening.cbegin(), m_opening.cend(), [window](const Opening &opening) {
-        return opening.card && (opening.window == window || opening.over == window)
+        return opening.card && (opening.window == window || opening.over == window
+                || opening.pair.contains(const_cast<KWin::EffectWindow *>(window)))
             && (opening.seenAt < 0 || opening.since.elapsed() - opening.seenAt < opening.rise());
     });
 }
@@ -180,7 +185,7 @@ std::optional<bool> Effect::paintOpeningCard(const KWin::RenderTarget &renderTar
     KWin::EffectWindow *window, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data)
 {
     for (Opening &opening : m_opening) {
-        if (!opening.card || (window != opening.window && window != opening.over)) continue;
+        if (!opening.card || (window != opening.window && window != opening.over && !opening.pair.contains(window))) continue;
         const qint64 risen = opening.seenAt < 0 ? -1 : opening.since.elapsed() - opening.seenAt;
         // Only while its display still shows it as its one card, where it
         // stands, with no keys up that it must end above.
@@ -191,7 +196,7 @@ std::optional<bool> Effect::paintOpeningCard(const KWin::RenderTarget &renderTar
             || m_cardStage->selectedWindow() != opening.window
             || m_cardStage->keyboardRoomEdge(opening.window.data())) return std::nullopt;
         // The card shown before stays as it stood until the new one is whole.
-        if (window == opening.over)
+        if (window == opening.over || opening.pair.contains(window))
             return painted([&] { return KWin::effects->paintWindow(renderTarget, viewport, window, mask, deviceRegion, data); });
         if (risen < 0) return true;
         if (!std::exchange(opening.reported, true))

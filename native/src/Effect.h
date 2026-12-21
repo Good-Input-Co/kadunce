@@ -445,7 +445,7 @@ private:
     // unseen until it has drawn that pane, and then shows where the panes
     // that made room have drawn back (PaneReveal.h).
     struct Opening {
-        QPointer<KWin::EffectWindow> window, over; QElapsedTimer since; QSizeF size; QRectF from, pane; [[nodiscard]] int rise() const; // pane: where its layout placed it
+        QPointer<KWin::EffectWindow> window, over; QElapsedTimer since; QSizeF size; QRectF from, pane; QList<QPointer<KWin::EffectWindow>> pair; [[nodiscard]] int rise() const; // pane: where its layout placed it; pair: the panes it comes up over
         bool asked = false, reported = false, card = false, keys = false, woken = false; qint64 seenAt = -1, kept = 0;
     };
     struct OpeningArrival { QRectF shown; QPointF offset; QPointer<KWin::EffectWindow> over; bool opening = false, beside = false; const char *how = ""; };
@@ -456,7 +456,7 @@ private:
     [[nodiscard]] KWin::EffectWindow *openingAmong(const QList<QPointer<KWin::EffectWindow>> &windows);
     [[nodiscard]] bool openingsWait(); [[nodiscard]] bool openingUnseen(const KWin::EffectWindow *window) const;
     bool revealOpening(KWin::EffectWindow *window, QRectF &clip, KWin::WindowPaintData &data);
-    void openedAsCard(KWin::EffectWindow *window, KWin::EffectWindow *over); // comes up `over` the card shown before, which stays until then
+    void openedAsCard(KWin::EffectWindow *window, KWin::EffectWindow *over, const QList<KWin::EffectWindow *> &pair = {}); // comes up `over` the card or the pair shown before, which stays until then
     void keysLeftOpening(KWin::EffectWindow *activated); [[nodiscard]] bool openingCardDrawn(const KWin::EffectWindow *window) const; // journal: what moved the keys from a window coming into view
     [[nodiscard]] std::optional<bool> paintOpeningCard(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *window, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data);
     struct LeftLayout {

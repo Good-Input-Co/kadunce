@@ -268,23 +268,22 @@ that will not fit leaves, and it waits behind the layout, never over it.
 
 ### Arrivals at a live layout
 
-On a display showing its layout, every arrival goes into the layout: a new
-window, a card you call forward, a card sent from another display or workspace.
-An arrival is never parked, and a new window shows once it has drawn its pane,
-as the panes draw back.
+A display showing its layout answers every arrival: a new window, a card you
+call forward or send there. A new window shows once it has drawn its pane.
 
 - If the layout can grow to show it, the arrival becomes a pane.
-- If the layout is full, it claims one slot and only that slot's occupant
-  leaves, becoming a card; every other pane keeps its window, size and place.
-  The slot is the smallest whose size the arrival's minimum permits. The layout
-  never reshapes to make room.
+- On a Solo display that owns cards, a full pair stays whole: the arrival, new
+  or called, becomes the Active card, and the pair one entry in Spread beside it.
+- On any other full layout it claims one slot and only that slot's occupant
+  leaves, becoming a card. The slot is the smallest whose size the arrival's
+  minimum permits. The layout never reshapes to make room.
 - If no slot fits, the arrival becomes the Active card and the layout a
-  separate Spread entry; it does not stay on screen behind the card.
+  separate Spread entry.
 
 A stated intent comes first: a card released into a side edge of a live layout
 takes that side, and the pane there yields, shown while dragging; no history
 decides it. A layout never begins a second pair. A card called forward names no
-side, so the rule above decides.
+side.
 
 ### Making room while dragging
 
@@ -300,7 +299,7 @@ Nothing is placed until the drop; another place or a cancel closes the room.
 | A picked card or new window | Becomes Active | One fills the display, two stand as halves, a third goes under the half holding fewest, never a third strip; full, the pane used longest ago yields |
 | A side snap | Takes its half's share; unpaired, the rest offers sleeping cards | Names a place: an edge's middle half beside, full height; its bottom quarter under, at that column's foot, its top quarter over; alone, it keeps a place of its own, any width and height, its open room offering other cards |
 | A dock launch | Opens Active | Names a place, as a side snap does |
-| A full layout | The arrival takes the smallest slot it fits | Auto-fill lays all out past minimum sizes, keeping a snapped card's side; else the fitting pane used longest ago yields, never that card |
+| A full layout | The pair stays whole, one entry in Spread; the arrival is the Active card | Auto-fill lays all out past minimum sizes, keeping a snapped card's side; else the fitting pane used longest ago yields, never that card |
 | A pane leaving | §7 | §7; only a snap's room reopens |
 
 `Meta+Shift+Left` and `Right` move a pane: it swaps with the pane beside, else

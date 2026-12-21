@@ -100,9 +100,9 @@ test "$(probe windowGeometry "$sleeper" | jq -c .)" = "$place"
 test "$(probe windowGeometry "$survivor" | jq -c .)" = "$place"
 echo 'PASS: both panes out of the layout stand in the Active card'"'"'s place'
 # §8 with no card owned: the Bento action pairs the two cards again, so the
-# layout holds every window and the display owns no card. A new window takes
-# a pane; the pane that yields becomes a card behind the layout, standing in
-# the Active card's place, and the layout stays in front.
+# layout holds every window and the display owns no card. A new window
+# is the Active card and the pair waits whole in Spread; closed, it gives the
+# display back to the pair.
 kad showActive
 sleep .4
 test "$(kad toggleBentoOnOutput Virtual-0)" = true
@@ -114,17 +114,14 @@ sleep 1.2
 arrival=$(probe windowIdByCaption "Arrival")
 report=$(kad workspaceContext | jq -c '{p: .cardStage.presentation, apps: [.applications[] | {title, hasCard}]}')
 echo "after the arrival: $report $(kad outputStageState | tr '\n' ' ')"
-kad outputStageState | rg '^Virtual-0\|tablet\|.*\|2$'
-kad workspaceContext | jq -e --arg a "$arrival" '.cardStage.presentation == "bento"
-    and ([.applications[] | select(.hasCard)] | length == 1)
-    and ([.applications[] | select(.windowId == $a and .hasCard)] | length == 0)'
-yielded=$(kad workspaceContext | jq -r 'first(.applications[] | select(.hasCard)) | .windowId')
-echo "yielded at $(probe windowGeometry "$yielded" | jq -c .)"
-test "$(probe windowGeometry "$yielded" | jq -c .)" = "$place"
-probe windowFacts | jq -e --arg y "$yielded" --arg a "$arrival" 'map(.id) | index($y) < index($a)'
-echo 'PASS: with no card owned, the pane that yields to a new window waits behind the layout in the Active card'"'"'s place'
+kad workspaceContext | jq -e --arg a "$arrival" '.cardStage.presentation == "active"
+    and ([.applications[] | select(.hasCard)] | length == 3)
+    and ([.applications[] | select(.windowId == $a and .selected)] | length == 1)'
+test "$(probe windowGeometry "$arrival" | jq -c .)" = "$place"
 client closeCompanion "Arrival"
 sleep .8
+kad outputStageState | rg '^Virtual-0\|tablet\|.*\|2$'
+echo 'PASS: with no card owned, a new window is the Active card and the pair stays whole behind it'
 # §13: only release returns a managed window to Plasma, and it returns both.
 test "$(probe releaseRuntime)" = true
 sleep .8

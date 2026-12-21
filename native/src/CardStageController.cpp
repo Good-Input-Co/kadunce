@@ -1360,7 +1360,7 @@ void CardStageController::stageWindowArrival(KWin::EffectWindow *window)
     KWin::effects->addRepaintFull();
 }
 
-bool CardStageController::handleWindowAdded(KWin::EffectWindow *window)
+bool CardStageController::handleWindowAdded(KWin::EffectWindow *window, bool fromLayout)
 {
     KWin::LogicalOutput *tablet = m_host->tabletOutputForCardStage();
     if (!m_active || !window || !tablet || !window->isNormalWindow()
@@ -1376,7 +1376,7 @@ bool CardStageController::handleWindowAdded(KWin::EffectWindow *window)
     // A new card changes the row under a moving hand: land it on a card first.
     dropRowMotion();
 
-    const bool animateArrival = m_presentation == CardPresentation::Spread
+    const bool animateArrival = !fromLayout && m_presentation == CardPresentation::Spread
         && !m_launcherGuestActive && !m_cardGrabActive;
     m_host->cancelInputForCardStage();
     if (animateArrival) captureCardTransition();

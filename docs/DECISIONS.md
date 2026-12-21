@@ -142,21 +142,21 @@ growth-only admission, which drew the arrival over a full layout, the one state
 Both arrival paths retire the layout into a Spread group before an arrival no
 slot holds becomes a card, so code, not each caller, keeps the order.
 
-The accepted cost: a window that opens on its own can take a pane; the displaced
-window is one Spread entry away. Hiding a called window was judged worse.
+On a Solo display that owns cards the arrival never takes a pane of a full pair:
+it is the Active card, and the pair stays one entry. Rejected after use: giving it
+a half, which broke a pair chosen by hand whenever an app opened from the dock.
+Elsewhere it can take a pane; the displaced window is one Spread entry away.
 
 It is unseen until it has drawn its pane, 150 ms at most.
 
 ### The arrival claims one slot, and only its occupant leaves
 
+This holds wherever a full layout still gives a slot, so not for a Solo pair.
 A full layout is not re-solved around an arrival (`CARD-LIFECYCLE.md` §5).
-Rejected after physical review: re-solving while keeping the
-most recently used resident, which moved two windows when you asked for
-one and changed the survivor's size and side. Fit alone answers what recency was
-for: a window that fits either pane takes the narrower, so a small tool never
-evicts the large window. What fit cannot answer is a small window you
-want in the wide pane; the side gesture outranks the rule where it exists, and on
-the tablet a Spread drop names its pane (`CARD-LIFECYCLE.md` §5).
+Rejected after physical review: re-solving while keeping the most recently used
+resident, which moved two windows when you asked for one. Fit alone decides: a
+window that fits either pane takes the narrower, so a small tool never evicts the
+large window. The side gesture outranks the rule where it exists.
 
 What a display owns and can hold decides what a gesture means, never its name.
 Rejected: scoping automatic admission to external displays, a name-prefix guess

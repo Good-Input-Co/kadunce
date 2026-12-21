@@ -328,6 +328,9 @@ public:
     // `takesFocus` the window in use stays in use.
     // With `ownPlace`, a card a pane's arrival pushed out takes its own slot
     // back while that arrival stands there; only a card woken from the dock asks.
+    // CARD-LIFECYCLE.md §5: a display sized Solo showing a full pair keeps
+    // both panes; what opens or is called there becomes a card of its own.
+    [[nodiscard]] bool keepsFullPair(const KWin::LogicalOutput *output) const;
     [[nodiscard]] bool admitCardToLiveBento(KWin::EffectWindow *window,
         const std::function<bool()> &commitSource, bool growOnly = false, bool takesFocus = true,
         bool ownPlace = false);
