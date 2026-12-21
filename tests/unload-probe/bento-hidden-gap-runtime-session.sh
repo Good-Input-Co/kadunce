@@ -46,12 +46,15 @@ sleep .8
 idOf() { probe windowFacts | jq -r --arg c "$1" 'first(.[] | select(.caption == $c)) | .id'; }
 probe activateWindowId "$(idOf 'Pane B')" >/dev/null
 sleep .5
-test "$(kad toggleBentoOnOutput Virtual-0)" = true || { echo "FAIL: bento hidden gap: no layout" >&2; exit 1; }
+# Meta+B, as a person pairs: the card stage then presents the layout, which
+# is what the presses beside it ask of it.
+probe key 48 125
 sleep 1.2
 panes() { kad workspaceContext | jq -c '[.applications[] | select(.pane) | .title] | sort'; }
 before=$(panes)
 echo "panes: $before"
 check "the layout is the two windows opened last" is "$before" '["Pane B","unload-client"]'
+check "the card stage presents the layout" is "$(kad workspaceContext | jq -r '.cardStage.presentation')" bento
 check "the GTK windows wait hidden behind it" is "$(kad workspaceContext | jq '[.applications[] | select(.pane | not) | select(.title | startswith("Hidden"))] | length')" 2
 presentation() { kad workspaceContext | jq -r '.cardStage.presentation'; }
 hiddenFocused() { kad workspaceContext | jq '[.applications[] | select(.focused and (.title | startswith("Hidden")))] | length'; }
