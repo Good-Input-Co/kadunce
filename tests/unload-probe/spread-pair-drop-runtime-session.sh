@@ -40,6 +40,7 @@ probe down 81 "$cx" "$cy"
 sleep .45
 for step in 1 2 3 4 5 6 7 8 9 10; do probe motion 81 "$((cx - step * 19))" "$((cy + 20))"; sleep .04; done
 sleep 1
+echo "state carried $(kad workspaceContext | jq -c '[.applications[] | {title, windowId, spreadRect}]') $(kad nativeCarryState | jq -c '{aim: .carryAim, line: .lineRect}' 2>/dev/null)"
 centred=$(kad workspaceContext | jq -r --arg c "$carried" --argjson m "$middle" \
     'first(.applications[] | select(.windowId != $c and .spreadRect and .spreadRect.x <= $m and .spreadRect.x + .spreadRect.width >= $m)) | .windowId')
 read -r nx ny nw < <(kad workspaceContext | jq -r --arg n "$centred" 'first(.applications[] | select(.windowId == $n)) | .spreadRect
