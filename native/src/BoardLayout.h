@@ -34,6 +34,23 @@ enum class Axis {
     Down, // children one above another, top to bottom
 };
 
+// A side of a place or nest, where a window can be set beside it.
+enum class Side {
+    Left,
+    Right,
+    Above,
+    Below,
+};
+
+inline Axis axisOf(Side side)
+{
+    return side == Side::Left || side == Side::Right ? Axis::Across : Axis::Down;
+}
+inline bool comesAfter(Side side)
+{
+    return side == Side::Right || side == Side::Below;
+}
+
 struct Node {
     NodeId id = NoNode;
     NodeId parent = NoNode;
@@ -58,6 +75,21 @@ struct Arrival {
     QSizeF minimum;
     QString app;
     QString title;
+};
+
+// The line between two neighbouring children of a nest, which can be dragged
+// to give one more of their shared space and the other less.
+struct Divider {
+    NodeId nest = NoNode;
+    // The line lies after the child at this index.
+    qsizetype after = 0;
+    Axis axis = Axis::Across;
+    // Along the nest's axis: where the line is, and how far it may go.
+    double at = 0.0;
+    double least = 0.0;
+    double most = 0.0;
+    // The line itself, for hit testing and drawing.
+    QRectF line;
 };
 
 // Where a window's place lies on the Board, in the Board's own coordinates,
@@ -239,6 +271,138 @@ public:
         }
     }
 
+    // A window is set beside a node: a place, a nest, or the whole Board. It
+    // leaves its own place first, which gives its space back as closing does,
+    // then takes half of the node's space on the chosen side. Nothing else
+    // moves. Returns false, changing nothing, when the window isn't on the
+    // Board, the node is its own place, or the node is gone.
+    bool move(WindowId window, NodeId target, Side side)
+    {
+        const NodeId from = placeOf(window);
+        if (from == NoNode || target == from || !m_nodes.contains(target)) return false;
+        if (target != m_root && isWithin(target, from)) return false;
+        const Node kept = m_nodes.value(from);
+        if (m_root == from) return false;
+        removeNode(from);
+        target = resolve(target);
+        if (target == NoNode) target = m_root;
+        Node moved = kept;
+        moved.id = m_next++;
+        moved.parent = NoNode;
+        m_nodes.insert(moved.id, moved);
+        m_movedTo.insert(from, moved.id);
+        splitBeside(target, moved.id, axisOf(side), comesAfter(side));
+        return true;
+    }
+    // A window is set beside another window's place.
+    bool moveBeside(WindowId window, WindowId other, Side side)
+    {
+        return move(window, placeOf(other), side);
+    }
+
+    // Two windows trade places; every place keeps its size.
+    bool swap(WindowId a, WindowId b)
+    {
+        const NodeId pa = placeOf(a);
+        const NodeId pb = placeOf(b);
+        if (pa == NoNode || pb == NoNode || pa == pb) return false;
+        Node &na = m_nodes[pa];
+        Node &nb = m_nodes[pb];
+        std::swap(na.window, nb.window);
+        std::swap(na.minimum, nb.minimum);
+        std::swap(na.app, nb.app);
+        std::swap(na.title, nb.title);
+        return true;
+    }
+
+    // The window whose place lies next to `window`'s on `side`: of the places
+    // that touch that edge, the one sharing the most of it, the upper or left
+    // one on a tie. NoWindow when that edge is the Board's.
+    [[nodiscard]] WindowId neighbour(WindowId window, Side side) const
+    {
+        const NodeId from = placeOf(window);
+        if (from == NoNode) return NoWindow;
+        const auto all = rects();
+        const QRectF r = all.value(from);
+        const double tolerance = 0.5;
+        WindowId best = NoWindow;
+        double bestShared = 0.0;
+        double bestStart = 0.0;
+        for (NodeId id : places()) {
+            const Node *n = node(id);
+            if (id == from || n->window == NoWindow) continue;
+            const QRectF o = all.value(id);
+            bool touches = false;
+            double shared = 0.0;
+            double start = 0.0;
+            switch (side) {
+            case Side::Left: touches = std::abs(o.right() - r.left()) < tolerance; break;
+            case Side::Right: touches = std::abs(o.left() - r.right()) < tolerance; break;
+            case Side::Above: touches = std::abs(o.bottom() - r.top()) < tolerance; break;
+            case Side::Below: touches = std::abs(o.top() - r.bottom()) < tolerance; break;
+            }
+            if (!touches) continue;
+            if (axisOf(side) == Axis::Across) {
+                shared = std::min(o.bottom(), r.bottom()) - std::max(o.top(), r.top());
+                start = o.top();
+            } else {
+                shared = std::min(o.right(), r.right()) - std::max(o.left(), r.left());
+                start = o.left();
+            }
+            if (shared <= tolerance) continue;
+            if (best == NoWindow || shared > bestShared + tolerance
+                || (std::abs(shared - bestShared) <= tolerance && start < bestStart)) {
+                best = n->window;
+                bestShared = shared;
+                bestStart = start;
+            }
+        }
+        return best;
+    }
+
+    // Every line between neighbouring children, deepest last.
+    [[nodiscard]] QList<Divider> dividers() const
+    {
+        QList<Divider> out;
+        if (m_root == NoNode) return out;
+        const auto all = rects();
+        collectDividers(m_root, all, out);
+        return out;
+    }
+    // The divider under `point`, the deepest one first, within `reach` of its line.
+    [[nodiscard]] std::optional<Divider> dividerAt(QPointF point, double reach) const
+    {
+        const QList<Divider> all = dividers();
+        for (auto it = all.crbegin(); it != all.crend(); ++it) {
+            if (it->line.adjusted(-reach, -reach, reach, reach).contains(point)) return *it;
+        }
+        return std::nullopt;
+    }
+    // A divider is dragged to `position` along its nest's axis. Only the two
+    // children either side of it change size; the line stops where either
+    // would get thinner than `MinimumShare` pixels, and two children already
+    // thinner than that together don't move. Returns where it settled.
+    double drag(const Divider &divider, double position)
+    {
+        auto nest = m_nodes.find(divider.nest);
+        if (nest == m_nodes.end() || nest->isPlace || divider.after + 1 >= nest->children.size()) return divider.at;
+        const auto all = rects();
+        const QRectF rect = all.value(divider.nest);
+        const Divider now = dividerFor(*nest, divider.after, rect, all);
+        // Two children too thin to give either any more stay as they are.
+        if (now.most < now.least) return now.at;
+        const double settled = std::clamp(position, now.least, now.most);
+        const double total = nest->axis == Axis::Across ? rect.width() : rect.height();
+        if (total <= 0.0) return now.at;
+        const double moved = (settled - now.at) / total;
+        nest->weights[divider.after] += moved;
+        nest->weights[divider.after + 1] -= moved;
+        return settled;
+    }
+
+    // The thinnest a dragged divider leaves a child, in Board pixels.
+    static constexpr double MinimumShare = 48.0;
+
     // The Board's shape and what each place held, so a later session can
     // rebuild it and windows can reclaim their places by app and title.
     [[nodiscard]] QJsonObject save() const
@@ -258,6 +422,46 @@ public:
     }
 
 private:
+    // Whether `id` lies inside `ancestor` (or is it).
+    [[nodiscard]] bool isWithin(NodeId id, NodeId ancestor) const
+    {
+        for (int hops = 0; id != NoNode && hops < 256; ++hops) {
+            if (id == ancestor) return true;
+            id = node(id) ? node(id)->parent : NoNode;
+        }
+        return false;
+    }
+
+    Divider dividerFor(const Node &nest, qsizetype after, QRectF rect, const QHash<NodeId, QRectF> &all) const
+    {
+        Divider d;
+        d.nest = nest.id;
+        d.after = after;
+        d.axis = nest.axis;
+        const QRectF first = all.value(nest.children[after]);
+        const QRectF second = all.value(nest.children[after + 1]);
+        if (nest.axis == Axis::Across) {
+            d.at = first.right();
+            d.least = first.left() + MinimumShare;
+            d.most = second.right() - MinimumShare;
+            d.line = QRectF(d.at, rect.top(), 0.0, rect.height());
+        } else {
+            d.at = first.bottom();
+            d.least = first.top() + MinimumShare;
+            d.most = second.bottom() - MinimumShare;
+            d.line = QRectF(rect.left(), d.at, rect.width(), 0.0);
+        }
+        return d;
+    }
+
+    void collectDividers(NodeId id, const QHash<NodeId, QRectF> &all, QList<Divider> &out) const
+    {
+        const Node *n = node(id);
+        if (!n || n->isPlace) return;
+        for (qsizetype i = 0; i + 1 < n->children.size(); ++i) out.append(dividerFor(*n, i, all.value(id), all));
+        for (NodeId child : n->children) collectDividers(child, all, out);
+    }
+
     void collectPlaces(NodeId id, QList<NodeId> &out) const
     {
         const Node *n = node(id);
@@ -303,7 +507,7 @@ private:
         return best;
     }
 
-    void splitBeside(NodeId target, NodeId place, Axis axis)
+    void splitBeside(NodeId target, NodeId place, Axis axis, bool after = true)
     {
         const NodeId parent = m_nodes[target].parent;
         if (parent != NoNode && m_nodes[parent].axis == axis) {
@@ -311,8 +515,8 @@ private:
             const qsizetype at = nest.children.indexOf(target);
             const double half = nest.weights[at] / 2.0;
             nest.weights[at] = half;
-            nest.children.insert(at + 1, place);
-            nest.weights.insert(at + 1, half);
+            nest.children.insert(after ? at + 1 : at, place);
+            nest.weights.insert(after ? at + 1 : at, half);
             m_nodes[place].parent = parent;
             return;
         }
@@ -321,7 +525,7 @@ private:
         nest.isPlace = false;
         nest.axis = axis;
         nest.parent = parent;
-        nest.children = {target, place};
+        nest.children = after ? QList<NodeId>{target, place} : QList<NodeId>{place, target};
         nest.weights = {0.5, 0.5};
         m_nodes.insert(nest.id, nest);
         replaceChild(parent, target, nest.id);

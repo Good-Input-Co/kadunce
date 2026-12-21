@@ -284,6 +284,104 @@ void nodeAtFindsTheDeepestNode()
     require(board.nodeAt(at[2].center()) == board.placeOf(2), "The place under a point was not found");
     require(board.nodeAt(QPointF(-10, -10)) == NoNode, "A point off the Board found a node");
 }
+
+// 1 on the left half; 2 above 3 on the right half.
+Layout threeWindows()
+{
+    Layout board(BenQ, 8);
+    board.add(window(1));
+    board.add(window(2), 1);
+    board.add(window(3), 2);
+    return board;
+}
+
+void movingAWindowBesideAnotherSetsItThere()
+{
+    Layout board = threeWindows();
+    const QRectF one = board.rectOf(board.placeOf(1));
+    require(board.moveBeside(3, 1, Side::Left), "A window was not set beside another");
+    const QRectF moved = board.rectOf(board.placeOf(3));
+    const QRectF now = board.rectOf(board.placeOf(1));
+    require(near(moved.right(), now.left()) && near(moved.left(), one.left()), "The moved window is not on the left of the other");
+    require(near(moved.height(), BenQ.height()) && near(moved.width() + now.width(), one.width()),
+            "The moved window did not take half of the other's place");
+    require(same(board.rectOf(board.placeOf(2)), QRectF(one.right(), 0, BenQ.width() - one.width(), BenQ.height())),
+            "The window left behind did not take back the moved window's space");
+}
+
+void settingAWindowAtTheBoardsEdgeSpansIt()
+{
+    Layout board = threeWindows();
+    require(board.move(1, board.root(), Side::Below), "A window was not set along the Board's edge");
+    const QRectF moved = board.rectOf(board.placeOf(1));
+    require(near(moved.width(), BenQ.width()) && near(moved.bottom(), BenQ.bottom()) && near(moved.height(), BenQ.height() / 2),
+            "A window set at the Board's lower edge does not span it");
+    require(board.windows().size() == 3, "Moving a window lost one");
+}
+
+void aWindowCannotMoveBesideItself()
+{
+    Layout board = threeWindows();
+    const QJsonObject before = board.save();
+    require(!board.moveBeside(2, 2, Side::Left), "A window moved beside itself");
+    require(!board.moveBeside(9, 2, Side::Left), "A window not on the Board moved");
+    require(board.save() == before, "A refused move changed the Board");
+    Layout one(BenQ, 8);
+    one.add(window(1));
+    require(!one.move(1, one.root(), Side::Left), "A lone window moved beside itself");
+}
+
+void swappingTradesPlacesAndKeepsEverySize()
+{
+    Layout board = threeWindows();
+    const auto before = board.rects();
+    const NodeId p1 = board.placeOf(1);
+    const NodeId p3 = board.placeOf(3);
+    require(board.swap(1, 3), "Two windows did not swap");
+    require(board.placeOf(1) == p3 && board.placeOf(3) == p1, "The windows did not trade places");
+    require(board.rects() == before, "Swapping changed a size");
+}
+
+void neighboursFollowTheEdges()
+{
+    const Layout board = threeWindows();
+    require(board.neighbour(1, Side::Right) == 2, "The upper window sharing an edge was not chosen on a tie");
+    require(board.neighbour(3, Side::Above) == 2, "The window above was not found");
+    require(board.neighbour(3, Side::Left) == 1, "The window to the left was not found");
+    require(board.neighbour(1, Side::Left) == NoWindow, "The Board's edge found a neighbour");
+    require(board.neighbour(2, Side::Above) == NoWindow, "The Board's top found a neighbour");
+}
+
+void draggingADividerMovesOnlyItsTwoNeighbours()
+{
+    Layout board = threeWindows();
+    const QRectF one = board.rectOf(board.placeOf(1));
+    const QRectF two = board.rectOf(board.placeOf(2));
+    const auto line = board.dividerAt(QPointF(two.center().x(), two.bottom() + 2), 6);
+    require(line && line->axis == Axis::Down, "The line between the two right windows was not found");
+    require(near(board.drag(*line, 400), 400), "The line did not go where it was dragged");
+    require(near(board.rectOf(board.placeOf(2)).bottom(), 400) && near(board.rectOf(board.placeOf(3)).top(), 400),
+            "The two windows either side did not follow the line");
+    require(same(board.rectOf(board.placeOf(1)), one), "A window off the line moved");
+    const auto again = board.dividerAt(QPointF(two.center().x(), 401), 6);
+    require(again && near(board.drag(*again, -500), Layout::MinimumShare), "A dragged line squeezed a window away");
+    const auto across = board.dividerAt(QPointF(one.right(), 700), 6);
+    require(across && across->axis == Axis::Across && across->nest == board.root(), "The tall line was not found");
+}
+
+void aRearrangedBoardComesBackAsItWas()
+{
+    Layout board = threeWindows();
+    board.moveBeside(1, 3, Side::Below);
+    const auto line = board.dividers().first();
+    board.drag(line, line.at - 200);
+    const auto before = slotsByWindow(board);
+    Layout later(BenQ, 8);
+    later.restore(board.save());
+    for (WindowId id : {3, 1, 2}) later.add(window(id));
+    const auto after = slotsByWindow(later);
+    for (WindowId id : {1, 2, 3}) require(same(before[id], after[id]), "A rearranged Board did not come back as it was");
+}
 }
 
 int main()
@@ -302,6 +400,13 @@ int main()
     reclaimMatchesTitleThenApp();
     restoreReadsOddSavesSafely();
     nodeAtFindsTheDeepestNode();
+    movingAWindowBesideAnotherSetsItThere();
+    settingAWindowAtTheBoardsEdgeSpansIt();
+    aWindowCannotMoveBesideItself();
+    swappingTradesPlacesAndKeepsEverySize();
+    neighboursFollowTheEdges();
+    draggingADividerMovesOnlyItsTwoNeighbours();
+    aRearrangedBoardComesBackAsItWas();
     std::cout << "Board layout checks passed\n";
     return 0;
 }
