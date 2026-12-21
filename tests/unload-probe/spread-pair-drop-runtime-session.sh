@@ -30,19 +30,23 @@ probe pointer 500 350
 kad showCardLine
 sleep .9
 kad workspaceContext | jq -e --arg c "$carried" '.cardStage.presentation == "cardLine" and .cardStage.selectedCardId == $c'
-read -r cx cy < <(kad workspaceContext | jq -r 'first(.applications[] | select(.selected and .spreadRect)) | .spreadRect
-    | "\(.x + .width / 2 | floor) \(.y + .height / 2 | floor)"')
+read -r cx cy cw < <(kad workspaceContext | jq -r 'first(.applications[] | select(.selected and .spreadRect)) | .spreadRect
+    | "\(.x + .width / 2 | floor) \(.y + .height / 2 | floor) \(.width | floor)"')
 middle=$(kad workspaceContext | jq -r '.displayContext.displays[] | select(.name == "Virtual-0") | .geometry | .x + .width / 2 | floor')
+# Carried left by most of a card, past the point where the gap moves on.
+travel=$((cw * 3 / 5))
 echo "centred card at $cx,$cy; the display's middle $middle"
 echo 'PASS: Spread opens with the carried card centred'
 # Held still past the hold, then carried left: the row closes up behind it.
 probe down 81 "$cx" "$cy"
 sleep .45
-for step in 1 2 3 4 5 6 7 8 9 10; do probe motion 81 "$((cx - step * 30))" "$((cy + 20))"; sleep .04; done
+for step in 1 2 3 4 5 6 7 8 9 10; do probe motion 81 "$((cx - travel * step / 10))" "$((cy + 20))"; sleep .04; done
 sleep 1.5
 echo "state carried $(kad workspaceContext | jq -c '[.applications[] | {title, windowId, spreadRect}]') $(kad nativeCarryState | jq -c '{aim: .carryAim, line: .lineRect}' 2>/dev/null)"
+# The card standing nearest the display's middle, within a quarter of a card.
 centred=$(kad workspaceContext | jq -r --arg c "$carried" --argjson m "$middle" \
-    'first(.applications[] | select(.windowId != $c and .spreadRect and .spreadRect.x <= $m and .spreadRect.x + .spreadRect.width >= $m)) | .windowId')
+    '[.applications[] | select(.windowId != $c and .spreadRect) | {windowId, off: ((.spreadRect.x + .spreadRect.width / 2 - $m) | if . < 0 then -. else . end), w: .spreadRect.width}]
+     | sort_by(.off) | first | select(.off < .w / 4) | .windowId')
 read -r nx ny nw < <(kad workspaceContext | jq -r --arg n "$centred" 'first(.applications[] | select(.windowId == $n)) | .spreadRect
     | "\(.x | floor) \(.y + .height / 2 | floor) \(.width | floor)"')
 test -n "$centred" && test "$centred" != "$carried"
@@ -50,7 +54,7 @@ echo "the centred card is $centred at x $nx, width $nw"
 echo 'PASS: carried aside, the row closes up and a neighbour is centred'
 # Its right third, wholly on screen.
 tx=$((nx + nw * 5 / 6))
-for step in 1 2 3 4 5 6; do probe motion 81 "$(( (cx - 300) + (tx - (cx - 300)) * step / 6 ))" "$((cy + 20))"; sleep .05; done
+for step in 1 2 3 4 5 6; do probe motion 81 "$(( (cx - travel) + (tx - (cx - travel)) * step / 6 ))" "$((cy + 20))"; sleep .05; done
 sleep 1
 probe up 81
 sleep 1.5
