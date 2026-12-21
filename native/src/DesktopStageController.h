@@ -784,6 +784,10 @@ public:
     bool boardPage(QPointF at, int direction);
     // A window on a Board came into use: its place is brought on screen.
     void boardReveal(KWin::EffectWindow *window);
+    // Meta+Shift+Left or Right: the window in use trades places with its
+    // neighbour on that side. False when the window in use is on no Board.
+    bool boardSwapActive(Board::Side side);
+    [[nodiscard]] bool boardHoldsActive() const;
 
 private:
     struct BoardOnDisplay {
@@ -797,6 +801,16 @@ private:
     };
     QHash<QString, BoardOnDisplay> m_boards;
     QHash<const KWin::EffectWindow *, Board::WindowId> m_boardIds;
+    // Where a minimized Board window stood: beside which window, on which
+    // side of it, and its share of the two. Restoring returns it there.
+    struct BoardAddress {
+        Board::WindowId beside = Board::NoWindow;
+        Board::Side side = Board::Side::Right;
+        double share = 0.5;
+    };
+    QHash<const KWin::EffectWindow *, BoardAddress> m_boardAddresses;
+    void boardRemember(const QString &key, KWin::EffectWindow *window);
+    bool boardReturn(BoardOnDisplay &board, KWin::EffectWindow *window, Board::WindowId id);
     Board::WindowId m_nextBoardWindow = 1;
     QSet<QString> m_boardLogged;
     [[nodiscard]] bool isBoardSession(const Session &session) const;
@@ -807,6 +821,16 @@ private:
     bool boardMinimizedChanged(KWin::EffectWindow *window);
     bool boardKeeps(Session &session, const char *path);
     [[nodiscard]] bool boardHoldsRailAt(QPointF position);
+    // A divider held on a Board display: the line between two places.
+    struct BoardRail {
+        QString key;
+        Board::Divider divider;
+        double startedAt = 0.0;
+    };
+    std::optional<BoardRail> m_boardRail;
+    bool boardBeginRail(const QString &key, QPointF position);
+    void boardUpdateRail(QPointF position);
+    void boardFinishRail(bool commit);
     bool applyBoard(Session &session, bool activate, KWin::EffectWindow *focus, bool geometryNow = true);
     void saveBoard(const QString &key) const;
     [[nodiscard]] QString boardKeyAt(QPointF at) const;

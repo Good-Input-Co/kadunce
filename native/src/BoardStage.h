@@ -64,7 +64,8 @@ public:
     // switched on under. Never on the primary card display or a built-in panel.
     [[nodiscard]] bool isOn(const KWin::LogicalOutput *output) const;
     [[nodiscard]] QString refusal(const KWin::LogicalOutput *output) const;
-    // Meta+Alt+Up, Down, Left and Return.
+    // Meta+Alt+Up, Down, Left, Right and Return (deprecated: Meta+wheel pages);
+    // Meta+Shift+Left and Right swap the window in use with its neighbour.
     bool answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat);
 
     // A display's Board windows now stand as `drawn`. Each travels from where

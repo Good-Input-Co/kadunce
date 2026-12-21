@@ -191,6 +191,14 @@ QString BoardStage::setBoard(const QString &outputName, bool on)
 
 bool BoardStage::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat)
 {
+    // Meta+Shift+Left and Right: the window in use trades places with its
+    // neighbour on that side. Up and Down stay the fill keys.
+    const Qt::KeyboardModifiers swapKeys = Qt::MetaModifier | Qt::ShiftModifier;
+    if ((modifiers & (swapKeys | Qt::ControlModifier | Qt::AltModifier)) == swapKeys && !m_onNow.isEmpty()
+        && (key == Qt::Key_Left || key == Qt::Key_Right) && m_effect->m_desktopStage) {
+        if (repeat) return m_effect->m_desktopStage->boardHoldsActive();
+        return m_effect->m_desktopStage->boardSwapActive(key == Qt::Key_Right ? Board::Side::Right : Board::Side::Left);
+    }
     const Qt::KeyboardModifiers wanted = Qt::MetaModifier | Qt::AltModifier;
     if ((modifiers & (wanted | Qt::ControlModifier | Qt::ShiftModifier)) != wanted || m_onNow.isEmpty()) return false;
     std::optional<BoardStep> step;

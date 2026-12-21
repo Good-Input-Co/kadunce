@@ -384,7 +384,8 @@ bool DesktopStageController::railValid() const
 
 bool DesktopStageController::beginRail(QPointF position)
 {
-    if (m_railDrag || boardHoldsRailAt(position)) return false;
+    if (m_railDrag || m_boardRail) return false;
+    if (const QString board = boardKeyAt(position); !board.isEmpty()) return boardBeginRail(board, position);
     for (const auto &rail : grabRails()) {
         // Claim the entire shared divider at down, before Plasma sees a hold.
         // The centered pill is feedback, not the extent of the input target.
@@ -410,6 +411,7 @@ bool DesktopStageController::beginRail(QPointF position)
 
 void DesktopStageController::updateRail(QPointF position)
 {
+    if (m_boardRail) { boardUpdateRail(position); return; }
     if (!railValid()) { finishRail(false); return; }
     m_railRevealed = true;
     auto &drag = *m_railDrag;
@@ -498,6 +500,7 @@ QList<DesktopStageController::RailMark> DesktopStageController::railMarks(const 
 
 void DesktopStageController::finishRail(bool commit)
 {
+    if (m_boardRail) { boardFinishRail(commit); return; }
     if (!m_railDrag) return;
     const bool valid = commit && railValid();
     auto drag = std::move(*m_railDrag);

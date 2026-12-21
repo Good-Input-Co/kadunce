@@ -158,8 +158,9 @@ bool DesktopStageController::boardMinimizedChanged(KWin::EffectWindow *window)
         return boardAdmits(window);
     }
     if (!held || !isBoardSession(*session) || session->applying) return false;
+    boardRemember(key, window);
     qInfo() << "Kadunce" << Revision << "Board on" << key << ":" << logNameOf(window)
-            << "was minimized, so its place is given back";
+            << "was minimized, so its place closes up";
     removeWindow(window, false);
     return true;
 }
@@ -182,13 +183,51 @@ bool DesktopStageController::boardKeeps(Session &session, const char *path)
 
 bool DesktopStageController::boardHoldsRailAt(QPointF position)
 {
-    for (auto it = m_boards.cbegin(); it != m_boards.cend(); ++it) {
-        const KWin::LogicalOutput *output = outputForKey(it.key());
-        if (!output || !boardRect(output->geometry()).contains(position)) continue;
-        qInfo() << "Kadunce" << Revision << "Board on" << it.key() << "has no dividers to hold";
-        return true;
+    return !boardKeyAt(position).isEmpty();
+}
+
+bool DesktopStageController::boardBeginRail(const QString &key, QPointF position)
+{
+    auto board = m_boards.find(key);
+    if (board == m_boards.end()) return false;
+    // The display shows the Board from the view's offset; a T-joint gives
+    // the deeper nest's line (dividerAt looks at the deepest first).
+    const QPointF onBoard = position + QPointF(board->view.offset(), 0.0);
+    const auto divider = board->layout.dividerAt(onBoard, board->layout.gap() / 2.0 + 6.0);
+    if (!divider) return false;
+    m_boardRail = BoardRail{key, *divider, divider->at};
+    qInfo() << "Kadunce" << Revision << "Board on" << key << "holds the"
+            << (divider->axis == Board::Axis::Across ? "line between columns" : "line between rows") << "at" << divider->at;
+    return true;
+}
+
+void DesktopStageController::boardUpdateRail(QPointF position)
+{
+    auto board = m_boardRail ? m_boards.find(m_boardRail->key) : m_boards.end();
+    auto session = m_boardRail ? m_sessions.find(m_boardRail->key) : m_sessions.end();
+    if (board == m_boards.end() || session == m_sessions.end()) {
+        m_boardRail.reset();
+        return;
     }
-    return false;
+    const QPointF onBoard = position + QPointF(board->view.offset(), 0.0);
+    const double along = m_boardRail->divider.axis == Board::Axis::Across ? onBoard.x() : onBoard.y();
+    const double settled = board->layout.drag(m_boardRail->divider, along);
+    m_boardRail->divider.at = settled;
+    (void)applyBoard(session.value(), false, nullptr, false);
+}
+
+void DesktopStageController::boardFinishRail(bool commit)
+{
+    if (!m_boardRail) return;
+    const BoardRail rail = *m_boardRail;
+    m_boardRail.reset();
+    auto board = m_boards.find(rail.key);
+    auto session = m_sessions.find(rail.key);
+    if (board == m_boards.end() || session == m_sessions.end()) return;
+    if (!commit) (void)board->layout.drag(rail.divider, rail.startedAt);
+    qInfo() << "Kadunce" << Revision << "Board on" << rail.key << (commit ? "lets go of its line at" : "puts its line back at")
+            << (commit ? rail.divider.at : rail.startedAt) << "from" << rail.startedAt;
+    (void)applyBoard(session.value(), false, nullptr, true);
 }
 
 bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::EffectWindow *focus, bool geometryNow)
@@ -215,10 +254,11 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
             Board::Arrival{id, minimum, boardAppOf(window), window->caption()}, inUse);
         board->windows.insert(id, window);
         arrived = id;
+        (void)boardReturn(*board, window, id);
         const bool reclaimed = board->layout.waitingPlaces().size() < waiting;
         if (reclaimed || !board->opened.isValid()) board->opened.start();
         qInfo() << "Kadunce" << Revision << "Board on" << key << (reclaimed ? "gives back its saved place to" : "places")
-                << logNameOf(window) << "at" << board->layout.rectOf(place) << "minimum" << minimum;
+                << logNameOf(window) << "at" << board->layout.rectOf(board->layout.placeOf(id)) << "minimum" << minimum;
     }
     for (const Board::WindowId id : board->layout.windows()) {
         const auto window = board->windows.value(id);
@@ -371,6 +411,100 @@ void DesktopStageController::boardReveal(KWin::EffectWindow *window)
         if (session != m_sessions.end()) (void)applyBoard(session.value(), false, nullptr, false);
         return;
     }
+}
+
+void DesktopStageController::boardRemember(const QString &key, KWin::EffectWindow *window)
+{
+    auto board = m_boards.find(key);
+    const auto id = m_boardIds.constFind(window);
+    if (board == m_boards.end() || id == m_boardIds.cend()) return;
+    const Board::Layout &layout = board->layout;
+    const Board::NodeId place = layout.placeOf(*id);
+    if (place == Board::NoNode || !layout.node(place)) return;
+    const Board::NodeId parent = layout.node(place)->parent;
+    // The neighbour it was split from shares its nest; the window stood on
+    // the far side of it from where the neighbour lies.
+    struct Look { Board::Side toward; Board::Side standing; };
+    for (const Look look : {Look{Board::Side::Left, Board::Side::Right}, Look{Board::Side::Right, Board::Side::Left},
+                            Look{Board::Side::Above, Board::Side::Below}, Look{Board::Side::Below, Board::Side::Above}}) {
+        const Board::WindowId other = layout.neighbour(*id, look.toward);
+        const Board::NodeId otherPlace = layout.placeOf(other);
+        if (other == Board::NoWindow || !layout.node(otherPlace) || layout.node(otherPlace)->parent != parent) continue;
+        const QRectF mine = layout.rectOf(place);
+        const QRectF theirs = layout.rectOf(otherPlace);
+        const bool across = Board::axisOf(look.toward) == Board::Axis::Across;
+        const double a = across ? mine.width() : mine.height();
+        const double b = across ? theirs.width() : theirs.height();
+        BoardAddress address{other, look.standing, a + b > 0.0 ? a / (a + b) : 0.5};
+        m_boardAddresses.insert(window, address);
+        qInfo() << "Kadunce" << Revision << "Board on" << key << "keeps the address of" << logNameOf(window) << ":"
+                << int(address.side) << "of" << logNameOf(board->windows.value(other)) << "share" << address.share;
+        return;
+    }
+    m_boardAddresses.remove(window);
+}
+
+bool DesktopStageController::boardReturn(BoardOnDisplay &board, KWin::EffectWindow *window, Board::WindowId id)
+{
+    const auto found = m_boardAddresses.constFind(window);
+    if (found == m_boardAddresses.cend()) return false;
+    const BoardAddress address = *found;
+    m_boardAddresses.erase(found);
+    Board::Layout &layout = board.layout;
+    const Board::NodeId beside = layout.placeOf(address.beside);
+    if (beside == Board::NoNode || !layout.move(id, beside, address.side)) return false;
+    // Its old share of the two, by the line between them.
+    const Board::NodeId place = layout.placeOf(id);
+    const Board::NodeId other = layout.placeOf(address.beside);
+    const Board::NodeId parent = layout.node(place) ? layout.node(place)->parent : Board::NoNode;
+    for (const Board::Divider &divider : layout.dividers()) {
+        const Board::Node *nest = layout.node(divider.nest);
+        if (divider.nest != parent || !nest) continue;
+        const Board::NodeId first = nest->children.value(divider.after);
+        const Board::NodeId second = nest->children.value(divider.after + 1);
+        if (!((first == place && second == other) || (first == other && second == place))) continue;
+        const QRectF a = layout.rectOf(first);
+        const QRectF b = layout.rectOf(second);
+        const bool across = divider.axis == Board::Axis::Across;
+        const double start = across ? a.left() : a.top();
+        const double total = across ? b.right() - a.left() : b.bottom() - a.top();
+        const double firstShare = first == place ? address.share : 1.0 - address.share;
+        (void)layout.drag(divider, start + firstShare * total);
+        break;
+    }
+    qInfo() << "Kadunce" << Revision << "Board returns" << logNameOf(window) << "to its address beside"
+            << logNameOf(board.windows.value(address.beside)) << "share" << address.share;
+    return true;
+}
+
+bool DesktopStageController::boardHoldsActive() const
+{
+    KWin::EffectWindow *active = KWin::effects->activeWindow();
+    return active && m_boardIds.contains(active);
+}
+
+bool DesktopStageController::boardSwapActive(Board::Side side)
+{
+    KWin::EffectWindow *active = KWin::effects->activeWindow();
+    if (!active || !m_boardIds.contains(active)) return false;
+    const Board::WindowId id = m_boardIds.value(active);
+    for (auto board = m_boards.begin(); board != m_boards.end(); ++board) {
+        if (!board->windows.contains(id)) continue;
+        const char *name = side == Board::Side::Right ? "right" : "left";
+        const Board::WindowId other = board->layout.neighbour(id, side);
+        if (other == Board::NoWindow || !board->layout.swap(id, other)) {
+            qInfo() << "Kadunce" << Revision << "Board on" << board.key() << ":" << logNameOf(active)
+                    << "has no neighbour on its" << name << "; nothing swaps";
+            return true;
+        }
+        qInfo() << "Kadunce" << Revision << "Board on" << board.key() << "swaps" << logNameOf(active) << "with"
+                << logNameOf(board->windows.value(other)) << "on its" << name;
+        (void)board->view.reveal(board->layout, id);
+        auto session = m_sessions.find(board.key());
+        if (session != m_sessions.end()) (void)applyBoard(session.value(), true, active);
+        return true;
+    }
+    return false;
 }
 
 bool DesktopStageController::boardStep(BoardStep step, QPointF at)
