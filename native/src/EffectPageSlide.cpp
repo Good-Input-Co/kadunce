@@ -15,7 +15,6 @@ namespace Kadunce
 namespace
 {
 // How long the hand rests on the middle before letting go stacks there.
-constexpr int PartnerMiddleRestMs = 450;
 }
 
 void Effect::startPageSlide(int side)
@@ -68,18 +67,12 @@ std::optional<bool> Effect::paintPageSlide(const KWin::RenderTarget &renderTarge
     KWin::EffectWindow *window, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data)
 {
     // The card the Active card would pair or stack with shows under it while
-    // it is carried, faint, as the card under the hand does on the Board.
+    // it is carried, as bright as a pane under a card in hand on a monitor.
     if (window && window == m_carryPartner && m_carriedWindow && m_paintingOutput && isTabletOutput(m_paintingOutput)) {
         // Making room, or gliding back from it, it is drawn as a layout's
         // pane is, cropped by its box, and stands whole while the room is open.
-        if (const auto box = roomPreviewRect(window)) {
-            const double full = std::max(1.0, double(window->frameGeometry().width()));
-            data.multiplyOpacity(0.55 + 0.45 * std::clamp((full - box->width()) / (0.35 * full), 0.0, 1.0));
-            return std::nullopt;
-        }
-        data.multiplyOpacity(0.55);
-        return painted([&] { return KWin::effects->paintWindow(renderTarget, viewport, window,
-            mask | PAINT_WINDOW_TRANSLUCENT, deviceRegion, data); });
+        if (roomPreviewRect(window)) return std::nullopt;
+        return painted([&] { return KWin::effects->paintWindow(renderTarget, viewport, window, mask, deviceRegion, data); });
     }
     if (!m_pageSlide || !window || !m_paintingOutput || m_paintingOutput != m_pageSlide->output) return std::nullopt;
     const bool card = m_cardStage->liveCardIndex(window) >= 0 || m_desktopStage->managesWindow(window);
@@ -113,12 +106,12 @@ std::optional<CarryEdge> Effect::aimActiveCarryMap(KWin::LogicalOutput *target, 
     KWin::EffectWindow *carried = m_carriedWindow;
     KWin::EffectWindow *partner = nullptr;
     if (carried && target && isTabletOutput(target) && !connectedForCardStage() && m_cardStage->isActive()
-        && m_cardStage->activeCardIdentity() == carried && !m_desktopStage->hasSessionOnOutput(target->name())
-        // A card of a Stack pairs with a partner the edge names from the
-        // Stack's order, which this map would not show: it keeps the edges.
-        && m_cardStage->stackFrontToBack(carried).size() < 2) {
-        QString reason;
-        partner = m_cardStage->partnerForSideSnap(carried, false, &reason);
+        && m_cardStage->activeCardIdentity() == carried && !m_desktopStage->hasSessionOnOutput(target->name())) {
+        // One card for the whole carry, and the one either side pairs with:
+        // what shows under the hand is what the drop names.
+        partner = m_carryPartner && !m_carryPartner->isDeleted() ? m_carryPartner.data()
+            : m_cardStage->partnerForSideSnap(carried, false, nullptr);
+        if (!partner) partner = m_cardStage->partnerForSideSnap(carried, true, nullptr);
     }
     if (!partner || partner == carried || partner->isDeleted() || partner->isMinimized()) {
         m_carryPartner.clear();
@@ -133,23 +126,42 @@ std::optional<CarryEdge> Effect::aimActiveCarryMap(KWin::LogicalOutput *target, 
         m_partnerMiddle.clear();
         return std::nullopt;
     }
-    if (*place == PanePlace::Top || *place == PanePlace::Bottom) place = PanePlace::Middle;
     m_carryMapOutput = target;
     m_carryPlacePane = partner;
-    m_carryPanePlace = place;
     m_carryPlaceAcross = true;
-    if (*place == PanePlace::Middle) {
-        // Resting is the hand still: each move past a touch's slop starts it again.
-        if (m_partnerMiddle != partner || QLineF(m_partnerMiddleAt, contact).length() > 12.0) {
-            if (m_partnerMiddle != partner) qInfo() << "Kadunce" << Revision << "the Active card is over the middle of" << logNameOf(partner);
-            m_partnerMiddle = partner;
-            m_partnerMiddleAt = contact;
-            m_partnerMiddleRest.start();
+    if (*place == PanePlace::Top || *place == PanePlace::Bottom) {
+        // Picked up by its title bar the hand starts at the card's top, which
+        // names nothing: a press held there and let go stacks nothing.
+        if (panePlaceOuter({f.x(), f.y(), f.width(), f.height()}, contact.x(), contact.y())) {
+            m_partnerMiddle.clear();
+            return std::nullopt;
         }
+        place = PanePlace::Middle;
+    }
+    m_carryPanePlace = place;
+    if (*place == PanePlace::Middle) {
+        // Held as over a pane (PaneStackAim.h): its ring fills however the
+        // hand moves inside the middle (updateNativeCarryDestination).
+        if (m_partnerMiddle != partner) qInfo() << "Kadunce" << Revision << "the Active card is over the middle of" << logNameOf(partner);
+        m_partnerMiddle = partner;
         return std::nullopt;
     }
     m_partnerMiddle.clear();
     return *place == PanePlace::Left ? CarryEdge::Left : CarryEdge::Right;
+}
+
+// The middle's hold, the one every pane has: once its ring is full the card
+// leans in, and let go it stacks.
+void Effect::holdOverPartner(KWin::EffectWindow *partner, const QPointF &contact)
+{
+    if (!m_paneStackClock.isValid()) m_paneStackClock.start();
+    const long long now = m_paneStackClock.elapsed();
+    if (!m_paneStackAim.aim(QPointer<KWin::EffectWindow>(partner), now, contact)) {
+        m_paneStackDwell.start(int(std::max(1LL, m_paneStackAim.remaining(now))));
+        return;
+    }
+    m_paneStackDwell.stop();
+    m_carryStackOnto = partner;
 }
 
 // Let go after resting on the middle of the card under it, the Active card
@@ -157,9 +169,8 @@ std::optional<CarryEdge> Effect::aimActiveCarryMap(KWin::LogicalOutput *target, 
 bool Effect::stackActiveCarryOnPartner(KWin::EffectWindow *window, KWin::LogicalOutput *output)
 {
     const QPointer<KWin::EffectWindow> onto = m_partnerMiddle;
-    const bool rested = onto && m_partnerMiddleRest.isValid() && m_partnerMiddleRest.elapsed() >= PartnerMiddleRestMs;
     m_partnerMiddle.clear();
-    if (!window || !output || !rested || onto == window || onto->isDeleted()) return false;
+    if (!window || !output || !onto || onto == window || onto->isDeleted()) return false;
     if (!m_cardStage->stackCardOnto(window, onto)) {
         qInfo() << "Kadunce" << Revision << "could not stack" << logNameOf(window) << "onto" << logNameOf(onto.data());
         return false;

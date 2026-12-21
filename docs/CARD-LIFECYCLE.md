@@ -209,12 +209,11 @@ pair of exactly two named windows: the carried window and a partner.
 - A lone card carried in Spread onto a side third of the centred lone card
   pairs there, taking a third, under the placement outline; the middle stacks.
 - When it is the Active card, the partner is the card Active just before it,
-  from either side. Failing that, it is the nearest eligible card on the
-  contacted side in Spread order, walking round from the carried window's
-  entry.
+  from either side. Failing that, it is the nearest eligible card in Spread
+  order. It shows under the hand: a side pairs even halves, the middle stacks.
 
-The carried window takes the side it was released into, with the share its
-half asked for; the partner takes the other. Both become panes and no other
+The carried window takes the side it was released into, at a screen edge the
+share its half asked for. Both become panes and no other
 window joins. The partner named at the edge stays the partner through the
 carry. With no eligible partner, nothing pairs: the carried window becomes, or
 stays, the Active card. A pair commits whole or not at all; one that cannot be

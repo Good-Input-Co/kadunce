@@ -283,6 +283,9 @@ bool CardStageController::stackCardOnto(KWin::EffectWindow *card, KWin::EffectWi
     if (!card || !onto || card == onto || liveCardIndex(card) < 0 || liveCardIndex(onto) < 0) return false;
     QList<KWin::EffectWindow *> behind = stackFrontToBack(onto);
     if (behind.isEmpty()) behind.append(onto);
+    // A Stack goes on whole, its front first.
+    const auto own = stackFrontToBack(card);
+    if (!own.contains(onto)) behind = own + behind;
     behind.removeAll(card);
     if (!restack(card, behind)) return false;
     KWin::effects->addRepaintFull();

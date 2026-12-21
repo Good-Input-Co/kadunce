@@ -761,8 +761,9 @@ void Effect::updateNativeCarryDestination(QPointF contact)
     const bool tablet = isTabletOutput(target);
     auto edge = carryEdgeAt(target, contact); if (!edge && local && tablet && !bento && !desktopWindow) edge = aimActiveCarryMap(target, contact, previousPlacePane, previousPanePlace);
     if (!edge && m_partnerMiddle && m_carryPartner) { // the tablet map's middle: rested there, the card stacks on (EffectPageSlide.cpp)
-        if (const auto there = monitorDropIntent(target->name(), 0, std::nullopt, CarryEdge::Top))
-            previewDrop(*there, [this] { return m_partnerMiddle && m_partnerMiddleRest.isValid() && m_partnerMiddleRest.elapsed() >= 450; },
+        aimingPane = true; holdOverPartner(m_partnerMiddle, contact);
+        if (const auto there = m_carryStackOnto ? monitorDropIntent(target->name(), 0, std::nullopt, CarryEdge::Top) : std::nullopt)
+            previewDrop(*there, [this] { return m_partnerMiddle && !m_partnerMiddle->isDeleted(); },
                 [this, carried = QPointer<KWin::EffectWindow>(m_carriedWindow), output = QPointer<KWin::LogicalOutput>(target)](const PreparedCarrySource &source) {
                     return cardCarrySourceValid(source) && stackActiveCarryOnPartner(carried, output); });
         return;
@@ -795,6 +796,7 @@ void Effect::updateNativeCarryDestination(QPointF contact)
         side = sideChoiceOn(target, *edge == CarryEdge::Right, contact.y(), previousDestination
                 && previousDestination->destinationOutput() == target
                 ? previousDestination->sidePlacement() : std::nullopt);
+    if (side && m_carryPartner && m_carryPanePlace && !carryEdgeAt(target, contact)) { side->large = true; side->share = 0.5; } // the map's sides are halves
     // §11, Connected: the contact names a place, over, beside or under.
     if (side) side->connected = connectedOutputForDesktopStage(target);
     // A wheel turned at the edge names its width too, until the hand moves to
@@ -906,7 +908,8 @@ void Effect::updateNativeCarryDestination(QPointF contact)
         // selection or the pair side.
         QString partnerReason;
         auto *partner = sideEdge
-            ? m_cardStage->partnerForSideSnap(m_carriedWindow, leftEdge, &partnerReason) : nullptr;
+            ? m_carryPartner ? m_carryPartner.data() // the card the map shows under the hand
+                : m_cardStage->partnerForSideSnap(m_carriedWindow, leftEdge, &partnerReason) : nullptr;
         const auto outcome = planEdgeEntry({
             .edge = *edge,
             // §3: a display with a live layout is owned, whether or not this
@@ -936,6 +939,7 @@ void Effect::updateNativeCarryDestination(QPointF contact)
                        : side && side->over ? "the card alone, over" : "the card alone, under")
                 : outcome == EdgeEntryOutcome::AdoptDisplay ? "cards, starting with this window"
                 : "the Active card";
+            if (m_carryPartner) partnerReason = applicationIdentity(m_carryPartner) + QStringLiteral(", which the map shows");
             const QString line = QStringLiteral("%1 at the %2 edge would make %3%4")
                 .arg(applicationIdentity(m_carriedWindow),
                      *edge == CarryEdge::Top ? QStringLiteral("top")

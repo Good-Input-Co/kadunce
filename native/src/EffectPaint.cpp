@@ -556,7 +556,7 @@ void Effect::drawPlaceMap(const KWin::RenderTarget &renderTarget, const KWin::Re
     };
     for (KWin::EffectWindow *pane : m_desktopStage->panesOn(screen))
         if (pane != m_carriedWindow) fill(QRectF(pane->frameGeometry()), 0.03f, 0.35f);
-    if (!m_carryPlacePane || m_carryPlacePane->isDeleted() || !m_carryPanePlace) return;
+    if (!m_carryPlacePane || m_carryPlacePane->isDeleted()) return;
     const QRectF f(m_carryPlacePane->frameGeometry());
     if (m_carryPlaceWhole) return drawWholePaneHold(renderTarget, viewport, partsOf(f), f);
     const auto named = [this](PanePlace place) { return m_carryPanePlace == place; };
