@@ -495,6 +495,9 @@ void CardStageController::aimCarry()
     auto *tablet = m_host->tabletOutputForCardStage();
     const auto frame = carryFrame(tablet);
     if (!m_cardGrabActive || !m_carry.moved || m_carry.inStack || !frame) return;
+    // Over a side third of the centred card the row holds still, so the
+    // card the pair would be made with stays where the hand found it.
+    if (pairDropAt(m_cardGrabStart + m_cardGrabOffset)) return;
     // The held card's centre, along the row.
     const QRectF held = QRectF(cardGrabTarget()).translated(m_cardGrabOffset);
     const double centre = carryRowAt(held.center().x(), *frame);
