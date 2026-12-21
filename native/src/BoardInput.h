@@ -21,6 +21,10 @@ public:
     std::function<bool(QPointF)> onBoard;
     // One screenful: +1 next, -1 previous. Returns whether it was taken.
     std::function<bool(QPointF, int)> page;
+    // The outer gutter beside the first or last window on screen: -1 left,
+    // 1 right, 0 elsewhere. A click or tap there pages that way, and the
+    // press is the Board's, so no window's border behind it takes it.
+    std::function<int(QPointF)> gutterSide;
     // A window carried by its title bar onto the Board's map: the hand
     // moves, then lets go (true) or Escape puts it back (false).
     bool carrying = false;
@@ -65,12 +69,41 @@ public:
     }
     bool pointerButton(KWin::PointerButtonEvent *event) override
     {
+        if (!carrying && event->button == Qt::LeftButton) {
+            if (event->state == KWin::PointerButtonState::Released && m_gutterButton) {
+                m_gutterButton = false;
+                return true;
+            }
+            const int side = event->state == KWin::PointerButtonState::Pressed && gutterSide
+                && onBoard && onBoard(event->position) ? gutterSide(event->position) : 0;
+            if (side != 0) {
+                m_gutterButton = true;
+                if (page) (void)page(event->position, side);
+                return true;
+            }
+        }
         if (!carrying || m_touch) return false;
         if (event->button == Qt::LeftButton && event->state == KWin::PointerButtonState::Released) finish(true);
         return false;
     }
+    bool touchDown(KWin::TouchDownEvent *event) override
+    {
+        if (carrying || m_gutterTouch >= 0 || !gutterSide || !onBoard || !onBoard(event->pos)) return false;
+        const int side = gutterSide(event->pos);
+        if (side == 0) return false;
+        m_gutterTouch = event->id;
+        m_gutterSide = side;
+        m_gutterStart = event->pos;
+        return true;
+    }
     bool touchMotion(KWin::TouchMotionEvent *event) override
     {
+        if (event->id == m_gutterTouch) {
+            // A tap pages on its lift; a finger that travels pages nothing.
+            if (std::hypot(event->pos.x() - m_gutterStart.x(), event->pos.y() - m_gutterStart.y()) > 12.0)
+                m_gutterSide = 0;
+            return true;
+        }
         if (!carrying || event->id < 0) return false;
         m_touch = true;
         if (carryMove) carryMove(event->pos);
@@ -78,7 +111,17 @@ public:
     }
     bool touchUp(KWin::TouchUpEvent *event) override
     {
+        if (event->id == m_gutterTouch) {
+            m_gutterTouch = -1;
+            if (m_gutterSide != 0 && page) (void)page(m_gutterStart, m_gutterSide);
+            return true;
+        }
         if (carrying && event->id >= 0) finish(true);
+        return false;
+    }
+    bool touchCancel() override
+    {
+        m_gutterTouch = -1;
         return false;
     }
     bool keyboardKey(KWin::KeyboardKeyEvent *event) override
@@ -97,5 +140,9 @@ private:
     }
     bool m_touch = false;
     double m_turned = 0.0;
+    bool m_gutterButton = false;
+    qint32 m_gutterTouch = -1;
+    int m_gutterSide = 0;
+    QPointF m_gutterStart;
 };
 }

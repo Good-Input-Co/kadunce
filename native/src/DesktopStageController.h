@@ -782,6 +782,10 @@ public:
     // Meta+wheel over a Board display: the next (+1) or previous (-1)
     // screenful. Returns whether the pointer was over a Board display.
     bool boardPage(QPointF at, int direction);
+    // In the outer gutter of a Board display, beside the first or last
+    // window wholly on screen (a sliver of a column partly shown included):
+    // -1 at the left, 1 at the right, 0 elsewhere.
+    [[nodiscard]] int boardGutterSide(QPointF at) const;
     // A window on a Board came into use: its place is brought on screen.
     void boardReveal(KWin::EffectWindow *window);
     // Meta+Shift+Left or Right: the window in use trades places with its

@@ -125,6 +125,7 @@ scenes=(
     monitor-sent-runtime tablet
     monitor-flee-runtime tablet
     monitor-side-runtime tablet
+    board-gutter-runtime tablet
     first-entry-runtime tablet
     bottom-release-runtime tablet
     divider-tablet-runtime tablet

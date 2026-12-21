@@ -100,6 +100,9 @@ BoardStage::BoardStage(Effect *effect)
         if (m_frames.isActive() || !m_effect->m_desktopStage) return true;
         return m_effect->m_desktopStage->boardPage(at, direction);
     };
+    m_input->gutterSide = [this](QPointF at) {
+        return m_effect->m_desktopStage ? m_effect->m_desktopStage->boardGutterSide(at) : 0;
+    };
     m_input->carryMove = [this](QPointF at) { carryMove(at); };
     m_input->carryEnd = [this](bool commit) { carryEnd(commit); };
     // A window brought into use (a click in a list, Alt+Tab, Search) is

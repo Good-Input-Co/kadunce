@@ -398,6 +398,27 @@ bool DesktopStageController::boardPage(QPointF at, int direction)
     return true;
 }
 
+int DesktopStageController::boardGutterSide(QPointF at) const
+{
+    const QString key = boardKeyAt(at);
+    const auto board = m_boards.constFind(key);
+    if (board == m_boards.cend()) return 0;
+    const QRectF area = board->layout.area();
+    if (at.y() < area.top() || at.y() > area.bottom()) return 0;
+    const auto all = board->layout.rects();
+    double left = std::numeric_limits<double>::max();
+    double right = std::numeric_limits<double>::lowest();
+    for (Board::NodeId column : board->layout.columns()) {
+        const QRectF place = all.value(column);
+        if (!board->view.fullyShown(board->layout, place)) continue;
+        const QRectF onScreen = board->view.toScreen(place);
+        left = std::min(left, onScreen.left());
+        right = std::max(right, onScreen.right());
+    }
+    if (left > right) return 0;
+    return at.x() < left ? -1 : at.x() > right ? 1 : 0;
+}
+
 void DesktopStageController::boardReveal(KWin::EffectWindow *window)
 {
     if (!window) return;
