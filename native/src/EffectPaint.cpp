@@ -1063,7 +1063,7 @@ PaintResult Effect::paintScreen(const KWin::RenderTarget &renderTarget,
     if (const auto held = heldDestinationOn(screen)) {
         const QRectF box = *held;
         // Drawn under the window in hand when it painted; otherwise here.
-        if (m_heldBoxDrawnOn != screen) drawDestinationOutline(renderTarget, viewport, deviceRegion, screen, box);
+        if (m_heldBoxDrawnOn != screen) drawDestinationOutline(renderTarget, viewport, deviceRegion, screen, box, soloPaneBesideCarry(screen));
         overlaid.append(box);
         // The outline above is drawn for a Bento reservation, a Card Stage
         // entry or a card leaving at the bottom edge. §10 gives the bottom edge

@@ -213,14 +213,14 @@ pair of exactly two named windows: the carried window and a partner.
   order. It shows under the hand: a side pairs even halves, the middle stacks.
 
 The carried window takes the side it was released into, at a screen edge the
-share its half asked for. Both become panes and no other
-window joins. The partner named at the edge stays the partner through the
-carry. With no eligible partner, nothing pairs: the carried window becomes, or
-stays, the Active card. A pair commits whole or not at all; one that cannot be
-prepared leaves both windows as they were.
+share its half asked for; the Active card takes half. Both become panes and no
+other window joins. The partner named at the edge stays the partner through the
+carry. With no eligible partner, the carried window becomes, or
+stays, the Active card. A pair commits whole or not at all; otherwise
+both windows stay as they were.
 
-A side snap also carries a size intent, larger or smaller, taken from where the
-edge was touched; contact near the edge's midpoint keeps the previous choice.
+A pane moved across its own pair keeps the split. Other side snaps carry a
+size intent, larger or smaller, from where the edge was touched, held near its midpoint.
 
 ### Who can be a partner
 
@@ -241,7 +241,7 @@ or Spread calls it alone, and `Meta+B`, a Stack or an edge lays it out (§7).
 ### Meta+B
 
 `Meta+B` lays out without a carried window. It belongs to the display in use,
-or, with the windows setting, to the largest display without cards, else the
+or, by the windows setting, to the largest display without cards, else the
 primary. On a Solo display it pairs as a side snap from the right does, the
 Active card keeping the left; with no card to pair, nothing happens. On
 Connected every card takes a pane, Spread closing first. On a display without

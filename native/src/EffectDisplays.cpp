@@ -557,6 +557,31 @@ BentoSidePlacement Effect::sideChoiceOn(const KWin::LogicalOutput *output, bool 
     return bentoSideChoice(right, y, geometry.center().y(), previous);
 }
 
+double Effect::soloPairShare(const KWin::LogicalOutput *output) const
+{
+    // §5: a pane moved to the other side of its pair keeps the width it has,
+    // so the split set by hand survives; anything else starts at halves.
+    const auto panes = m_desktopStage->panesOn(output->name());
+    if (panes.size() != 2 || !m_carriedWindow || !panes.contains(m_carriedWindow.data())) return 0.5;
+    const KWin::EffectWindow *other = panes[0] == m_carriedWindow ? panes[1] : panes[0];
+    if (!other) return 0.5;
+    const double own = m_carryPickup.width(), rest = other->frameGeometry().width();
+    if (own <= 0.0 || rest <= 0.0) return 0.5;
+    return (own + bentoSideHalfGap()) / (own + rest + 2.0 * bentoSideHalfGap());
+}
+
+QRectF Effect::soloPaneBesideCarry(const KWin::LogicalOutput *output) const
+{
+    // The place a pane in hand would land is drawn round the pane beside it,
+    // which stands or slides there in plain view, never under the frost.
+    if (!output || !m_carriedWindow || connectedOutputForDesktopStage(output)
+        || !m_desktopStage->managesWindow(m_carriedWindow)) return {};
+    for (KWin::EffectWindow *pane : m_desktopStage->panesOn(output->name()))
+        if (pane && pane != m_carriedWindow)
+            return roomPreviewRect(pane).value_or(QRectF(pane->frameGeometry()));
+    return {};
+}
+
 bool Effect::holdsOwnCardsForDesktopStage(const KWin::LogicalOutput *output) const
 {
     // Asked for its own display, no display is another's: each holds its

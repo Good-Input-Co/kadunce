@@ -1966,7 +1966,7 @@ private:
     // The place a side-edge contact names on `output`: on Connected a
     // quarter, a half and a quarter of the edge (BentoSidePlacement.h),
     // elsewhere its upper or lower half.
-    [[nodiscard]] BentoSidePlacement sideChoiceOn(const KWin::LogicalOutput *output, bool right,
+    [[nodiscard]] double soloPairShare(const KWin::LogicalOutput *output) const; [[nodiscard]] QRectF soloPaneBesideCarry(const KWin::LogicalOutput *output) const; [[nodiscard]] BentoSidePlacement sideChoiceOn(const KWin::LogicalOutput *output, bool right,
         double y, std::optional<BentoSidePlacement> previous = std::nullopt) const;
     [[nodiscard]] std::optional<KWin::RectF> placementPreview(const PlacementAim &aim, QPointF point) const;
     bool placeWindow(KWin::EffectWindow *window, const PlacementAim &aim, QPointF point);

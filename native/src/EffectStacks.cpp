@@ -1626,7 +1626,7 @@ void Effect::drawHeldBoxUnder(const KWin::RenderTarget &renderTarget, const KWin
     if (std::exchange(m_placeMapDrawnOn, screen) != screen) drawPlaceMap(renderTarget, viewport, m_paintingRegion, screen);
     if (m_heldBoxDrawnOn == screen) return;
     if (const auto box = heldDestinationOn(screen)) {
-        drawDestinationOutline(renderTarget, viewport, m_paintingRegion, screen, *box);
+        drawDestinationOutline(renderTarget, viewport, m_paintingRegion, screen, *box, soloPaneBesideCarry(screen));
         m_heldBoxDrawnOn = screen;
     }
 }
