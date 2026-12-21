@@ -63,6 +63,7 @@ scenes=(
     tablet-runtime tablet
     line-runtime tablet
     sleeping-pane-runtime tablet
+    spread-pair-close-runtime tablet
     settle-runtime tablet
     stack-runtime tablet
     empty-spread-runtime tablet

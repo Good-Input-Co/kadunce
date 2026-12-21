@@ -1507,8 +1507,15 @@ void CardStageController::handleWindowClosed(KWin::EffectWindow *window)
         m_presentation = CardPresentation::Spread;
         formRowFromActive();
     }
-    // The pane left of a Single pair stands as a lone card, at a card's size.
-    if (removed && fromPair && m_presentation == CardPresentation::Spread) standPanesInCardPlace();
+    // §5: a Single layout down to one pane ends, as it does outside Spread;
+    // the pane left stands as a lone card, at a card's size.
+    if (removed && m_presentation == CardPresentation::Spread && !m_host->connectedForCardStage()
+        && m_bentoProjectionSession && m_bentoProjectionSession->panes.size() == 1) {
+        const QPointer<KWin::EffectWindow> survivor = m_bentoProjectionSession->panes.first().window;
+        if (survivor && detachProjectedPane(survivor))
+            qInfo() << "Kadunce" << Revision << "ended the layout: only" << logNameOf(survivor) << "was left"
+                    << (fromPair ? "of the Single pair" : "");
+    }
     syncSelectedElevation();
     KWin::effects->addRepaintFull();
 }
