@@ -209,14 +209,24 @@ void Effect::pageStackFromInput(int delta)
     pageStack(delta);
 }
 
+// A swipe beside the Active card toward a Single pair never draws one pane
+// of it alone: the hand moves nothing, and the pair comes in whole as its
+// layout, sliding, once the swipe has gone far enough or was a tap.
 void Effect::dragActiveSlideFromInput(int side, double travel)
 {
+    if (m_cardStage->presentation() == CardPresentation::Active
+        && m_cardStage->activeStepLandsOnPair(side < 0 ? -1 : 1)) return;
     m_cardStage->dragActiveSlide(side, travel);
 }
 
 void Effect::releaseActiveSlideFromInput(int side, double travel, double speed)
 {
     if (m_cardStage->launcherGuestActive()) dismissLauncherGuestFromInput();
+    const int step = side < 0 ? -1 : 1;
+    if (m_cardStage->presentation() == CardPresentation::Active && m_cardStage->activeStepLandsOnPair(step)) {
+        if (std::abs(travel) < 12.0 || std::abs(travel) > 48.0) pageHorizontal(step);
+        return;
+    }
     m_cardStage->releaseActiveSlide(side, travel, speed);
 }
 
