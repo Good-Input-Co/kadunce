@@ -1851,8 +1851,8 @@ bool Effect::retireLayoutIntoSpreadGroup(KWin::LogicalOutput *output)
     // §8: a layout that cannot take an arrival stops being what the display
     // presents, rather than staying live behind the card the arrival becomes.
     // Both arrival paths need this, and the one that did not have it is what
-    // put a launched application on top of a running layout.
-    if (!output || output != tabletOutput() || !m_cardStage->presentsBento()
+    // put a launched application on top of a running layout. A stage holding no card beside it is off, not elsewhere.
+    if (!output || output != tabletOutput() || (m_cardStage->isActive() && !m_cardStage->presentsBento())
         || !m_desktopStage->hasSessionOnOutput(output->name())) return false;
     return m_desktopStage->transferTabletSessionToSpread(output,
         [this](const auto &projection, const auto &commit) {
