@@ -274,6 +274,7 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
             }
             entry.frame = next.frame;
         }
+        if (next.tier != Board::Tier::Parked) entry.asked = {};
         entry.clock.start();
         m_drawn.insert(window, entry);
         watch(window);
@@ -332,10 +333,11 @@ void BoardStage::frameChanged(KWin::EffectWindow *window)
     const QRectF frame(window->frameGeometry());
     if (found->tier == Board::Tier::Parked && onAnyDisplay(frame)) {
         // Something other than the Board moved a parked window onto a
-        // display: it goes back where it was parked.
-        qWarning() << "Kadunce" << Revision << "Board parked" << logNameOf(window) << "was moved to" << frame
-                   << "; parked again at" << found->frame;
-        window->window()->moveResize(KWin::RectF(found->frame));
+        // display, as KWin does with one that has drawn a new size: it goes
+        // back where it was parked, moved only.
+        qInfo() << "Kadunce" << Revision << "Board parked" << logNameOf(window) << "was moved to" << frame
+                << "; parked again at" << found->frame.topLeft();
+        window->window()->move(found->frame.topLeft());
         return;
     }
     if (found->resizing && frame.size() == found->frame.size()) {
@@ -411,6 +413,18 @@ bool BoardStage::parked(const KWin::EffectWindow *window) const
     return found != m_drawn.cend() && found->tier == Board::Tier::Parked;
 }
 
+bool BoardStage::asked(const KWin::EffectWindow *window, QSizeF size) const
+{
+    const auto found = m_drawn.constFind(window);
+    return found != m_drawn.cend() && found->asked == size;
+}
+
+void BoardStage::ask(const KWin::EffectWindow *window, QSizeF size)
+{
+    const auto found = m_drawn.find(window);
+    if (found != m_drawn.end()) found->asked = size;
+}
+
 bool BoardStage::transforms(const KWin::EffectWindow *window) const
 {
     const auto found = m_drawn.constFind(window);
@@ -444,7 +458,9 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     // window's shape, centred in its place.
     double sx = box.width() / frame.width();
     double sy = box.height() / frame.height();
-    if (found->tier == Board::Tier::Picture) {
+    // So does a card in Spread whose window has not drawn its place's shape.
+    const bool otherShape = found->spread && std::abs(sx - sy) > 0.03 * std::max(sx, sy);
+    if (found->tier == Board::Tier::Picture || otherShape) {
         sx = sy = std::min(sx, sy);
         box = QRectF(box.center() - QPointF(frame.width() * sx, frame.height() * sy) / 2.0,
                      QSizeF(frame.width() * sx, frame.height() * sy));

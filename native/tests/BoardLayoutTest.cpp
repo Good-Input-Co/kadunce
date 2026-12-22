@@ -309,6 +309,26 @@ void movingAWindowBesideAnotherSetsItThere()
             "The window left behind did not take back the moved window's space");
 }
 
+void setBesideAHalfItTakesAHalfOfItsOwn()
+{
+    Layout board(BenQ, 8);
+    board.setUseful(Layout::UsefulSize);
+    for (int id = 1; id <= 4; ++id) board.add(window(id), id - 1);
+    const double half = board.rectOf(board.placeOf(2)).width();
+    require(board.moveBeside(4, 2, Side::Left), "A window was not set beside a half");
+    require(board.windows() == QList<WindowId>{1, 4, 2, 3}, "The window is not on the chosen side");
+    for (const Slot &slot : board.placed())
+        require(near(board.rectOf(slot.place).width(), half), "Setting a window beside a half narrowed one");
+    require(board.moveBeside(1, 3, Side::Right) && board.windows() == QList<WindowId>{4, 2, 3, 1},
+            "The window is not after the last");
+    // Above or below still shares the place, and beside one of those opens a column.
+    require(board.moveBeside(1, 3, Side::Below), "A window was not set below a half");
+    require(near(board.rectOf(board.placeOf(1)).width(), half), "A quarter is not as wide as its half");
+    require(board.moveBeside(4, 1, Side::Left), "A window was not set beside a quarter");
+    require(near(board.rectOf(board.placeOf(4)).height(), BenQ.height()) && near(board.rectOf(board.placeOf(4)).width(), half),
+            "Beside a quarter, the window did not take a half of its own");
+}
+
 void settingAWindowAtTheBoardsEdgeSpansIt()
 {
     Layout board = threeWindows();
@@ -401,6 +421,7 @@ int main()
     restoreReadsOddSavesSafely();
     nodeAtFindsTheDeepestNode();
     movingAWindowBesideAnotherSetsItThere();
+    setBesideAHalfItTakesAHalfOfItsOwn();
     settingAWindowAtTheBoardsEdgeSpansIt();
     aWindowCannotMoveBesideItself();
     swappingTradesPlacesAndKeepsEverySize();

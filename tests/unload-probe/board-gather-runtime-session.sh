@@ -69,6 +69,14 @@ check "the other display keeps its cards" is "$(app "$ta" .output) $(app "$tb" .
 probe minimizeWindow "$md" false >/dev/null; sleep .8
 check "and comes onto the Board when it is called back" is "$(placed "$md")" true
 
+# Off screen too, a window has its place's shape, so Spread shows it as it is.
+sleep 1
+probe key 31 125 >/dev/null; sleep .8
+echo "shapes $(board boardState | jq -c '[.[] | select(.output == "Virtual-1") | {window, tier, frame, drawn}]')"
+check "some of them are off screen" is "$(board boardState | jq '[.[] | select(.output == "Virtual-1" and .frame[0] > 6000)] | length > 0')" true
+check "every window has its place's shape" is "$(board boardState | jq '[.[] | select(.output == "Virtual-1") | (.frame[2] / .frame[3]) / (.drawn[2] / .drawn[3])] | all(.[]; . > 0.97 and . < 1.03)')" true
+probe key 1 0 >/dev/null; sleep .8
+
 probe sendCaptionToOutput 'Tab A' Virtual-1 >/dev/null; sleep 1.5
 check "a card sent from the other display takes a place" is "$(placed "$ta") $(app "$ta" .hasCard)" "true false"
 held=$(count)
@@ -116,6 +124,26 @@ echo "dbg landed $x $y $ox $oy $onto $tb $(apps) $(board boardState)"
 
 check "a window carried onto the Board has a place there" is "$(placed "$tb") $(app "$tb" .hasCard)" "true false"
 check "at the side of the window it was let go on" is "$(board boardState | jq --arg a "$tb" --arg b "$onto" '(map({key: .id, value: .drawn}) | from_entries) as $at | $at[$b][0] - $at[$a][0] - $at[$a][2] | fabs < 20')" true
+
+# One that was off screen when Spread opened goes across the same way.
+for title in 'Mon E' 'Mon F'; do client titledCompanion "$title" 500 400; sleep .8; done
+away=$(board boardState | jq -r '[.[] | select(.output == "Virtual-1" and .tier == "parked")] | first | .id // empty')
+check "a window is off screen" test -n "$away"
+probe pointer $((mx + mw / 2)) $((my + mh / 2))
+probe key 31 125 >/dev/null; sleep .8
+# Slid until its card is on the display.
+for i in 1 2 3 4 5 6 7 8; do
+    read -r x y < <(board boardState | jq -r --arg id "$away" '.[] | select(.id == $id) | .drawn | "\(.[0] + .[2] / 2 | floor) \(.[1] + .[3] / 2 | floor)"')
+    ((x > mx + 40 && x < mx + mw - 40)) && break
+    probe wheel $((x < mx + 40 ? -1 : 1)) >/dev/null; sleep .3
+done
+probe pointer "$x" "$y"; probe button true; sleep .1
+probe pointer $((x - 40)) "$y"; sleep .1
+probe pointer $((tx + tw / 2)) $((ty + th / 2)); sleep .3
+probe button false; sleep 1.5
+echo "away $away $x $y $(app "$away" .output) $(apps) $(board boardState)"
+check "a window that was off screen, carried out of Spread, goes there" is "$(app "$away" .output) $(placed "$away") $(held_there "$away")" "Virtual-0 false true"
+probe key 1 0 >/dev/null; sleep .6
 
 echo "board: $(board setBoard Virtual-1 false)"; sleep 1.5
 echo "off $(apps) $(board boardState)"

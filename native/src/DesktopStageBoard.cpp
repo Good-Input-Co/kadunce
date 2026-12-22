@@ -261,7 +261,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         const Board::WindowId inUse = board->gathering && arrived != Board::NoWindow ? arrived
             : active && active != window ? m_boardIds.value(active, Board::NoWindow) : Board::NoWindow;
         const qsizetype waiting = board->layout.waitingPlaces().size();
-        const Board::NodeId place = board->layout.add(
+        (void)board->layout.add(
             Board::Arrival{id, minimum, boardAppOf(window), window->caption()}, inUse);
         board->windows.insert(id, window);
         arrived = id;
@@ -333,10 +333,10 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
             if (!canPark)
                 qWarning() << "Kadunce" << Revision << "Board on" << key
                            << "is not the rightmost display, so a parked window would fall onto another";
-            // A parked window keeps the size it has; it is resized when it
-            // comes back into view.
-            const QSizeF kept = QRectF(window->frameGeometry()).size();
-            next.frame = parkedFrame(kept.isEmpty() ? size : kept, area.top());
+            // Asked once for its place's size, so Spread shows it as it will
+            // be; an application that answers with another keeps its own.
+            const QSizeF kept = QRectF(window->window()->moveResizeGeometry()).size();
+            next.frame = parkedFrame(kept.isEmpty() || !stage->asked(window, size) ? size : kept, area.top());
         } else if (next.tier == Board::Tier::Live) {
             next.frame = QRectF(QPointF(std::round(shown.screen.x()), std::round(shown.screen.y())), size);
             live.append(window);
@@ -380,8 +380,9 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
                 && !window->isUserMove() && !window->isUserResize();
         };
         if (next.tier == Board::Tier::Parked) {
-            // Moved only: KWin brings a window it resizes off every display
-            // back into view once the client draws the new size.
+            // KWin brings a window it resizes off every display back into
+            // view once the client draws the new size; it is parked again then.
+            stage->ask(window, next.frame.size());
             if (valid()) client->moveResize(KWin::RectF(next.frame));
             continue;
         }

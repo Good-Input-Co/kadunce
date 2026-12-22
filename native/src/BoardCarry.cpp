@@ -155,6 +155,10 @@ void BoardStage::sendAway(KWin::EffectWindow *window, KWin::LogicalOutput *there
     if (!window || !window->window() || !there) return;
     // Its place may be off screen by now; the move is still a person's.
     if (auto held = m_drawn.find(window); held != m_drawn.end()) held->tier = Board::Tier::Live;
+    // KWin keeps a window's position relative to the display it leaves, so a
+    // parked one would land off the other too: it starts from its own display.
+    if (const auto *own = window->screen(); own && !own->geometry().intersects(window->frameGeometry().toRect()))
+        window->window()->move(QPointF(own->geometry().topLeft()));
     window->window()->sendToOutput(there);
 }
 

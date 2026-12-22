@@ -46,10 +46,10 @@ public:
         // A notch slides about half a card; a touchpad slides with the fingers.
         const bool wheel = event->deltaV120 != 0;
         if (event->modifiers & Qt::ControlModifier) {
-            zoom(event->position, std::exp(-event->delta * (wheel ? 0.015 : 0.006)));
+            zoom(event->position, std::exp(wheel ? -event->deltaV120 / 120.0 * 0.225 : -event->delta * 0.006));
             return true;
         }
-        slide(event->position, -event->delta * (wheel ? 12.0 : 1.5));
+        slide(event->position, wheel ? -event->deltaV120 / 120.0 * 180.0 : -event->delta * 1.5);
         return true;
     }
     bool button(const KWin::PointerButtonEvent *event)

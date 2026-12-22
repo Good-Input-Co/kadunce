@@ -82,6 +82,9 @@ public:
     void forget(KWin::EffectWindow *window);
     [[nodiscard]] bool holds(const KWin::EffectWindow *window) const;
     [[nodiscard]] bool parked(const KWin::EffectWindow *window) const;
+    // A parked window is asked for each size once.
+    [[nodiscard]] bool asked(const KWin::EffectWindow *window, QSizeF size) const;
+    void ask(const KWin::EffectWindow *window, QSizeF size);
     // Parked, and KWin still counts it to its Board's display.
     [[nodiscard]] bool parkedAtHome(const KWin::EffectWindow *window) const;
     // Some display's cards hold it, so the Board takes it from them (BoardGather.cpp).
@@ -171,6 +174,8 @@ private:
         QElapsedTimer clock;
         // The frame was changed and its client has not yet drawn it.
         std::optional<QElapsedTimer> resizing;
+        // The size it was last asked for while parked.
+        QSizeF asked;
         bool spread = false;
     };
     [[nodiscard]] QRectF drawnNow(const Drawn &drawn) const;
