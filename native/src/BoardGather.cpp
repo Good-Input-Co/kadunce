@@ -10,6 +10,7 @@
 
 #include <core/output.h>
 #include <effect/effecthandler.h>
+#include <input.h>
 #include <window.h>
 
 namespace Kadunce
@@ -39,6 +40,8 @@ void BoardStage::gather()
     const QScopedValueRollback<bool> gathering(m_gathering, true);
     const bool busy = m_carry || effect.m_carriedWindow || effect.m_nativeCarry || effect.m_launcherGuestLaunchPending
         || effect.m_table.isOpen();
+    const bool pressed = (KWin::input() && (KWin::input()->qtButtonStates() & Qt::LeftButton))
+        || (effect.m_touchWitness && !effect.m_touchWitness->contacts().isEmpty());
     bool waiting = false;
     bool changed = false;
     for (KWin::LogicalOutput *output : KWin::effects->screens()) {
@@ -61,11 +64,12 @@ void BoardStage::gather()
         // One still opening is taken in as it is ready, which is also where a
         // tab pulled out of its window is given to the hand: gathered first,
         // it would have a place at the Board's end, and the view would go there.
+        // A slow one is waited for longer while a button or a finger is down.
         const auto opening = [&](KWin::EffectWindow *window) {
-            constexpr qint64 OpensWithinMs = 1000;
+            const qint64 opensWithinMs = pressed ? Effect::OpenedStill : 1000;
             return effect.m_touchCarry.window == window
                 || std::any_of(effect.m_opening.cbegin(), effect.m_opening.cend(), [&](const auto &fresh) {
-                       return fresh.window == window && fresh.since.elapsed() < OpensWithinMs;
+                       return fresh.window == window && fresh.since.elapsed() < opensWithinMs;
                    });
         };
         const auto looseHere = [&] {
