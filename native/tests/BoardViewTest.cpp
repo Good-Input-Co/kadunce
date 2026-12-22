@@ -134,6 +134,37 @@ void pagingRestsOnColumnsAndStopsAtTheEnds()
     require(view.previous(board) && near(view.offset(), 0), "The view did not come back to the start");
 }
 
+void eveningGivesEveryColumnAHalf()
+{
+    const double half = BenQ.width() / 2;
+    Layout board = grownBoard();
+    board.add(window(4), 3);
+    require(!board.even(), "Columns already even were changed");
+    for (const auto &[line, by] : {std::pair<int, double>{0, 300}, {2, -260}}) {
+        const auto held = board.dividers().at(line);
+        board.drag(held, held.at + by);
+    }
+    View view;
+    view.setOffset(board, half + 300);
+    require(board.even(), "Uneven columns were left so");
+    view.rest(board);
+    for (WindowId id : {1, 2, 3, 4})
+        require(near(board.rectOf(board.placeOf(id)).width(), half), "A column is not half a screen");
+    require(near(view.offset(), half), "The view does not rest where a column begins");
+
+    // One that needs more keeps it, and two that fit one screen fill it.
+    board.update(2, QString(), QSizeF(half + 192, 200));
+    require(board.even() && near(board.rectOf(board.placeOf(2)).width(), half + 200), "A column is thinner than its app needs");
+    Layout two(BenQ, 8);
+    two.setUseful(Layout::UsefulSize);
+    two.add(window(1));
+    two.add(window(2), 1);
+    const auto line = two.dividers().first();
+    two.drag(line, line.at + 200);
+    require(two.even() && near(two.bounds().width(), BenQ.width()) && near(two.rectOf(two.placeOf(1)).width(), half),
+            "Two columns on one screen are not halves of it");
+}
+
 void revealingMovesOnlyWhenNeeded()
 {
     const Layout board = grownBoard();
@@ -166,6 +197,7 @@ int main()
     aBigAppGetsAColumnItsSize();
     closingAGrownColumnClosesUpAndFillsTheScreen();
     pagingRestsOnColumnsAndStopsAtTheEnds();
+    eveningGivesEveryColumnAHalf();
     revealingMovesOnlyWhenNeeded();
     aGrownBoardComesBackAfterARestart();
     std::cout << "Board view checks passed\n";

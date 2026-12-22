@@ -184,8 +184,11 @@ void DesktopStageController::boardTidy(const QString &key)
     if (inUse) inUse = boardFrontOf(inUse) ? boardFrontOf(inUse) : inUse;
     board->filled.clear();
     const Board::WindowId id = m_boardIds.value(inUse, Board::NoWindow);
+    const bool evened = board->layout.even();
+    if (evened) board->view.rest(board->layout);
     const bool paged = board->layout.contains(id) && board->view.reveal(board->layout, id);
-    qInfo() << "Kadunce" << Revision << "Meta+B tidies the Board on" << key << (paged ? "and pages to" : "around") << logNameOf(inUse);
+    qInfo() << "Kadunce" << Revision << "Meta+B" << (evened ? "evens" : "tidies") << "the Board on" << key
+            << (paged ? "and pages to" : "around") << logNameOf(inUse);
     (void)applyBoard(session.value(), false, nullptr);
 }
 

@@ -554,6 +554,37 @@ public:
         return settled;
     }
 
+    // Gives every column of a Board half a screen, or what its apps need where
+    // that is more, and one that stands alone all of it. Returns whether any
+    // column changed; nothing inside a column does.
+    bool even()
+    {
+        const Node *strip = node(m_root);
+        if (!strip || strip->isPlace || strip->axis != Axis::Across) return false;
+        const double was = bounds().width();
+        QList<double> widths;
+        double sum = 0.0;
+        for (NodeId column : strip->children) {
+            widths.append(std::max(m_area.width() / 2.0, std::min(needOf(column).width(), m_area.width())));
+            sum += widths.last();
+        }
+        const QList<NodeId> children = strip->children;
+        if (sum <= 0.0) return false;
+        const double extent = std::max(sum, m_area.width());
+        bool changed = std::abs(extent - was) > 0.5;
+        Node &even = m_nodes[m_root];
+        for (qsizetype i = 0; i < widths.size(); ++i) {
+            const double share = widths[i] / sum;
+            changed = changed || std::abs(share * extent - even.weights[i] * was) > 0.5;
+        }
+        if (!changed) return false;
+        for (qsizetype i = 0; i < widths.size(); ++i) even.weights[i] = widths[i] / sum;
+        ++m_byHand;
+        m_extent = extent > m_area.width() + 0.5 ? extent : 0.0;
+        for (NodeId column : children) shareOut(column, rectOf(column), true);
+        return true;
+    }
+
     // The thinnest a dragged divider leaves a child, in Board pixels.
     static constexpr double MinimumShare = 48.0;
 

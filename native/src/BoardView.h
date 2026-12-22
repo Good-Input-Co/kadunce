@@ -124,6 +124,15 @@ public:
     // After the Board changed: the view keeps within it.
     void settle(const Layout &layout) { m_offset = clamped(layout, m_offset); }
 
+    // After its columns changed width: the nearest place a column begins at.
+    void rest(const Layout &layout)
+    {
+        const QList<double> places = restingPlaces(layout);
+        const double was = m_offset;
+        m_offset = *std::min_element(places.cbegin(), places.cend(),
+                                     [was](double a, double b) { return std::abs(a - was) < std::abs(b - was); });
+    }
+
     // Where the view may rest: each column's left edge, the Board's start
     // and its last screenful.
     [[nodiscard]] QList<double> restingPlaces(const Layout &layout) const

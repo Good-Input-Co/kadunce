@@ -66,13 +66,13 @@ check "nothing moved as they were let go" test "$(rail)" = "$kept"
 check "they are saved no longer" test -z "$(saved | grep 'Board Four')"
 check "and the ones here still are" grep -q 'Board Three' <<<"$(saved)"
 
-# 4. Meta+B never takes a Board apart: its windows stay, in their order and at
-# their widths.
-stood=$(order); wide=$(rail | jq .width)
+# 4. Meta+B never takes a Board apart: its windows stay, in their order, and
+# every column has half the screen.
+stood=$(order)
 board page Virtual-1 1; sleep .8
 probe key 48 125; sleep 1.2
 check "Meta+B keeps every window in its order" test "$(order)" = "$stood"
-check "and every width" test "$(rail | jq .width)" = "$wide"
+check "and gives every column a half" is '.view as $v | (.columns | length) >= 2 and all(.columns[]; (.[1] - $v / 2) | fabs <= 1)'
 
 test "$(probe releaseRuntime)" = true || true
 sleep .8
