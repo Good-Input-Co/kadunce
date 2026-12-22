@@ -5,6 +5,7 @@
 
 // Painting: each frame's preparation, the screen, and every window drawn as a card.
 #include "EffectInternal.h"
+#include "BoxClip.h"
 #include "CardTuning.h"
 #include "PointerAbove.h"
 #include "SpreadPairs.h"
@@ -51,14 +52,15 @@ void paintCardSurface(KWin::GLShader *shader, const KWin::RenderTarget &renderTa
     std::optional<QVector3D> outlineInk = std::nullopt, std::optional<QPointF> pivot = std::nullopt)
 {
     if (!shader || box.isEmpty()) return;
+    // Turned about the box's lower-right corner, or about the card's it rings.
+    const QPointF turn = pivot.value_or(box.bottomRight());
     QList<QVector2D> vertices;
-    vertices << QVector2D(box.topLeft()) << QVector2D(box.topRight()) << QVector2D(box.bottomLeft())
-             << QVector2D(box.bottomLeft()) << QVector2D(box.topRight()) << QVector2D(box.bottomRight());
+    for (const auto &part : clip.rects())
+        for (const QPointF &at : trianglesInBox(box, QRectF(viewport.mapFromDeviceCoordinates(KWin::RectF(part))), angle, turn)) vertices << QVector2D(at);
+    if (vertices.isEmpty()) return;
     KWin::ShaderBinder binder(shader);
     auto matrix = viewport.projectionMatrix();
     matrix.scale(viewport.scale(), viewport.scale());
-    // Turned about the box's lower-right corner, or about the card's it rings.
-    const QPointF turn = pivot.value_or(box.bottomRight());
     matrix.translate(turn.x(), turn.y());
     matrix.rotate(float(angle), 0, 0, 1);
     matrix.translate(-turn.x(), -turn.y());
@@ -73,18 +75,16 @@ void paintCardSurface(KWin::GLShader *shader, const KWin::RenderTarget &renderTa
     shader->setColorspaceUniforms(KWin::ColorDescription::sRGB,
         renderTarget.colorDescription(), KWin::RenderingIntent::Perceptual);
     const bool blended = glIsEnabled(GL_BLEND);
-    const bool scissored = glIsEnabled(GL_SCISSOR_TEST);
-    GLint previousScissor[4];
-    glGetIntegerv(GL_SCISSOR_BOX, previousScissor);
     GLint sr, dr, sa, da;
     glGetIntegerv(GL_BLEND_SRC_RGB, &sr); glGetIntegerv(GL_BLEND_DST_RGB, &dr);
     glGetIntegerv(GL_BLEND_SRC_ALPHA, &sa); glGetIntegerv(GL_BLEND_DST_ALPHA, &da);
     glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     auto *buffer = KWin::GLVertexBuffer::streamingBuffer();
-    glEnable(GL_SCISSOR_TEST);
-    buffer->reset(); buffer->setVertices(vertices); buffer->render(clip, GL_TRIANGLES, true);
-    glScissor(previousScissor[0], previousScissor[1], previousScissor[2], previousScissor[3]);
-    if (!scissored) glDisable(GL_SCISSOR_TEST);
+    // The triangles are cut already: a scissor left on would cut them again.
+    const bool scissored = glIsEnabled(GL_SCISSOR_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    buffer->reset(); buffer->setVertices(vertices); buffer->render(GL_TRIANGLES);
+    if (scissored) glEnable(GL_SCISSOR_TEST);
     glBlendFuncSeparate(sr, dr, sa, da);
     if (!blended) glDisable(GL_BLEND);
 }
@@ -1224,10 +1224,9 @@ void Effect::paintCardShadow(const KWin::RenderTarget &renderTarget, const KWin:
     const CardShadowShape shape = cardShadowShape(cardTuning().shadow);
     // The ring around the card, not the card: it is drawn over by the window.
     QList<QVector2D> vertices;
-    const auto quad = [&vertices](const QRectF &part) {
-        if (part.width() <= 0 || part.height() <= 0) return;
-        vertices << QVector2D(part.topLeft()) << QVector2D(part.topRight()) << QVector2D(part.bottomLeft())
-                 << QVector2D(part.bottomLeft()) << QVector2D(part.topRight()) << QVector2D(part.bottomRight());
+    const auto quad = [&](const QRectF &part) {
+        for (const auto &dirty : deviceRegion.rects())
+            for (const QPointF &at : trianglesInBox(part, QRectF(viewport.mapFromDeviceCoordinates(KWin::RectF(dirty))))) vertices << QVector2D(at);
     };
     // Inside its corners the card is cut away, so the band along each edge reaches in as far as the corners do.
     const double inset = std::min({cardCornerRadius(), card.width() / 2.0, card.height() / 2.0});
@@ -1249,18 +1248,16 @@ void Effect::paintCardShadow(const KWin::RenderTarget &renderTarget, const KWin:
     m_shadowShader->setColorspaceUniforms(KWin::ColorDescription::sRGB,
         renderTarget.colorDescription(), KWin::RenderingIntent::Perceptual);
     const bool blended = glIsEnabled(GL_BLEND);
-    const bool scissored = glIsEnabled(GL_SCISSOR_TEST);
-    GLint previousScissor[4];
-    glGetIntegerv(GL_SCISSOR_BOX, previousScissor);
     GLint sr, dr, sa, da;
     glGetIntegerv(GL_BLEND_SRC_RGB, &sr); glGetIntegerv(GL_BLEND_DST_RGB, &dr);
     glGetIntegerv(GL_BLEND_SRC_ALPHA, &sa); glGetIntegerv(GL_BLEND_DST_ALPHA, &da);
     glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     auto *buffer = KWin::GLVertexBuffer::streamingBuffer();
-    glEnable(GL_SCISSOR_TEST);
-    buffer->reset(); buffer->setVertices(vertices); buffer->render(deviceRegion, GL_TRIANGLES, true);
-    glScissor(previousScissor[0], previousScissor[1], previousScissor[2], previousScissor[3]);
-    if (!scissored) glDisable(GL_SCISSOR_TEST);
+    // The triangles are cut already: a scissor left on would cut them again.
+    const bool scissored = glIsEnabled(GL_SCISSOR_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    buffer->reset(); buffer->setVertices(vertices); buffer->render(GL_TRIANGLES);
+    if (scissored) glEnable(GL_SCISSOR_TEST);
     glBlendFuncSeparate(sr, dr, sa, da);
     if (!blended) glDisable(GL_BLEND);
 }

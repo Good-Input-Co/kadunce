@@ -420,7 +420,7 @@ KWin::EffectWindow *CardStageController::cardAt(KWin::LogicalOutput *output,
             if (!window || window->isDeleted() || order.contains(window.data())
                 || thrownAway(window) || paintSlot(window) == 99) continue;
             const int cardId = liveCardIndex(window) + 1;
-            const int count = m_workspace.stackSizeForId(cardId);
+            const int count = std::max(1, m_workspace.stackSizeForId(cardId));
             if ((m_workspace.stackActivePositionForId(cardId) - m_workspace.stackPositionForId(cardId) + count)
                 % count == depth) order.append(window.data());
         }
