@@ -86,7 +86,15 @@ for _ in {1..60}; do
 done
 probe motion 81 "$mid" "$((cy + 20))"
 sleep .6
-nx=$(kad workspaceContext | jq -r --arg n "$centred" 'first(.applications[] | select(.windowId == $n)) | .spreadRect.x | floor')
+# The row may still be coming to rest: the third is read once it stands still.
+nx=""
+for _ in {1..12}; do
+    now=$(kad workspaceContext | jq -r --arg n "$centred" 'first(.applications[] | select(.windowId == $n)) | .spreadRect.x | floor')
+    [[ $now == "$nx" ]] && break
+    nx=$now
+    sleep .25
+done
+echo "at rest at $nx"
 tx=$((nx + nw * 5 / 6))
 probe motion 81 "$tx" "$((cy + 20))"
 sleep 1

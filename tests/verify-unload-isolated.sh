@@ -130,8 +130,8 @@ if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == monitor-zones-runtime-session.sh ]
     session_env+=("QT_LOGGING_RULES=kwin_scripting.debug=true;js.debug=true;qml.debug=true")
 fi
 shortcut_args=(--no-global-shortcuts)
-if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == table-pointer-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == spread-fingers-runtime-session.sh ]]; then
-    # Table's own key and a push into a top-left corner. KWin serves both only with
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == table-pointer-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == spread-fingers-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-gutter-runtime-session.sh ]]; then
+    # Table's own key, a push into a top-left corner, and Meta tapped by itself. KWin serves both only with
     # global shortcuts on; this compositor's input is its own either way.
     shortcut_args=()
 fi

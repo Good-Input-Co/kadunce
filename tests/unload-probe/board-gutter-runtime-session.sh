@@ -85,5 +85,27 @@ swipe -4 -20
 check "and back" is "$(live)" "$first"
 swipe 20 0 0
 check "a sideways swipe with no key is the app's" is "$(live)" "$first"
+# Meta let go after a turn is not Meta tapped by itself, which opens Search.
+keys() { busctl --user call org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel "$@"; }
+keys doRegister as 4 meta-alone tapped "Meta alone" Tapped
+keys setShortcutKeys 'asa(ai)u' 4 meta-alone tapped "Meta alone" Tapped 1 4 $((0x10000000 | 0x01000022)) 0 0 0 6
+gdbus monitor --session --dest org.kde.kglobalaccel >"$XDG_RUNTIME_DIR/taps" 2>&1 &
+monitor_pid=$!
+sleep .5
+taps() { grep -c "globalShortcutPressed.*tapped" "$XDG_RUNTIME_DIR/taps"; }
+probe key 125 0; sleep .4
+check "Meta tapped by itself is heard" is "$(taps)" 1
+swipe 20 4
+check "Meta let go after a sideways swipe is not a tap" is "$(taps)" 1
+swipe -4 -20
+check "nor after up and down" is "$(taps)" 1
+kill "$monitor_pid" 2>/dev/null
+# A column partly shown has its line just inside the edge that pages: the
+# pointer shows the page, as the press does.
+shape() { probe pointer "$1" "$mid"; sleep .3; probe pointerShape; }
+board goTo Virtual-1 0 >/dev/null; sleep .8
+check "at the first column the right edge shows the page" is "$(shape "$right")" kadunce-page-right
+board goTo Virtual-1 2 >/dev/null; sleep .8
+check "further along the left edge does" is "$(shape "$left")" kadunce-page-left
 if ((failures)); then echo "FAIL: board gutter: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: a click or tap in a Board'"'"'s outer gutter pages a screenful, and the gap between windows does not'
