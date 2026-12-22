@@ -35,6 +35,18 @@ bool CardStageController::pairsAsOne() const
     return on;
 }
 
+void CardStageController::partJoinedCards(const QList<int> &keep)
+{
+    for (int id = 1; id <= m_workspace.windows().size(); ++id) {
+        if (!m_workspace.joinedForId(id)) continue;
+        const auto faces = m_workspace.entryFacesForId(id);
+        const bool kept = std::any_of(faces.cbegin(), faces.cend(), [&](int face) {
+            return std::any_of(keep.cbegin(), keep.cend(), [&](int own) { return m_workspace.sameStack(face, own); });
+        });
+        if (!kept) (void)m_workspace.unjoin(id);
+    }
+}
+
 void CardStageController::joinSpreadPair()
 {
     if (!m_bentoProjectionSession || m_presentation != CardPresentation::Spread || m_host->connectedForCardStage()
@@ -52,6 +64,7 @@ void CardStageController::joinSpreadPair()
     const bool firstLeads = std::abs(a.x - b.x) > 1e-3 ? a.x < b.x : a.y < b.y;
     const int left = firstLeads ? ids[0] : ids[1];
     const int right = firstLeads ? ids[1] : ids[0];
+    partJoinedCards(ids);
     // A pane fronting a Stack is a half with its Stack behind it.
     if (!m_workspace.join(left, right)) {
         qInfo() << "Kadunce" << Revision << "Spread could not join the pair: its cards do not stand side by side";
@@ -238,7 +251,8 @@ void CardStageController::closePairAgain(KWin::EffectWindow *held, KWin::EffectW
     const int partnerId = liveCardIndex(partner) + 1;
     if (heldId <= 0 || partnerId <= 0) return;
     const bool joined = heldLeft ? m_workspace.join(heldId, partnerId) : m_workspace.join(partnerId, heldId);
-    if (joined) (void)m_workspace.selectCard(heldId);
+    // In use is the held half, showing the front its Stack now has.
+    if (joined) (void)m_workspace.selectCard(liveCardIndex(stackFrontToBack(held).value(0, held)) + 1);
     qInfo() << "Kadunce" << Revision << (joined ? "closed the Single pair again" : "could not close the Single pair again");
 }
 }

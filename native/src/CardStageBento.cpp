@@ -302,14 +302,28 @@ bool CardStageController::restack(KWin::EffectWindow *face, const QList<KWin::Ef
     if (members.size() < 2) return false;
     // Already the Stack it should be: nothing moves.
     if (stackFrontToBack(face) == members) return true;
+    // Half of a pair is taken apart and put together as a Stack of its own;
+    // the pair closes again around it, whatever came of it.
+    bool parted = false;
     for (auto *member : std::as_const(members)) {
         const int id = liveCardIndex(member) + 1;
-        for (int guard = 0; m_workspace.stackSizeForId(id) > 1 && guard < 64; ++guard)
-            if (!m_workspace.releaseMember(id)) return false;
+        if (m_workspace.joinedForId(id)) parted = m_workspace.unjoin(id) || parted;
     }
-    QList<QPointer<KWin::EffectWindow>> rest;
-    for (int i = 1; i < members.size(); ++i) rest.append(members.at(i));
-    if (!m_workspace.stackBehind(face, rest)) return false;
+    const bool stacked = [&] {
+        for (auto *member : std::as_const(members)) {
+            const int id = liveCardIndex(member) + 1;
+            for (int guard = 0; m_workspace.stackSizeForId(id) > 1 && guard < 64; ++guard)
+                if (!m_workspace.releaseMember(id)) return false;
+        }
+        QList<QPointer<KWin::EffectWindow>> rest;
+        for (int i = 1; i < members.size(); ++i) rest.append(members.at(i));
+        return m_workspace.stackBehind(face, rest);
+    }();
+    if (parted) {
+        joinSpreadPair();
+        (void)m_workspace.selectCard(liveCardIndex(face) + 1);
+    }
+    if (!stacked) return false;
     syncSelectedStackingOrder();
     standStackAsOne(face);
     return true;
@@ -415,6 +429,9 @@ bool CardStageController::resumeSelectedBentoProjection()
                 [&] {
                     if (!m_active || !selectedIsBentoGroup()
                         || !m_workspace.commitGroupRemoval(*departure)) return false;
+                    // With its two panes gone, a pair whose halves were both
+                    // Stacks would leave the cards behind them joined.
+                    partJoinedCards({});
                     m_transferGuard.invalidate();
                     m_host->cancelInputForCardStage();
                     clearCardTransition();

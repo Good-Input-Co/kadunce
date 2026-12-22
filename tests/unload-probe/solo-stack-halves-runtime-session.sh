@@ -223,7 +223,34 @@ check "beside a Stack: a side by side" layout_shown
 check "beside a Stack: the Stack is the other half" context --arg u "$under" '[.applications[] | select(.windowId != $u and (.paneStack | length) == 1)] | length == 1'
 check "beside a Stack: the card is alone in its half" is_pane "$under"
 
-# 9. Beside the layout a panel keeps the press that lands on it, by hand and by
+# 9. Both halves Stacks: beside a Stack of its own an app opens, is gathered
+# with the card before it, and the key pairs the two Stacks. Both stay whole as
+# the pair is opened, and in Spread after it.
+probe key 48 125; sleep 1.2
+spread_open
+select_card "$under"; open_selected
+client titledCompanion "Echo" 500 400; sleep 1.2; w[Echo]=$(idOf Echo)
+probe keyHeld 31 1 125 42; sleep 1.2
+check "both: a second Stack" stack_of "${w[Echo]}" 2
+# The first Stack stands at the row's end, so its neighbour is the second.
+spread_open
+select_card "$face" || select_card "$mate"; open_selected
+probe key 48 125; sleep 1.4
+spread_open
+both() { context --arg e "${w[Echo]}" --arg u "$under" --arg f "$face" --arg m "$mate" '[.applications[] | {key: .windowId, value: .}] | from_entries
+    | [.[$e], .[$u], .[$f], .[$m]] as $c | ([$c[].entry] | unique | length) == 1 and ([$c[].stackSize] | unique) == [2]
+    and $c[0].stackId == $c[1].stackId and $c[2].stackId == $c[3].stackId and $c[0].stackId != $c[2].stackId'; }
+check "both: each half is a Stack, in one entry" both
+select_card "${w[Echo]}"; open_selected
+check "both: the pair is shown" layout_shown
+check "both: each half has its card behind it" context '[.applications[] | select((.paneStack | length) == 1)] | length == 2'
+check "both: the cards behind are no pair" context '[.applications[] | select(.hasCard) | .entry] | length > 1 and (unique | length) == length'
+spread_open
+check "both: and whole again in Spread" both
+select_card "${w[Echo]}"; open_selected
+check "both: shown once more" layout_shown
+
+# 10. Beside the layout a panel keeps the press that lands on it, by hand and by
 # pointer; clear of the panel the margin pages.
 client dockSurface 40; sleep 1.2
 read -r right bottom < <(kad workspaceContext | jq -r '.displayContext.displays[] | select(.name == "Virtual-0") | .geometry | "\(.x + .width - 3) \(.y + .height - 12)"')
@@ -237,7 +264,7 @@ probe down 86 "$right" "$cy"; sleep .08; probe up 86; sleep 1.2
 if layout_shown >/dev/null; then probe down 87 3 "$cy"; sleep .08; probe up 87; sleep 1.2; fi
 check "panel: clear of it, a tap in the margin pages" presents active
 
-# 10. Everything goes back.
+# 11. Everything goes back.
 test "$(probe releaseRuntime)" = true || true
 sleep .8
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kwin4_effect_kadunce

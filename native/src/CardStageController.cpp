@@ -436,10 +436,12 @@ bool CardStageController::arrangeEntries(const QList<QList<KWin::EffectWindow *>
             continue;
         }
         const int id = liveCardIndex(entry.first()) + 1;
+        const bool parted = m_workspace.stackSizeForId(id) > 1 && m_workspace.joinedForId(id) && m_workspace.unjoin(id);
         for (int guard = 0; m_workspace.stackSizeForId(id) > 1 && guard < 64; ++guard) {
             if (!m_workspace.releaseMember(id)) break;
             changed = true;
         }
+        if (parted) joinSpreadPair();
     }
     if (order) {
         // Each face in turn is moved to its place; the entries before it are
