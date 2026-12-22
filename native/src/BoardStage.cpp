@@ -161,12 +161,14 @@ void BoardStage::reload()
     m_onNow = now;
     for (const QString &name : now - was) {
         qInfo() << "Kadunce" << Revision << "Board on for" << name;
-        if (m_effect->m_desktopStage) m_effect->m_desktopStage->boardSwitched(name, true);
+        if (m_effect->m_currentSession) m_effect->forEachSession([&] { m_effect->m_desktopStage->boardSwitched(name, true); });
     }
     for (const QString &name : was - now) {
         qInfo() << "Kadunce" << Revision << "Board off for" << name;
-        if (m_effect->m_desktopStage) m_effect->m_desktopStage->boardSwitched(name, false);
+        if (m_effect->m_currentSession) m_effect->forEachSession([&] { m_effect->m_desktopStage->boardSwitched(name, false); });
     }
+    if (!(now - was).isEmpty()) gatherSoon();
+    if (!(was - now).isEmpty()) giveBackToCards();
 }
 
 bool BoardStage::board(const QString &output) const
@@ -391,6 +393,18 @@ bool BoardStage::holds(const KWin::EffectWindow *window) const
     return m_drawn.contains(window);
 }
 
+bool BoardStage::parkedAtHome(const KWin::EffectWindow *window) const
+{
+    const auto found = m_drawn.constFind(window);
+    const auto *client = window ? window->window() : nullptr;
+    return parked(window) && client && client->moveResizeOutput() && client->moveResizeOutput()->name() == found->output;
+}
+
+bool BoardStage::heldAsCard(const KWin::EffectWindow *window) const
+{
+    return m_effect->stageHolding(window) != nullptr;
+}
+
 bool BoardStage::parked(const KWin::EffectWindow *window) const
 {
     const auto found = m_drawn.constFind(window);
@@ -490,6 +504,7 @@ QString BoardStage::boardState() const
         const QRectF frame(drawn.window->frameGeometry());
         const QRectF now = drawnNow(drawn);
         out.append(QJsonObject{{QStringLiteral("window"), logNameOf(drawn.window)},
+            {QStringLiteral("id"), drawn.window->internalId().toString(QUuid::WithoutBraces)},
             {QStringLiteral("output"), drawn.output},
             {QStringLiteral("screenOutput"), drawn.window->screen() ? drawn.window->screen()->name() : QString()},
             {QStringLiteral("tier"), QString::fromLatin1(tierName(drawn.tier))},

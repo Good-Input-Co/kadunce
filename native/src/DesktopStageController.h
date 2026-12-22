@@ -782,6 +782,13 @@ public:
     // windows take places on a Board instead of Bento's layouts.
     bool boardStep(BoardStep step, QPointF at);
     void boardSwitched(const QString &outputName, bool on);
+    // Windows the display holds some other way take places on its Board, in
+    // the order given, each `release`d by its owner first. Returns how many.
+    int boardGather(const QString &outputName, const QList<KWin::EffectWindow *> &windows, KWin::EffectWindow *inUse,
+                    const std::function<bool(KWin::EffectWindow *)> &release);
+    // The layout there is a Board's.
+    [[nodiscard]] bool boardLaidOut(const QString &outputName) const { return m_boards.contains(outputName); }
+    void boardClearLayout(const QString &outputName) { if (!boardLaidOut(outputName)) restoreSession(outputName); }
     void boardSettle(const QString &outputName);
     // Meta+wheel over a Board display: the next (+1) or previous (-1)
     // screenful. Returns whether the pointer was over a Board display.
@@ -839,6 +846,8 @@ private:
         // Since a window last arrived; places a restored Board kept are let
         // go once none has reclaimed one for a while.
         QElapsedTimer opened;
+        // Several windows arrive together: each goes beside the one before it.
+        bool gathering = false;
     };
     QHash<QString, BoardOnDisplay> m_boards;
     QHash<const KWin::EffectWindow *, Board::WindowId> m_boardIds;

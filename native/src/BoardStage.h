@@ -4,6 +4,7 @@
 #include <array>
 #include <QElapsedTimer>
 #include "BoardCamera.h"
+#include "DesktopStageController.h"
 
 #include <KConfigWatcher>
 
@@ -81,6 +82,10 @@ public:
     void forget(KWin::EffectWindow *window);
     [[nodiscard]] bool holds(const KWin::EffectWindow *window) const;
     [[nodiscard]] bool parked(const KWin::EffectWindow *window) const;
+    // Parked, and KWin still counts it to its Board's display.
+    [[nodiscard]] bool parkedAtHome(const KWin::EffectWindow *window) const;
+    // Some display's cards hold it, so the Board takes it from them (BoardGather.cpp).
+    [[nodiscard]] bool heldAsCard(const KWin::EffectWindow *window) const;
     // Drawn moved or scaled this frame.
     [[nodiscard]] bool transforms(const KWin::EffectWindow *window) const;
     // Draws a Board window at its place; nothing for any other window.
@@ -92,12 +97,23 @@ public:
     // takes the carry from KWin (BoardCarry.cpp). False for any other move.
     bool beginCarry(KWin::EffectWindow *window);
     [[nodiscard]] bool carries(const KWin::EffectWindow *window) const;
+    // A window carried from another display is over `output`: on a Board
+    // display its place map names where it would go. False on any other.
+    bool visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, QPointF at);
+    // Where a window that just landed was let go on the map, told once.
+    std::optional<DesktopStageController::BoardAim> takeLanding(const KWin::EffectWindow *window);
     // Over the windows: the place map of a carry on `screen`.
     void drawCarry(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                    const KWin::Region &deviceRegion, KWin::LogicalOutput *screen);
     // The session may be ending (SessionEndHold.h): windows closing now are
     // not given up by the person.
     [[nodiscard]] bool sessionEnding() const;
+
+    // Everything a Board display holds some other way comes onto its Board,
+    // from the next turn (BoardGather.cpp).
+    void gatherSoon();
+    // A Board window goes to another display, which holds it its own way.
+    void sendAway(KWin::EffectWindow *window, KWin::LogicalOutput *there);
 
     // Spread on Board displays (BoardSpreadStage.cpp). The display meant is
     // the one the effect's calls are scoped to; nothing, where its Board is off.
@@ -128,6 +144,19 @@ public Q_SLOTS:
     Q_SCRIPTABLE QString boardState() const;
 
 private:
+    void gather();
+    void giveBackToCards();
+    // The last place a window from another display was held over.
+    struct Visitor {
+        QPointer<KWin::EffectWindow> window;
+        QString output;
+        DesktopStageController::BoardAim aim;
+        QElapsedTimer since;
+    };
+    std::optional<Visitor> m_visitor;
+    bool m_gatherDue = false;
+    bool m_gathering = false;
+    int m_gatherTries = 0;
     enum class Repaint { Show, FrameChanged, Tick, Forget };
     void repaint(Repaint source, const QRectF &area = {});
     std::array<int, 4> m_repaints{};

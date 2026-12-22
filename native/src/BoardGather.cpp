@@ -1,0 +1,106 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+// A display whose Board switch is on holds every window on its Board. What it
+// held as cards, as a layout or as neither when the switch was turned on, and
+// any card that reaches it later, is gathered onto the Board in the order it
+// stood, the window in use staying in use. Switched off, the Board's windows
+// become the display's cards again.
+
+#include "BoardStage.h"
+#include "EffectInternal.h"
+
+#include <core/output.h>
+#include <effect/effecthandler.h>
+#include <window.h>
+
+namespace Kadunce
+{
+namespace
+{
+// A display busy with a carry, Table or Search is asked again, for this long.
+constexpr int GatherAgainMs = 250;
+constexpr int GatherTries = 40;
+}
+
+void BoardStage::gatherSoon()
+{
+    if (m_onNow.isEmpty() || m_gatherDue || m_gathering) return;
+    m_gatherDue = true;
+    QTimer::singleShot(0, this, [this] {
+        m_gatherDue = false;
+        m_gatherTries = GatherTries;
+        gather();
+    });
+}
+
+void BoardStage::gather()
+{
+    Effect &effect = *m_effect;
+    if (effect.m_releasing || !effect.m_desktopStage || !effect.m_currentSession || m_gathering) return;
+    const QScopedValueRollback<bool> gathering(m_gathering, true);
+    const bool busy = m_carry || effect.m_carriedWindow || effect.m_nativeCarry || effect.m_launcherGuestLaunchPending
+        || effect.m_table.isOpen();
+    bool waiting = false;
+    bool changed = false;
+    for (KWin::LogicalOutput *output : KWin::effects->screens()) {
+        if (!isOn(output)) continue;
+        Effect::SessionScope scope(&effect, effect.m_currentSession, effect.stageKeyFor(output));
+        DesktopStageController &layouts = *effect.m_desktopStage;
+        const bool layout = layouts.hasSessionOnOutput(output->name()) && !layouts.boardLaidOut(output->name());
+        const auto here = [&](KWin::EffectWindow *window) {
+            return window && !window->isDeleted() && window->window() && !window->isMinimized()
+                && window->window()->moveResizeOutput() == output && window->isOnCurrentDesktop()
+                && !window->isUserMove() && !window->isUserResize() && window->window()->readyForPainting()
+                && effect.isManagedWindowForDesktopStage(window);
+        };
+        const auto cardsHere = [&] {
+            QList<KWin::EffectWindow *> cards;
+            for (const auto &card : effect.m_cardStage->liveCards())
+                if (here(card)) cards.append(card);
+            return cards;
+        };
+        const auto looseHere = [&] {
+            QList<KWin::EffectWindow *> loose;
+            for (KWin::EffectWindow *window : KWin::effects->stackingOrder())
+                if (here(window) && !effect.sessionHolding(window) && effect.isCardWindow(window)
+                    && !Effect::isDependentWindow(window)) loose.append(window);
+            return loose;
+        };
+        if (!layout && cardsHere().isEmpty() && looseHere().isEmpty()) continue;
+        if (busy || effect.m_cardStage->launcherGuestActive()) {
+            waiting = true;
+            continue;
+        }
+        // A layout becomes its cards first, by the way a layout always does,
+        // so its panes come with their own records and their order.
+        KWin::EffectWindow *active = KWin::effects->activeWindow();
+        if (!here(active)) active = nullptr;
+        if (layout && !effect.retireLayoutIntoSpreadGroup(output)) layouts.boardClearLayout(output->name());
+        if (!active && effect.m_cardStage->isActive() && here(effect.m_cardStage->selectedWindow()))
+            active = effect.m_cardStage->selectedWindow();
+        const QList<KWin::EffectWindow *> cards = cardsHere();
+        const auto release = [&effect](KWin::EffectWindow *window) {
+            return effect.m_cardStage->liveCardIndex(window) < 0 || effect.m_cardStage->releaseCardToStage(window);
+        };
+        QList<KWin::EffectWindow *> all = cards;
+        for (KWin::EffectWindow *window : looseHere())
+            if (!all.contains(window)) all.append(window);
+        const int taken = layouts.boardGather(output->name(), all, active, release);
+        qInfo() << "Kadunce" << Revision << "Board on" << output->name() << "gathers" << taken << "of" << all.size()
+                << "windows already there," << cards.size() << "of them cards";
+        if (taken) changed = true;
+        if (taken < all.size()) waiting = true;
+    }
+    if (changed) {
+        effect.observeCardOwnership();
+        Q_EMIT effect.workspaceContextChanged();
+    }
+    if (waiting && --m_gatherTries > 0) QTimer::singleShot(GatherAgainMs, this, &BoardStage::gather);
+}
+
+void BoardStage::giveBackToCards()
+{
+    QTimer::singleShot(0, this, [this] {
+        if (!m_effect->m_releasing) (void)m_effect->holdDisplaysInCards(nullptr);
+    });
+}
+}

@@ -111,7 +111,8 @@ void Effect::handleWindowOutputChanged()
 {
     auto *client = qobject_cast<KWin::Window *>(sender());
     const QPointer<KWin::EffectWindow> window = client ? client->effectWindow() : nullptr;
-    if (!window || (m_board && m_board->parked(window))) return;
+    // Kept off screen by its Board, unless it is sent to another display.
+    if (!window || (m_board && m_board->parkedAtHome(window))) return;
     // The window learns how large it may grow on the display it is on now, and
     // a pane it fell short of there is asked for again within those bounds.
     if (sendDisplayBounds(client, client->moveResizeOutput()) && m_desktopStage->managesWindow(window))
@@ -140,7 +141,7 @@ void Effect::handleWindowOutputChanged()
                                                           : QList<KWin::EffectWindow *>{};
         if (window && !m_releasing && window->window() && !window->isUserMove()
             && !window->isUserResize() && window != m_carriedWindow && window != m_nativeCarry
-            && !stageHolding(window) && !anySpreadShown()
+            && !stageHolding(window) && (!anySpreadShown() || (m_board && m_board->holds(window)))
             && m_desktopStage->handoffPaneToOutput(window, there)) {
             // §11, Every display: on a display holding its own cards and no
             // layout it is the card shown there, and its Stack goes with it.
@@ -734,6 +735,10 @@ void Effect::updateNativeCarryDestination(QPointF contact)
         if (QRectF(o->geometry()).contains(contact)) { target = o; break; }
     KWin::effects->addRepaintFull();
     if (!target) return;
+    // Over a Board the Board's own place map says where it goes.
+    const auto overBoard = qScopeGuard([this, target, contact] {
+        if (m_board && m_board->visit(m_carriedWindow, target, contact)) { m_carryPreview.reset(); m_carryMapOutput.clear(); }
+    });
     // §11, Every display: what the carry would do there is asked of the
     // stage of the display under the contact.
     SessionScope scope(this, m_scopedSession, stageKeyFor(target));

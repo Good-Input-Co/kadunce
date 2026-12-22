@@ -126,6 +126,38 @@ void BoardStage::carryPage()
     m_carry->edge.start(EdgeRestMs + travelDuration());
 }
 
+bool BoardStage::visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, QPointF at)
+{
+    if (!window || !isOn(output) || !m_effect->m_desktopStage || holds(window)) {
+        m_visitor.reset();
+        return false;
+    }
+    Visitor next{window, output->name(), {}, {}};
+    next.aim = m_effect->m_desktopStage->boardAim(next.output, window, at,
+        m_visitor && m_visitor->window == window ? m_visitor->aim : DesktopStageController::BoardAim{});
+    next.since.start();
+    m_visitor = next;
+    return true;
+}
+
+std::optional<DesktopStageController::BoardAim> BoardStage::takeLanding(const KWin::EffectWindow *window)
+{
+    // It lands once its application answers the move between displays.
+    constexpr qint64 LandsWithinMs = 3000;
+    if (!m_visitor || m_visitor->window != window || m_visitor->since.elapsed() > LandsWithinMs) return std::nullopt;
+    const auto aim = m_visitor->aim;
+    m_visitor.reset();
+    return aim;
+}
+
+void BoardStage::sendAway(KWin::EffectWindow *window, KWin::LogicalOutput *there)
+{
+    if (!window || !window->window() || !there) return;
+    // Its place may be off screen by now; the move is still a person's.
+    if (auto held = m_drawn.find(window); held != m_drawn.end()) held->tier = Board::Tier::Live;
+    window->window()->sendToOutput(there);
+}
+
 void BoardStage::carryEnd(bool commit)
 {
     if (!m_carry) return;
@@ -137,6 +169,14 @@ void BoardStage::carryEnd(bool commit)
         if (auto held = m_drawn.find(carry->window.data()); held != m_drawn.end()) {
             held->to = carry->lifted.translated(carry->now - carry->contact);
             held->clock.invalidate();
+        }
+        // Let go over another display, it goes there as a window sent there does.
+        KWin::LogicalOutput *there = KWin::effects->screenAt(carry->now.toPoint());
+        if (commit && there && there->name() != carry->output) {
+            qInfo() << "Kadunce" << Revision << "Board carry takes" << applicationIdentity(carry->window) << "to" << there->name();
+            sendAway(carry->window, there);
+            repaint(Repaint::Tick);
+            return;
         }
         const auto aim = m_effect->m_desktopStage->boardAim(carry->output, carry->window, carry->now, carry->aim);
         if (commit && aim.kind != DesktopStageController::BoardAim::Kind::None) {
@@ -158,8 +198,11 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
                            const KWin::Region &deviceRegion, KWin::LogicalOutput *screen)
 {
     drawSpread(renderTarget, viewport, deviceRegion, screen);
-    if (!m_carry || !m_carry->window || !screen || screen->name() != m_carry->output || !m_effect->m_desktopStage)
-        return;
+    if (!screen || !m_effect->m_desktopStage) return;
+    const bool own = m_carry && m_carry->window && screen->name() == m_carry->output;
+    const bool visiting = !m_carry && m_visitor && m_visitor->window && m_visitor->window == m_effect->m_carriedWindow
+        && screen->name() == m_visitor->output;
+    if (!own && !visiting) return;
     const auto partsOf = [&](const QRectF &box) {
         QList<QRectF> parts;
         for (const auto &dirty : deviceRegion.rects()) {
@@ -176,9 +219,9 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
     };
     // Each card faintly; the one under the hand with its four side bars, the
     // named place strong.
-    for (const QRectF &card : m_effect->m_desktopStage->boardCards(m_carry->output, m_carry->window))
+    for (const QRectF &card : m_effect->m_desktopStage->boardCards(screen->name(), own ? m_carry->window : m_visitor->window))
         fill(card, 0.03f, 0.35f);
-    const auto &aim = m_carry->aim;
+    const auto &aim = own ? m_carry->aim : m_visitor->aim;
     using Kind = DesktopStageController::BoardAim::Kind;
     if (aim.kind == Kind::Swap) {
         fill(aim.card, 0.08f, 0.9f);

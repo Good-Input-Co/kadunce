@@ -623,6 +623,8 @@ bool Effect::holdDisplaysInCards(KWin::EffectWindow *arrival)
     bool held = false;
     for (KWin::LogicalOutput *output : KWin::effects->screens()) {
         if (!isCardDisplay(output) || (arrival && arrival->screen() != output)) continue;
+        // A display whose Board is on holds no cards.
+        if (m_board && m_board->isOn(output)) continue;
         SessionScope scope(this, m_currentSession, stageKeyFor(output));
         if (startTabletInCards(arrival)) held = true;
     }
@@ -1733,6 +1735,7 @@ void Effect::restackCarriedDecks()
 void Effect::observeCardOwnership()
 {
     observeCardBook();
+    if (m_board) m_board->gatherSoon();
     hintZonesOnce();
     // One ledger over every desktop: a window has one owner across all of
     // them. A display has at most one layout per desktop, so another desktop's
