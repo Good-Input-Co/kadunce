@@ -21,6 +21,7 @@ void Effect::dropDrawingHolds(KWin::EffectWindow *window)
     m_stackScrubShown.remove(window);
     m_sentAway.remove(window);
     m_drawnDialogs.erase(window);
+    if (m_pageSlide && m_pageSlide->leaving.contains(window)) m_pageSlide.reset();
 }
 
 void Effect::grabPaneClosing(KWin::EffectWindow *window)

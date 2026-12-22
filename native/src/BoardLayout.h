@@ -127,6 +127,8 @@ public:
     // none set, every arrival splits whatever its minimum, and a window too
     // big for its place is drawn smaller; a display's Board sets UsefulSize.
     static constexpr QSizeF UsefulSize = QSizeF(720.0, 480.0);
+    // The least a row is made by hand.
+    static constexpr double LeastRow = 120.0;
     void setUseful(QSizeF useful) { m_useful = useful; }
     [[nodiscard]] QSizeF useful() const { return m_useful; }
     // The Board's columns, left to right: the root's children when it lays
@@ -333,6 +335,8 @@ public:
         if (target != m_root && isWithin(target, from)) return false;
         const Node kept = m_nodes.value(from);
         if (m_root == from) return false;
+        // Above or below, neither half may be too low to use.
+        if (!m_useful.isEmpty() && axisOf(side) == Axis::Down && rectOf(target).height() / 2.0 < LeastRow) return false;
         removeNode(from);
         target = resolve(target);
         if (target == NoNode) target = m_root;

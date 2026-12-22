@@ -17,7 +17,9 @@ namespace Kadunce
 
 bool CardStageController::pairsAsOne() const
 {
+    // Read as Spread opens, and kept while a card is carried through it.
     static int said = -1;
+    if (said >= 0 && m_cardGrabActive) return said == 1;
     const KSharedConfigPtr config = KSharedConfig::openConfig(QStringLiteral("kaduncerc"));
     config->reparseConfiguration();
     const bool on = config->group(QStringLiteral("Spread")).readEntry("PairsAsOne", true);

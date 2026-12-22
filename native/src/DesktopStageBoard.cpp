@@ -34,6 +34,15 @@ QRectF boardRect(const KWin::Rect &rect)
     return QRectF(rect.x(), rect.y(), rect.width(), rect.height());
 }
 
+// The largest frame a window takes; its application may say none.
+QSizeF largestFrame(const KWin::Window *client)
+{
+    const QSizeF most = client->maxSize();
+    const QSizeF edges = QRectF(client->frameGeometry()).size() - QRectF(client->clientGeometry()).size();
+    constexpr double Any = 1e6;
+    return QSizeF(most.width() > 0.0 ? most.width() + edges.width() : Any, most.height() > 0.0 ? most.height() + edges.height() : Any);
+}
+
 // Beyond the right edge of every display, far enough that no pointer, edge or
 // neighbouring display reaches it.
 QRectF parkedFrame(QSizeF size, double top)
@@ -171,7 +180,13 @@ bool DesktopStageController::boardMinimizedChanged(KWin::EffectWindow *window)
     boardRemember(key, window);
     qInfo() << "Kadunce" << Revision << "Board on" << key << ":" << logNameOf(window)
             << "was minimized, so its place closes up";
+    BoardStage *stage = m_host->boardStage();
+    const bool away = stage && stage->parked(window);
+    const QPointer<KWin::Window> client = window->window();
+    const QPointF home = boardRect(stageArea(window->screen())).topLeft();
     removeWindow(window, false);
+    // It comes back on its display, whoever brings it back.
+    if (away && client) client->move(home);
     return true;
 }
 
@@ -240,6 +255,17 @@ void DesktopStageController::boardFinishRail(bool commit)
     (void)applyBoard(session.value(), false, nullptr, true);
 }
 
+QRectF DesktopStageController::boardStanding(const QRectF &place, const KWin::EffectWindow *window)
+{
+    const KWin::Window *client = window ? window->window() : nullptr;
+    if (!client || place.isEmpty()) return place;
+    const QSizeF size = place.size().expandedTo(client->minSize());
+    const QSizeF most = size.boundedTo(largestFrame(client));
+    if (most.width() > size.width() - 1.0 && most.height() > size.height() - 1.0) return place;
+    const QSizeF taken(place.width() * most.width() / size.width(), place.height() * most.height() / size.height());
+    return QRectF(place.center() - QPointF(taken.width(), taken.height()) / 2.0, taken);
+}
+
 bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::EffectWindow *focus, bool geometryNow)
 {
     const QString key = session.outputName;
@@ -251,6 +277,9 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
     board->layout.setArea(area);
     (void)boardKeeps(session, "applySession");
     KWin::EffectWindow *active = KWin::effects->activeWindow();
+    // One that fills the screen does until another window here is used.
+    if (board->spread || (active && active != board->filled && session.windows.contains(active))
+        || (activate && focus && focus != board->filled) || !session.windows.contains(board->filled)) board->filled.clear();
     Board::WindowId arrived = Board::NoWindow;
     // Windows the session holds that the Board has no place for arrive, the
     // place of the window in use split for them; places whose windows left go.
@@ -314,14 +343,24 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         next.window = window;
         next.tier = shown.tier;
         next.spread = board->spread.has_value();
+        if (window == board->filled) {
+            next.tier = Board::Tier::Live;
+            next.fills = true;
+            next.screen = shown.screen;
+            next.frame = QRectF(window->frameGeometry());
+            drawn.append(next);
+            continue;
+        }
+        const QRectF screen = boardStanding(shown.screen, window);
+        QSizeF size(std::floor(shown.size.width() * screen.width() / shown.screen.width() + 0.01),
+                    std::floor(shown.size.height() * screen.height() / shown.screen.height() + 0.01));
         // A window only partly in view is a picture: its frame stays on its
         // own display, and only the part in view is drawn.
-        if (next.tier == Board::Tier::Live && !display.contains(shown.screen.adjusted(1, 1, -1, -1)))
+        if (next.tier == Board::Tier::Live && !display.contains(screen.adjusted(1, 1, -1, -1)))
             next.tier = Board::Tier::Picture;
         // Drawn where its place is, off the display too, so it slides in from
         // its own side; Spread draws every place.
-        next.screen = board->onScreen(shown.screen.translated(board->view.offset(), 0.0));
-        QSizeF size(std::floor(shown.size.width()), std::floor(shown.size.height()));
+        next.screen = board->onScreen(screen.translated(board->view.offset(), 0.0));
         if (next.tier != Board::Tier::Live && (size.width() > display.width() || size.height() > display.height())) {
             // A frame larger than the display keeps its place's shape at the
             // display's size, and never less than its minimum.
@@ -338,19 +377,19 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
             const QSizeF kept = QRectF(window->window()->moveResizeGeometry()).size();
             next.frame = parkedFrame(kept.isEmpty() || !stage->asked(window, size) ? size : kept, area.top());
         } else if (next.tier == Board::Tier::Live) {
-            next.frame = QRectF(QPointF(std::round(shown.screen.x()), std::round(shown.screen.y())), size);
+            next.frame = QRectF(QPointF(std::round(screen.x()), std::round(screen.y())), size);
             live.append(window);
             if (!firstLive) firstLive = window;
         } else {
             // Kept at its usable size at its place's corner, within the display.
-            QPointF at(std::round(shown.screen.x()), std::round(shown.screen.y()));
+            QPointF at(std::round(screen.x()), std::round(screen.y()));
             at.setX(std::max(display.left(), std::min(at.x(), display.right() - size.width())));
             at.setY(std::max(display.top(), std::min(at.y(), display.bottom() - size.height())));
             next.frame = QRectF(at, size);
             qInfo() << "Kadunce" << Revision << "Board on" << key << "shows" << logNameOf(window)
-                    << (next.tier == Board::Tier::Icon ? "as its icon" : "as a picture") << "in" << shown.screen
+                    << (next.tier == Board::Tier::Icon ? "as its icon" : "as a picture") << "in" << screen
                     << "minimum" << window->window()->minSize() << "scale"
-                    << (size.width() > 0.0 ? shown.screen.width() / size.width() : 0.0);
+                    << (size.width() > 0.0 ? screen.width() / size.width() : 0.0);
         }
         const int index = session.windows.indexOf(window);
         if (index >= 0 && area.width() > 0.0 && area.height() > 0.0)
@@ -369,7 +408,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         const QPointer<KWin::EffectWindow> window = next.window;
         if (!window || window->isDeleted() || !window->window()) continue;
         const QRectF frame(window->frameGeometry());
-        if (frame == next.frame) continue;
+        if (next.fills || frame == next.frame) continue;
         // While the view slides, only a window coming out of its park is
         // moved; the rest are moved once it stops.
         const bool wasParked = frame.left() >= display.right() + 1000.0;
@@ -392,6 +431,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
     if (live.size() != drawn.size())
         for (const auto &window : std::as_const(live))
             if (window && window->window()) KWin::workspace()->raiseWindow(window->window());
+    if (board->filled && board->filled->window()) KWin::workspace()->raiseWindow(board->filled->window());
     const bool activeParked = active && !board->spread && stage->parked(active);
     KWin::EffectWindow *wanted = activate && focus && live.contains(focus) ? focus
         : activeParked ? firstLive.data() : nullptr;
@@ -418,6 +458,12 @@ bool DesktopStageController::boardPage(QPointF at, int direction)
     auto session = m_sessions.find(key);
     if (board == m_boards.end()) return false;
     if (board->spread) return boardSlideSpread(key, -direction * board->layout.area().width() * 0.6, true) || true;
+    if (board->filled) {
+        // The Board shows again first; the next turn pages it.
+        board->filled.clear();
+        if (session != m_sessions.end()) (void)applyBoard(session.value(), false, nullptr);
+        return true;
+    }
     const double was = board->view.offset();
     const bool moved = direction > 0 ? board->view.next(board->layout) : board->view.previous(board->layout);
     qInfo() << "Kadunce" << Revision << "Board on" << key << (direction > 0 ? "next" : "previous") << "screenful:"
@@ -466,11 +512,14 @@ void DesktopStageController::boardReveal(KWin::EffectWindow *window)
             });
             return;
         }
-        if (!board->view.reveal(board->layout, *id)) return;
-        qInfo() << "Kadunce" << Revision << "Board on" << board.key() << "pages to" << logNameOf(window)
-                << "in use, offset" << board->view.offset();
+        const bool uncovers = board->filled && board->filled != window;
+        const bool pages = board->view.reveal(board->layout, *id);
+        if (!pages && !uncovers) return;
+        if (pages)
+            qInfo() << "Kadunce" << Revision << "Board on" << board.key() << "pages to" << logNameOf(window)
+                    << "in use, offset" << board->view.offset();
         auto session = m_sessions.find(board.key());
-        if (session != m_sessions.end()) (void)applyBoard(session.value(), false, nullptr, false);
+        if (session != m_sessions.end()) (void)applyBoard(session.value(), false, nullptr, !pages);
         return;
     }
 }
@@ -561,12 +610,16 @@ DesktopStageController::BoardAim DesktopStageController::boardAim(const QString 
     constexpr double Band = 28.0;
     const bool spread = board->spread.has_value();
     const QRectF shown = whole.intersected(area);
+    // A row under or over them all is named from outside the Board, so a
+    // title bar carried along its top is not, and only while the display
+    // shows such a row whole.
+    const bool across = !spread && whole.width() <= area.width() + 1.0;
     struct Edge { Board::Side side; bool within; QRectF band; };
     const Edge edges[4] = {
         {Board::Side::Left, p.x() < whole.left() + (spread ? 0.0 : Band), QRectF(whole.left(), shown.top(), Band, shown.height())},
         {Board::Side::Right, p.x() > whole.right() - (spread ? 0.0 : Band), QRectF(whole.right() - Band, shown.top(), Band, shown.height())},
-        {Board::Side::Above, !spread && p.y() < whole.top() + Band, QRectF(shown.left(), whole.top(), shown.width(), Band)},
-        {Board::Side::Below, !spread && p.y() > whole.bottom() - Band, QRectF(shown.left(), whole.bottom() - Band, shown.width(), Band)}};
+        {Board::Side::Above, across && at.y() < area.top(), QRectF(shown.left(), whole.top(), shown.width(), Band)},
+        {Board::Side::Below, across && at.y() > area.bottom(), QRectF(shown.left(), whole.bottom() - Band, shown.width(), Band)}};
     for (const Edge &edge : edges) {
         if (!edge.within) continue;
         aim.kind = BoardAim::Kind::Edge;
@@ -765,6 +818,55 @@ int DesktopStageController::boardGather(const QString &outputName, const QList<K
     return int(taken.size());
 }
 
+void DesktopStageController::boardEmptied(const QString &key)
+{
+    auto board = m_boards.find(key);
+    if (board == m_boards.end()) return;
+    for (auto window = board->windows.cbegin(); window != board->windows.cend(); ++window) {
+        board->layout.remove(window.key());
+        if (!*window) continue;
+        m_boardIds.remove(*window);
+        if (BoardStage *stage = m_host->boardStage()) stage->forget(*window);
+    }
+    board->windows.clear();
+    board->filled.clear();
+    qInfo() << "Kadunce" << Revision << "Board on" << key << "holds nothing now";
+    saveBoard(key);
+}
+
+void DesktopStageController::boardDiscard(const QString &key)
+{
+    const auto found = m_boards.find(key);
+    if (found == m_boards.end()) return;
+    const auto windows = found->windows;
+    m_boards.erase(found);
+    for (const auto &window : windows) {
+        if (!window) continue;
+        m_boardIds.remove(window);
+        if (BoardStage *stage = m_host->boardStage()) stage->forget(window);
+    }
+}
+
+void DesktopStageController::boardFillChanged(KWin::EffectWindow *window)
+{
+    const KWin::Window *client = window && !window->isDeleted() ? window->window() : nullptr;
+    const Board::WindowId id = m_boardIds.value(window, Board::NoWindow);
+    if (!client || id == Board::NoWindow) return;
+    for (auto board = m_boards.begin(); board != m_boards.end(); ++board) {
+        if (!board->windows.contains(id)) continue;
+        const auto session = m_sessions.constFind(board.key());
+        const bool fills = client->isRequestedFullScreen() || client->requestedMaximizeMode() == KWin::MaximizeFull;
+        if (session == m_sessions.cend() || session->applying || fills == (board->filled == window)) return;
+        qInfo() << "Kadunce" << Revision << "Board on" << board.key() << ":" << logNameOf(window)
+                << (fills ? "fills the screen over the Board" : "goes back to its place");
+        board->filled = fills ? window : nullptr;
+        BoardStage *stage = m_host->boardStage();
+        // Told next turn, outside KWin's own change to the window.
+        if (stage) QTimer::singleShot(0, stage, [this, key = board.key()] { boardSettle(key); });
+        return;
+    }
+}
+
 void DesktopStageController::boardSwitched(const QString &outputName, bool on)
 {
     KWin::LogicalOutput *output = outputForKey(outputName);
@@ -774,14 +876,8 @@ void DesktopStageController::boardSwitched(const QString &outputName, bool on)
         if (output && !m_sessions.contains(outputName)) (void)openBoard(outputName);
         return;
     }
-    auto board = m_boards.find(outputName);
-    if (board == m_boards.end()) return;
-    BoardStage *stage = m_host->boardStage();
-    for (const auto &window : std::as_const(board->windows)) {
-        if (stage && window) stage->forget(window);
-        m_boardIds.remove(window);
-    }
-    m_boards.erase(board);
+    if (!m_boards.contains(outputName)) return;
+    boardDiscard(outputName);
     if (m_sessions.contains(outputName)) restoreSession(outputName);
 }
 }

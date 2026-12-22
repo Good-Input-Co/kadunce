@@ -799,6 +799,20 @@ public:
     [[nodiscard]] int boardGutterSide(QPointF at) const;
     // A window on a Board came into use: its place is brought on screen.
     void boardReveal(KWin::EffectWindow *window);
+    // A window on a Board was maximized or made full screen, or given back:
+    // it stands over the Board while it is in use, and then in its place.
+    void boardFillChanged(KWin::EffectWindow *window);
+    // The Board as the dock's rail shows it, and a slide along it: at once
+    // under a finger, or to the nearest resting place.
+    [[nodiscard]] QString boardRailState(const QString &key) const;
+    bool boardSlideTo(const QString &key, double offset, bool rest);
+    // Where a window stands in a place: all of it, or its middle when the
+    // window cannot be as large.
+    [[nodiscard]] static QRectF boardStanding(const QRectF &place, const KWin::EffectWindow *window);
+    // The last window a Board held has left it for another display.
+    void boardEmptied(const QString &key);
+    // The Board there lets its windows go and is no longer kept in memory.
+    void boardDiscard(const QString &key);
     // Meta+Shift+Left or Right: the window in use trades places with its
     // neighbour on that side. False when the window in use is on no Board.
     bool boardSwapActive(Board::Side side);
@@ -834,6 +848,8 @@ private:
         // as a window closes.
         QPointer<KWin::EffectWindow> inUse;
         QElapsedTimer lost;
+        // The window a person maximized or made full screen, over the Board.
+        QPointer<KWin::EffectWindow> filled;
         // Where a rectangle on the Board is on its display.
         [[nodiscard]] QRectF onScreen(const QRectF &onBoard) const
         {

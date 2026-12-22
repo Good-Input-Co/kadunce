@@ -82,11 +82,15 @@ BoardStage::BoardStage(Effect *effect)
         if (group.name() == BoardGroup || group.name() == BoardDisplaysGroup) reload();
     });
     connect(KWin::effects, &KWin::EffectsHandler::screenAdded, this, [this] { reload(); });
-    connect(KWin::effects, &KWin::EffectsHandler::screenRemoved, this, [this] { reload(); });
+    connect(KWin::effects, &KWin::EffectsHandler::screenRemoved, this, [this] {
+        reload();
+        // KWin may still list the display as it announces its removal.
+        QTimer::singleShot(0, this, &BoardStage::reload);
+    });
     m_frames.setInterval(16);
     connect(&m_frames, &QTimer::timeout, this, &BoardStage::tick);
     if (!QDBusConnection::sessionBus().registerObject(QStringLiteral("/Kadunce/Board"), this,
-            QDBusConnection::ExportScriptableSlots)) {
+            QDBusConnection::ExportScriptableSlots | QDBusConnection::ExportScriptableSignals)) {
         qWarning() << "Kadunce" << Revision << "could not publish the Board interface";
     }
     m_input = std::make_unique<BoardInput>();
@@ -101,7 +105,12 @@ BoardStage::BoardStage(Effect *effect)
         return m_effect->m_desktopStage->boardPage(at, direction);
     };
     m_input->gutterSide = [this](QPointF at) {
-        return m_effect->m_desktopStage ? m_effect->m_desktopStage->boardGutterSide(at) : 0;
+        const int side = m_effect->m_desktopStage ? m_effect->m_desktopStage->boardGutterSide(at) : 0;
+        if (side == 0 || m_effect->isPanelPoint(at)) return 0;
+        // What lies over the gutter, a menu or a dialog, takes its own press.
+        const KWin::Window *top = KWin::input()->findToplevel(at);
+        const KWin::EffectWindow *window = top ? top->effectWindow() : nullptr;
+        return !window || window->isDesktop() || (m_drawn.contains(window) && !m_drawn.value(window).fills) ? side : 0;
     };
     wireSpreadInput();
     m_input->carryMove = [this](QPointF at) { carryMove(at); };
@@ -169,6 +178,7 @@ void BoardStage::reload()
     }
     if (!(now - was).isEmpty()) gatherSoon();
     if (!(was - now).isEmpty()) giveBackToCards();
+    noteRails();
 }
 
 bool BoardStage::board(const QString &output) const
@@ -266,6 +276,7 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
         entry.from = from;
         entry.to = next.screen;
         entry.spread = next.spread;
+        entry.fills = next.fills;
         if (next.frame != entry.frame) {
             if (next.frame.size() != QRectF(window->frameGeometry()).size()) {
                 QElapsedTimer since;
@@ -292,6 +303,7 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
     }
     m_frames.start();
     noteSpread();
+    noteRails();
     repaint(Repaint::Show);
 }
 
@@ -307,6 +319,7 @@ void BoardStage::place(const QList<BoardDrawn> &drawn, bool travel)
     }
     if (travel) m_frames.start();
     noteSpread();
+    noteRails();
     repaint(Repaint::Show);
 }
 
@@ -317,6 +330,15 @@ void BoardStage::watch(KWin::EffectWindow *window)
     const QPointer<KWin::EffectWindow> guarded(window);
     connect(window, &KWin::EffectWindow::windowFrameGeometryChanged, this, [this, guarded] {
         if (guarded) frameChanged(guarded.data());
+    });
+    // Resized by its own edge, it goes back to its place's size; the line
+    // between two windows is what changes a place.
+    connect(window, &KWin::EffectWindow::windowFinishUserMovedResized, this, [this, guarded] {
+        const auto found = guarded ? m_drawn.constFind(guarded.data()) : m_drawn.cend();
+        if (found == m_drawn.cend()) return;
+        QTimer::singleShot(0, this, [this, output = found->output] {
+            if (m_effect->m_desktopStage) m_effect->m_desktopStage->boardSettle(output);
+        });
     });
     connect(window, &QObject::destroyed, this, [this, window] {
         m_watched.remove(window);
@@ -361,6 +383,7 @@ void BoardStage::forget(KWin::EffectWindow *window)
     m_drawn.remove(window);
     m_icons.remove(window);
     m_names.remove(window);
+    noteRails();
     repaint(Repaint::Forget);
 }
 
@@ -425,10 +448,16 @@ void BoardStage::ask(const KWin::EffectWindow *window, QSizeF size)
     if (found != m_drawn.end()) found->asked = size;
 }
 
+bool BoardStage::asItIs(const Drawn &drawn)
+{
+    return !drawn.spread && drawn.window && (drawn.fills || drawn.window->isUserResize());
+}
+
 bool BoardStage::transforms(const KWin::EffectWindow *window) const
 {
     const auto found = m_drawn.constFind(window);
     if (found == m_drawn.cend()) return false;
+    if (!carries(window) && asItIs(*found)) return false;
     return carries(window) || found->spread || found->tier != Board::Tier::Live || travelling(*found) || !standsAt(QRectF(window->frameGeometry()), found->to);
 }
 
@@ -444,6 +473,7 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     // The window in hand follows it, a little faint, so the map shows
     // through, even once the view has paged its place away.
     const bool carried = carries(window);
+    if (!carried && asItIs(*found)) return std::nullopt;
     QRectF box = carried ? m_carry->lifted.translated(m_carry->now - m_carry->contact) : drawnNow(*found);
     if (carried) data.multiplyOpacity(0.8);
     if (!carried && !found->spread && found->tier == Board::Tier::Parked && !travelling(*found)) return true;
@@ -510,6 +540,36 @@ void BoardStage::drawIcon(const KWin::RenderTarget &renderTarget, const KWin::Re
     texture->render(QSizeF(side, side));
     texture->unbind();
     if (!blended) glDisable(GL_BLEND);
+}
+
+QString BoardStage::rail(const QString &output) const
+{
+    if (!m_effect->m_desktopStage || !m_onNow.contains(output)) return QString();
+    return m_effect->m_desktopStage->boardRailState(output);
+}
+
+bool BoardStage::slideTo(const QString &output, double offset, bool rest)
+{
+    return m_effect->m_desktopStage && m_onNow.contains(output) && !m_carry
+        && m_effect->m_desktopStage->boardSlideTo(output, offset, rest);
+}
+
+void BoardStage::noteRails()
+{
+    // Told once a turn, however many changes made it.
+    if (m_railsDue) return;
+    m_railsDue = true;
+    QTimer::singleShot(0, this, [this] {
+        m_railsDue = false;
+        QSet<QString> displays = m_onNow;
+        for (auto told = m_railsTold.cbegin(); told != m_railsTold.cend(); ++told) displays.insert(told.key());
+        for (const QString &output : std::as_const(displays)) {
+            const QString now = rail(output);
+            if (m_railsTold.value(output) == now) continue;
+            m_railsTold.insert(output, now);
+            Q_EMIT railChanged(output, now);
+        }
+    });
 }
 
 QString BoardStage::boardState() const

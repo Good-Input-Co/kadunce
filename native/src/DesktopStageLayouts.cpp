@@ -1390,6 +1390,9 @@ void DesktopStageController::restoreSession(const QString &key, bool outputRemov
     }
     const Session session = it.value();
     m_sessions.erase(it);
+    // A Board's windows are its own no longer before any is given back, so
+    // none is parked again on the way.
+    boardDiscard(key);
     if (outputRemoving) m_givenBack.clear();
     QPointer<KWin::LogicalOutput> fallbackOutput = outputForKey(key);
     QPointer<KWin::LogicalOutput> replacementOutput;
@@ -1866,6 +1869,7 @@ OwnFill paneFillOf(const KWin::Window *client)
 void DesktopStageController::keepPaneInPlace(KWin::EffectWindow *window)
 {
     if (!window) return;
+    if (m_boardIds.contains(window)) boardFillChanged(window);
     if (window->isDeleted() || !window->window() || outputHoldingPane(window).isEmpty()
         || m_boards.contains(outputHoldingPane(window))) {
         m_paneHolds.remove(window);

@@ -294,6 +294,8 @@ void Effect::refreshCardOutput()
     qInfo() << "Kadunce" << Revision << (m_cardsOnEveryDisplay ? "the primary display is" : "cards belong to")
             << (name.isEmpty() ? QStringLiteral("no display") : name)
             << (previous.isEmpty() ? QString() : QStringLiteral("after ") + previous);
+    // The primary display holds no Board, and one that was may hold it again.
+    if (m_board) QTimer::singleShot(0, m_board.get(), &BoardStage::reload);
     if (m_cardsOnEveryDisplay) {
         // §11: every display keeps its own Spread and cards. The primary
         // display moves nothing; it is where a window or Search goes when
@@ -925,8 +927,13 @@ bool Effect::sizesItselfForCardStage(const KWin::EffectWindow *window) const
     // sizes itself whatever is chosen: Cards can only fit it in its place.
     const bool fixed = client->minSize().width() > 0.0 && client->minSize().height() > 0.0
         && client->minSize() == client->maxSize();
-    const auto known = m_sizesItself.constFind(window);
-    if (known != m_sizesItself.cend() && known->named == named) return known->sizes || (fixed && known->launched);
+    // One on a Board has a place there like any other, so it stays a card.
+    const bool onBoard = fixed && m_board && m_board->isOn(window->screen());
+    const auto known = m_sizesItself.find(window);
+    if (known != m_sizesItself.end() && known->named == named) {
+        known->launched = known->launched || onBoard;
+        return known->sizes || (fixed && known->launched);
+    }
     if (known != m_sizesItself.cend())
         qInfo() << "Kadunce" << Revision << logNameOf(window) << "renamed itself from" << known->named;
     const qint64 pid = client->pid();
@@ -959,7 +966,7 @@ bool Effect::sizesItselfForCardStage(const KWin::EffectWindow *window) const
         return true;
     }
     const bool sizes = sizesItself(origin, choice, launcherChoice) || (fixed && startedByLauncher(origin));
-    m_sizesItself.insert(window, {named, sizes, lineage, startedByLauncher(origin)});
+    m_sizesItself.insert(window, {named, sizes, lineage, onBoard || startedByLauncher(origin)});
     if (sizes && pid > 1) m_sizesItselfProcesses.insert(pid);
     if (sizes)
         qInfo() << "Kadunce" << Revision << logNameOf(window) << "sizes itself: Cards places it at its own size"

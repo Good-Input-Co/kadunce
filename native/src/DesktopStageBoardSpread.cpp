@@ -11,6 +11,10 @@
 
 #include "BoardStage.h"
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+
 namespace Kadunce
 {
 const Board::Spread *DesktopStageController::boardSpread(const QString &key) const
@@ -34,7 +38,7 @@ void DesktopStageController::boardPlaceAll(const QString &key, bool travel)
     for (const Board::Slot &slot : board->layout.placed()) {
         BoardDrawn next;
         next.window = board->windows.value(slot.window);
-        next.screen = board->onScreen(slot.rect);
+        next.screen = board->onScreen(boardStanding(slot.rect, next.window));
         next.spread = board->spread.has_value();
         if (next.window) drawn.append(next);
     }
@@ -120,5 +124,51 @@ KWin::EffectWindow *DesktopStageController::boardSpreadSelected(const QString &k
     const auto board = m_boards.constFind(key);
     if (board == m_boards.cend() || !board->spread) return nullptr;
     return board->windows.value(board->spread->selected).data();
+}
+
+QString DesktopStageController::boardRailState(const QString &key) const
+{
+    const auto board = m_boards.constFind(key);
+    if (board == m_boards.cend() || board->windows.isEmpty()) return QString();
+    const Board::Layout &layout = board->layout;
+    const QRectF area = layout.area();
+    double from = board->view.offset();
+    double view = area.width();
+    if (board->spread) {
+        from = board->spread->toBoard(layout, area.topLeft()).x() - area.left();
+        view = area.width() / board->spread->scale();
+    }
+    QJsonArray columns;
+    const auto all = layout.rects();
+    for (Board::NodeId column : layout.columns()) {
+        const QRectF place = all.value(column);
+        columns.append(QJsonArray{std::round(place.left() - area.left()), std::round(place.width())});
+    }
+    return QString::fromUtf8(QJsonDocument(QJsonObject{{QStringLiteral("columns"), columns},
+        {QStringLiteral("width"), std::round(layout.bounds().width())}, {QStringLiteral("view"), std::round(view)},
+        {QStringLiteral("offset"), std::round(from)}, {QStringLiteral("spread"), board->spread.has_value()}})
+        .toJson(QJsonDocument::Compact));
+}
+
+bool DesktopStageController::boardSlideTo(const QString &key, double offset, bool rest)
+{
+    auto board = m_boards.find(key);
+    auto session = m_sessions.find(key);
+    if (board == m_boards.end() || session == m_sessions.end() || !std::isfinite(offset)) return false;
+    if (board->spread) {
+        const double from = board->spread->toBoard(board->layout, board->layout.area().topLeft()).x() - board->layout.area().left();
+        return boardSlideSpread(key, (from - offset) * board->spread->scale(), rest);
+    }
+    board->filled.clear();
+    if (rest) {
+        const QList<double> places = board->view.restingPlaces(board->layout);
+        offset = *std::min_element(places.cbegin(), places.cend(),
+            [offset](double a, double b) { return std::abs(a - offset) < std::abs(b - offset); });
+    }
+    board->view.setOffset(board->layout, offset);
+    if (!applyBoard(session.value(), false, nullptr, false)) return false;
+    // Under a finger it is there already, with nothing left to travel.
+    if (!rest) boardPlaceAll(key, false);
+    return true;
 }
 }

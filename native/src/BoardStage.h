@@ -50,6 +50,8 @@ struct BoardDrawn {
     QRectF frame;
     // Its display shows Spread, so it is drawn whatever its tier.
     bool spread = false;
+    // It fills the screen over the Board, at the frame KWin gave it.
+    bool fills = false;
 };
 
 // The Board's side of the effect: the per-display switch (kaduncerc [Board]),
@@ -137,16 +139,33 @@ public:
     [[nodiscard]] KWin::EffectWindow *spreadSelected() const;
     [[nodiscard]] bool spreadEmptyHere() const;
 
+    // Reads which displays the switch is on for, and starts or ends each.
+    void reload();
+
+Q_SIGNALS:
+    // What rail() answers for a display has changed.
+    Q_SCRIPTABLE void railChanged(const QString &output, const QString &rail);
+
 public Q_SLOTS:
     Q_SCRIPTABLE bool board(const QString &output) const;
     // Switches a display's Board on or off; answers what it did.
     Q_SCRIPTABLE QString setBoard(const QString &output, bool on);
     // in, out, back or alone, as the keys do.
     Q_SCRIPTABLE bool step(const QString &which);
+    // The Board on a display as a rail shows it, in Board pixels: its columns
+    // ([left, width]), its whole width, and the part in view (offset, view).
+    // Empty where there is none.
+    Q_SCRIPTABLE QString rail(const QString &output) const;
+    // Slides the Board so that `offset` is at the display's left edge, at
+    // once, or, with `rest`, to the nearest place it rests.
+    Q_SCRIPTABLE bool slideTo(const QString &output, double offset, bool rest);
     // Every Board window: name, tier, drawn and frame rectangles.
     Q_SCRIPTABLE QString boardState() const;
 
 private:
+    void noteRails();
+    QHash<QString, QString> m_railsTold;
+    bool m_railsDue = false;
     void gather();
     void giveBackToCards();
     // The last place a window from another display was held over.
@@ -177,10 +196,12 @@ private:
         // The size it was last asked for while parked.
         QSizeF asked;
         bool spread = false;
+        bool fills = false;
     };
+    // Drawn as KWin has it: it fills the screen, or is being resized.
+    [[nodiscard]] static bool asItIs(const Drawn &drawn);
     [[nodiscard]] QRectF drawnNow(const Drawn &drawn) const;
     [[nodiscard]] bool travelling(const Drawn &drawn) const;
-    void reload();
     void watch(KWin::EffectWindow *window);
     void frameChanged(KWin::EffectWindow *window);
     void tick();

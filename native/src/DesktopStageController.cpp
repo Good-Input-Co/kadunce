@@ -508,6 +508,7 @@ bool DesktopStageController::handoffWindowToOutput(
         if (emptied) m_sessions.remove(sourceKey);
         else m_sessions[sourceKey] = transfer->source;
         publishedPlan = true;
+        if (emptied) boardEmptied(sourceKey);
         // Re-fetch after every native application; it can emit lifecycle signals.
         auto source = m_sessions.find(sourceKey);
         if (source != m_sessions.end() && !applySession(source.value(), false)) return true;
@@ -547,6 +548,7 @@ bool DesktopStageController::handoffWindowToOutput(
         const bool emptied = departure->snapshots.isEmpty();
         if (emptied) m_sessions.remove(sourceKey);
         else m_sessions[sourceKey] = *departure;
+        if (emptied) boardEmptied(sourceKey);
         const auto token = m_applicationGuard.issue();
         const auto valid = [&] {
             return m_applicationGuard.accepts(token) && !m_restoring
@@ -593,6 +595,7 @@ bool DesktopStageController::handoffWindowToOutput(
     if (!committed) return false;
     // Acceptance is permission to commit, not asynchronous placement proof.
     // Never return rejection after source publication and trigger a stale replay.
+    if (departure->snapshots.isEmpty()) boardEmptied(sourceKey);
     if (!accepted || !m_applicationGuard.accepts(token)) return true;
     auto source = m_sessions.find(sourceKey);
     if (source != m_sessions.end() && !applySession(source.value(), false)) return true;
