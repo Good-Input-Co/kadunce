@@ -224,6 +224,7 @@ Item {
         opacity: root.reveal
         anchors.horizontalCenter: parent.horizontalCenter
         y: root.model.hintY || 0
+        textFormat: Text.PlainText
         text: root.model.hint || ""
         color: root.text2
         font.pixelSize: 13
@@ -314,6 +315,7 @@ Item {
             visible: (face.entry.textWidth || 0) > 0
             Text {
                 width: face.entry.textWidth || 0
+                textFormat: Text.PlainText
                 text: face.entry.application || ""
                 color: root.text
                 elide: Text.ElideRight
@@ -325,6 +327,7 @@ Item {
             Text {
                 visible: text.length > 0
                 width: face.entry.textWidth || 0
+                textFormat: Text.PlainText
                 text: face.entry.title || ""
                 color: root.text2
                 elide: Text.ElideRight
@@ -405,6 +408,7 @@ Item {
                         width: 20
                         horizontalAlignment: Text.AlignHCenter
                         anchors.verticalCenter: parent.verticalCenter
+                        textFormat: Text.PlainText
                         text: tab.entry.number || ""
                         color: tab.target ? root.accentText : tab.quiet ? root.wash(0.4) : root.text
                         font.pixelSize: 12
@@ -415,6 +419,7 @@ Item {
                         visible: !tab.numbersOnly && !tab.editing && (tab.entry.nameWidth || 0) > 0
                         width: tab.entry.nameWidth || 0
                         anchors.verticalCenter: parent.verticalCenter
+                        textFormat: Text.PlainText
                         text: tab.entry.name || ""
                         color: tab.target ? root.accentText : tab.quiet ? root.wash(0.5) : root.text
                         elide: Text.ElideRight
@@ -478,6 +483,7 @@ Item {
             color: root.raised
             Text {
                 anchors.centerIn: parent
+                textFormat: Text.PlainText
                 text: parent.entry.label || ""
                 color: root.text
                 font.pixelSize: 14
@@ -524,6 +530,7 @@ Item {
                 Text {
                     visible: text.length > 0
                     anchors.verticalCenter: parent.verticalCenter
+                    textFormat: Text.PlainText
                     text: plus.entry.label || ""
                     color: plus.target ? root.accentText : root.text
                     font.pixelSize: 14
@@ -712,6 +719,7 @@ Item {
             color: root.surface
             Text {
                 anchors.centerIn: parent
+                textFormat: Text.PlainText
                 text: parent.empty.text || ""
                 color: root.text2
                 font.pixelSize: 12
@@ -852,6 +860,7 @@ Item {
                 id: label
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: 45
+                textFormat: Text.PlainText
                 text: hold.armed || hold.filled >= 1 ? "Stack" : "Hold to stack"
                 color: root.text
                 font.pixelSize: 16
