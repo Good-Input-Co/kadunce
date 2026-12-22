@@ -950,6 +950,8 @@ private:
         bool stacked = false;
     };
     QHash<const KWin::EffectWindow *, BoardAddress> m_boardAddresses;
+    // The window an arrival opens beside.
+    [[nodiscard]] Board::WindowId boardBeside(const BoardOnDisplay &board, const KWin::EffectWindow *arrival) const;
     // Adds an arrival to a Board, in its saved place where one waits for it;
     // answers whether one did.
     static bool boardPlace(BoardOnDisplay &board, const Board::Arrival &arrival, Board::WindowId inUse);

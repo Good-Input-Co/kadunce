@@ -112,6 +112,8 @@ public:
     [[nodiscard]] bool standsLive(const KWin::EffectWindow *window) const;
     // The application window last in use, whatever has the keys now.
     [[nodiscard]] KWin::EffectWindow *lastUsed() const { return m_lastUsed; }
+    // The one in use before it: a window just opened is in use itself.
+    [[nodiscard]] KWin::EffectWindow *usedBefore() const { return m_usedBefore; }
     // Drawn moved or scaled this frame.
     [[nodiscard]] bool transforms(const KWin::EffectWindow *window) const;
     // In Spread or in hand, one picture of the whole window is drawn.
@@ -336,6 +338,7 @@ private:
     // The application window last in use, whatever has the keys now, and the
     // popup that has had them since.
     QPointer<KWin::EffectWindow> m_lastUsed;
+    QPointer<KWin::EffectWindow> m_usedBefore;
     QPointer<KWin::EffectWindow> m_popup;
     // A display's row of cards as its rail shows it.
     struct CardRail {

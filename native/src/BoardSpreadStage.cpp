@@ -93,6 +93,7 @@ bool BoardStage::handedBack(KWin::EffectWindow *window)
         });
         return true;
     }
+    m_usedBefore = m_lastUsed;
     m_lastUsed = window;
     return popupGone;
 }

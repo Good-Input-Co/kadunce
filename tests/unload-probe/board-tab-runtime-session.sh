@@ -70,7 +70,9 @@ one=$(idOf 'Tab One')
 check "pulled: it is in the hand, not on the Board" is "$(row)" "$ma $mb $mc"
 check "pulled: the view stays with the window it came out of" is "$(of "$ma" .tier)" '"live"'
 read -r x y < <(at "$ma" .95 .5)
-move "$((x - 40))" "$y"; move "$x" "$y"; sleep 3.6
+move "$((x - 40))" "$y"; move "$x" "$y"; sleep .8
+client tooltip; sleep 2.8
+check "pulled: a tooltip over it leaves it in the hand" is "$(row)" "$ma $mb $mc"
 probe contactButton false >/dev/null; sleep 1.6
 check "pulled: let go, it lands beside that window" is "$(row)" "$ma $one $mb $mc"
 check "pulled: in use" is "$(app "$one" .focused)" true
@@ -83,6 +85,22 @@ client titledCompanion 'Tab Two' 240 160; sleep 1.6
 two=$(idOf 'Tab Two')
 check "late: on the Board" is "$(row | wc -w)" 5
 check "late: next to its source" is "$(row)" "$ma $two $one $mb $mc"
+
+# 3. Any other window opens beside the one in use too, though it has the focus
+# before it has a place, and after paging, beside one in view.
+use "$ma"
+client titledCompanion 'Plain' 240 160; sleep 1.6
+plain=$(idOf 'Plain')
+check "opened: beside the window in use" is "$(row)" "$ma $plain $two $one $mb $mc"
+use "$mc"
+board page Virtual-1 -1 >/dev/null; sleep .8
+board page Virtual-1 -1 >/dev/null; sleep .8
+stood=$(row); seen=$(board boardState | jq -r '[.[] | select(.output == "Virtual-1" and .tier == "live" and (.behind | not))] | sort_by(.drawn[0]) | map(.id) | join(" ")')
+client titledCompanion 'After' 240 160; sleep 1.6
+after=$(idOf 'After')
+before=$(row | tr ' ' '\n' | grep -B1 "$after" | head -1)
+check "opened: after a window that was in view, not at the end" grep -qw -- "$before" <<<"$seen"
+check "opened: the rest stand as they stood" is "$(row | sed "s/ *$after//")" "$stood"
 
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board tab: $failures checks failed" >&2; exit 1; fi

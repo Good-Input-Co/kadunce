@@ -137,6 +137,28 @@ void DesktopStageController::boardTrimKept(BoardOnDisplay &board)
         if (!board.layout.contains(id)) (void)board.kept->remove(id);
 }
 
+Board::WindowId DesktopStageController::boardBeside(const BoardOnDisplay &board, const KWin::EffectWindow *arrival) const
+{
+    // Beside the window in use while the view shows it. The arrival can have
+    // the focus before it has a place, so the one used before it counts, and
+    // with none of them in view, the last window that is.
+    const auto inView = [&](Board::WindowId id) {
+        return id != Board::NoWindow && board.layout.contains(id)
+            && board.view.fullyShown(board.layout, board.layout.rectOf(board.layout.placeOf(id)));
+    };
+    const BoardStage *stage = m_host->boardStage();
+    for (KWin::EffectWindow *used : {KWin::effects->activeWindow(), stage ? stage->lastUsed() : nullptr,
+                                     stage ? stage->usedBefore() : nullptr}) {
+        if (!used || used == arrival) continue;
+        const Board::WindowId id = m_boardIds.value(boardFrontOf(used) ? boardFrontOf(used) : used, Board::NoWindow);
+        if (inView(id)) return id;
+    }
+    Board::WindowId last = Board::NoWindow;
+    for (const Board::WindowId id : board.layout.windows())
+        if (inView(id)) last = id;
+    return last;
+}
+
 bool DesktopStageController::boardPlace(BoardOnDisplay &board, const Board::Arrival &arrival, Board::WindowId inUse)
 {
     boardTrimKept(board);
@@ -521,7 +543,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
             continue;
         }
         const Board::WindowId inUse = board->gathering && arrived != Board::NoWindow ? arrived
-            : active && active != window ? m_boardIds.value(active, Board::NoWindow) : Board::NoWindow;
+            : board->gathering ? m_boardIds.value(active != window ? active : nullptr, Board::NoWindow) : boardBeside(*board, window);
         const bool reclaimed = boardPlace(*board, Board::Arrival{id, minimum, boardAppOf(window), window->caption()}, inUse);
         board->windows.insert(id, window);
         arrived = id;
