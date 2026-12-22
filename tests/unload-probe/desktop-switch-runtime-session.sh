@@ -27,6 +27,8 @@ evidence=$(dirname "$XDG_RUNTIME_DIR")
 places() { probe windowFacts | jq -c 'map(select(.class == "unload-client") | {caption, x, y, width, height}) | sort_by(.caption)'; }
 place() { jq -c --arg c "$2" 'first(.[] | select(.caption == $c)) | {x, y, width, height}' <<<"$1"; }
 cards() { kad workspaceContext | jq -c '[.applications[] | select(.hasCard) | .title] | sort'; }
+# A window's own size, with the title bar or border its session draws.
+own_size() { echo "[.width - $1, .height - $2] | all(. >= 0 and . < 60)"; }
 context() { kad workspaceContext | jq -e "$1" >/dev/null; }
 desktops_of() { probe windowFacts | jq -r --arg c "$1" 'first(.[] | select(.caption == $c)) | .desktops | join(",")'; }
 client ordinaryCompanion
@@ -95,14 +97,15 @@ probe sendToDesktop 'Ordinary neighbor probe' "$two"
 sleep .8
 test "$(desktops_of 'Ordinary neighbor probe')" = "$two"
 test "$(cards)" = '["unload-client"]'
-test "$(place "$(places)" 'Ordinary neighbor probe')" = "$(place "$before" 'Ordinary neighbor probe')"
+test "$(place "$(places)" 'Ordinary neighbor probe')" = "$(place "$before" 'Ordinary neighbor probe')" \
+    || { echo "DIAG before $before now $(places)"; false; }
 switch "$two"
 test "$(cards)" = '["Cross ownership probe","Ordinary neighbor probe","Second desktop probe"]'
 echo "PASS: a card the window menu sends to another desktop leaves at its own place and becomes that desktop's card"
 probe setOnAllDesktops 'Second desktop probe' true
 sleep .6
 test "$(cards)" = '["Cross ownership probe","Ordinary neighbor probe"]'
-probe windowFacts | jq -e 'first(.[] | select(.caption == "Second desktop probe")) | (.hidden | not) and .width == 500 and .height == 360' >/dev/null
+probe windowFacts | jq -e 'first(.[] | select(.caption == "Second desktop probe")) | (.hidden | not) and ('"$(own_size 500 360))" >/dev/null
 switch "$one"
 test "$(cards)" = '["unload-client"]'
 echo 'PASS: a window put on every desktop leaves the cards at its own place and stays plain on each'
@@ -118,7 +121,7 @@ sleep .8
 after=$(places)
 test "$(place "$after" 'unload-client')" = "$(place "$before" 'unload-client')"
 test "$(place "$after" 'Ordinary neighbor probe')" = "$(place "$before" 'Ordinary neighbor probe')"
-jq -e 'first(.[] | select(.caption == "Cross ownership probe")) | .width == 400 and .height == 300' <<<"$after" >/dev/null
-jq -e 'first(.[] | select(.caption == "Second desktop probe")) | .width == 500 and .height == 360' <<<"$after" >/dev/null
+jq -e 'first(.[] | select(.caption == "Cross ownership probe")) | ('"$(own_size 400 300))" <<<"$after" >/dev/null
+jq -e 'first(.[] | select(.caption == "Second desktop probe")) | ('"$(own_size 500 360))" <<<"$after" >/dev/null
 probe windowFacts | jq -e 'map(select(.class == "unload-client") | .hidden | not) | all' >/dev/null
 echo "PASS: switching Kadunce off returns every desktop's windows"
