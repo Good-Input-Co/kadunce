@@ -108,6 +108,12 @@ case ${KADUNCE_PROBE_SESSION:-session.sh} in
     monitor-*-runtime-session.sh|spread-display-runtime-session.sh|first-entry-runtime-session.sh|placement-display-runtime-session.sh|line-runtime-session.sh|tablet-runtime-session.sh|output-unplug-runtime-session.sh|table-multidisplay-runtime-session.sh)
         kwriteconfig6 --file "$unload_root/config/kaduncerc" --group Spread --key OtherDisplays windows ;;
 esac
+# What came with the Board to a display of cards is on once any display has
+# one. These scenes are about that; the rest run without it, as by default.
+case ${KADUNCE_PROBE_SESSION:-session.sh} in
+    spread-pair-*-runtime-session.sh|solo-stack-halves-runtime-session.sh|bento-hidden-gap-runtime-session.sh|card-rail-runtime-session.sh|sleeping-pane-runtime-session.sh|side-runtime-session.sh|bento-motion-runtime-session.sh|spread-bento-top-runtime-session.sh)
+        kwriteconfig6 --file "$unload_root/config/kaduncerc" --group Board --key Elsewhere true ;;
+esac
 xwayland_args=()
 xwayland_launcher=()
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == x11*runtime-session.sh ]]; then

@@ -4,6 +4,7 @@
 */
 
 // Where a new, carried or dropped window lands in a layout.
+#include "BoardStage.h"
 #include "DesktopStageInternal.h"
 
 namespace Kadunce
@@ -328,7 +329,8 @@ std::optional<int> DesktopStageController::paneCap(const KWin::LogicalOutput *ou
 
 bool DesktopStageController::keepsFullPair(const KWin::LogicalOutput *output) const
 {
-    if (!output || paneCap(output) != std::optional<int>(sizingPaneCap(DisplaySizing::Solo))) return false;
+    if (!output || !m_host->boardStage() || !m_host->boardStage()->switchedOn()
+        || paneCap(output) != std::optional<int>(sizingPaneCap(DisplaySizing::Solo))) return false;
     const auto session = m_sessions.constFind(outputKey(output));
     if (session == m_sessions.cend()) return false;
     // A sleeping pane leaves room, which the layout still grows into.

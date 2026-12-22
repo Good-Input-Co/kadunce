@@ -181,6 +181,13 @@ bool BoardStage::isOn(const KWin::LogicalOutput *output) const
     return output && m_onNow.contains(output->name()) && refusal(output).isEmpty();
 }
 
+bool BoardStage::anySwitchedOn(const KSharedConfig &config)
+{
+    const KConfigGroup group = config.group(BoardGroup);
+    const QStringList names = group.keyList();
+    return std::any_of(names.cbegin(), names.cend(), [&](const QString &name) { return group.readEntry(name, false); });
+}
+
 void BoardStage::reload()
 {
     const KSharedConfigPtr config = KSharedConfig::openConfig(QStringLiteral("kaduncerc"));

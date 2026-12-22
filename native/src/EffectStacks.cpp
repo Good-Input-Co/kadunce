@@ -1706,7 +1706,7 @@ Effect::PaneMapAim Effect::aimAtPaneMap(KWin::LogicalOutput *target, const QPoin
                 byPane.large = *place == PanePlace::Left || *place == PanePlace::Right;
                 byPane.over = *place == PanePlace::Top;
                 byPane.connected = connectedHere;
-                if (soloHere) byPane.share = 0.5; // the map's sides are halves, as its preview shows
+                if (soloHere && m_board && m_board->switchedOn()) byPane.share = 0.5; // the map's sides are halves, as its preview shows
                 if (over == lone) {
                     // The half of the card the named side keeps for it.
                     aim.pairAfter = lone;

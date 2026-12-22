@@ -120,6 +120,7 @@ QString BoardStage::railName(KWin::EffectWindow *window) const
 
 QString BoardStage::cardRailState(const QString &output) const
 {
+    if (!switchedOn()) return QString();
     const auto rail = cardRail(output);
     if (!rail) return QString();
     QJsonArray columns, names;
