@@ -118,6 +118,9 @@ probe pointer $((x + 30)) "$y"; sleep .1
 probe pointer $(((x + tx) / 2)) "$y"; sleep .1
 probe pointer "$tx" "$ty"; sleep .4
 photo 6-carry
+seen() { state | jq --arg w "$1" '.[] | select(.window == $w) | [.seen[0] - .drawn[0], .seen[2] / .drawn[2]] | map(. * 100 | round)' -c; }
+echo "room: $(seen "$onto") $(state | jq -c --arg w "$onto" '.[] | select(.window == $w)')"
+check "the card under it makes room at that side: the left half is left" test "$(seen "$onto" | jq '.[0] == 0 and .[1] > 45 and .[1] < 51')" = true
 probe button false; sleep .7
 photo 7-dropped
 check "a card dropped at another's right goes there" is "$(state | jq --arg a "$moved" --arg b "$onto" 'map({key: .window, value: .drawn[0]}) | from_entries | .[$a] > .[$b]')" true
@@ -140,6 +143,8 @@ kad showCardLine >/dev/null; sleep .8
 check "Spread opens beside a popup" is "$(spread)" true
 client closePopup; sleep .8
 check "and stays as the popup closes" is "$(spread)" true
+# The window in use may have changed as Spread closed and opened again.
+used=$(active)
 client keyedPopup Virtual-1; sleep .8
 other=$(state | jq -r --arg w "$used" '[.[] | select(.window != $w)] | last | .id')
 client closePopup; sleep .15; probe activateWindowId "$other" >/dev/null; sleep .8

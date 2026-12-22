@@ -8,6 +8,8 @@
 #include <QPointF>
 #include <QRectF>
 
+#include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace Kadunce
@@ -49,15 +51,30 @@ enum class PairThird { Left, Middle, Right, Off };
     return at < 1.0 / 3.0 ? PairThird::Left : at > 2.0 / 3.0 ? PairThird::Right : PairThird::Middle;
 }
 
-// The third of the card the outline stands over.
+// Where the pane the held card would take stands in the card it pairs with:
+// the third on its side, as the pair would show it.
 [[nodiscard]] inline QRectF pairThirdRect(const QRectF &card, PairThird third)
 {
-    const double width = card.width() / 3.0;
-    switch (third) {
-    case PairThird::Left: return QRectF(card.left(), card.top(), width, card.height());
-    case PairThird::Right: return QRectF(card.right() - width, card.top(), width, card.height());
-    default: return {};
-    }
+    if (third != PairThird::Left && third != PairThird::Right) return {};
+    return pairPaneRect(card, BentoRect{third == PairThird::Right ? 2.0 / 3.0 : 0.0, 0.0, 1.0 / 3.0, 1.0});
+}
+
+// A card making room for that pane keeps its scale: moved off a pane at its
+// left by `shift`, its picture is cut at `right`, never squeezed.
+struct CardInRoom {
+    double shift = 0.0;
+    double left = 0.0;
+    double right = 0.0;
+};
+
+// `drawn` is the card in its place `slot`; `room` how much it has given, from
+// nothing at 0 to all of it at 1 for a pane at its right and -1 at its left.
+[[nodiscard]] inline CardInRoom cardInRoom(const QRectF &slot, const QRectF &drawn, double room, double seam = 3.0)
+{
+    const double gives = std::min(std::abs(room), 1.0) * (slot.width() / 3.0 + seam);
+    if (room > 0.0) return {0.0, drawn.left(), std::max(drawn.left(), std::min(drawn.right(), slot.right() - gives))};
+    const double shift = room < 0.0 ? std::max(0.0, slot.left() + gives - drawn.left()) : 0.0;
+    return {shift, drawn.left() + shift, std::max(drawn.left() + shift, drawn.right())};
 }
 
 } // namespace Kadunce

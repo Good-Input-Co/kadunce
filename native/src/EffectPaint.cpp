@@ -7,6 +7,7 @@
 #include "EffectInternal.h"
 #include "CardTuning.h"
 #include "PointerAbove.h"
+#include "SpreadPairs.h"
 
 namespace Kadunce
 {
@@ -484,8 +485,9 @@ std::optional<QRectF> Effect::heldDestinationOn(KWin::LogicalOutput *screen)
     const auto cardEntry = m_carriedWindow ? m_carryCardEntryOutput : m_lineCardEntryOutput;
     const auto cardExit = m_carriedWindow ? m_carryCardExitOutput : QPointer<KWin::LogicalOutput>();
     // A window or card rested where it would join a Stack shows that Stack outlined; no box is drawn.
-    if (!m_destinationShader || !screen || !preview || m_carryStackOnto
-        || !(m_carriedWindow || grabStageKey())) return std::nullopt;
+    if (!m_destinationShader || !screen || m_carryStackOnto || !(m_carriedWindow || grabStageKey())) return std::nullopt;
+    // Between Spread's cards the glass stands where the row has parted.
+    if (!preview) return !m_carriedWindow && screen == tabletOutput() ? m_cardStage->carryGapBox(screen) : std::nullopt;
     if (cardEntry == screen || (cardExit && cardExit == screen)
         || (reservation && !cardEntry && reservation->showsPlacementOutline()
             && reservation->destinationOutput() == screen
@@ -1868,7 +1870,16 @@ PaintResult Effect::paintWindow(const KWin::RenderTarget &renderTarget,
             qRound(fitted.width()), qRound(fitted.height()));
     }
     const bool rotatedFanCard = !qFuzzyIsNull(paintPose.rotation);
-    m_cardLabelTargets.insert(window, m_cardStage->pairLabelPlace(tablet, window, QRectF(target)));
+    // A card the held one would pair with gives it room (SpreadPairs.h).
+    const double room = grabbedWindow ? 0.0 : m_cardStage->roomGiven(window);
+    const CardInRoom inRoom = cardInRoom(QRectF(target), QRectF(visualTarget), room);
+    visualTarget.translate(qRound(inRoom.shift), 0);
+    QRectF named(target);
+    if (room != 0.0) {
+        named.setLeft(std::max(named.left(), inRoom.left));
+        named.setRight(std::min(named.right(), inRoom.right));
+    }
+    m_cardLabelTargets.insert(window, m_cardStage->pairLabelPlace(tablet, window, named));
     KWin::Effect::setPositionTransformations(
         data, logicalRegion, window, visualTarget,
         Qt::KeepAspectRatio);
@@ -1876,9 +1887,10 @@ PaintResult Effect::paintWindow(const KWin::RenderTarget &renderTarget,
     // which it fits to whole points and may leave a fraction short of the
     // slot. The cut, its corners and the backing all follow that edge, so
     // neither the backing nor anything the window paints past its frame shows beside it.
-    const QRectF face = QRectF(logicalRegion.x(), logicalRegion.y(),
+    QRectF face = QRectF(logicalRegion.x(), logicalRegion.y(),
         window->width() * data.xScale(), window->height() * data.yScale())
         .intersected(QRectF(visualTarget));
+    if (room != 0.0) face.setRight(std::max(face.left(), std::min(face.right(), inRoom.right)));
     {
         // The window's edge fades over its last physical pixel; the backing
         // stops a pixel inside it, so it never rims the card.

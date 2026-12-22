@@ -41,6 +41,12 @@ QString DesktopStageController::boardHolding(const KWin::EffectWindow *window) c
     return QString();
 }
 
+KWin::EffectWindow *DesktopStageController::boardWindow(const QString &key, Board::WindowId id) const
+{
+    const auto board = m_boards.constFind(key);
+    return board == m_boards.cend() ? nullptr : board->windows.value(id).data();
+}
+
 QList<KWin::EffectWindow *> DesktopStageController::boardBehind(const KWin::EffectWindow *front) const
 {
     QList<KWin::EffectWindow *> alive;

@@ -57,6 +57,39 @@ tx=$((nx + nw * 5 / 6))
 # Straight onto it: over a side third of the centred card the row holds still.
 probe motion 81 "$tx" "$((cy + 20))"
 sleep 1
+# The card gives that third: its room is whole, on that side.
+kad workspaceContext | jq -e --arg n "$centred" 'first(.applications[] | select(.windowId == $n)) | .spreadRoom == 1'
+echo 'PASS: the card under the hand makes room at its right'
+# Off to its left third, the room goes with the hand.
+probe motion 81 "$((nx + nw / 6))" "$((cy + 20))"
+sleep 1
+kad workspaceContext | jq -e --arg n "$centred" 'first(.applications[] | select(.windowId == $n)) | .spreadRoom == -1'
+echo 'PASS: moved to its left third, it makes room there'
+# Between it and the next card, no card is narrowed and the row's room shows.
+# A row sliding past stands closed up; slowed or stopped, it parts.
+probe motion 81 "$((nx + nw + 8))" "$((cy + 20))"
+for _ in {1..20}; do
+    sleep .25
+    kad nativeCarryState | jq -e '(.gapRect.width // 0) > 0' >/dev/null && break
+done
+sleep .3
+echo "between $(kad nativeCarryState | jq -c '{aim: .carryAim, gap: .gapRect}') $(kad workspaceContext | jq -c '[.applications[] | {title, spreadRect, spreadRoom}]')"
+kad workspaceContext | jq -e '[.applications[] | select(.spreadRoom)] | length == 0'
+kad nativeCarryState | jq -e --argjson x "$((nx + nw + 8))" '.gapRect | .width > 0 and .x < $x and .x + .width > $x'
+echo 'PASS: between cards none is narrowed, and the row holds the room'
+# Leaned the other way, the row brings the card back across the middle.
+mid=$((nx + nw / 2))
+for _ in {1..60}; do
+    probe motion 81 "$((nx - 40))" "$((cy + 20))"; sleep .08
+    kad workspaceContext | jq -e --arg n "$centred" --argjson m "$mid" 'first(.applications[] | select(.windowId == $n)) | .spreadRect
+        | . != null and .x + .width / 2 > $m - 160 and .x + .width / 2 < $m + 160' >/dev/null && break
+done
+probe motion 81 "$mid" "$((cy + 20))"
+sleep .6
+nx=$(kad workspaceContext | jq -r --arg n "$centred" 'first(.applications[] | select(.windowId == $n)) | .spreadRect.x | floor')
+tx=$((nx + nw * 5 / 6))
+probe motion 81 "$tx" "$((cy + 20))"
+sleep 1
 echo "state over $(kad workspaceContext | jq -c --arg n "$centred" 'first(.applications[] | select(.windowId == $n)) | .spreadRect')"
 probe up 81
 sleep 1.5

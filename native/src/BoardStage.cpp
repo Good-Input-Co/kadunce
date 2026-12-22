@@ -5,6 +5,7 @@
 
 #include "BoardCarry.h"
 #include "BoardInput.h"
+#include "CardTuning.h"
 
 #include "EffectInternal.h"
 
@@ -439,7 +440,9 @@ void BoardStage::frameChanged(KWin::EffectWindow *window)
 
 void BoardStage::tick()
 {
-    const bool moving = carryStirs() || std::any_of(m_drawn.cbegin(), m_drawn.cend(), [this](const Drawn &d) { return travelling(d); });
+    m_rooms.removeIf([](const Room &room) { return !room.card || (!room.wanted && room.given() <= 0.0); });
+    const bool moving = carryStirs() || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.given() != (room.wanted ? 1.0 : 0.0); })
+        || std::any_of(m_drawn.cbegin(), m_drawn.cend(), [this](const Drawn &d) { return travelling(d); });
     repaint(Repaint::Tick);
     if (!moving) m_frames.stop();
 }
@@ -524,7 +527,7 @@ bool BoardStage::transforms(const KWin::EffectWindow *window) const
     const auto found = m_drawn.constFind(window);
     if (found == m_drawn.cend()) return false;
     if (!carries(window) && asItIs(*found)) return false;
-    return carries(window) || found->spread || found->tier != Board::Tier::Live || travelling(*found) || !inPlace(*found, QRectF(window->frameGeometry()));
+    return carries(window) || inRoom(window, found->to) || found->spread || found->tier != Board::Tier::Live || travelling(*found) || !inPlace(*found, QRectF(window->frameGeometry()));
 }
 
 bool BoardStage::drawsWhole(const KWin::EffectWindow *window) const
@@ -556,7 +559,8 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     }
     const QRectF frame(window->frameGeometry());
     if (frame.width() <= 0.0 || frame.height() <= 0.0) return true;
-    if (!carried && found->tier == Board::Tier::Live && ((travelling(*found) && standsAt(frame, box)) || inPlace(*found, frame))) return std::nullopt;
+    const bool roomed = !carried && inRoom(window, box);
+    if (!carried && !roomed && found->tier == Board::Tier::Live && ((travelling(*found) && standsAt(frame, box)) || inPlace(*found, frame))) return std::nullopt;
     // The window's whole frame is fitted into its box. A picture keeps its
     // window's shape, centred in its place.
     double sx = box.width() / frame.width();
@@ -570,11 +574,31 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     }
     data.setXScale(data.xScale() * sx);
     data.setYScale(data.yScale() * sy);
+    // Making room for the window in hand, it keeps its scale and is cut.
+    const auto room = roomed ? inRoom(window, box) : std::nullopt;
+    if (room) box.translate(room->shift);
     data.setXTranslation(data.xTranslation() + box.x() - frame.x());
     data.setYTranslation(data.yTranslation() + box.y() - frame.y());
+    KWin::Region clip = deviceRegion;
+    if (room) {
+        clip &= KWin::Region(viewport.mapToDeviceCoordinatesAligned(KWin::RectF(room->seen)));
+        m_effect->m_fanApertureWindow = window;
+        m_effect->m_fanPaintSize = QSizeF(data.xScale(), data.yScale());
+        m_effect->m_fanApertureOrigin = (room->seen.topLeft() - box.topLeft()) * viewport.scale();
+        m_effect->m_fanApertureSize = room->seen.size() * viewport.scale();
+        m_effect->m_fanApertureRadius = float(cardTuning().cornerRadius * viewport.scale());
+    }
+    const auto uncut = qScopeGuard([&] {
+        if (!room) return;
+        m_effect->m_fanApertureWindow = nullptr;
+        m_effect->m_fanPaintSize = {};
+        m_effect->m_fanApertureOrigin = {};
+        m_effect->m_fanApertureSize = {};
+        m_effect->m_fanApertureRadius = 0.0F;
+    });
     return painted([&] {
         return KWin::effects->paintWindow(renderTarget, viewport, window,
-                                          mask | KWin::Effect::PAINT_WINDOW_TRANSFORMED, deviceRegion, data);
+                                          mask | KWin::Effect::PAINT_WINDOW_TRANSFORMED, clip, data);
     });
 }
 
@@ -667,6 +691,9 @@ QString BoardStage::boardState() const
         if (!drawn.window) continue;
         const QRectF frame(drawn.window->frameGeometry());
         const QRectF now = drawnNow(drawn);
+        // What is left of it to see while it makes room.
+        const auto room = inRoom(drawn.window, now);
+        const QRectF seen = room ? room->seen : now;
         out.append(QJsonObject{{QStringLiteral("window"), logNameOf(drawn.window)},
             {QStringLiteral("id"), drawn.window->internalId().toString(QUuid::WithoutBraces)},
             {QStringLiteral("output"), drawn.output},
@@ -676,6 +703,7 @@ QString BoardStage::boardState() const
             {QStringLiteral("behind"), drawn.behind},
             {QStringLiteral("stack"), int(m_effect->m_desktopStage ? m_effect->m_desktopStage->boardBehind(drawn.window).size() + 1 : 1)},
             {QStringLiteral("drawn"), QJsonArray{now.x(), now.y(), now.width(), now.height()}},
+            {QStringLiteral("seen"), QJsonArray{seen.x(), seen.y(), seen.width(), seen.height()}},
             {QStringLiteral("frame"), QJsonArray{frame.x(), frame.y(), frame.width(), frame.height()}},
             {QStringLiteral("active"), KWin::effects->activeWindow() == drawn.window}});
     }

@@ -12,6 +12,8 @@
 #include <KConfigGroup>
 #include <KSharedConfig>
 
+#include <QEasingCurve>
+
 #include <algorithm>
 
 namespace Kadunce
@@ -106,6 +108,60 @@ std::optional<CardStageController::PairDrop> CardStageController::pairDropAt(con
         return PairDrop{card, third == PairThird::Right, pairThirdRect(drawn, third)};
     }
     return std::nullopt;
+}
+
+void CardStageController::offerRoom(KWin::EffectWindow *partner, bool right)
+{
+    if (!m_cardGrabActive) return;
+    const double wanted = right ? 1.0 : -1.0;
+    bool known = false;
+    for (RoomGiven &room : m_rooms) {
+        const bool here = partner && room.card == partner;
+        room.wanted = here ? wanted : 0.0;
+        known = known || here;
+    }
+    if (partner && !known) m_rooms.append({partner, 0.0, wanted});
+    if (std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const auto &room) { return room.given != room.wanted; }))
+        m_carry.animating = true;
+}
+
+double CardStageController::roomGiven(const KWin::EffectWindow *window) const
+{
+    if (m_rooms.isEmpty() || !window || window->isDeleted()) return 0.0;
+    double open = 1.0;
+    if (!m_cardGrabActive) {
+        const int duration = motion(RoomCloseDuration);
+        if (!m_roomsClosing.isValid() || m_presentation != CardPresentation::Spread
+            || m_roomsClosing.elapsed() >= duration) return 0.0;
+        open = 1.0 - QEasingCurve(QEasingCurve::OutCubic).valueForProgress(double(m_roomsClosing.elapsed()) / duration);
+    }
+    const int id = liveCardIndex(window) + 1;
+    for (const RoomGiven &room : m_rooms) {
+        const int giver = room.card ? liveCardIndex(room.card) + 1 : 0;
+        if (id > 0 && giver > 0 && (id == giver || m_workspace.model().sameStack(id, giver))) return room.given * open;
+    }
+    return 0.0;
+}
+
+std::optional<QRectF> CardStageController::carryGapBox(KWin::LogicalOutput *output) const
+{
+    const auto frame = carryFrame(output);
+    if (!m_cardGrabActive || !m_carry.moved || m_carry.inStack || m_carry.sliding || !frame
+        || !m_cardGrabDestinationOutput.isEmpty() || m_presentation != CardPresentation::Spread
+        || m_carry.aim.kind != CarryAim::Kind::Gap || m_carry.candidate.kind != CarryAim::Kind::Gap) return std::nullopt;
+    // Between the cards either side of the gap as they part, each keeping the
+    // row's own spacing; past the row's end, beside its last card.
+    const int items = int(m_carry.items.size());
+    const int gap = m_carry.gap;
+    if (items == 0 || gap < 0 || gap > items) return std::nullopt;
+    const double beside = (1.0 + m_carry.gapWidth) * frame->pitch;
+    const double before = gap > 0 ? carryItemPosition(gap - 1, frame->pitch) : carryItemPosition(0, frame->pitch) - beside;
+    const double after = gap < items ? carryItemPosition(gap, frame->pitch) : before + beside;
+    const double width = (after - before - 2.0 * frame->pitch + frame->width) * m_carry.scale;
+    if (width < frame->width * m_carry.scale * 0.1) return std::nullopt;
+    const double centreX = frame->centreX + ((before + after) / 2.0 - m_carry.position) * m_carry.scale;
+    const double height = frame->height * m_carry.scale;
+    return QRectF(centreX - width / 2.0, frame->centreY - height / 2.0, width, height);
 }
 
 bool CardStageController::pairHalfUnderHand(const KWin::EffectWindow *window) const

@@ -314,6 +314,7 @@ bool CardStageController::animationsRunning() const
         || (m_cardGrabActive && (m_carry.animating || (m_cardGrabScaleTimer.isValid()
             && m_cardGrabScaleTimer.elapsed() < motion(HeldPickupDuration))))
         || (m_previewTransition.isValid() && m_previewTransition.elapsed() < transitionDuration())
+        || (!m_cardGrabActive && !m_rooms.isEmpty() && m_roomsClosing.isValid() && m_roomsClosing.elapsed() < motion(RoomCloseDuration))
         || (m_stackOutlineFade.isValid() && m_stackOutlineFade.elapsed() < motion(StackOutlineFadeDuration))
         || (m_openProgress && m_openReturn.isValid())
         || (m_launcherGuestTransitionTimer.isValid()

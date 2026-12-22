@@ -77,10 +77,23 @@ int main()
         require(pairThirdAt(250, card) == PairThird::Right, "The right third did not pair right");
         require(pairThirdAt(-1, card) == PairThird::Off && pairThirdAt(301, card) == PairThird::Off,
                 "A point off the card named a third");
-        require(near(pairThirdRect(card, PairThird::Right).left(), 200)
-                    && near(pairThirdRect(card, PairThird::Right).width(), 100),
-                "The outline does not stand over the right third");
+        require(near(pairThirdRect(card, PairThird::Right).left(), 203)
+                    && near(pairThirdRect(card, PairThird::Right).right(), 300),
+                "The outline does not stand over the right third, clear of the seam");
+        require(near(pairThirdRect(card, PairThird::Left).right(), 97), "The left outline crosses the seam");
         require(pairThirdRect(card, PairThird::Middle).isEmpty(), "The middle third drew a pair outline");
+        // Room for it: cut at its side, moved off it at the left, one scale.
+        const CardInRoom right = cardInRoom(card, card, 1.0);
+        require(near(right.shift, 0) && near(right.right, 197), "A card did not give room at its right");
+        const CardInRoom left = cardInRoom(card, card, -1.0);
+        require(near(left.shift, 103) && near(left.left, 103) && near(left.right, 300), "A card did not give room at its left");
+        require(near(cardInRoom(card, card, 0.5).right, 248.5), "Half the room is not half given");
+        const CardInRoom still = cardInRoom(card, card, 0.0);
+        require(near(still.shift, 0) && near(still.right, 300), "A card gave room to nothing");
+        // A window narrower than its place gives only what stands in the way.
+        const QRectF narrow(75, 0, 150, 200);
+        require(near(cardInRoom(card, narrow, -1.0).shift, 28) && near(cardInRoom(card, narrow, 1.0).right, 197),
+                "A narrow card moved further than the room it gives");
     }
     std::cout << "A Single pair stands in Spread as one entry\n";
     return EXIT_SUCCESS;

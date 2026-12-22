@@ -336,6 +336,7 @@ void CardStageController::beginCardGrab(const QPointF &position)
         clearCardTransition();
         return;
     }
+    m_rooms.clear();
     m_cardGrabActive = true;
     m_pickupTransition = m_poseTransition;
     m_stackStepTransition = m_poseTransition && inStack;
@@ -702,6 +703,8 @@ void CardStageController::advanceCarry(double seconds)
     if (riseTarget == 0.0 && m_carry.rise == 0.0) {
         m_carry.riseIndex = -1;
     }
+    for (RoomGiven &room : m_rooms) ease(room.given, room.wanted, seconds, 0.07, 0.002);
+    m_rooms.removeIf([](const RoomGiven &room) { return !room.card || (room.given == 0.0 && room.wanted == 0.0); });
     // A card resting on another, or over a new gap, is still waiting to count.
     if (!(m_carry.candidate == m_carry.aim) && m_carry.moved) moving = true;
     m_carry.animating = moving;
@@ -855,6 +858,7 @@ void CardStageController::resetCardGrabState(
     m_cardGrabScaleTimer.invalidate();
     m_cardGrabDestinationOutput.clear();
     m_carry = {};
+    m_roomsClosing.start();
     syncSelectedElevation();
     KWin::effects->addRepaintFull();
 }

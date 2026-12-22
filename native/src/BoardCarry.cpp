@@ -141,7 +141,64 @@ void BoardStage::carryAim()
         qInfo() << "Kadunce" << Revision << "Board carry of" << applicationIdentity(m_carry->window) << "names"
                 << kindName(aim.kind) << int(aim.side);
     m_carry->aim = aim;
+    aimRooms(m_carry->output, aim);
     repaint(Repaint::Tick);
+}
+
+// The gap two cards made of one would keep between them.
+constexpr double RoomSeam = 3.0;
+
+double BoardStage::Room::given() const
+{
+    const double to = wanted ? 1.0 : 0.0;
+    const int duration = travelDuration() / 2;
+    if (duration <= 0 || !since.isValid() || since.elapsed() >= duration) return to;
+    return from + (to - from) * QEasingCurve(QEasingCurve::OutCubic).valueForProgress(double(since.elapsed()) / duration);
+}
+
+void BoardStage::aimRooms(const QString &output, const DesktopStageController::BoardAim &aim)
+{
+    KWin::EffectWindow *card = aim.kind == DesktopStageController::BoardAim::Kind::Beside && m_effect->m_desktopStage
+        ? m_effect->m_desktopStage->boardWindow(output, aim.target) : nullptr;
+    const auto turn = [](Room &room, bool wanted) {
+        if (room.wanted == wanted) return;
+        room.from = room.given();
+        room.wanted = wanted;
+        room.since.start();
+    };
+    bool known = !card;
+    for (Room &room : m_rooms) {
+        const bool here = card && room.card == card && room.side == aim.side;
+        turn(room, here);
+        known = known || here;
+    }
+    if (!known) {
+        Room room{card, aim.side, true, 0.0, {}};
+        room.since.start();
+        m_rooms.append(room);
+    }
+    if (!m_rooms.isEmpty()) m_frames.start();
+}
+
+std::optional<BoardStage::InRoom> BoardStage::inRoom(const KWin::EffectWindow *window, const QRectF &box) const
+{
+    InRoom left{{}, box};
+    bool gives = false;
+    for (const Room &room : m_rooms) {
+        const double given = room.card == window ? room.given() : 0.0;
+        if (given <= 0.0) continue;
+        gives = true;
+        const double wide = given * (box.width() / 2.0 + RoomSeam);
+        const double high = given * (box.height() / 2.0 + RoomSeam);
+        switch (room.side) {
+        case Board::Side::Left: left.shift.rx() += wide; left.seen.setLeft(left.seen.left() + wide); break;
+        case Board::Side::Right: left.seen.setRight(left.seen.right() - wide); break;
+        case Board::Side::Above: left.shift.ry() += high; left.seen.setTop(left.seen.top() + high); break;
+        case Board::Side::Below: left.seen.setBottom(left.seen.bottom() - high); break;
+        }
+    }
+    if (!gives || left.seen.width() < 1.0 || left.seen.height() < 1.0) return std::nullopt;
+    return left;
 }
 
 QRectF BoardStage::carriedBox() const
@@ -176,6 +233,7 @@ bool BoardStage::visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, 
 {
     if (!window || !isOn(output) || !m_effect->m_desktopStage || holds(window)) {
         m_visitor.reset();
+        aimRooms(QString(), {});
         return false;
     }
     Visitor next{window, output->name(), {}, {}};
@@ -188,6 +246,7 @@ bool BoardStage::visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, 
         next.aim.kind = DesktopStageController::BoardAim::Kind::Stack;
     next.since.start();
     m_visitor = next;
+    aimRooms(next.output, next.aim);
     return true;
 }
 
@@ -218,6 +277,17 @@ void BoardStage::carryEnd(bool commit)
     if (!m_carry) return;
     const auto held = carriedBox();
     if (commit) carryAim();
+    // The card it goes beside travels from what was left of it.
+    for (const Room &room : std::as_const(m_rooms)) {
+        const auto drawn = commit && room.wanted && room.card ? m_drawn.find(room.card.data()) : m_drawn.end();
+        if (drawn == m_drawn.end()) continue;
+        if (const auto left = inRoom(room.card, drawnNow(*drawn))) {
+            drawn->to = left->seen;
+            drawn->clock.invalidate();
+        }
+    }
+    if (commit) m_rooms.removeIf([](const Room &room) { return room.wanted; });
+    aimRooms(QString(), {});
     std::unique_ptr<BoardCarry> carry = std::move(m_carry);
     m_input->carryOver();
     carry->edge.stop();
@@ -263,6 +333,9 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
 {
     drawSpread(renderTarget, viewport, deviceRegion, screen);
     if (!screen || !m_effect->m_desktopStage) return;
+    // A window from another display gone from the hand asks for no room.
+    if (!m_carry && (!m_visitor || !m_visitor->window || m_visitor->window != m_effect->m_carriedWindow)
+        && std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.wanted; })) aimRooms(QString(), {});
     const bool own = m_carry && m_carry->window && screen->name() == m_carry->output;
     const bool visiting = !m_carry && m_visitor && m_visitor->window && m_visitor->window == m_effect->m_carriedWindow
         && screen->name() == m_visitor->output;
@@ -281,12 +354,12 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
         if (box.width() > 0 && box.height() > 0)
             m_effect->fillDestinationParts(renderTarget, viewport, partsOf(box), box, surface, ring, ink);
     };
-    // Each card faintly; the one under the hand with its four side bars, the
-    // named place strong.
-    for (const QRectF &card : m_effect->m_desktopStage->boardCards(screen->name(), own ? m_carry->window : m_visitor->window))
-        fill(card, 0.03f, 0.35f);
+    // Each card faintly; the place the window would take strong, in the room
+    // its neighbour makes for it.
     const auto &aim = own ? m_carry->aim : m_visitor->aim;
     using Kind = DesktopStageController::BoardAim::Kind;
+    for (const QRectF &card : m_effect->m_desktopStage->boardCards(screen->name(), own ? m_carry->window : m_visitor->window))
+        if (aim.kind != Kind::Beside || card != aim.card) fill(card, 0.03f, 0.35f);
     if (aim.kind == Kind::Swap || aim.kind == Kind::Stack) {
         // Held on, the card fills from its foot until it would take the
         // window into its Stack.
@@ -302,14 +375,13 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
     }
     if (aim.kind != Kind::Beside) return;
     const QRectF f = aim.card;
-    const double share = PanePlaceMiddleShare;
-    const QRectF middle(f.center().x() - f.width() * share / 2, f.center().y() - f.height() * share / 2,
-                        f.width() * share, f.height() * share);
-    const double inset = 14.0, thick = 8.0;
-    const QRectF bars[4] = {QRectF(f.left() + inset, middle.top(), thick, middle.height()),
-                            QRectF(f.right() - inset - thick, middle.top(), thick, middle.height()),
-                            QRectF(middle.left(), f.top() + inset, middle.width(), thick),
-                            QRectF(middle.left(), f.bottom() - inset - thick, middle.width(), thick)};
-    for (const QRectF &bar : bars) fill(bar, bar == aim.named ? 0.85f : 0.25f, 0.f);
+    QRectF place = f;
+    switch (aim.side) {
+    case Board::Side::Left: place.setRight(f.center().x() - RoomSeam); break;
+    case Board::Side::Right: place.setLeft(f.center().x() + RoomSeam); break;
+    case Board::Side::Above: place.setBottom(f.center().y() - RoomSeam); break;
+    case Board::Side::Below: place.setTop(f.center().y() + RoomSeam); break;
+    }
+    fill(place, 0.17f, 0.9f);
 }
 }

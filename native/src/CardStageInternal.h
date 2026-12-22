@@ -51,6 +51,8 @@ namespace Kadunce
 constexpr auto Revision = KADUNCE_REVISION;
 constexpr int PreviewTransitionDuration = 280;
 constexpr int ArrivalExpandDuration = 220;
+// A card taking back the room it gave a held card, once that is let go.
+constexpr int RoomCloseDuration = 140;
 // A Shuffle panel's slide in from its edge and out again.
 constexpr int PanelSlideInDuration = 320;
 constexpr int PanelSlideOutDuration = 120;

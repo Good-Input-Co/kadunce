@@ -286,6 +286,13 @@ public:
         QRectF outline;
     };
     [[nodiscard]] std::optional<PairDrop> pairDropAt(const QPointF &position) const;
+    // The card the held one would pair with makes room on that side; none
+    // named, it takes its room back. `roomGiven` is how far a card has come,
+    // as cardInRoom (SpreadPairs.h) reads it, its Stack with it.
+    void offerRoom(KWin::EffectWindow *partner, bool right);
+    [[nodiscard]] double roomGiven(const KWin::EffectWindow *window) const;
+    // The room the row has parted for the held card, where it would land.
+    [[nodiscard]] std::optional<QRectF> carryGapBox(KWin::LogicalOutput *output) const;
     // §6: a card carried over a pair's entry joins the half under the hand.
     // partPairUnderHand parts that pair and names the half; any other entry
     // is itself.
@@ -1150,6 +1157,15 @@ private:
         bool animating = false;
     };
     Carry m_carry;
+    // Room given to a held card, by the card giving it. After the carry each
+    // closes from where it stood as `m_roomsClosing` began.
+    struct RoomGiven {
+        QPointer<KWin::EffectWindow> card;
+        double given = 0.0;
+        double wanted = 0.0;
+    };
+    QList<RoomGiven> m_rooms;
+    QElapsedTimer m_roomsClosing;
     // Spread opening under three fingers, and let go short of halfway, its
     // way back to the Active card from `m_openReturnFrom`.
     std::optional<double> m_openProgress;

@@ -495,7 +495,9 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         if (next.fills || (frame == next.frame && QRectF(window->window()->moveResizeGeometry()) == next.frame)) continue;
         // While the view slides, only a window coming out of its park is
         // moved; the rest are moved once it stops.
-        const bool wasParked = frame.left() >= display.right() + 1000.0;
+        const auto screens = KWin::effects->screens();
+        const bool wasParked = std::none_of(screens.cbegin(), screens.cend(), [&](const KWin::LogicalOutput *other) {
+            return other && QRectF(other->geometry()).adjusted(-1000, -1000, 1000, 1000).intersects(frame); });
         if (!geometryNow && !(wasParked && next.tier != Board::Tier::Parked)) continue;
         QPointer<KWin::Window> client = window->window();
         const auto valid = [&] {

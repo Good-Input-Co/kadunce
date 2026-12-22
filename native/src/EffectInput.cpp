@@ -556,6 +556,7 @@ void Effect::updateCardGrab(const QPointF &position)
     m_linePreview.reset();
     m_lineDestination.reset(); m_lineDestinationWindow.clear();
     m_lineCardEntryOutput.clear();
+    m_cardStage->offerRoom(nullptr, false);
     // The place named over a pane before, so a hand resting on a boundary
     // keeps it. A window carried by its title bar keeps the map as its own.
     const QPointer<KWin::EffectWindow> placePaneBefore = m_carryPlacePane;
@@ -649,6 +650,7 @@ void Effect::updateCardGrab(const QPointF &position)
                     BentoSidePlacement{third->right, false}, third->partner);
                 if (m_lineDestination) {
                     m_linePreview = KWin::RectF(third->outline);
+                    m_cardStage->offerRoom(third->partner, third->right);
                     m_lineDestinationWindow = held;
                     m_lineDestinationContact = position;
                 }

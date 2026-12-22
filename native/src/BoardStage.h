@@ -283,6 +283,25 @@ private:
         double ratio = 1.0;
     };
     QHash<const KWin::EffectWindow *, Name> m_names;
+    // A card makes room at the side a window in hand would take, and takes
+    // it back as the hand leaves; a corner passed can have two at once.
+    struct Room {
+        QPointer<KWin::EffectWindow> card;
+        Board::Side side = Board::Side::Right;
+        bool wanted = true;
+        double from = 0.0;
+        QElapsedTimer since;
+        [[nodiscard]] double given() const;
+    };
+    QList<Room> m_rooms;
+    void aimRooms(const QString &output, const DesktopStageController::BoardAim &aim);
+    // Of a card drawn at `box`: how far its picture moves off the room, and
+    // what is left of it to see. Nothing for one that gives none.
+    struct InRoom {
+        QPointF shift;
+        QRectF seen;
+    };
+    [[nodiscard]] std::optional<InRoom> inRoom(const KWin::EffectWindow *window, const QRectF &box) const;
     std::unique_ptr<BoardCarry> m_carry;
 };
 }

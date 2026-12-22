@@ -562,6 +562,9 @@ QString Effect::workspaceContext() const
                 const auto pose = cards->stackPoseForWindow(window, rect.width());
                 rect.translate(qRound(pose.x), qRound(pose.y));
                 application.insert(QStringLiteral("spreadRect"), geometryContext(rect));
+                // How much of its place it gives a held card, and which side.
+                if (const double room = cards->roomGiven(window); room != 0.0)
+                    application.insert(QStringLiteral("spreadRoom"), room);
             }
         }
         applications.append(application);

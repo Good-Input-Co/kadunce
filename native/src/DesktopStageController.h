@@ -986,6 +986,7 @@ public:
     [[nodiscard]] BoardAim boardAim(const QString &key, KWin::EffectWindow *carried, QPointF at,
                                     const BoardAim &previous) const;
     bool boardDrop(const QString &key, KWin::EffectWindow *carried, const BoardAim &aim);
+    [[nodiscard]] KWin::EffectWindow *boardWindow(const QString &key, Board::WindowId id) const;
     // On screen, every Board card of the display but `except`.
     [[nodiscard]] QList<QRectF> boardCards(const QString &key, const KWin::EffectWindow *except) const;
 private:
