@@ -23,6 +23,9 @@ if [[ ${KADUNCE_SIDE_TABLET:-0} == 1 ]]; then
     kad showActive
     sleep .3
 fi
+# The window's own height at the edge picks its share as it first joins; from
+# then on the pair keeps its split, whichever side and height the pane goes to.
+own=
 for kind in pointer touch; do
 for target in '5 180' '1275 600' '1275 180' '5 600'; do
     home=$(probe windowGeometry "$main")
@@ -37,7 +40,8 @@ for target in '5 180' '1275 600' '1275 180' '5 600'; do
     state=$(kad nativeCarryState)
     jq -e '.carrying and .destinationPreview' <<<"$state"
     expected=$(jq -c '.destinationRect' <<<"$state")
-    if [[ $ty == 180 ]]; then jq -e '.width > 700' <<<"$expected"; else jq -e '.width < 600' <<<"$expected"; fi
+    if [[ -z $own ]]; then jq -e '.width > 700' <<<"$expected"; own=$(jq '.width' <<<"$expected"); fi
+    jq -e --argjson own "$own" '(.width - $own) | fabs <= 1' <<<"$expected"
     if [[ $tx == 5 ]]; then jq -e '.x < 30' <<<"$expected"; else jq -e '.x > 350' <<<"$expected"; fi
     if [[ $kind == pointer ]]; then probe contactButton false; else probe up 61; fi
     sleep .55
@@ -45,7 +49,7 @@ for target in '5 180' '1275 600' '1275 180' '5 600'; do
     kad nativeCarryState | jq -e '(.carrying|not) and (.inputBusy|not)'
 done
 done
-echo 'PASS: ordinary entry and repeated Bento side/share snaps match preview for mouse and touch'
+echo 'PASS: ordinary entry picks its share, and the pair keeps that split on either side, as previewed, for mouse and touch'
 for kind in pointer touch; do
     before=$(probe windowGeometry "$main")
     neighbor=$(probe windowGeometry "$other")
@@ -92,7 +96,7 @@ sleep .6
 probe windowGeometry "$main" | jq -e '.width > 1200'
 probe minimizeWindow "$other" false
 sleep .6
-probe windowGeometry "$main" | jq -e '.width < 600 and .x < 30'
+probe windowGeometry "$main" | jq -e --argjson own "$own" '((.width - $own) | fabs) <= 1 and .x < 30'
 echo 'PASS: single card fills and restores requested side/share when companion returns'
 if [[ ${KADUNCE_SIDE_TABLET:-0} != 1 ]]; then
     # This launch asks for more width than the larger pane of any two-pane shape
