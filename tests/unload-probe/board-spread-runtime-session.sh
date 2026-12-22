@@ -140,6 +140,11 @@ kad showCardLine >/dev/null; sleep .8
 check "Spread opens beside a popup" is "$(spread)" true
 client closePopup; sleep .8
 check "and stays as the popup closes" is "$(spread)" true
+client keyedPopup Virtual-1; sleep .8
+other=$(state | jq -r --arg w "$used" '[.[] | select(.window != $w)] | last | .id')
+client closePopup; sleep .15; probe activateWindowId "$other" >/dev/null; sleep .8
+check "a window called just after a popup closes is the one in use" is "$(state | jq -r '.[] | select(.active) | .id') $(spread)" "$other false"
+key $S $META
 probe activateWindowId "$(state | jq -r '[.[] | select(.active | not)] | first | .id')" >/dev/null; sleep .8
 check "a window called still closes it" is "$(spread)" false
 key $S $META

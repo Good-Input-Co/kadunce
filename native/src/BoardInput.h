@@ -5,6 +5,7 @@
 
 #include <input.h>
 #include <input_event.h>
+#include <pointer_input.h>
 
 #include <QPointF>
 
@@ -144,7 +145,7 @@ public:
     // next, and a button still held is let go to nobody.
     void carryOver()
     {
-        if (ownPress && !m_touch) spread.swallow();
+        if (ownPress && KWin::input()->pointer()->areButtonsPressed()) spread.swallow();
         carrying = ownPress = m_touch = false;
     }
     bool pinchGestureBegin(KWin::PointerPinchGestureBeginEvent *) override { return spread.pinchBegin(); }
@@ -157,7 +158,7 @@ public:
         if (event->state == KWin::KeyboardKeyState::Pressed) {
             // The button still held is let go to nobody.
             const bool own = finish(false);
-            if (own) spread.swallow();
+            if (own && KWin::input()->pointer()->areButtonsPressed()) spread.swallow();
         }
         return true;
     }

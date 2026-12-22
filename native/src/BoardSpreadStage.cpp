@@ -70,23 +70,25 @@ bool BoardStage::isPopup(const KWin::EffectWindow *window)
 
 bool BoardStage::handedBack(KWin::EffectWindow *window)
 {
-    if (isPopup(window)) {
-        m_popup = window;
-        m_popupHadKeys = true;
-    }
+    // Only the window next after the popup can be KWin's own choice.
+    const bool popupHadKeys = std::exchange(m_popupHadKeys, isPopup(window));
+    if (m_popupHadKeys) m_popup = window;
     if (!m_effect->isApplicationWindow(window)) return false;
     // A window called from a popup, as from a list of the dock's, comes while
     // that is still there. Once it has gone, KWin gives the keys to a window
     // of its own choosing, and nobody called that one.
-    const bool popupGone = std::exchange(m_popupHadKeys, false)
+    const bool popupGone = popupHadKeys
         && (!m_popup || m_popup->isDeleted() || !m_popup->window() || !m_popup->window()->isShown());
     const QPointer<KWin::EffectWindow> before = m_lastUsed;
     if (window == before) return true;
     if (popupGone && before && !before->isDeleted() && !before->isMinimized() && before->isOnCurrentDesktop()
         && spreadOpenOn(window->screen())) {
-        // The window in use stays the one it was as the popup opened.
-        QTimer::singleShot(0, this, [before] {
-            if (before && !before->isDeleted() && !before->isMinimized()) KWin::effects->activateWindow(before);
+        // The window in use stays the one it was as the popup opened, unless
+        // a person has called another by then or left Spread.
+        QTimer::singleShot(0, this, [this, before, chosen = QPointer<KWin::EffectWindow>(window)] {
+            if (before && !before->isDeleted() && !before->isMinimized() && chosen
+                && KWin::effects->activeWindow() == chosen && spreadOpenOn(chosen->screen()))
+                KWin::effects->activateWindow(before);
         });
         return true;
     }
