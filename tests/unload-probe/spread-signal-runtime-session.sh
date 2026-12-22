@@ -18,19 +18,7 @@ check() {
     if "$@" >/dev/null 2>&1; then echo "ok: $name"; else echo "FAIL: spread signal: $name" >&2; failures=$((failures + 1)); fi
 }
 is() { test "$1" = "$2"; }
-# Counts the context signals sent while "$@" runs and for a short while after.
-signals_during() {
-    local log; log=$(mktemp)
-    dbus-monitor --session "type='signal',interface='co.goodinput.Kadunce',member='workspaceContextChanged'" >"$log" 2>/dev/null &
-    local monitor=$!
-    sleep .3
-    : >"$log"
-    "$@"
-    sleep .25
-    kill "$monitor" 2>/dev/null; wait "$monitor" 2>/dev/null
-    grep -c 'member=workspaceContextChanged' "$log"
-    rm -f "$log"
-}
+source "$(dirname "${BASH_SOURCE[0]}")/context-signals.bash"
 escape() { probe key 1 0; }
 tap() { probe down 91 "$1" "$2"; sleep .05; probe up 91; }
 for attempt in {1..40}; do
