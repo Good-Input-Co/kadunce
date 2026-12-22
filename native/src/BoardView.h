@@ -15,7 +15,7 @@ namespace Kadunce::Board
 // Which part of a Board its display shows. A Board wider than its display is
 // seen one screenful at a time, and the view moves along it; the windows never
 // move for it. The view only ever rests where it shows whole columns, or at the
-// Board's start or end.
+// Board's start or end. Where every view is whole (BoardBooks.h), only on one.
 class View
 {
 public:
@@ -140,6 +140,11 @@ public:
         const auto all = layout.rects();
         const double left = layout.area().left();
         QList<double> out{0.0, furthest(layout)};
+        if (const Books *books = layout.books()) {
+            for (qsizetype view = 1; view + 1 < books->views().size(); ++view) out.append(double(view) * layout.area().width());
+            std::sort(out.begin(), out.end());
+            return out;
+        }
         for (NodeId column : layout.columns()) out.append(all.value(column).left() - left);
         for (double &at : out) at = clamped(layout, at);
         std::sort(out.begin(), out.end());
