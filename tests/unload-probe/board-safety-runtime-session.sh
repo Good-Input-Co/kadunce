@@ -102,6 +102,27 @@ check "a finger on the rail holds the Board where it is" is "$(board rail Virtua
 board slideTo Virtual-1 200 true >/dev/null; sleep .8
 check "let go, it rests at a column" is "$(board rail Virtual-1 | jq '.offset as $at | any(.columns[]; .[0] == $at)')" true
 check "with the window in use on screen" is "$(state | jq '[.[] | select(.active and .tier == "live")] | length')" 1
+# A window in hand pages the Board at its edge and stays the one in use, until
+# it is put back out of view.
+e=$(idOf 'Wide E')
+probe activateWindowId "$e" >/dev/null; sleep .8
+probe serverDecorate "$e" >/dev/null; sleep .6
+was=$(board rail Virtual-1 | jq .offset)
+read -r x y < <(probe titleBarOf "$e" | jq -r '"\(.x | floor) \(.y | floor)"')
+probe pointer "$x" "$y" >/dev/null; sleep .2
+probe contactButton true >/dev/null; sleep .15
+probe contactMotion $((x - 40)) $((y + 40)) >/dev/null; sleep .15
+probe contactMotion $((mx + 200)) "$cy" >/dev/null; sleep .15
+probe contactMotion $((mx + 8)) "$cy" >/dev/null; sleep 1.1
+check "carried to the edge, a window pages the Board" test "$(board rail Virtual-1 | jq .offset)" -lt "$was"
+check "and stays the one in use, on top" is "$(of "$e" .active) $(probe windowFacts | jq -r '[.[] | select(.class == "unload-client")] | last.caption')" "true Wide E"
+probe contactMotion $((mx + 300)) "$cy" >/dev/null; sleep .2
+probe key 1 0 >/dev/null; sleep .1
+probe contactButton false >/dev/null; sleep 1
+echo "arrived put back $(state)"
+check "put back out of view, a window in view is in use" is "$(state | jq '[.[] | select(.active and .tier == "live")] | length')" 1
+probe activateWindowId "$e" >/dev/null; sleep .8
+
 last=$(($(board rail Virtual-1 | jq '.columns | length') - 1))
 board goTo Virtual-1 "$last" >/dev/null; sleep .8
 check "a piece chosen brings its window into use, whole" is "$(state | jq --argjson x $((mx + mw / 2)) '[.[] | select(.active and .tier == "live" and .drawn[0] + .drawn[2] / 2 > $x)] | length')" 1

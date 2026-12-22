@@ -807,6 +807,9 @@ public:
     [[nodiscard]] QString boardRailState(const QString &key) const;
     bool boardSlideTo(const QString &key, double offset, bool rest);
     bool boardGoToColumn(const QString &key, int column);
+    // A window carried and let go where nothing takes it glides back to its
+    // place; when the Board was paged meanwhile, one in view is used instead.
+    void boardPutBack(const QString &key);
     // Where a window stands in a place: all of it, or its middle when the
     // window cannot be as large.
     [[nodiscard]] static QRectF boardStanding(const QRectF &place, const KWin::EffectWindow *window);

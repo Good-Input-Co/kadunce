@@ -439,7 +439,11 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         for (const auto &window : std::as_const(live))
             if (window && window->window()) KWin::workspace()->raiseWindow(window->window());
     if (board->filled && board->filled == KWin::effects->activeWindow() && board->filled->window()) KWin::workspace()->raiseWindow(board->filled->window());
-    const bool activeParked = active && !board->spread && stage->parked(active);
+    // One in hand stays in use, and over the rest, while the Board pages
+    // under it; boardPutBack sees to the focus once it is let go.
+    const bool inHand = active && stage->carries(active);
+    if (inHand && active->window()) KWin::workspace()->raiseWindow(active->window());
+    const bool activeParked = active && !inHand && !board->spread && stage->parked(active);
     KWin::EffectWindow *wanted = activate && focus && live.contains(focus) ? focus
         : activeParked ? firstLive.data() : nullptr;
     if (wanted && wanted->window()) {
@@ -476,10 +480,7 @@ bool DesktopStageController::boardPage(QPointF at, int direction)
     qInfo() << "Kadunce" << Revision << "Board on" << key << (direction > 0 ? "next" : "previous") << "screenful:"
             << (moved ? "pages from" : "stays at") << was << (moved ? "to" : "") << (moved ? board->view.offset() : was);
     if (moved && session != m_sessions.end()) {
-        // Not from a window in hand, which pages the Board at its edge.
-        const BoardStage *stage = m_host->boardStage();
-        KWin::EffectWindow *inUse = KWin::effects->activeWindow();
-        KWin::EffectWindow *next = stage && inUse && stage->carries(inUse) ? nullptr : boardTakesOver(*board);
+        KWin::EffectWindow *next = boardTakesOver(*board);
         (void)applyBoard(session.value(), next != nullptr, next, false);
     }
     return true;

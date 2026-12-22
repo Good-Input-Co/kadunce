@@ -152,7 +152,9 @@ QString DesktopStageController::boardRailState(const QString &key) const
 
 KWin::EffectWindow *DesktopStageController::boardTakesOver(const BoardOnDisplay &board) const
 {
-    const Board::WindowId inUse = m_boardIds.value(KWin::effects->activeWindow(), Board::NoWindow);
+    const KWin::EffectWindow *active = KWin::effects->activeWindow();
+    if (const BoardStage *stage = m_host->boardStage(); active && stage && stage->carries(active)) return nullptr;
+    const Board::WindowId inUse = m_boardIds.value(active, Board::NoWindow);
     const auto whole = [&](Board::WindowId id) {
         return board.view.fullyShown(board.layout, board.layout.rectOf(board.layout.placeOf(id)));
     };
@@ -169,6 +171,19 @@ KWin::EffectWindow *DesktopStageController::boardTakesOver(const BoardOnDisplay 
         next = window;
     }
     return next;
+}
+
+void DesktopStageController::boardPutBack(const QString &key)
+{
+    auto board = m_boards.find(key);
+    auto session = m_sessions.find(key);
+    if (board == m_boards.end() || session == m_sessions.end()) return;
+    if (board->spread) {
+        boardPlaceAll(key, true);
+        return;
+    }
+    KWin::EffectWindow *next = boardTakesOver(*board);
+    (void)applyBoard(session.value(), next != nullptr, next, false);
 }
 
 bool DesktopStageController::boardSlideTo(const QString &key, double offset, bool rest)

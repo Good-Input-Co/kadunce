@@ -168,7 +168,7 @@ void BoardStage::carryEnd(bool commit)
     std::unique_ptr<BoardCarry> carry = std::move(m_carry);
     m_input->carrying = false;
     carry->edge.stop();
-    if (carry->window && m_effect->m_desktopStage) {
+    if (carry->window && !carry->window->isDeleted() && m_effect->m_desktopStage) {
         // It glides from the hand to where it goes.
         if (auto held = m_drawn.find(carry->window.data()); held != m_drawn.end()) {
             held->to = carry->lifted.translated(carry->now - carry->contact);
@@ -185,12 +185,12 @@ void BoardStage::carryEnd(bool commit)
         const auto aim = m_effect->m_desktopStage->boardAim(carry->output, carry->window, carry->now, carry->aim);
         if (commit && aim.kind != DesktopStageController::BoardAim::Kind::None) {
             if (!m_effect->m_desktopStage->boardDrop(carry->output, carry->window, aim)) {
-                m_effect->m_desktopStage->boardPlaceAll(carry->output, true);
+                m_effect->m_desktopStage->boardPutBack(carry->output);
                 qInfo() << "Kadunce" << Revision << "Board carry of" << applicationIdentity(carry->window)
                         << "changed nothing";
             }
         } else {
-            m_effect->m_desktopStage->boardPlaceAll(carry->output, true);
+            m_effect->m_desktopStage->boardPutBack(carry->output);
             qInfo() << "Kadunce" << Revision << "Board puts" << applicationIdentity(carry->window) << "back where it was:"
                     << (commit ? "let go over its own place" : "Escape");
         }
