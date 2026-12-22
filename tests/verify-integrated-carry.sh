@@ -65,6 +65,7 @@ scenes=(
     sleeping-pane-runtime tablet
     spread-pair-close-runtime tablet
     spread-pair-drop-runtime tablet
+    solo-stack-halves-runtime tablet
     settle-runtime tablet
     stack-runtime tablet
     empty-spread-runtime tablet

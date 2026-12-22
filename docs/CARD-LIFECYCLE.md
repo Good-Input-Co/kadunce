@@ -206,8 +206,8 @@ pair of exactly two named windows: the carried window and a partner.
 
 - When the carried window is not the Active card, a window still on the native
   desktop, the partner is the Active card.
-- A lone card carried in Spread onto a side third of the centred lone card
-  pairs there, taking a third, under the placement outline; the middle stacks.
+- A card or gathered Stack carried in Spread onto a side third of the centred
+  card or Stack pairs there, taking a third, outlined; the middle stacks.
 - When it is the Active card, the partner is the card Active just before it,
   from either side. Failing that, it is the nearest eligible card in Spread
   order. It shows under the hand: a side pairs even halves, the middle stacks.
@@ -226,10 +226,9 @@ size intent, larger or smaller, from where the edge was touched, held near its m
 
 The partner is on the current display and workspace, a card, and awake. The
 carried window, a pane's card, a live pane and a native window never are. The
-Active card is a partner whether it stands alone or fronts a Stack; pairing
-takes a named Stack member out and leaves the rest. A partner search passes
-over every entry that fails this test, and every Stack: a card leaves a Stack
-for a layout only when you named it by using it.
+Active card is a partner whether it stands alone or fronts a Stack; a Stack
+takes its half whole (§6). A partner search passes over every entry that fails
+this test, and the carried card's own Stack.
 
 ### Standing alone
 
@@ -338,10 +337,10 @@ stays in the Stack. The Stack shows whichever member is then in front.
 
 ### In a pane
 
-On Connected a Stack fills one pane, the rest behind; stepping it or closing its
+A Stack fills one pane or half, the rest behind; stepping it or closing its
 front plays the next card in that slot, and a card called comes forward. A card
-or pane rested on a pane, or on the display's lone card, joins its Stack in
-front.
+or pane rested on a pane, on a pair's half in Spread, or on the display's lone
+card, joins its Stack in front.
 
 ### Leaving a Stack
 
@@ -351,7 +350,7 @@ front card gives way to its nearest neighbour. On Solo an Active card let go
 stays shown, the Stack waiting in Spread; on Connected the Active card and
 the Stack it left are laid out side by side, then the layout fills as `Meta+B`
 fills it. A pane's `Meta+Shift+U` puts its next card in the slot, and the
-card let go takes a pane of its own, else waits in Spread. A release that does
+card let go takes a pane of its own, else, as beside a full pair, waits in Spread. A release that does
 not complete leaves the Stack unchanged.
 
 A member given to the desktop (§7) leaves its Stack, and the rest stay one; a

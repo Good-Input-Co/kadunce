@@ -637,7 +637,10 @@ void CardStageController::advanceCarry(double seconds)
                  seconds, 0.09, 0.3);
             m_carry.sliding = false;
         } else {
-            const double speed = onTablet
+            // A pair offered under the hand holds the row until the hand
+            // leaves that card's side, so its outline stays on the card.
+            const bool offered = pairDropAt(m_cardGrabStart + m_cardGrabOffset).has_value();
+            const double speed = onTablet && !offered
                 ? carrySlideSpeed(finger, m_carry.lean, frame->screenLeft, frame->screenWidth,
                                   m_carry.scale) : 0.0;
             const double before = m_carry.position;
@@ -779,7 +782,9 @@ void CardStageController::finishCardGrab(bool commit)
         // RESTACK: a gathered Stack joins the one it rests on whole, its
         // front card as it stood in front, every card of both kept.
         const int entry = m_carry.items[std::size_t(aim.index)].entry;
-        const int destinationId = m_workspace.idAtOffset(entry - m_workspace.selectedIndex());
+        // §6: over a pair it joins the half under the hand, and that half's
+        // Stack keeps its place in the layout.
+        const int destinationId = partPairUnderHand(m_workspace.idAtOffset(entry - m_workspace.selectedIndex()));
         const int faceBefore = liveCardIndex(m_carry.faceBefore) + 1;
         if (faceBefore > 0 && m_workspace.model().sameStack(faceBefore, m_workspace.selectedId()))
             (void)m_workspace.selectCard(faceBefore);
@@ -788,7 +793,9 @@ void CardStageController::finishCardGrab(bool commit)
         outcome = stacked ? "merged" : "stayed";
     } else if (aim.kind == CarryAim::Kind::Card) {
         const int entry = m_carry.items[std::size_t(aim.index)].entry;
-        const int destinationId = m_workspace.idAtOffset(entry - m_workspace.selectedIndex());
+        // §6: over a pair it joins the half under the hand, and that half's
+        // Stack keeps its place in the layout.
+        const int destinationId = partPairUnderHand(m_workspace.idAtOffset(entry - m_workspace.selectedIndex()));
         // A pane joining a Stack leaves its own slot first; the Stack it
         // joins fills one pane, never two.
         const bool left = !(grabbed && inProjectedLayout(grabbed))

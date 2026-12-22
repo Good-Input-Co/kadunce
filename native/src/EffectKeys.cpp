@@ -1062,6 +1062,7 @@ void Effect::letPaneGo(KWin::EffectWindow *pane)
             SessionScope scope(this, m_scopedSession, key);
             const bool joined = released && !released->isDeleted()
                 && m_cardStage->liveCardIndex(released) >= 0
+                && !m_desktopStage->keepsFullPair(released->screen())
                 && m_desktopStage->admitCardToLiveBento(released,
                     [this, released] { return m_cardStage->releaseCardToLiveBento(released); });
             if (joined) {

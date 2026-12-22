@@ -12,6 +12,8 @@
 #include <KConfigGroup>
 #include <KSharedConfig>
 
+#include <algorithm>
+
 namespace Kadunce
 {
 
@@ -74,16 +76,26 @@ KWin::Rect CardStageController::pairPaneTarget(const KWin::EffectWindow *window,
 std::optional<CardStageController::PairDrop> CardStageController::pairDropAt(const QPointF &position) const
 {
     auto *tablet = m_host->tabletOutputForCardStage();
-    if (!m_cardGrabActive || !m_carry.moved || m_carry.inStack || m_carry.gathered || !tablet
+    if (!m_cardGrabActive || !m_carry.moved || m_carry.inStack || !tablet
         || m_presentation != CardPresentation::Spread || m_host->connectedForCardStage() || !pairsAsOne())
         return std::nullopt;
+    // A row the hand slides, out past where a centred card ends, offers no
+    // side: its cards only pass by. Brought back over the card, it does.
+    if (const auto frame = carryFrame(tablet); !frame || (m_carry.sliding
+            && std::abs(position.x() - frame->centreX) > frame->width * m_carry.scale / 2.0)) return std::nullopt;
     auto *held = selectedWindow();
     const int heldId = liveCardIndex(held) + 1;
-    if (heldId <= 0 || m_workspace.stackSizeForId(heldId) != 1 || inProjectedLayout(held)) return std::nullopt;
+    const auto ofLayout = [this](KWin::EffectWindow *card) {
+        const auto stack = stackFrontToBack(card);
+        return inProjectedLayout(card)
+            || std::any_of(stack.cbegin(), stack.cend(), [this](auto *member) { return inProjectedLayout(member); });
+    };
+    if (heldId <= 0 || ofLayout(held)) return std::nullopt;
     for (const auto &item : m_carry.items) {
         const int id = m_workspace.idAtOffset(item.entry - m_workspace.selectedIndex());
         auto *card = m_workspace.windows().value(id - 1).data();
-        if (!card || card == held || m_workspace.stackSizeForId(id) != 1 || card->isMinimized()) continue;
+        // A Stack is one half as a lone card is; a layout's own cards are not.
+        if (!card || card == held || m_workspace.joinedForId(id) || card->isMinimized() || ofLayout(card)) continue;
         const QRectF drawn(previewTargetForWindow(tablet, card));
         // Only the centred entry takes a pair: the row closes up under the
         // held card, so whichever entry is centred has both thirds on screen.
@@ -94,6 +106,36 @@ std::optional<CardStageController::PairDrop> CardStageController::pairDropAt(con
         return PairDrop{card, third == PairThird::Right, pairThirdRect(drawn, third)};
     }
     return std::nullopt;
+}
+
+bool CardStageController::pairHalfUnderHand(const KWin::EffectWindow *window) const
+{
+    // By the pair's still places: the half that rises would else reach further.
+    auto *tablet = m_host->tabletOutputForCardStage();
+    const int id = liveCardIndex(window) + 1;
+    const auto frame = carryFrame(tablet);
+    const int item = carryItemOf(window);
+    if (id <= 0 || !frame || item < 0) return false;
+    const double centreX = frame->centreX + (carryItemPosition(item, frame->pitch) - m_carry.position) * m_carry.scale;
+    const double width = frame->width * m_carry.scale;
+    const KWin::Rect whole(qRound(centreX - width / 2.0), 0, qRound(width), qRound(frame->height * m_carry.scale));
+    const double x = (m_cardGrabStart + m_cardGrabOffset).x();
+    const auto away = [&](int member) {
+        const QRectF pane(pairPaneTarget(m_workspace.windowForId(member), whole));
+        return std::max({pane.left() - x, x - pane.right(), 0.0});
+    };
+    const auto pair = m_workspace.stackMembersForId(id);
+    return pair.size() == 2 && away(id) <= away(pair.front() == id ? pair.back() : pair.front());
+}
+
+int CardStageController::partPairUnderHand(int entryId)
+{
+    if (!m_workspace.joinedForId(entryId)) return entryId;
+    int half = entryId;
+    for (const int member : m_workspace.stackMembersForId(entryId))
+        if (pairHalfUnderHand(m_workspace.windowForId(member))) half = member;
+    (void)m_workspace.unjoin(half);
+    return half;
 }
 
 QRectF CardStageController::pairLabelPlace(KWin::LogicalOutput *output, const KWin::EffectWindow *window,

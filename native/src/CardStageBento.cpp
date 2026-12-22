@@ -710,6 +710,20 @@ bool CardStageController::releasePairToBento(KWin::EffectWindow *carried,
                 << m_active << "guest" << m_launcherGuestActive << "presentation" << int(m_presentation);
         return false;
     }
+    // §6: a Stack fills one half, its other cards behind the one that is
+    // shown. Read before the grab ends: a card pulled out of a Stack to be
+    // carried goes alone, a gathered Stack whole.
+    QList<std::pair<QPointer<KWin::EffectWindow>, QList<KWin::EffectWindow *>>> stacks;
+    if (partner) {
+        for (KWin::EffectWindow *half : {partner, carried}) {
+            QList<KWin::EffectWindow *> behind = stackFrontToBack(half);
+            behind.removeAll(partner);
+            behind.removeAll(carried);
+            if (!behind.isEmpty()) stacks.append({half, behind});
+        }
+        // Two cards of one Stack part it: what is left waits behind the partner.
+        if (stacks.size() == 2 && stackFrontToBack(partner).contains(carried)) stacks.removeLast();
+    }
     finishCardGrab(false);
     QList<QPointer<KWin::EffectWindow>> pair;
     if (partner) pair.append(partner);
@@ -756,6 +770,8 @@ bool CardStageController::releasePairToBento(KWin::EffectWindow *carried,
     // §11, Connected: a Stack fills one pane. Two cards that are now two
     // panes wait behind neither, or Spread would join them again.
     for (const auto &window : pair) forgetFromPaneStacks(window);
+    for (const auto &[half, behind] : std::as_const(stacks)) notePaneStack(half, behind);
+    if (!stacks.isEmpty()) settlePaneStacks();
     for (const auto &window : pair) {
         if (window && !window->isDeleted()) {
             KWin::effects->setElevatedWindow(window, false);

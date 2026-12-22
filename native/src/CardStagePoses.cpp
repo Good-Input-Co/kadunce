@@ -293,7 +293,10 @@ KWin::Rect CardStageController::carryTarget(KWin::LogicalOutput *output,
         + (carryItemPosition(item, frame->pitch) - m_carry.position) * m_carry.scale;
     double scale = m_carry.scale;
     double lift = 0.0;
-    if (item == m_carry.riseIndex) {
+    // Over a pair only the half the held card would join rises.
+    const int id = liveCardIndex(window) + 1;
+    if (item == m_carry.riseIndex
+        && (!m_workspace.joinedForId(id) || pairHalfUnderHand(window))) {
         scale *= 1.0 + (CarryJoinRise - 1.0) * m_carry.rise;
         lift = 0.04 * frame->height * m_carry.scale * m_carry.rise;
     }

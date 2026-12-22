@@ -466,13 +466,11 @@ bool Effect::pairActiveCardIntoBento(KWin::LogicalOutput *output)
 {
     // CARD-LIFECYCLE.md §3 places by the gesture, and this gesture contacts no
     // edge, so the side is stated rather than read: the Active card keeps the
-    // left pane and its partner is named by walking right from it. §11,
-    // Connected: the key lays out every card there, so a Stack's front is a
-    // partner too, its Stack waiting behind the pane it takes.
+    // left pane and its partner is named by walking right from it.
     auto *active = m_cardStage->activeCardIdentity();
     if (!output || !active) return false;
     KWin::EffectWindow *partner
-        = m_cardStage->partnerForSideSnap(active, false, nullptr, connectedOutputForDesktopStage(output));
+        = m_cardStage->partnerForSideSnap(active, false);
     // The window with more to show takes the larger, left pane, whichever of
     // the two is in use: the one wider when they last stood together, else
     // the kind of app that stands wider, else the one that needs more room.
@@ -621,23 +619,9 @@ bool Effect::pairCardsIntoBento(KWin::LogicalOutput *output, KWin::EffectWindow 
     if (!reserved) return false;
     QPointer<KWin::EffectWindow> carried = active;
     QPointer<KWin::EffectWindow> named = reserved->namedPartner();
-    // Each card's Stack waits behind the pane it becomes, as a card placed
-    // alone keeps its own (placeActiveCardAlone), so no card of it is laid
-    // out as a pane of its own after.
-    const auto behindOf = [this](KWin::EffectWindow *card) {
-        QList<KWin::EffectWindow *> behind = card ? m_cardStage->stackFrontToBack(card) : QList<KWin::EffectWindow *>{};
-        behind.removeAll(card);
-        return behind;
-    };
-    const QList<KWin::EffectWindow *> activeBehind = behindOf(active);
-    const QList<KWin::EffectWindow *> partnerBehind = behindOf(named);
-    if (!m_desktopStage->activatePreparedTabletDrop(*reserved, nullptr,
-            [this, carried, named] { return m_cardStage->releasePairToBento(carried, named); }))
-        return false;
-    if (carried && !activeBehind.isEmpty()) m_cardStage->notePaneStack(carried, activeBehind);
-    if (named && !partnerBehind.isEmpty()) m_cardStage->notePaneStack(named, partnerBehind);
-    if (!activeBehind.isEmpty() || !partnerBehind.isEmpty()) m_cardStage->settlePaneStacks();
-    return true;
+    // Each card's Stack waits behind the pane it becomes (releasePairToBento).
+    return m_desktopStage->activatePreparedTabletDrop(*reserved, nullptr,
+        [this, carried, named] { return m_cardStage->releasePairToBento(carried, named); });
 }
 
 void Effect::toggleBento()
@@ -1070,13 +1054,13 @@ void Effect::pageStack(int delta)
 
 bool Effect::stepPaneStack(int delta)
 {
-    // CARD-LIFECYCLE.md §11: the focused pane's Stack steps in place. The
+    // CARD-LIFECYCLE.md §6: the focused pane's Stack steps in place. The
     // pane's slot shows the next card, and the layout keeps its shape.
     KWin::EffectWindow *pane = KWin::effects->activeWindow();
     if (!pane || !m_desktopStage->managesWindow(pane)) return false;
     SessionScope scope(this, m_scopedSession, stageKeyOf(pane));
     // Its own display's layout, Kadunce showing it as Bento or as the desktop.
-    if (pane->screen() != tabletOutput() || !connectedForCardStage()
+    if (pane->screen() != tabletOutput()
         || (m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread)) return false;
     return stepPane(pane, delta);
 }

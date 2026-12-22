@@ -1543,7 +1543,7 @@ void Effect::handleWindowClosed(KWin::EffectWindow *window)
         // so a closing pane's slot goes to the next card of its Stack. The
         // stage of the pane's display keeps it.
         SessionScope scope(this, m_scopedSession, stageKeyOf(window));
-        if (m_cardStage->presentsBento() && connectedForCardStage() && m_desktopStage->managesWindow(window)) {
+        if (m_cardStage->presentsBento() && m_desktopStage->managesWindow(window)) {
             const QList<KWin::EffectWindow *> behind = m_cardStage->paneStack(window);
             KWin::EffectWindow *next = behind.isEmpty() ? nullptr : behind.first();
             if (next && m_desktopStage->replacePaneWithCard(window, next,

@@ -210,12 +210,10 @@ public:
     // eligible card on the contacted side of the carried card in Spread order. Read-only — a prepared carry embeds the workspace
     // revision, so naming a partner must not move selection or the pair side.
     // With `why`, the same walk says in words how it named the partner, or
-    // why it named none, for the journal. With `wholeStacks`, as Meta+B on a
-    // display sized Connected lays out every card there, a Stack's front is a
-    // partner too, and its Stack goes with it.
+    // why it named none, for the journal. A Stack's front is a partner, and
+    // its Stack goes with it (§6).
     [[nodiscard]] KWin::EffectWindow *partnerForSideSnap(
-        const KWin::EffectWindow *carried, bool leftEdge, QString *why = nullptr,
-        bool wholeStacks = false) const;
+        const KWin::EffectWindow *carried, bool leftEdge, QString *why = nullptr) const;
     // Why a title-bar drag of this window cannot be carried as the Active
     // card, in words for the journal; empty when it can.
     [[nodiscard]] QString nativeCarryRefusal(KWin::EffectWindow *window) const;
@@ -288,6 +286,11 @@ public:
         QRectF outline;
     };
     [[nodiscard]] std::optional<PairDrop> pairDropAt(const QPointF &position) const;
+    // §6: a card carried over a pair's entry joins the half under the hand.
+    // partPairUnderHand parts that pair and names the half; any other entry
+    // is itself.
+    int partPairUnderHand(int entryId);
+    [[nodiscard]] bool pairHalfUnderHand(const KWin::EffectWindow *window) const;
     void closePairAgain(KWin::EffectWindow *held, KWin::EffectWindow *partner, bool heldLeft);
     // A joined pair's name stands under the whole pair.
     [[nodiscard]] QRectF pairLabelPlace(KWin::LogicalOutput *output, const KWin::EffectWindow *window,

@@ -343,7 +343,8 @@ void Effect::quietCardGap(const QPointF &position)
                     }
             // The dock, the keys and Search beside the Active card keep their
             // own pointer.
-            if (!panel && !inputPanelContainsForInput(position)
+            if (board) place.activeSide = board->side;
+            else if (!panel && !inputPanelContainsForInput(position)
                 && !(launcherGuestActiveForInput() && launcherGuestContainsForInput(position)))
                 // Beside a Solo layout the margin pages as beside the Active
                 // card, so it shows the same page tab.
@@ -588,7 +589,7 @@ void Effect::updateCardGrab(const QPointF &position)
     for (auto *output : KWin::effects->screens()) {
         if (!QRectF(output->geometry()).contains(position)) continue;
         const bool wholeStack = m_cardStage->heldWholeStack();
-        if (wholeStack && (m_cardStage->canOwnCards(output) || !isCardDisplay(output) || !m_scopedSession)) break;
+        if (wholeStack && !m_cardStage->canOwnCards(output) && (!isCardDisplay(output) || !m_scopedSession)) break;
         const auto edge = carryEdgeAt(output, position);
         std::optional<BentoSidePlacement> side;
         // §11: over another display, away from its edges, the card in hand is
@@ -619,6 +620,23 @@ void Effect::updateCardGrab(const QPointF &position)
             }
             KWin::effects->addRepaintFull();
         }
+        // §5: over the left or right third of the centred entry, a card or a
+        // gathered Stack pairs with it on that side, taking a third.
+        if (m_cardStage->canOwnCards(output) && !edge) {
+            if (const auto third = m_cardStage->pairDropAt(position)) {
+                m_lineDestination = m_desktopStage->prepareCardDrop(held, output,
+                    KWin::RectF(QRectF(m_cardStage->cardGrabTarget()).translated(m_cardStage->cardGrabOffset())),
+                    DesktopStageController::CardDropIntent::ActivateBento,
+                    BentoSidePlacement{third->right, false}, third->partner);
+                if (m_lineDestination) {
+                    m_linePreview = KWin::RectF(third->outline);
+                    m_lineDestinationWindow = held;
+                    m_lineDestinationContact = position;
+                }
+                break;
+            }
+        }
+        if (wholeStack && m_cardStage->canOwnCards(output)) break;
         // Over a display holding cards and no layout, a gathered Stack will
         // stand there as that display's Active card (moveCardToDisplay): that
         // place shows.
@@ -637,22 +655,6 @@ void Effect::updateCardGrab(const QPointF &position)
         // Spread's side edges only move the row under the card: Bento comes
         // from the Active card (CARD-LIFECYCLE.md §3). The top edge still
         // makes the carried card Active (§10).
-        // §5: over the left or right third of a lone card in the row, a lone
-        // card pairs with it on that side, taking a third as an edge snap does.
-        if (m_cardStage->canOwnCards(output) && !edge) {
-            if (const auto third = m_cardStage->pairDropAt(position)) {
-                m_lineDestination = m_desktopStage->prepareCardDrop(held, output,
-                    KWin::RectF(QRectF(m_cardStage->cardGrabTarget()).translated(m_cardStage->cardGrabOffset())),
-                    DesktopStageController::CardDropIntent::ActivateBento,
-                    BentoSidePlacement{third->right, false}, third->partner);
-                if (m_lineDestination) {
-                    m_linePreview = KWin::RectF(third->outline);
-                    m_lineDestinationWindow = held;
-                    m_lineDestinationContact = position;
-                }
-                break;
-            }
-        }
         if (m_cardStage->canOwnCards(output) && edge != CarryEdge::Top) continue;
         const KWin::RectF geometry(QRectF(m_cardStage->cardGrabTarget())
             .translated(m_cardStage->cardGrabOffset()));
@@ -760,8 +762,10 @@ bool Effect::finishCardGrabOnOutput(const QPointF &position)
         // following in the same transfer (§11, admitCardToDesktopStage);
         // anywhere else it goes back.
         KWin::LogicalOutput *there = KWin::effects->screenAt(position.toPoint());
-        if (there && QRectF(there->geometry()).contains(position) && there == tabletOutput()) return false;
-        if (there && m_lineCardEntryOutput == there) {
+        if (there && QRectF(there->geometry()).contains(position) && there == tabletOutput()) {
+            // Or beside the centred entry, as its other half (§5).
+            if (!m_lineDestination) return false;
+        } else if (there && m_lineCardEntryOutput == there) {
             // A display with no layout: the Stack moves there whole in one
             // transfer and stands as its Active card, in front.
             QPointer<KWin::EffectWindow> face = selectedWindow();
@@ -770,15 +774,16 @@ bool Effect::finishCardGrabOnOutput(const QPointF &position)
             qInfo() << "Kadunce" << Revision << (moved ? "moved" : "could not move") << "the gathered Stack of"
                     << logNameOf(face) << "to" << there->name();
             return true;
-        }
-        // Into a layout there it takes a lone card's way, its Stack following
-        // (admitCardToDesktopStage); anywhere else it goes back.
-        if (!there || !QRectF(there->geometry()).contains(position) || !isCardDisplay(there) || !m_lineDestination) {
+        } else if (!there || !QRectF(there->geometry()).contains(position) || !isCardDisplay(there)
+                   || !m_lineDestination) {
             finishCardGrab(false);
             return true;
+        } else {
+            // Into a layout there it takes a lone card's way, its Stack
+            // following (admitCardToDesktopStage).
+            qInfo() << "Kadunce" << Revision << "lets the gathered Stack of" << logNameOf(selectedWindow())
+                    << "go into the layout on" << there->name();
         }
-        qInfo() << "Kadunce" << Revision << "lets the gathered Stack of" << logNameOf(selectedWindow())
-                << "go into the layout on" << there->name();
     }
     if (m_lineCardEntryOutput) {
         // §10: nothing distinct to pair with, so the carried card becomes the

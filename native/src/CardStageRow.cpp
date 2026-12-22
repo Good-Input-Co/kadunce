@@ -655,7 +655,7 @@ bool CardStageController::handProjectedPaneTo(KWin::EffectWindow *pane, KWin::Ef
     KWin::effects->setElevatedWindow(pane, false);
     m_host->retireBentoProjectionForCardStage({pane});
     // §3: the card stands in the Active card's place, as every card does.
-    if (!pane->isMinimized()) settleCardsInActivePlace({pane});
+    if (!pane->isDeleted() && pane->window() && !pane->isMinimized()) settleCardsInActivePlace({pane});
     ++m_restoreGeneration;
     qInfo() << "Kadunce" << Revision << "handed the pane of" << logNameOf(pane)
             << "to" << logNameOf(card);

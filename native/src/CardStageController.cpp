@@ -293,7 +293,7 @@ bool CardStageController::isEligiblePartner(const KWin::EffectWindow *window) co
 }
 
 KWin::EffectWindow *CardStageController::partnerForSideSnap(
-    const KWin::EffectWindow *carried, bool leftEdge, QString *why, bool wholeStacks) const
+    const KWin::EffectWindow *carried, bool leftEdge, QString *why) const
 {
     const auto say = [why](const QString &text) { if (why) *why = text; };
     const auto app = [](const KWin::EffectWindow *window) {
@@ -322,11 +322,11 @@ KWin::EffectWindow *CardStageController::partnerForSideSnap(
     }
     // §3: the Active card was carried, so the partner is the card used just
     // before it, whichever edge was contacted.
-    // §4: a stacked card, or one waiting behind a pane, reaches Bento only
-    // with its Stack, never pulled out of it as a partner.
+    // §6: a card in a Stack brings its Stack behind its half, so one of the
+    // carried card's own Stack, or one waiting behind a pane, is no partner.
     if (m_usedActive == carried && m_usedBefore && m_usedBefore != carried
         && isEligiblePartner(m_usedBefore) && !paneHolding(m_usedBefore)
-        && stackFrontToBack(m_usedBefore).isEmpty()) {
+        && !stackFrontToBack(m_usedBefore).contains(carried)) {
         say(QStringLiteral("%1, the card used before the Active card").arg(app(m_usedBefore)));
         return m_usedBefore;
     }
@@ -343,13 +343,8 @@ KWin::EffectWindow *CardStageController::partnerForSideSnap(
     for (int step = 1; step < m_workspace.count(); ++step) {
         const int face = m_workspace.faceAtStepsFrom(carriedId, direction * step);
         if (face <= 0 || face == carriedId) break;
-        // §4: a search passes over every ordinary stack, so no walk breaks a
-        // composed group. A stacked card reaches Bento only as the Active card.
+        // A Stack answers with its front card, the rest of it behind that half.
         auto *candidate = m_workspace.windowForId(face).data();
-        if (m_workspace.stackSizeForId(face) > 1 && !wholeStacks) {
-            passed.append(QStringLiteral("a Stack fronted by %1").arg(app(candidate)));
-            continue;
-        }
         if (candidate && candidate != carried && isEligiblePartner(candidate) && !paneHolding(candidate)) {
             say(before + QStringLiteral("%1, the nearest card to the %2 of the Active card in Spread order%3")
                 .arg(app(candidate), side,
@@ -1484,6 +1479,9 @@ void CardStageController::handleWindowClosed(KWin::EffectWindow *window)
     if (closedActive) {
         m_activeRestore = ActiveRestoreSnapshot{};
     }
+    // §6: a pane's card closed at the front of its Stack leaves the pane to the next.
+    if (const auto stack = stackFrontToBack(window); inProjectedLayout(window) && stack.size() > 1)
+        (void)handProjectedPaneTo(window, stack.first() == window ? stack.at(1) : stack.first());
     forgetManagedRestore(window);
     const bool fromPair = m_workspace.joinedForId(closedIndex + 1);
     const bool removed = m_workspace.removeAt(closedIndex);
