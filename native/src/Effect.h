@@ -1008,6 +1008,7 @@ private:
         teachNaturalWidth(window, output, share);
     }
     [[nodiscard]] QString naturalAppOf(const KWin::EffectWindow *window) const;
+    [[nodiscard]] AppKind appKindOf(const KWin::EffectWindow *window) const;
     // The wheel set this window's width, a share of `output`'s work area:
     // its application stands that wide there from now on.
     void teachNaturalWidth(const KWin::EffectWindow *window, const KWin::LogicalOutput *output,
@@ -1139,8 +1140,7 @@ private:
     void showHeldPointer(HeldPointer held, bool wasHeld);
     [[nodiscard]] bool inCardGap(const QPointF &position) const;
     void touchBeganForInput() override;
-    // A terminal's field is enabled for as long as it has the focus and never
-    // asks for the keys again, so a tap in it asks on its behalf.
+    // A terminal's field never asks for the keys again, so a tap in it asks.
     void tapEndedForInput(const KWin::Window *window) override;
     void raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touchEvents); QElapsedTimer m_textAskedSince; QMetaObject::Connection m_textAskWatch; // a field asking for the text: EffectKeys.cpp
     bool m_gapHeld = false;
