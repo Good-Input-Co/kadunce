@@ -102,8 +102,8 @@ check "a finger on the rail holds the Board where it is" is "$(board rail Virtua
 board slideTo Virtual-1 200 true >/dev/null; sleep .8
 check "let go, it rests at a column" is "$(board rail Virtual-1 | jq '.offset as $at | any(.columns[]; .[0] == $at)')" true
 check "with the window in use on screen" is "$(state | jq '[.[] | select(.active and .tier == "live")] | length')" 1
-# A window in hand pages the Board at its edge and stays the one in use, until
-# it is put back out of view.
+# A window in hand pages the Board at its edge and stays the one in use, and
+# Escape takes the Board back to where it was taken up.
 e=$(idOf 'Wide E')
 probe activateWindowId "$e" >/dev/null; sleep .8
 probe serverDecorate "$e" >/dev/null; sleep .6
@@ -119,9 +119,8 @@ check "and stays the one in use, on top" is "$(of "$e" .active) $(probe windowFa
 probe contactMotion $((mx + 300)) "$cy" >/dev/null; sleep .2
 probe key 1 0 >/dev/null; sleep .1
 probe contactButton false >/dev/null; sleep 1
-echo "arrived put back $(state)"
-check "put back out of view, a window in view is in use" is "$(state | jq '[.[] | select(.active and .tier == "live")] | length')" 1
-probe activateWindowId "$e" >/dev/null; sleep .8
+check "Escape takes the Board back to where it was taken up" is "$(board rail Virtual-1 | jq .offset)" "$was"
+check "with the window whole and in use" is "$(of "$e" '[.active, .tier, .drawn == .frame]')" '[true,"live",true]'
 
 last=$(($(board rail Virtual-1 | jq '.columns | length') - 1))
 board goTo Virtual-1 "$last" >/dev/null; sleep .8

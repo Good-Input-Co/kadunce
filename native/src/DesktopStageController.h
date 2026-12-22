@@ -808,8 +808,10 @@ public:
     bool boardSlideTo(const QString &key, double offset, bool rest);
     bool boardGoToColumn(const QString &key, int column);
     // A window carried and let go where nothing takes it glides back to its
-    // place; when the Board was paged meanwhile, one in view is used instead.
-    void boardPutBack(const QString &key);
+    // place, still in use. The Board goes back to `offset`, where the carry
+    // began, when it is cancelled or that place is no longer whole in view.
+    void boardPutBack(const QString &key, KWin::EffectWindow *carried, double offset, bool cancelled);
+    [[nodiscard]] double boardOffset(const QString &key) const;
     // Where a window stands in a place: all of it, or its middle when the
     // window cannot be as large.
     [[nodiscard]] static QRectF boardStanding(const QRectF &place, const KWin::EffectWindow *window);

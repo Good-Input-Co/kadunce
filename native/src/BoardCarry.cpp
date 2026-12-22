@@ -71,6 +71,7 @@ void BoardStage::startCarry(KWin::EffectWindow *window, QPointF at)
     m_carry = std::make_unique<BoardCarry>();
     m_carry->window = window;
     m_carry->output = found->output;
+    m_carry->offset = m_effect->m_desktopStage->boardOffset(found->output);
     m_carry->lifted = drawnNow(*found);
     m_carry->contact = m_carry->now = at;
     m_carry->edge.setSingleShot(true);
@@ -185,12 +186,12 @@ void BoardStage::carryEnd(bool commit)
         const auto aim = m_effect->m_desktopStage->boardAim(carry->output, carry->window, carry->now, carry->aim);
         if (commit && aim.kind != DesktopStageController::BoardAim::Kind::None) {
             if (!m_effect->m_desktopStage->boardDrop(carry->output, carry->window, aim)) {
-                m_effect->m_desktopStage->boardPutBack(carry->output);
+                m_effect->m_desktopStage->boardPutBack(carry->output, carry->window, carry->offset, !commit);
                 qInfo() << "Kadunce" << Revision << "Board carry of" << applicationIdentity(carry->window)
                         << "changed nothing";
             }
         } else {
-            m_effect->m_desktopStage->boardPutBack(carry->output);
+            m_effect->m_desktopStage->boardPutBack(carry->output, carry->window, carry->offset, !commit);
             qInfo() << "Kadunce" << Revision << "Board puts" << applicationIdentity(carry->window) << "back where it was:"
                     << (commit ? "let go over its own place" : "Escape");
         }

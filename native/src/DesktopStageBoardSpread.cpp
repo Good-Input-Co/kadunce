@@ -173,17 +173,35 @@ KWin::EffectWindow *DesktopStageController::boardTakesOver(const BoardOnDisplay 
     return next;
 }
 
-void DesktopStageController::boardPutBack(const QString &key)
+void DesktopStageController::boardPutBack(const QString &key, KWin::EffectWindow *carried, double offset, bool cancelled)
 {
     auto board = m_boards.find(key);
     auto session = m_sessions.find(key);
-    if (board == m_boards.end() || session == m_sessions.end()) return;
-    if (board->spread) {
+    if (board == m_boards.end() || session == m_sessions.end() || board->spread || board->filled) {
         boardPlaceAll(key, true);
         return;
     }
-    KWin::EffectWindow *next = boardTakesOver(*board);
-    (void)applyBoard(session.value(), next != nullptr, next, false);
+    const Board::NodeId place = board->layout.placeOf(m_boardIds.value(carried, Board::NoWindow));
+    // Another window used meanwhile, one that arrived say, keeps the view.
+    if (carried != KWin::effects->activeWindow() || place == Board::NoNode) {
+        KWin::EffectWindow *next = boardTakesOver(*board);
+        (void)applyBoard(session.value(), next != nullptr, next, false);
+        return;
+    }
+    if (cancelled || !board->view.fullyShown(board->layout, board->layout.rectOf(place))) {
+        const double was = board->view.offset();
+        board->view.setOffset(board->layout, offset);
+        (void)board->view.reveal(board->layout, board->layout.rectOf(place));
+        if (board->view.offset() != was)
+            qInfo() << "Kadunce" << Revision << "Board on" << key << "goes back to where the carry began, offset" << board->view.offset();
+    }
+    (void)applyBoard(session.value(), true, carried, false);
+}
+
+double DesktopStageController::boardOffset(const QString &key) const
+{
+    const auto board = m_boards.constFind(key);
+    return board == m_boards.cend() ? 0.0 : board->view.offset();
 }
 
 bool DesktopStageController::boardSlideTo(const QString &key, double offset, bool rest)

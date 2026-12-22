@@ -16,6 +16,8 @@ namespace Kadunce
 struct BoardCarry {
     QPointer<KWin::EffectWindow> window;
     QString output;
+    // Where the view stood when it was taken up.
+    double offset = 0.0;
     QPointF contact;
     QPointF now;
     // Where it was drawn when taken up; it follows the hand from there.
