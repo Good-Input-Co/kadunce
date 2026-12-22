@@ -291,9 +291,9 @@ bool BoardStage::inPlace(const Drawn &drawn, const QRectF &frame) const
     if (standsAt(frame, drawn.to)) return true;
     // One that keeps a smaller size of its own is drawn as it is, sharp and
     // where it takes its clicks, not stretched over its place.
-    return !drawn.spread && !drawn.resizing
-        && standsAt(frame, QRectF(drawn.to.topLeft(), frame.size())) && frame.width() <= drawn.to.width() + 1.5
-        && frame.height() <= drawn.to.height() + 1.5;
+    // KWin may leave it anywhere in that place, as one sized in steps.
+    return !drawn.spread && !drawn.resizing && !frame.isEmpty()
+        && drawn.to.adjusted(-1.5, -1.5, 1.5, 1.5).contains(frame);
 }
 
 int BoardStage::travelFor(double distance, double screen)
@@ -690,7 +690,7 @@ QString BoardStage::boardState() const
     for (const Drawn &drawn : m_drawn) {
         if (!drawn.window) continue;
         const QRectF frame(drawn.window->frameGeometry());
-        const QRectF now = drawnNow(drawn);
+        const QRectF now = inPlace(drawn, frame) ? frame : drawnNow(drawn);
         // What is left of it to see while it makes room.
         const auto room = inRoom(drawn.window, now);
         const QRectF seen = room ? room->seen : now;
