@@ -120,18 +120,19 @@ bool DesktopStageController::boardJoin(BoardOnDisplay &board, Board::WindowId id
     return true;
 }
 
-bool DesktopStageController::boardStacksOn(const QString &key, const KWin::EffectWindow *window, Board::WindowId onto) const
+bool DesktopStageController::boardStacksOn(const QString &key, const KWin::EffectWindow *window, Board::WindowId onto,
+                                           QSizeF need) const
 {
     // Whether the place there would give each of the Stack's apps its size.
     const auto board = m_boards.constFind(key);
-    if (board == m_boards.cend() || !window || !board->layout.contains(onto)) return false;
+    if (board == m_boards.cend() || !board->layout.contains(onto)) return false;
     const Board::WindowId own = m_boardIds.value(window, Board::NoWindow);
     if (own == onto) return false;
     Board::Layout joined = board->layout;
     joined.remove(own);
     const bool fitted = joined.hasRoom(onto);
     const Board::WindowId as = own != Board::NoWindow ? own : std::numeric_limits<Board::WindowId>::max();
-    joined.put(as, onto, boardNeed(*board, window).expandedTo(boardNeed(*board, board->windows.value(onto))));
+    joined.put(as, onto, (window ? boardNeed(*board, window) : need).expandedTo(boardNeed(*board, board->windows.value(onto))));
     joined.makeRoomFor(as);
     return !fitted || joined.hasRoom(as);
 }

@@ -790,6 +790,7 @@ std::optional<KWin::RectF> Effect::placementPreview(const PlacementAim &aim, QPo
     }
     case PlacementAimKind::Display:
         return KWin::RectF(area);
+    case PlacementAimKind::Place:
     case PlacementAimKind::None:
         break;
     }
@@ -800,7 +801,10 @@ QString Effect::aimPlacement(double x, double y)
 {
     if (!callerMayDrive()) return {};
     const QPointF point(x, y);
-    const auto aim = placementAimAt(point);
+    auto aim = placementAimAt(point);
+    // A Board names its own places, by its own map.
+    if (const auto board = m_board ? m_board->aimAsked(point) : std::nullopt)
+        aim = *board == PlacementAimKind::None ? PlacementAim{} : PlacementAim{*board, aim.output};
     const auto preview = aim.kind == PlacementAimKind::None ? std::nullopt : placementPreview(aim, point);
     m_placementAim = aim;
     m_placementPreview = preview;
@@ -815,6 +819,7 @@ QString Effect::aimPlacement(double x, double y)
 void Effect::clearPlacementAim()
 {
     if (!callerMayDrive()) return;
+    if (m_board) m_board->dropAsked();
     if (!m_placementAim && !m_placementPreview) return;
     m_placementAim.reset();
     m_placementPreview.reset();
@@ -827,8 +832,11 @@ bool Effect::placeApplication(const QStringList &applicationIds, const QString &
 {
     if (!callerMayDrive()) return false;
     const QPointF point(x, y);
-    const auto aim = placementAimAt(point);
+    auto aim = placementAimAt(point);
+    if (const auto board = m_board ? m_board->aimAsked(point) : std::nullopt)
+        aim = *board == PlacementAimKind::None ? PlacementAim{} : PlacementAim{*board, aim.output};
     const auto aimed = m_placementAim;
+    if (m_board) m_board->letGoAsked(applicationIds, windowId);
     clearPlacementAim();
     // A request is placed only where it was last aimed, never where a release
     // happens to land.
@@ -837,13 +845,18 @@ bool Effect::placeApplication(const QStringList &applicationIds, const QString &
         qInfo() << "Kadunce" << Revision << "places nothing for" << applicationIds << windowId << "at" << point
                 << (requestToken.isEmpty() ? "with no request" : aim.kind == PlacementAimKind::None ? "aimed at no place"
                     : !aimed ? "never aimed there" : "aimed elsewhere last");
+        if (m_board) m_board->forgetAsked();
         return false;
     }
     QString requested = windowId.trimmed();
     requested.remove(QLatin1Char('{')).remove(QLatin1Char('}'));
     if (requested.isEmpty()) {
         auto launch = PendingLaunch::make(applicationIds, requestToken);
-        if (!launch) return false;
+        if (!launch) {
+            if (m_board) m_board->forgetAsked();
+            return false;
+        }
+        if (m_board) m_board->keepAsked();
         if (m_placementLaunch)
             Q_EMIT placementSettled(m_placementLaunch->token, QString(), false);
         m_placementLaunch = std::move(*launch);
@@ -862,6 +875,7 @@ bool Effect::placeApplication(const QStringList &applicationIds, const QString &
     }
     if (!window) {
         qInfo() << "Kadunce" << Revision << "places nothing for" << requested << ": no such window";
+        if (m_board) m_board->forgetAsked();
         return false;
     }
     const bool placed = placeWindow(window, aim, point);
@@ -908,6 +922,7 @@ void Effect::cancelPlacement(const QString &requestToken)
     ++m_placementGeneration;
     const auto token = m_placementLaunch->token;
     m_placementLaunch.reset();
+    if (m_board) m_board->forgetLaunch();
     Q_EMIT placementSettled(token, QString(), false);
 }
 
@@ -935,6 +950,7 @@ bool Effect::placeWindow(KWin::EffectWindow *window, const PlacementAim &aim, QP
         if (candidate && candidate->name() == aim.output) output = candidate;
     }
     if (!output || !window || window->isDeleted() || !window->window()) return false;
+    if (aim.kind == PlacementAimKind::Place) return m_board && m_board->landAsked(window, output);
     SessionScope scope(this, m_scopedSession, stageKeyFor(output));
     const bool card = m_cardStage->isActive() && m_cardStage->liveCardIndex(window) >= 0;
     if (m_cardStage->canOwnCards(output)) {

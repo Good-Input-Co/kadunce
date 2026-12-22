@@ -42,7 +42,62 @@ void DesktopStageController::boardPlaceAll(const QString &key, bool travel)
         next.spread = board->spread.has_value();
         if (next.window) drawn.append(next);
     }
+    boardFan(*board, drawn);
+    if (board->spread) {
+        const QList<KWin::EffectWindow *> order = KWin::effects->stackingOrder();
+        for (auto stack = board->behind.cbegin(); stack != board->behind.cend(); ++stack) {
+            // KWin draws them as they are stacked.
+            KWin::EffectWindow *front = board->windows.value(stack.key());
+            qsizetype above = order.indexOf(front);
+            const bool right = std::all_of(stack->cbegin(), stack->cend(), [&](const auto &member) {
+                const qsizetype at = order.indexOf(member.data());
+                return at < std::exchange(above, at);
+            });
+            if (front && !right) boardRaise(front);
+        }
+    }
     stage->place(drawn, travel);
+}
+
+void DesktopStageController::boardFan(const BoardOnDisplay &board, QList<BoardDrawn> &drawn)
+{
+    const auto entryOf = [&](KWin::EffectWindow *window) {
+        return std::find_if(drawn.begin(), drawn.end(), [window](const BoardDrawn &next) { return next.window == window; });
+    };
+    for (auto stack = board.behind.cbegin(); stack != board.behind.cend(); ++stack) {
+        const QPointer<KWin::EffectWindow> front = board.windows.value(stack.key());
+        auto first = entryOf(front);
+        if (!front || first == drawn.end()) continue;
+        const QRectF place = first->screen;
+        const bool spread = board.spread.has_value();
+        const int count = int(stack->size()) + 1;
+        if (spread) first->screen = Board::stackCardRect(place, 0, count, board.pulled);
+        int depth = 0;
+        for (const auto &member : stack.value()) {
+            ++depth;
+            if (!member || member->isDeleted()) continue;
+            auto entry = entryOf(member);
+            if (entry == drawn.end()) {
+                drawn.append(BoardDrawn{});
+                entry = std::prev(drawn.end());
+                entry->window = member;
+            }
+            entry->front = front;
+            entry->behind = true;
+            entry->spread = spread;
+            entry->peeks = spread && depth < Board::StackCardsShown;
+            entry->screen = spread ? Board::stackCardRect(place, depth, count, board.pulled) : place;
+        }
+    }
+}
+
+void DesktopStageController::boardRaise(KWin::EffectWindow *front) const
+{
+    if (!front || !front->window()) return;
+    const QList<KWin::EffectWindow *> behind = boardBehind(front);
+    for (auto member = behind.crbegin(); member != behind.crend(); ++member)
+        if ((*member)->window()) KWin::workspace()->raiseWindow((*member)->window());
+    KWin::workspace()->raiseWindow(front->window());
 }
 
 bool DesktopStageController::boardOpenSpread(const QString &key, double pulled)
@@ -112,11 +167,21 @@ bool DesktopStageController::boardStepSpread(const QString &key, Board::Side sid
     return stepped;
 }
 
-KWin::EffectWindow *DesktopStageController::boardSpreadWindowAt(const QString &key, QPointF at) const
+KWin::EffectWindow *DesktopStageController::boardSpreadWindowAt(const QString &key, QPointF at, bool behindToo) const
 {
     const auto board = m_boards.constFind(key);
     if (board == m_boards.cend() || !board->spread) return nullptr;
-    return board->windows.value(board->spread->at(board->layout, at)).data();
+    const Board::WindowId id = board->spread->at(board->layout, at);
+    const auto behind = board->behind.constFind(id);
+    if (behindToo && behind != board->behind.cend()) {
+        // On the edge of a card behind a Stack's front, that card.
+        const QRectF place = board->onScreen(boardStanding(board->layout.rectOf(board->layout.placeOf(id)), board->windows.value(id)));
+        const int count = int(behind->size()) + 1;
+        for (int depth = 0; depth < std::min(count, Board::StackCardsShown); ++depth)
+            if (Board::stackCardRect(place, depth, count).contains(at))
+                return depth == 0 ? board->windows.value(id).data() : behind->at(depth - 1).data();
+    }
+    return board->windows.value(id).data();
 }
 
 KWin::EffectWindow *DesktopStageController::boardSpreadSelected(const QString &key) const
@@ -148,7 +213,8 @@ QString DesktopStageController::boardRailState(const QString &key) const
     }
     return QString::fromUtf8(QJsonDocument(QJsonObject{{QStringLiteral("columns"), columns}, {QStringLiteral("names"), names},
         {QStringLiteral("width"), std::round(layout.bounds().width())}, {QStringLiteral("view"), std::round(view)},
-        {QStringLiteral("offset"), std::round(from)}, {QStringLiteral("spread"), board->spread.has_value()}})
+        {QStringLiteral("offset"), std::round(from)}, {QStringLiteral("spread"), board->spread.has_value()},
+        {QStringLiteral("paged"), board->paged}})
         .toJson(QJsonDocument::Compact));
 }
 

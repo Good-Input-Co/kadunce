@@ -41,6 +41,7 @@ class LogicalOutput;
 namespace Kadunce
 {
 class BoardStage;
+struct BoardDrawn;
 enum class BoardStep;
 
 // Cross-stage operations stay explicit. Desktop Stage owns physical monitor
@@ -797,7 +798,7 @@ public:
     void boardSettle(const QString &outputName);
     // Meta+wheel over a Board display: the next (+1) or previous (-1)
     // screenful. Returns whether the pointer was over a Board display.
-    bool boardPage(QPointF at, int direction);
+    bool boardPage(QPointF at, int direction, bool asked = true);
     // In the outer gutter of a Board display, beside the first or last
     // window wholly on screen (a sliver of a column partly shown included):
     // -1 at the left, 1 at the right, 0 elsewhere.
@@ -847,7 +848,7 @@ public:
     [[nodiscard]] KWin::EffectWindow *boardFrontOf(const KWin::EffectWindow *window) const;
     // A window goes in front of another's Stack, its own behind it coming
     // too. Refused where the place cannot give one of them its size.
-    [[nodiscard]] bool boardStacksOn(const QString &key, const KWin::EffectWindow *window, Board::WindowId onto) const;
+    [[nodiscard]] bool boardStacksOn(const QString &key, const KWin::EffectWindow *window, Board::WindowId onto, QSizeF need = {}) const;
     bool boardStack(KWin::EffectWindow *window, KWin::EffectWindow *onto);
     bool boardOrderStack(KWin::EffectWindow *front, const QList<KWin::EffectWindow *> &order);
     bool boardStepStack(KWin::EffectWindow *front, int delta);
@@ -877,7 +878,9 @@ public:
     bool boardSlideSpread(const QString &key, double distance, bool travel = false);
     bool boardZoomSpread(const QString &key, double factor, QPointF about, bool travel = false);
     bool boardStepSpread(const QString &key, Board::Side side);
-    [[nodiscard]] KWin::EffectWindow *boardSpreadWindowAt(const QString &key, QPointF at) const;
+    [[nodiscard]] KWin::EffectWindow *boardSpreadWindowAt(const QString &key, QPointF at, bool behindToo = false) const;
+    // Over the rest, with the cards behind it in their order under it.
+    void boardRaise(KWin::EffectWindow *front) const;
     [[nodiscard]] KWin::EffectWindow *boardSpreadSelected(const QString &key) const;
     [[nodiscard]] bool boardEmpty(const QString &key) const;
     // Draws every window where its place is now, gliding there or at once.
@@ -905,6 +908,9 @@ private:
         // as a window closes.
         QPointer<KWin::EffectWindow> inUse;
         QElapsedTimer lost;
+        // How often a person paged it: by a wheel, a key or the screen's edge,
+        // not with a window in hand. The dock's rail opens as it changes.
+        int paged = 0;
         // The window a person maximized or made full screen, over the Board.
         QPointer<KWin::EffectWindow> filled;
         // Where a rectangle on the Board is on its display.
@@ -976,6 +982,8 @@ private:
     void boardMeasure(Board::Layout &layout, KWin::LogicalOutput *output);
     [[nodiscard]] bool isBoardSession(const Session &session) const;
     Board::WindowId boardId(KWin::EffectWindow *window);
+    // In Spread a Stack's cards stand out from behind its front.
+    static void boardFan(const BoardOnDisplay &board, QList<BoardDrawn> &drawn);
     BoardOnDisplay &openBoard(const QString &key);
     bool boardAdmits(KWin::EffectWindow *window);
     bool boardRemoved(const QString &key, KWin::EffectWindow *window);
@@ -1015,7 +1023,7 @@ public:
         std::optional<PanePlace> place;
     };
     [[nodiscard]] BoardAim boardAim(const QString &key, KWin::EffectWindow *carried, QPointF at,
-                                    const BoardAim &previous) const;
+                                    const BoardAim &previous, QSizeF need = {}) const;
     bool boardDrop(const QString &key, KWin::EffectWindow *carried, const BoardAim &aim);
     [[nodiscard]] KWin::EffectWindow *boardWindow(const QString &key, Board::WindowId id) const;
     // On screen, every Board card of the display but `except`.

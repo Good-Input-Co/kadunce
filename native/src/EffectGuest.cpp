@@ -217,18 +217,20 @@ bool Effect::callerIsGuest() const
     return guestMayAct(fromBus, fromBus ? message().service() : QString(), m_launcherGuestOwner);
 }
 
-bool Effect::callerMayDrive() const
+bool Effect::callerMayDrive(const QDBusContext *asked) const
 {
-    if (!calledFromDBus()) return true;
+    // The Board's calls come to an object of its own.
+    const QDBusContext &from = asked ? *asked : *this;
+    if (!from.calledFromDBus()) return true;
     // A private compositor's scenes drive Kadunce with bus tools; KWin's own
     // screenshot interface is opened to them the same way.
     static const bool unchecked = qEnvironmentVariableIntValue("KADUNCE_NO_CALLER_CHECKS") == 1;
     if (unchecked) return true;
-    const QString caller = message().service();
+    const QString caller = from.message().service();
     auto verdict = m_callerVerdicts.constFind(caller);
     if (verdict == m_callerVerdicts.cend()) {
         QString program;
-        const QDBusReply<uint> pid = connection().interface()->servicePid(caller);
+        const QDBusReply<uint> pid = from.connection().interface()->servicePid(caller);
         if (pid.isValid()) {
             char target[PATH_MAX];
             const QByteArray link = QByteArrayLiteral("/proc/") + QByteArray::number(pid.value())

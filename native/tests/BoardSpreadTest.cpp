@@ -135,6 +135,25 @@ int main()
             require(spread.at(board, spread.toScreen(board, slot.rect).center()) == slot.window, "the window drawn there");
         require(spread.at(board, Monitor.topLeft() + QPointF(5, 5)) == NoWindow, "nothing beside the Board");
     }
+    // A Stack's cards stand inside its one place, each behind showing an edge
+    // at the right of the one before, a little shorter and of the same shape.
+    {
+        for (const QRectF &place : {QRectF(100, 50, 600, 900), QRectF(100, 50, 600, 440), QRectF(100, 50, 120, 90)})
+            for (int count = 1; count <= 6; ++count) {
+                const int shown = std::min(count, StackCardsShown);
+                QRectF before;
+                for (int depth = 0; depth < shown; ++depth) {
+                    const QRectF card = stackCardRect(place, depth, count);
+                    require(place.adjusted(-0.01, -0.01, 0.01, 0.01).contains(card), "a card stays in the Stack's place");
+                    require(near(card.width() / card.height(), place.width() / place.height()), "and keeps its shape");
+                    if (depth > 0) require(card.right() > before.right() + 1.0 && card.height() < before.height(), "and shows an edge");
+                    before = card;
+                }
+                require(near(before.right(), place.right()), "the last reaches the place's end");
+            }
+        require(stackCardRect(Monitor, 0, 1) == Monitor, "a lone card is not moved");
+        require(near(stackCardRect(Monitor, 0, 3, 0.0).width(), Monitor.width()), "nor any before Spread opens");
+    }
     // An empty Board opens, holds nothing and answers every ask.
     {
         const Layout board(Monitor);

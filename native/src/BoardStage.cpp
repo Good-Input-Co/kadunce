@@ -64,6 +64,9 @@ bool onAnyDisplay(const QRectF &frame)
     });
 }
 
+// How long an application has to draw the size its place has.
+constexpr int AskAgainMs = 400;
+
 // A window drawn where it stands, give or take the pixel a fractional scale
 // rounds its frame by. Drawing it transformed for that would cost a full
 // repaint, wallpaper and all, on every frame it draws, and show nothing.
@@ -88,6 +91,9 @@ BoardStage::BoardStage(Effect *effect)
         // KWin may still list the display as it announces its removal.
         QTimer::singleShot(0, this, &BoardStage::reload);
     });
+    m_again.setSingleShot(true);
+    m_again.setInterval(AskAgainMs);
+    connect(&m_again, &QTimer::timeout, this, &BoardStage::askAgain);
     m_frames.setInterval(16);
     connect(&m_frames, &QTimer::timeout, this, &BoardStage::tick);
     if (!QDBusConnection::sessionBus().registerObject(QStringLiteral("/Kadunce/Board"), this,
@@ -113,6 +119,7 @@ BoardStage::BoardStage(Effect *effect)
     m_input->carryMove = [this](QPointF at) { carryMove(at); };
     m_input->carryEnd = [this](bool commit) { carryEnd(commit); };
     m_input->dropLine = [this] {
+        if (escapeAsked()) return true;
         if (!m_effect->m_desktopStage->boardLineHeld() || !m_effect->m_inputRouter) return false;
         m_effect->m_inputRouter->cancelWorkspaceInteraction();
         return true;
@@ -348,6 +355,8 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
         entry.spread = next.spread;
         entry.fills = next.fills;
         entry.behind = next.behind;
+        entry.peeks = next.peeks;
+        entry.front = next.front;
         if (next.frame != entry.frame) {
             const QSizeF now = QRectF(window->frameGeometry()).size();
             if (next.frame.size() != entry.frame.size() && next.frame.size() != now) {
@@ -356,7 +365,9 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
                 since.start();
                 entry.resizing = since;
             }
+            if (next.frame.size() != entry.frame.size()) entry.again = 0;
             entry.frame = next.frame;
+            if (next.tier == Board::Tier::Live && !next.spread) m_again.start();
         }
         if (next.tier != Board::Tier::Parked) entry.asked = {};
         entry.travel = travel;
@@ -389,6 +400,8 @@ void BoardStage::place(const QList<BoardDrawn> &drawn, bool travel)
         found->from = travel ? drawnNow(*found) : next.screen;
         found->to = next.screen;
         found->spread = next.spread;
+        found->peeks = next.peeks;
+        found->front = next.front;
         if (travel) {
             found->travel = travelDuration();
             found->clock.start();
@@ -445,10 +458,47 @@ void BoardStage::frameChanged(KWin::EffectWindow *window)
         found->resizing.reset();
     } else if (found->resizing && frame.size() != found->before) {
         // It answered with a size of its own, as a terminal keeps whole rows.
+        qInfo() << "Kadunce" << Revision << "Board" << logNameOf(window) << "answers with" << frame.size() << "of the"
+                << found->frame.size() << "it was asked";
         found->resizing.reset();
+        m_again.start();
     }
     // Only where it was drawn and where it stands now needs drawing again.
     repaint(Repaint::FrameChanged, frame.united(drawnNow(*found)));
+}
+
+void BoardStage::askAgain()
+{
+    constexpr int Times = 3;
+    bool more = false;
+    QList<QPointer<KWin::EffectWindow>> asked;
+    for (Drawn &drawn : m_drawn) {
+        KWin::EffectWindow *window = drawn.window.data();
+        if (!window || window->isDeleted() || !window->window() || drawn.tier != Board::Tier::Live || drawn.spread || drawn.fills
+            || drawn.behind || window->isUserMove() || window->isUserResize() || carries(window)) continue;
+        const QSizeF size = QRectF(window->frameGeometry()).size();
+        if (std::abs(size.width() - drawn.frame.width()) < 1.5 && std::abs(size.height() - drawn.frame.height()) < 1.5) continue;
+        if (drawn.again >= Times) {
+            // Drawn as it stands from now on, where it takes its clicks.
+            if (drawn.resizing) repaint(Repaint::FrameChanged, drawn.to);
+            drawn.resizing.reset();
+            continue;
+        }
+        ++drawn.again;
+        more = true;
+        qInfo() << "Kadunce" << Revision << "Board asks" << logNameOf(window) << "again for" << drawn.frame.size() << "; it stands at"
+                << size << "try" << drawn.again;
+        asked.append(window);
+    }
+    // Asked once the list is read: an answer can change it.
+    for (const auto &window : std::as_const(asked)) {
+        const auto found = window ? m_drawn.constFind(window.data()) : m_drawn.cend();
+        if (found == m_drawn.cend() || !window->window()) continue;
+        const QRectF frame = found->frame;
+        window->window()->moveResize(KWin::RectF(frame));
+        if (window && window->window()) window->window()->move(frame.topLeft());
+    }
+    if (more) m_again.start();
 }
 
 void BoardStage::tick()
@@ -564,15 +614,17 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     // A Board window is drawn on its own display only.
     // In hand it is drawn wherever the hand is.
     if (m_effect->m_paintingOutput && m_effect->m_paintingOutput->name() != found->output && !carries(window)) return true;
-    if (found->behind) return true;
+    const double shown = found->behind ? peekShown(*found) : 1.0;
+    if (shown <= 0.0) return true;
+    if (shown < 1.0) data.multiplyOpacity(shown);
     // The window in hand follows it, a little faint, so the map shows
     // through, even once the view has paged its place away.
     const bool carried = carries(window);
     if (!carried && asItIs(*found)) return std::nullopt;
     // Let go of a line, it travels as a layout's pane (animateBentoLayout).
     if (!carried && standsLive(window) && m_effect->bentoMotionRect(window)) return std::nullopt;
-    QRectF box = carried ? carriedBox() : drawnNow(*found);
-    if (carried) data.multiplyOpacity(0.8);
+    QRectF box = carried ? carriedBox() : found->behind ? peekBox(*found) : drawnNow(*found);
+    if (carried || (found->behind && carries(found->front))) data.multiplyOpacity(0.8);
     if (!carried && !found->spread && found->tier == Board::Tier::Parked && !travelling(*found)) return true;
     if (!carried && !found->spread && found->tier == Board::Tier::Icon && !travelling(*found)) {
         drawIcon(renderTarget, viewport, window, box);
@@ -736,6 +788,7 @@ QString BoardStage::boardState() const
             {QStringLiteral("tier"), QString::fromLatin1(tierName(drawn.tier))},
             {QStringLiteral("spread"), drawn.spread},
             {QStringLiteral("behind"), drawn.behind},
+            {QStringLiteral("peeks"), drawn.peeks},
             {QStringLiteral("stack"), int(m_effect->m_desktopStage ? m_effect->m_desktopStage->boardBehind(drawn.window).size() + 1 : 1)},
             {QStringLiteral("drawn"), QJsonArray{now.x(), now.y(), now.width(), now.height()}},
             {QStringLiteral("seen"), QJsonArray{seen.x(), seen.y(), seen.width(), seen.height()}},

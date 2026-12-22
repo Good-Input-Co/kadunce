@@ -239,7 +239,7 @@ void BoardStage::wireSpreadInput()
     spread.tap = [this, displayAt](QPointF at) {
         QTimer::singleShot(0, this, [this, at, name = displayAt(at)] {
             auto *stage = m_effect->m_desktopStage;
-            if (stage && stage->boardSpread(name)) (void)stage->boardCloseSpread(name, stage->boardSpreadWindowAt(name, at));
+            if (stage && stage->boardSpread(name)) (void)stage->boardCloseSpread(name, stage->boardSpreadWindowAt(name, at, true));
         });
     };
 }
@@ -251,13 +251,33 @@ bool BoardStage::liftInSpread(QPointF at)
     KWin::EffectWindow *window = m_effect->m_desktopStage->boardSpreadWindowAt(output->name(), at);
     const auto found = m_drawn.constFind(window);
     if (!window || !window->window() || found == m_drawn.cend()) return false;
-    KWin::workspace()->raiseWindow(window->window());
+    m_effect->m_desktopStage->boardRaise(window);
     startCarry(window, at);
     m_carry->fromSpread = true;
     m_input->ownPress = true;
     qInfo() << "Kadunce" << Revision << "Board on" << found->output << "lifts" << applicationIdentity(window)
             << "in Spread onto its place map";
     return true;
+}
+
+double BoardStage::peekShown(const Drawn &drawn) const
+{
+    if (!drawn.peeks || !drawn.front) return 0.0;
+    double given = 0.0;
+    for (const Room &room : m_rooms)
+        if (room.card == drawn.front) given = std::max(given, room.given());
+    return 1.0 - std::min(1.0, given);
+}
+
+QRectF BoardStage::peekBox(const Drawn &drawn) const
+{
+    const QRectF box = drawnNow(drawn);
+    const auto front = carries(drawn.front) ? m_drawn.constFind(drawn.front.data()) : m_drawn.cend();
+    if (front == m_drawn.cend()) return box;
+    // It goes with its front, which may have shrunk in the hand.
+    const QRectF was = drawnNow(*front), now = carriedBox();
+    const double scale = was.width() > 0.0 ? now.width() / was.width() : 1.0;
+    return QRectF(now.topLeft() + (box.topLeft() - was.topLeft()) * scale, box.size() * scale);
 }
 
 void BoardStage::drawSpread(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
@@ -281,6 +301,20 @@ void BoardStage::drawSpread(const KWin::RenderTarget &renderTarget, const KWin::
             m_effect->fillDestinationParts(renderTarget, viewport, partsOf(box), box, 0.62f, 0.f, QVector3D(0.055f, 0.055f, 0.07f));
             drawName(renderTarget, viewport, drawn.window, box);
         }
+    }
+    // The cards behind a Stack's front, each told from the one before it.
+    for (const Drawn &drawn : std::as_const(m_drawn)) {
+        const auto front = drawn.peeks ? m_drawn.constFind(drawn.front.data()) : m_drawn.cend();
+        if (front == m_drawn.cend() || drawn.output != screen->name() || peekShown(drawn) < 1.0) continue;
+        const QRectF box = peekBox(drawn);
+        double from = (carries(drawn.front) ? carriedBox() : drawnNow(*front)).right();
+        for (const Drawn &other : std::as_const(m_drawn))
+            if (other.peeks && other.front == drawn.front)
+                if (const double right = peekBox(other).right(); right < box.right() - 0.5) from = std::max(from, right);
+        const QRectF edge(from, box.top(), box.right() - from, box.height());
+        if (edge.width() < 0.5) continue;
+        m_effect->fillDestinationParts(renderTarget, viewport, partsOf(edge), box, 0.28f, 0.f, QVector3D(0.055f, 0.055f, 0.07f));
+        m_effect->fillDestinationParts(renderTarget, viewport, partsOf(edge), box, 0.f, 0.5f, QVector3D(0.97f, 0.97f, 1.f));
     }
     // The card the keys stand on, once they have been used.
     if (!spread.byKeys || m_carry) return;

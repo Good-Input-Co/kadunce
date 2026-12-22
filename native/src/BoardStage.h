@@ -5,9 +5,12 @@
 #include <QElapsedTimer>
 #include "BoardCamera.h"
 #include "DesktopStageController.h"
+#include "PendingLaunch.h"
+#include "PlacementAim.h"
 
 #include <KConfigWatcher>
 
+#include <QDBusContext>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
@@ -52,6 +55,9 @@ struct BoardDrawn {
     bool spread = false;
     // It waits behind the front window of a Stack, drawn nowhere.
     bool behind = false;
+    // In Spread its edge shows beside that front window.
+    bool peeks = false;
+    QPointer<KWin::EffectWindow> front;
     // It fills the screen over the Board, at the frame KWin gave it.
     bool fills = false;
 };
@@ -59,7 +65,7 @@ struct BoardDrawn {
 // The Board's side of the effect: the per-display switch (kaduncerc [Board]),
 // its keys, and drawing each window of a Board where its place is on screen.
 // Which window goes where is the desktop stage's (DesktopStageBoard.cpp).
-class BoardStage : public QObject
+class BoardStage : public QObject, protected QDBusContext
 {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "co.goodinput.Kadunce.Board")
@@ -122,6 +128,25 @@ public:
     bool visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, QPointF at);
     // Where a window that just landed was let go on the map, told once.
     std::optional<DesktopStageController::BoardAim> takeLanding(const KWin::EffectWindow *window);
+    // An application another program carries is over `at` (BoardPlacement.cpp):
+    // Place where the map names one, None where it offers none, and nothing
+    // where no Board answers.
+    std::optional<PlacementAimKind> aimAsked(QPointF at);
+    // Its carry is over, with nothing done.
+    void dropAsked();
+    // Let go where it was last aimed: the place is kept for its window.
+    void letGoAsked(const QStringList &applicationIds, const QString &windowId);
+    // Refused, it goes nowhere; a launch taken keeps its place until its
+    // window opens, and one no longer waited for loses it.
+    void forgetAsked() { m_letGo.reset(); }
+    void keepAsked() { m_placed = std::exchange(m_letGo, std::nullopt); }
+    void forgetLaunch() { m_placed.reset(); }
+    // Puts the window it was for in that place, from wherever it stands.
+    bool landAsked(KWin::EffectWindow *window, KWin::LogicalOutput *output);
+    // Escape ends it; whether there was one.
+    bool escapeAsked();
+    // The least size an application's window needs, told as one arrives.
+    void noteNeed(const KWin::EffectWindow *window, QSizeF need);
     // Over the windows: the place map of a carry on `screen`.
     void drawCarry(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                    const KWin::Region &deviceRegion, KWin::LogicalOutput *screen);
@@ -189,6 +214,9 @@ public Q_SLOTS:
     Q_SCRIPTABLE bool goTo(const QString &output, int column);
     // One screenful right (1) or left (-1).
     Q_SCRIPTABLE bool page(const QString &output, int direction);
+    // The application a requester is about to carry (REQUESTS.md): the map
+    // then offers only places it fits. `windowId` is empty if not running.
+    Q_SCRIPTABLE void carryApplication(const QStringList &applicationIds, const QString &windowId);
     // Every Board window: name, tier, drawn and frame rectangles.
     Q_SCRIPTABLE QString boardState() const;
 
@@ -206,6 +234,29 @@ private:
         QElapsedTimer since;
     };
     std::optional<Visitor> m_visitor;
+    // What a requester carries, and where it was let go until its window is there.
+    struct Asked {
+        std::optional<PendingLaunch> application;
+        QPointer<KWin::EffectWindow> window;
+        bool running = false;
+    };
+    Asked m_asked;
+    bool m_askEscaped = false;
+    struct Placed {
+        Asked what;
+        QString output;
+        DesktopStageController::BoardAim aim;
+        QElapsedTimer since;
+        bool landed = false;
+    };
+    std::optional<Placed> m_letGo;
+    std::optional<Placed> m_placed;
+    QHash<QString, QSizeF> m_needs;
+    [[nodiscard]] static Asked askedFor(const QStringList &applicationIds, const QString &windowId);
+    void endAsked(bool commit);
+    // Whose place a carry is about: a window that waits in a Stack goes with it.
+    [[nodiscard]] KWin::EffectWindow *carriedAs() const;
+    void settleRooms(bool commit);
     bool m_gatherDue = false;
     bool m_gathering = false;
     int m_gatherTries = 0;
@@ -225,11 +276,16 @@ private:
         // The frame was changed and its client has not yet drawn it.
         std::optional<QElapsedTimer> resizing;
         QSizeF before;
+        // How often it was asked again for that frame, having kept a size of
+        // its own.
+        int again = 0;
         // The size it was last asked for while parked.
         QSizeF asked;
         bool spread = false;
         bool fills = false;
         bool behind = false;
+        bool peeks = false;
+        QPointer<KWin::EffectWindow> front;
         // Its place changed size while it stood there live: its picture keeps
         // its own size, cropped by the place, until its client has drawn it.
         bool cropped = false;
@@ -242,7 +298,14 @@ private:
     [[nodiscard]] bool inPlace(const Drawn &drawn, const QRectF &frame) const;
     void watch(KWin::EffectWindow *window);
     void frameChanged(KWin::EffectWindow *window);
+    // An application may open at the size it remembers, whatever it was
+    // asked. It is asked again a few times, then stands at the size it keeps.
+    void askAgain();
     void tick();
+    // Of a card behind a Stack's front: where it is drawn, with a front in
+    // hand; and how much of it shows, none while the front makes room.
+    [[nodiscard]] QRectF peekBox(const Drawn &drawn) const;
+    [[nodiscard]] double peekShown(const Drawn &drawn) const;
     void drawIcon(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                   KWin::EffectWindow *window, const QRectF &box);
 
@@ -287,6 +350,7 @@ private:
     QHash<const KWin::EffectWindow *, std::shared_ptr<KWin::GLTexture>> m_icons;
     QHash<QString, QTimer *> m_settles;
     QTimer m_frames;
+    QTimer m_again;
     std::unique_ptr<BoardInput> m_input;
     void carryMove(QPointF at);
     void carryEnd(bool commit);

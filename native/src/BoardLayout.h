@@ -404,6 +404,7 @@ public:
     {
         Layout trial = *this;
         if (!trial.contains(window.window)) (void)trial.add(window);
+        else trial.m_nodes[trial.placeOf(window.window)].minimum = window.minimum; // as its app asks for now
         return trial.move(window.window, target, side);
     }
 

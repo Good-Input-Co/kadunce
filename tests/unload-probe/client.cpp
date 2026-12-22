@@ -180,6 +180,22 @@ public:
 private:
  int m_row;
 };
+// A client that opens at the size it remembers whatever it is asked, as a
+// browser does, then takes every size.
+class Remembers : public QObject {
+public:
+ Remembers(QWidget *w, int answers) : QObject(w), m_size(w->size()), m_left(answers) { w->installEventFilter(this); }
+ bool eventFilter(QObject *watched, QEvent *e) override {
+  auto *w = static_cast<QWidget *>(watched);
+  if (e->type()!=QEvent::Resize || m_left <= 0 || w->size()==m_size || !w->isVisible()) return false;
+  --m_left;
+  w->resize(m_size);
+  return false;
+ }
+private:
+ QSize m_size;
+ int m_left;
+};
 class Client : public QWidget {
  Q_OBJECT
 public:
@@ -238,6 +254,11 @@ public Q_SLOTS:
  // A named window with a minimum size, so a scene can decide how many fit a
  // layout without depending on the layout's own pane count.
  void titledCompanion(const QString &title, int width, int height) { auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle(title); w->setMinimumSize(width, height); w->resize(width, height); w->show(); }
+ // Opens at that size and answers so many other sizes with it before it takes one.
+ void rememberingCompanion(const QString &title, int width, int height, int answers) {
+  auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle(title); w->setMinimumSize(200, 120); w->resize(width, height);
+  new Remembers(w, answers); w->show();
+ }
  void largeCompanion() { auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Large admission probe"); w->setMinimumSize(1000,700); w->resize(1000,700); w->show(); }
  // Fits the 0.62 pane of a two-pane landscape layout on a 1280x800 output and
  // nothing smaller, so it can only be admitted by growing the layout and can

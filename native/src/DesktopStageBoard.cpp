@@ -523,6 +523,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         board->windows.insert(id, window);
         arrived = id;
         (void)boardReturn(*board, window, id);
+        stage->noteNeed(window, minimum);
         // Carried here by hand, it goes where the place map said.
         if (const auto landing = stage->takeLanding(window)) {
             if (landing->kind == BoardAim::Kind::Stack) (void)boardJoin(*board, id, landing->target);
@@ -654,6 +655,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
             drawn.append(next);
         }
     }
+    if (board->spread) boardFan(*board, drawn);
     stage->show(key, drawn, !geometryNow);
     session.applying = true;
     const auto done = qScopeGuard([&] {
@@ -720,7 +722,7 @@ QString DesktopStageController::boardKeyAt(QPointF at) const
     return QString();
 }
 
-bool DesktopStageController::boardPage(QPointF at, int direction)
+bool DesktopStageController::boardPage(QPointF at, int direction, bool asked)
 {
     const QString key = boardKeyAt(at);
     auto board = m_boards.find(key);
@@ -738,6 +740,7 @@ bool DesktopStageController::boardPage(QPointF at, int direction)
     qInfo() << "Kadunce" << Revision << "Board on" << key << (direction > 0 ? "next" : "previous") << "screenful:"
             << (moved ? "pages from" : "stays at") << was << (moved ? "to" : "") << (moved ? board->view.offset() : was);
     if (moved && session != m_sessions.end()) {
+        if (asked) ++board->paged;
         KWin::EffectWindow *next = boardTakesOver(*board);
         (void)applyBoard(session.value(), next != nullptr, next, false);
     }
@@ -891,14 +894,15 @@ bool DesktopStageController::boardReturn(BoardOnDisplay &board, KWin::EffectWind
 }
 
 DesktopStageController::BoardAim DesktopStageController::boardAim(const QString &key, KWin::EffectWindow *carried,
-                                                                 QPointF at, const BoardAim &previous) const
+                                                                 QPointF at, const BoardAim &previous,
+                                                                 QSizeF need) const
 {
     BoardAim aim;
     const auto board = m_boards.constFind(key);
     if (board == m_boards.cend()) return aim;
     const Board::WindowId own = m_boardIds.value(carried, Board::NoWindow);
     const Board::Arrival coming{own != Board::NoWindow ? own : std::numeric_limits<Board::WindowId>::max(),
-        boardNeed(*board, carried), QString(), QString()};
+        carried ? boardNeed(*board, carried) : need, QString(), QString()};
     // Measured where things are drawn, so a place in Spread is named by the
     // same bars, as wide under the hand, as one at its own size.
     const Board::Layout &layout = board->layout;
@@ -987,6 +991,8 @@ bool DesktopStageController::boardDrop(const QString &key, KWin::EffectWindow *c
     const auto id = m_boardIds.constFind(carried);
     if (board == m_boards.end() || session == m_sessions.end() || id == m_boardIds.cend()) return false;
     Board::Layout &layout = board->layout;
+    // By what it needs now, as the map offered it.
+    layout.update(*id, carried->caption(), boardNeed(*board, carried));
     static const char *const sides[] = {"left", "right", "top", "bottom"};
     const char *side = sides[int(aim.side)];
     bool done = false;

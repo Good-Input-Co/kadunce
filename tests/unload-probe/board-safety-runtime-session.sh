@@ -108,7 +108,7 @@ check "with the window in use on screen" is "$(state | jq '[.[] | select(.active
 e=$(idOf 'Wide E')
 probe activateWindowId "$e" >/dev/null; sleep .8
 probe serverDecorate "$e" >/dev/null; sleep .6
-was=$(board rail Virtual-1 | jq .offset)
+was=$(board rail Virtual-1 | jq .offset); paged=$(board rail Virtual-1 | jq .paged)
 read -r x y < <(probe titleBarOf "$e" | jq -r '"\(.x | floor) \(.y | floor)"')
 probe pointer "$x" "$y" >/dev/null; sleep .2
 probe contactButton true >/dev/null; sleep .15
@@ -123,13 +123,17 @@ probe contactButton false >/dev/null; sleep 1
 check "Escape takes the Board back to where it was taken up" is "$(board rail Virtual-1 | jq .offset)" "$was"
 check "with the window whole and in use" is "$(of "$e" '[.active, .tier, .drawn == .frame]')" '[true,"live",true]'
 
+check "none of that is a person paging" is "$(board rail Virtual-1 | jq .paged)" "$paged"
 last=$(($(board rail Virtual-1 | jq '.columns | length') - 1))
 board goTo Virtual-1 "$last" >/dev/null; sleep .8
 check "a piece chosen brings its window into use, whole" is "$(state | jq --argjson x $((mx + mw / 2)) '[.[] | select(.active and .tier == "live" and .drawn[0] + .drawn[2] / 2 > $x)] | length')" 1
 board page Virtual-1 -1 >/dev/null; sleep .8
 check "a page left goes one along" is "$(board rail Virtual-1 | jq '.offset as $at | any(.columns[:-1][]; .[0] == $at)')" true
+check "and is counted as a person's" is "$(board rail Virtual-1 | jq .paged)" $((paged + 1))
 board goTo Virtual-1 0 >/dev/null; sleep .8
 check "and the first goes back to the start" is "$(board rail Virtual-1 | jq .offset)" 0
+board page Virtual-1 -1 >/dev/null; sleep .8
+check "a page past the end counts for nothing" is "$(board rail Virtual-1 | jq .paged)" $((paged + 1))
 probe activateWindowId "$(idOf 'Wide B')" >/dev/null; sleep .8
 probe maximizeCaption 'Wide B' >/dev/null; sleep .8
 check "no rail while one window fills the screen" is "$(board rail Virtual-1)" ""
@@ -143,6 +147,21 @@ check "one that fills the screen stays over the Board while another display is u
 probe activateWindowId "$a" >/dev/null; sleep .8
 check "and it is back with the Board" test -n "$(board rail Virtual-1)"
 check "the other display's rail is its row of cards, not a Board" is "$(board rail Virtual-0 | jq .steps)" true
+
+# An app that opens at the size it remembers is asked again until it fills its
+# place. One that never does stands inside it, where it is drawn.
+probe pointer "$cx" "$cy" >/dev/null
+client rememberingCompanion 'Recalls' 700 900 2 >/dev/null; sleep 2.2
+recalls=$(idOf 'Recalls')
+check "an app that opens at a size of its own then fills its place" is "$(of "$recalls" '[.tier, .drawn == .frame]') $(facts 'Recalls' '.width > 1000')" '["live",true] true'
+check "and stands there" is "$(adrift)" "[]"
+client closeCompanion 'Recalls' >/dev/null; sleep .8
+client rememberingCompanion 'Refuses' 700 900 99 >/dev/null; sleep 2.6
+refuses=$(idOf 'Refuses')
+check "one that keeps its size keeps it" is "$(facts 'Refuses' .width)" 700
+check "inside its place" is "$(jq -n --argjson f "$(facts 'Refuses' '[.x, .y, .width, .height]')" --argjson d "$(of "$refuses" .drawn)" \
+    '$f[0] >= $d[0] - 2 and $f[1] >= $d[1] - 2 and $f[0] + $f[2] <= $d[0] + $d[2] + 2 and $f[1] + $f[3] <= $d[1] + $d[3] + 2')" true
+client closeCompanion 'Refuses' >/dev/null; sleep .8
 
 probe key 31 125 >/dev/null; sleep .6
 kscreen-doctor output.Virtual-1.disable >/dev/null 2>&1; sleep 2

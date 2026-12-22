@@ -482,6 +482,10 @@ void aRowThatCannotFitIsRefused()
     require(!board.moveBeside(2, 1, Side::Below), "Two apps too tall for one column were put in it");
     require(board.save() == before, "A refused drop changed the Board");
     require(board.offers(window(9), board.placeOf(1), Side::Below), "A place with room was not offered to a newcomer");
+    // Known when it came as smaller than it is now.
+    Layout grown = halves(QSizeF(300, 700), QSizeF(300, 200), Small);
+    require(grown.offers({2, QSizeF(300, 200), QString(), QString()}, grown.placeOf(1), Side::Below), "A place with room was not offered");
+    require(!grown.offers(two, grown.placeOf(1), Side::Below), "A place too small for what the app needs now was offered");
 }
 
 void aNarrowColumnIsWidenedForItsApp()

@@ -11,6 +11,8 @@
 
 namespace Kadunce
 {
+// How long the hand rests at a display's edge before the view pages.
+constexpr int EdgeRestMs = 400;
 // A Board window carried by its title bar onto the Board's place map
 // (BoardCarry.cpp): KWin's own move is ended at once, the window follows the
 // hand, and the card under it shows its five places. Letting go does it.
@@ -39,5 +41,13 @@ struct BoardCarry {
     }
     // Lifted in Spread, by any part of its card.
     bool fromSpread = false;
+    // An application another program carries, as the dock does (BoardPlacement.cpp):
+    // its window, where it has one, stays where it is until it is let go.
+    bool asked = false;
+    bool running = false;
+    QString name;
+    QSizeF need;
+    // Ends a carry whose requester has gone quiet.
+    QTimer quiet;
 };
 }

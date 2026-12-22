@@ -1,9 +1,8 @@
 # Placement requests
 
-Another program can carry an application to a point and ask Kadunce to open it
-there. The Shuffle dock uses this when an app is carried up out of its band.
-The requester names the application and the point. Kadunce decides where the
-point leads and owns every window it places.
+A program can carry an application to a point and ask Kadunce to open it
+there. The Shuffle dock uses this when an app is carried out of its band.
+Kadunce decides where the point leads and owns every window it places.
 
 ## Endpoint
 
@@ -16,7 +15,7 @@ interface: co.goodinput.Kadunce
 | Call | Result |
 | --- | --- |
 | `placementProtocolVersion()` | `1` |
-| `aimPlacement(x, y)` | `card`, `left`, `right`, `top`, `display` or `none`, and the destination outline is shown there |
+| `aimPlacement(x, y)` | `card`, `left`, `right`, `top`, `place`, `display` or `none`, and the destination outline is shown there |
 | `clearPlacementAim()` | the outline goes |
 | `placeApplication(applicationIds, windowId, x, y, requestToken)` | `true` when the request is accepted |
 | `cancelPlacement(requestToken)` | a waiting launch is dropped |
@@ -34,6 +33,8 @@ desktop file first; `windowId` is its KWin internal id, or empty if not running.
   (§ 3, § 10); anywhere else, the top edge included, makes it the Active card.
   A side edge on a display Kadunce does not yet own makes it the Active card,
   except on a Connected display, where it takes that place alone.
+- On a Board: as a window carried there; `none` where it cannot fit.
+  `carryApplication(applicationIds, windowId)` at `/Kadunce/Board` names it first.
 - On any other display: a side or top edge begins or joins that display's
   layout as a carried window would (§ 10, § 11), and anywhere else opens the
   application there.
@@ -45,9 +46,9 @@ a point that aims anywhere else, and for a request with no aim.
 
 A running application's window is placed at once, as `placementSettled` reports. With an empty `windowId`, Kadunce waits up to 10 seconds for the
 application's first window and returns `true`; the requester launches it.
-Kadunce admits that window like any other arrival and places it, and
-`placementSettled` reports it. A wait that times out, is cancelled or is
-replaced by a newer launch settles with `placed` false.
+Kadunce admits it like any arrival, places it, and `placementSettled` reports
+it. A wait that times out, is cancelled or
+replaced settles with `placed` false.
 
 A card asked onto another display goes there as the Active card carried there
 would, from where it was before it was a card. An ordinary window on another
@@ -117,7 +118,7 @@ its count. A set needs two applications. Nothing is gathered when switched on wi
 
 ## Opened from a card
 
-A window that one application's card opens in another application can land
+A window that a card opens in another application can land
 where the person chose: in front of that card's Stack, beside the card, or on
 its own. Nothing is followed unless set. What is followed, and the pairs, are
 kept in `kaduncerc` `[Stacks]` as `Opened` and `Pairs`.
@@ -177,7 +178,7 @@ Where a window in front stands (`CARD-LIFECYCLE.md` §6, §5):
 A window whose ticket follows it by up to a second joins once the ticket
 comes; it has stood as its own card or pane until then. Taking it out of the
 Stack (`INPUT.md`) undoes the join, and nothing joins it again. An
-application showing the link in a window it has opens none, so nothing joins. Each window's origin is written in the journal on a
+application showing the link in a window it has opens none, so nothing joins. Each window's origin is in the journal on a
 line beginning `window origin:`, switched on or off.
 
 ## Saved layouts

@@ -27,10 +27,8 @@ namespace Kadunce
 {
 namespace
 {
-// How near the display's left or right edge the hand pages the view, and how
-// long it rests there first.
+// How near the display's left or right edge the hand pages the view.
 constexpr double EdgeReach = 24.0;
-constexpr int EdgeRestMs = 400;
 
 const char *kindName(DesktopStageController::BoardAim::Kind kind)
 {
@@ -51,6 +49,7 @@ bool BoardStage::beginCarry(KWin::EffectWindow *window)
         return false;
     // The title bar asks again while the carry still holds it: KWin's move
     // is ended again, and the carry goes on.
+    if (m_carry && m_carry->asked) endAsked(false);
     const bool again = m_carry && m_carry->window == window;
     const auto found = m_drawn.constFind(window);
     if (!again && (m_carry || found == m_drawn.cend() || !m_onNow.contains(found->output))) return false;
@@ -87,17 +86,18 @@ void BoardStage::startCarry(KWin::EffectWindow *window, QPointF at)
 
 bool BoardStage::carries(const KWin::EffectWindow *window) const
 {
-    return m_carry && window && m_carry->window == window;
+    return m_carry && !m_carry->asked && window && m_carry->window == window;
 }
 
 void BoardStage::carryMove(QPointF at)
 {
-    if (!m_carry || !m_carry->window) {
-        carryEnd(false);
+    if (!m_carry || (!m_carry->window && (!m_carry->asked || m_carry->running))) {
+        if (m_carry && m_carry->asked) endAsked(false);
+        else carryEnd(false);
         return;
     }
     // The first contact of a touch carry is where the hand is.
-    if (!m_carry->fromSpread && m_carry->contact == m_carry->now && m_carry->now != at && !KWin::effects->cursorPos().isNull()
+    if (!m_carry->fromSpread && !m_carry->asked && m_carry->contact == m_carry->now && m_carry->now != at && !KWin::effects->cursorPos().isNull()
         && QLineF(m_carry->now, at).length() > 200.0)
         m_carry->contact = at;
     m_carry->now = at;
@@ -121,7 +121,15 @@ void BoardStage::carryAim()
 {
     using Kind = DesktopStageController::BoardAim::Kind;
     if (!m_carry || !m_effect->m_desktopStage) return;
-    auto aim = m_effect->m_desktopStage->boardAim(m_carry->output, m_carry->window, m_carry->now, m_carry->aim);
+    KWin::EffectWindow *as = carriedAs();
+    auto aim = m_effect->m_desktopStage->boardAim(m_carry->output, as, m_carry->now, m_carry->aim, m_carry->need);
+    // One that has no place here has none to trade: over a card's middle it
+    // joins that card's Stack, where both fit.
+    if (m_carry->asked && aim.kind == Kind::Swap
+        && m_effect->m_desktopStage->boardHolding(as) != m_carry->output) {
+        if (m_effect->m_desktopStage->boardStacksOn(m_carry->output, as, aim.target, m_carry->need)) aim.kind = Kind::Stack;
+        else aim = {};
+    }
     // Let go soon over a card's middle, the two trade places; held there as
     // long as a card is held over another in Spread, it joins its Stack.
     const Board::WindowId over = aim.kind == Kind::Swap ? aim.target : Board::NoWindow;
@@ -136,10 +144,10 @@ void BoardStage::carryAim()
         }
     }
     if (over != Board::NoWindow && m_carry->rested.elapsed() >= paneStackDwell()
-        && m_effect->m_desktopStage->boardStacksOn(m_carry->output, m_carry->window, over)) aim.kind = Kind::Stack;
+        && m_effect->m_desktopStage->boardStacksOn(m_carry->output, as, over)) aim.kind = Kind::Stack;
     if (aim.kind != m_carry->aim.kind || aim.target != m_carry->aim.target || aim.side != m_carry->aim.side)
-        qInfo() << "Kadunce" << Revision << "Board carry of" << applicationIdentity(m_carry->window) << "names"
-                << kindName(aim.kind) << int(aim.side);
+        qInfo() << "Kadunce" << Revision << "Board carry of" << (m_carry->asked ? m_carry->name : applicationIdentity(m_carry->window))
+                << "names" << kindName(aim.kind) << int(aim.side) << "at" << m_carry->now;
     m_carry->aim = aim;
     aimRooms(m_carry->output, aim);
     repaint(Repaint::Tick);
@@ -223,7 +231,7 @@ void BoardStage::carryPage()
     if (!m_carry || !m_carry->edgeDirection || !m_effect->m_desktopStage) return;
     qInfo() << "Kadunce" << Revision << "Board carry rests at the" << (m_carry->edgeDirection > 0 ? "right" : "left")
             << "edge, so the view pages";
-    (void)m_effect->m_desktopStage->boardPage(m_carry->now, m_carry->edgeDirection);
+    (void)m_effect->m_desktopStage->boardPage(m_carry->now, m_carry->edgeDirection, false);
     carryAim();
     // Held there, it pages on once the slide has settled.
     m_carry->edge.start(EdgeRestMs + travelDuration());
@@ -254,6 +262,16 @@ std::optional<DesktopStageController::BoardAim> BoardStage::takeLanding(const KW
 {
     // It lands once its application answers the move between displays.
     constexpr qint64 LandsWithinMs = 3000;
+    // An application just started for a place lands in it as it opens there.
+    if (m_placed && !m_placed->landed && !m_placed->what.running && window && window->screen()
+        && window->screen()->name() == m_placed->output && m_placed->what.application
+        && m_placed->since.elapsed() <= Effect::PlacementLaunchTimeoutMs
+        && m_placed->what.application->matches(applicationIdentity(window))) {
+        m_placed->landed = true;
+        qInfo() << "Kadunce" << Revision << "Board on" << m_placed->output << "opens" << applicationIdentity(window)
+                << "where it was let go:" << kindName(m_placed->aim.kind) << int(m_placed->aim.side);
+        return m_placed->aim;
+    }
     if (!m_visitor || m_visitor->window != window || m_visitor->since.elapsed() > LandsWithinMs) return std::nullopt;
     const auto aim = m_visitor->aim;
     m_visitor.reset();
@@ -272,11 +290,8 @@ void BoardStage::sendAway(KWin::EffectWindow *window, KWin::LogicalOutput *there
     window->window()->sendToOutput(there);
 }
 
-void BoardStage::carryEnd(bool commit)
+void BoardStage::settleRooms(bool commit)
 {
-    if (!m_carry) return;
-    const auto held = carriedBox();
-    if (commit) carryAim();
     // The card it goes beside travels from what was left of it.
     for (const Room &room : std::as_const(m_rooms)) {
         const auto drawn = commit && room.wanted && room.card ? m_drawn.find(room.card.data()) : m_drawn.end();
@@ -288,6 +303,15 @@ void BoardStage::carryEnd(bool commit)
     }
     if (commit) m_rooms.removeIf([](const Room &room) { return room.wanted; });
     aimRooms(QString(), {});
+}
+
+void BoardStage::carryEnd(bool commit)
+{
+    if (!m_carry) return;
+    if (m_carry->asked) return endAsked(false);
+    const auto held = carriedBox();
+    if (commit) carryAim();
+    settleRooms(commit);
     std::unique_ptr<BoardCarry> carry = std::move(m_carry);
     m_input->carryOver();
     carry->edge.stop();
@@ -336,7 +360,7 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
     // A window from another display gone from the hand asks for no room.
     if (!m_carry && (!m_visitor || !m_visitor->window || m_visitor->window != m_effect->m_carriedWindow)
         && std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.wanted; })) aimRooms(QString(), {});
-    const bool own = m_carry && m_carry->window && screen->name() == m_carry->output;
+    const bool own = m_carry && (m_carry->window || m_carry->asked) && screen->name() == m_carry->output;
     const bool visiting = !m_carry && m_visitor && m_visitor->window && m_visitor->window == m_effect->m_carriedWindow
         && screen->name() == m_visitor->output;
     if (!own && !visiting) return;
@@ -358,7 +382,7 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
     // its neighbour makes for it.
     const auto &aim = own ? m_carry->aim : m_visitor->aim;
     using Kind = DesktopStageController::BoardAim::Kind;
-    for (const QRectF &card : m_effect->m_desktopStage->boardCards(screen->name(), own ? m_carry->window : m_visitor->window))
+    for (const QRectF &card : m_effect->m_desktopStage->boardCards(screen->name(), own ? carriedAs() : m_visitor->window.data()))
         if (aim.kind != Kind::Beside || card != aim.card) fill(card, 0.03f, 0.35f);
     if (aim.kind == Kind::Swap || aim.kind == Kind::Stack) {
         // Held on, the card fills from its foot until it would take the

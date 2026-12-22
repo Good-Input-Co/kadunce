@@ -128,7 +128,25 @@ client titledCompanion 'Mon D' 500 400; sleep 1; md=$(idOf 'Mon D')
 probe pointer $((mx + mw / 2)) $((my + mh / 2)) >/dev/null
 probe key 31 125 >/dev/null; sleep .9
 check "spread: the Stack is one card" is "$(places) $(waits "$next")" "2 false"
+# The card behind it shows an edge at its right, inside the Stack's own place,
+# and a click on that edge brings it forward there.
+other=$ma; [[ $next == "$ma" ]] && other=$mb
+right_of() { of "$1" '.drawn | (.[0] + .[2]) | round'; }
+check "spread: the card behind shows its edge" is "$(of "$other" '"\(.behind) \(.peeks)"')" '"true true"'
+check "spread: at the right of the front one" test "$(right_of "$other")" -gt $(($(right_of "$next") + 3))
+check "spread: a little shorter" test "$(of "$other" '.drawn[3] | round')" -lt "$(of "$next" '.drawn[3] | round')"
+check "spread: inside the Stack's place" is "$(board boardState | jq --arg a "$next" --arg b "$other" --arg c "$md" \
+    '(first(.[] | select(.id == $a)).drawn) as $f | (first(.[] | select(.id == $b)).drawn) as $e | (first(.[] | select(.id == $c)).drawn) as $d
+     | ($e[0] + $e[2] - $f[0] - $d[2]) | fabs < 2')" true
+there=$(of "$md" '.drawn | map(round)')
+read -r x y < <(of "$other" '.drawn' | jq -r '"\(.[0] + .[2] - 3 | round) \(.[1] + .[3] / 2 | round)"')
+probe pointer "$x" "$y" >/dev/null; sleep .1
+probe button true >/dev/null; sleep .06; probe button false >/dev/null; sleep 1
+check "spread: its edge clicked, that card is in front" is "$(waits "$other") $(waits "$next") $(app "$other" .focused)" "false true true"
+probe key 31 125 >/dev/null; sleep .9
+check "spread: and nothing moved" is "$(of "$md" '.drawn | map(round)')" "$there"
 probe key 1 0 >/dev/null; sleep .9
+next=$other
 
 # 9. Minimized, its front comes back in front of it.
 use "$next"
