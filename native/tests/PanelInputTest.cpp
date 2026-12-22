@@ -156,6 +156,22 @@ int main(int argc, char **argv) {
         require(target.slideSettles == 2 && target.slideReleases == 1,
                 "A cancelled touch paged instead of springing back");
     }
+    // A panel that reaches the display's edge beside the Active card keeps a
+    // touch that starts there, as it keeps a click: a slide along it is the
+    // panel's, not a swipe to the next card, nor an edge swipe's key.
+    for (const int keyed : {0, 2}) {
+        Target target; target.presentation = WorkspacePresentation::Active;
+        target.activeSide = 1; target.edgeSet = keyed;
+        target.topPanel = QRectF(0,740,1000,60);
+        WorkspaceInputRouter router(&target);
+        KWin::TouchDownEvent down{410,{996,760},{}};
+        KWin::TouchMotionEvent across{410,{880,762},{}};
+        KWin::TouchUpEvent up{410,{}};
+        require(!router.touchDown(&down) && !router.touchMotion(&across) && !router.touchUp(&up)
+                    && target.slideDrags == 0 && target.slideReleases == 0 && target.actions == 0
+                    && target.edgeSends == 0 && target.cancellations == 0,
+                "A slide that began on a panel at the display's edge paged the cards");
+    }
     // Edge swipes: a swipe in from a bare side edge sends that edge's key
     // once, the window under it losing the contact; with no key set, in
     // Spread, or a swipe that does not come in, the edge is as it was.
