@@ -102,6 +102,18 @@ check "a finger on the rail holds the Board where it is" is "$(board rail Virtua
 board slideTo Virtual-1 200 true >/dev/null; sleep .8
 check "let go, it rests at a column" is "$(board rail Virtual-1 | jq '.offset as $at | any(.columns[]; .[0] == $at)')" true
 check "with the window in use on screen" is "$(state | jq '[.[] | select(.active and .tier == "live")] | length')" 1
+last=$(($(board rail Virtual-1 | jq '.columns | length') - 1))
+board goTo Virtual-1 "$last" >/dev/null; sleep .8
+check "a piece chosen brings its window into use, whole" is "$(state | jq --argjson x $((mx + mw / 2)) '[.[] | select(.active and .tier == "live" and .drawn[0] + .drawn[2] / 2 > $x)] | length')" 1
+board page Virtual-1 -1 >/dev/null; sleep .8
+check "a page left goes one along" is "$(board rail Virtual-1 | jq '.offset as $at | any(.columns[:-1][]; .[0] == $at)')" true
+board goTo Virtual-1 0 >/dev/null; sleep .8
+check "and the first goes back to the start" is "$(board rail Virtual-1 | jq .offset)" 0
+probe activateWindowId "$(idOf 'Wide B')" >/dev/null; sleep .8
+probe maximizeCaption 'Wide B' >/dev/null; sleep .8
+check "no rail while one window fills the screen" is "$(board rail Virtual-1)" ""
+probe activateWindowId "$a" >/dev/null; sleep .8
+check "and it is back with the Board" test -n "$(board rail Virtual-1)"
 check "no display is left with a rail when there is none" is "$(board rail Virtual-0)" ""
 
 probe key 31 125 >/dev/null; sleep .6
@@ -116,5 +128,11 @@ echo "arrived again $(state) $(probe windowFacts | jq -c 'map(select(.class == "
 check "and every window in view there stands where it is drawn, drawn anew or not" is "$(adrift)" "[]"
 check "none is left over the other display" is "$(state | jq 'map(select(.screenOutput != "Virtual-1" and .tier == "live" or (.tier == "parked" and .frame[0] < 8000))) | length')" 0
 kill -CONT "$client_pid"; sleep 1
+# Switched on under a name the display no longer has, it still switches off.
+identity=$(kreadconfig6 --file kaduncerc --group BoardDisplays --key Virtual-1)
+kwriteconfig6 --file kaduncerc --group Board --key Old-1 true
+kwriteconfig6 --file kaduncerc --group BoardDisplays --key Old-1 "$identity"
+board setBoard Virtual-1 false >/dev/null; sleep .4
+check "switched off, it is off whatever name it was switched on by" is "${identity:+known} $(board board Virtual-1)" "known false"
 if ((failures)); then echo "FAIL: board safety: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: no window on a Board is lost: sent away last, fixed in size, filling the screen, or unplugged'

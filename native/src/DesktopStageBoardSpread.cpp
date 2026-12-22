@@ -129,7 +129,7 @@ KWin::EffectWindow *DesktopStageController::boardSpreadSelected(const QString &k
 QString DesktopStageController::boardRailState(const QString &key) const
 {
     const auto board = m_boards.constFind(key);
-    if (board == m_boards.cend() || board->windows.isEmpty()) return QString();
+    if (board == m_boards.cend() || board->windows.isEmpty() || board->filled) return QString();
     const Board::Layout &layout = board->layout;
     const QRectF area = layout.area();
     double from = board->view.offset();
@@ -166,9 +166,60 @@ bool DesktopStageController::boardSlideTo(const QString &key, double offset, boo
             [offset](double a, double b) { return std::abs(a - offset) < std::abs(b - offset); });
     }
     board->view.setOffset(board->layout, offset);
-    if (!applyBoard(session.value(), false, nullptr, false)) return false;
+    // The window in use stays one that can be seen whole: slid away, the one
+    // nearest the middle takes over.
+    KWin::EffectWindow *next = nullptr;
+    const Board::WindowId inUse = m_boardIds.value(KWin::effects->activeWindow(), Board::NoWindow);
+    if (rest && board->windows.contains(inUse) && !board->view.fullyShown(board->layout, board->layout.rectOf(board->layout.placeOf(inUse)))) {
+        const double middle = board->layout.area().center().x();
+        double nearest = std::numeric_limits<double>::max();
+        for (const Board::WindowId id : board->layout.windows()) {
+            const QRectF place = board->layout.rectOf(board->layout.placeOf(id));
+            if (!board->windows.value(id) || !board->view.fullyShown(board->layout, place)) continue;
+            const double away = std::abs(board->view.toScreen(place).center().x() - middle);
+            if (away < nearest) {
+                nearest = away;
+                next = board->windows.value(id);
+            }
+        }
+    }
+    if (!applyBoard(session.value(), next != nullptr, next, false)) return false;
     // Under a finger it is there already, with nothing left to travel.
     if (!rest) boardPlaceAll(key, false);
     return true;
+}
+
+bool DesktopStageController::boardGoToColumn(const QString &key, int column)
+{
+    auto board = m_boards.find(key);
+    auto session = m_sessions.find(key);
+    if (board == m_boards.end() || session == m_sessions.end()) return false;
+    const QList<Board::NodeId> columns = board->layout.columns();
+    if (column < 0 || column >= columns.size()) return false;
+    const QRectF place = board->layout.rects().value(columns.at(column));
+    if (board->spread) {
+        const Board::Layout &layout = board->layout;
+        const double middle = board->spread->toBoard(layout, layout.area().center()).x();
+        return boardSlideSpread(key, (middle - place.center().x()) * board->spread->scale(), true);
+    }
+    const auto within = [&](Board::WindowId id) {
+        return id != Board::NoWindow && board->windows.value(id)
+            && place.contains(board->layout.rectOf(board->layout.placeOf(id)).center());
+    };
+    // The window in use, where it stands there, or the topmost.
+    Board::WindowId chosen = m_boardIds.value(KWin::effects->activeWindow(), Board::NoWindow);
+    if (!within(chosen)) {
+        chosen = Board::NoWindow;
+        double top = std::numeric_limits<double>::max();
+        for (const Board::WindowId id : board->layout.windows()) {
+            const double at = board->layout.rectOf(board->layout.placeOf(id)).top();
+            if (!within(id) || at >= top) continue;
+            top = at;
+            chosen = id;
+        }
+    }
+    if (chosen == Board::NoWindow) return false;
+    (void)board->view.reveal(board->layout, place);
+    return applyBoard(session.value(), true, board->windows.value(chosen), false);
 }
 }

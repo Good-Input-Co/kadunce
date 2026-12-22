@@ -154,11 +154,15 @@ public Q_SLOTS:
     Q_SCRIPTABLE bool step(const QString &which);
     // The Board on a display as a rail shows it, in Board pixels: its columns
     // ([left, width]), its whole width, and the part in view (offset, view).
-    // Empty where there is none.
+    // Empty where there is none, and while one window fills the screen.
     Q_SCRIPTABLE QString rail(const QString &output) const;
     // Slides the Board so that `offset` is at the display's left edge, at
     // once, or, with `rest`, to the nearest place it rests.
     Q_SCRIPTABLE bool slideTo(const QString &output, double offset, bool rest);
+    // Brings a column, by its place in rail(), on screen and into use.
+    Q_SCRIPTABLE bool goTo(const QString &output, int column);
+    // One screenful right (1) or left (-1).
+    Q_SCRIPTABLE bool page(const QString &output, int direction);
     // Every Board window: name, tier, drawn and frame rectangles.
     Q_SCRIPTABLE QString boardState() const;
 

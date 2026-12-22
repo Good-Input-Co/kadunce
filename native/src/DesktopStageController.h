@@ -806,6 +806,7 @@ public:
     // under a finger, or to the nearest resting place.
     [[nodiscard]] QString boardRailState(const QString &key) const;
     bool boardSlideTo(const QString &key, double offset, bool rest);
+    bool boardGoToColumn(const QString &key, int column);
     // Where a window stands in a place: all of it, or its middle when the
     // window cannot be as large.
     [[nodiscard]] static QRectF boardStanding(const QRectF &place, const KWin::EffectWindow *window);

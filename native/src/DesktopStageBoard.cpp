@@ -386,7 +386,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
             at.setX(std::max(display.left(), std::min(at.x(), display.right() - size.width())));
             at.setY(std::max(display.top(), std::min(at.y(), display.bottom() - size.height())));
             next.frame = QRectF(at, size);
-            qInfo() << "Kadunce" << Revision << "Board on" << key << "shows" << logNameOf(window)
+            if (geometryNow) qInfo() << "Kadunce" << Revision << "Board on" << key << "shows" << logNameOf(window)
                     << (next.tier == Board::Tier::Icon ? "as its icon" : "as a picture") << "in" << screen
                     << "minimum" << window->window()->minSize() << "scale"
                     << (size.width() > 0.0 ? screen.width() / size.width() : 0.0);
@@ -434,10 +434,11 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         client->move(next.frame.topLeft());
     }
     // Live windows stand over pictures and icons, which are larger than they look.
-    if (live.size() != drawn.size())
+    // Once it stops sliding, not at every step under a finger.
+    if (geometryNow && live.size() != drawn.size())
         for (const auto &window : std::as_const(live))
             if (window && window->window()) KWin::workspace()->raiseWindow(window->window());
-    if (board->filled && board->filled->window()) KWin::workspace()->raiseWindow(board->filled->window());
+    if (board->filled && board->filled == KWin::effects->activeWindow() && board->filled->window()) KWin::workspace()->raiseWindow(board->filled->window());
     const bool activeParked = active && !board->spread && stage->parked(active);
     KWin::EffectWindow *wanted = activate && focus && live.contains(focus) ? focus
         : activeParked ? firstLive.data() : nullptr;

@@ -194,14 +194,21 @@ QString BoardStage::setBoard(const QString &outputName, bool on)
         if (const QString refused = refusal(output); !refused.isEmpty()) return refused;
     }
     const KSharedConfigPtr config = KSharedConfig::openConfig(QStringLiteral("kaduncerc"));
+    config->reparseConfiguration();
     KConfigGroup group = config->group(BoardGroup);
     KConfigGroup displays = config->group(BoardDisplaysGroup);
     if (on) {
         group.writeEntry(outputName, true);
         if (output && !output->uuid().isEmpty()) displays.writeEntry(outputName, output->uuid());
     } else {
-        group.deleteEntry(outputName);
-        displays.deleteEntry(outputName);
+        // Known by its identity too: it may have been switched on while it
+        // stood at another connector, under another name.
+        const QString identity = output ? output->uuid() : QString();
+        for (const QString &name : group.keyList()) {
+            if (name != outputName && (identity.isEmpty() || displays.readEntry(name, QString()) != identity)) continue;
+            group.deleteEntry(name);
+            displays.deleteEntry(name);
+        }
     }
     config->sync();
     reload();
@@ -567,6 +574,21 @@ bool BoardStage::slideTo(const QString &output, double offset, bool rest)
 {
     return m_effect->m_desktopStage && m_onNow.contains(output) && !m_carry
         && m_effect->m_desktopStage->boardSlideTo(output, offset, rest);
+}
+
+bool BoardStage::goTo(const QString &output, int column)
+{
+    return m_effect->m_desktopStage && m_onNow.contains(output) && !m_carry
+        && m_effect->m_desktopStage->boardGoToColumn(output, column);
+}
+
+bool BoardStage::page(const QString &output, int direction)
+{
+    if (!m_effect->m_desktopStage || !m_onNow.contains(output) || m_carry || direction == 0) return false;
+    // One screenful per slide, as for the wheel over the windows.
+    if (m_frames.isActive()) return true;
+    const KWin::LogicalOutput *screen = KWin::effects->findScreen(output);
+    return screen && m_effect->m_desktopStage->boardPage(outputRect(screen).center(), direction);
 }
 
 void BoardStage::noteRails()
