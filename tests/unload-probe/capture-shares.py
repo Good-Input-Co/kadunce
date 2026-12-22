@@ -33,13 +33,15 @@ with os.fdopen(read_end, 'rb') as pipe:
     while chunk := pipe.read(1 << 16):
         data += chunk
 stride = int(meta['stride'])
+# QImage's RGBX8888, RGBA8888 and its premultiplied kind, from KWin 6.8, keep red first; earlier KWin kept blue first.
+red, blue = (0, 2) if int(meta['format']) in (16, 17, 18) else (2, 0)
 result = {}
 for name, (x, y, w, h) in areas.items():
     counts = [0] * len(colours)
     for row in range(y - top, y - top + h):
         base = row * stride
         for col in range(x - left, x - left + w):
-            b, g, r = data[base + col * 4:base + col * 4 + 3]
+            r, g, b = (data[base + col * 4 + i] for i in (red, 1, blue))
             for i, (cr, cg, cb) in enumerate(colours):
                 if abs(r - cr) <= 6 and abs(g - cg) <= 6 and abs(b - cb) <= 6:
                     counts[i] += 1
