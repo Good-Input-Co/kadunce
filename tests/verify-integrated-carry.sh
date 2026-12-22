@@ -110,6 +110,7 @@ scenes=(
     caller-fence-runtime tablet
     context-line-runtime tablet
     settings-frost-runtime tablet
+    area-picture-runtime tablet
     session-end-glass-runtime tablet
     tablet-desktop-runtime tablet
     desktop-bezel-runtime tablet

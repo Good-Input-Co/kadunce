@@ -101,6 +101,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/EffectLeaving.cpp
         src/EffectReveal.cpp
         src/EffectPaint.cpp
+        src/EffectAreaPaint.cpp
         src/EffectGuest.cpp
         src/EffectMemory.cpp
         src/EffectSignInGlass.cpp
@@ -113,6 +114,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/WorkspaceMemory.h
         src/EffectShared.h
         src/DesktopRemoval.h
+        src/PointerAbove.h
         src/PaintResult.h
         src/TableGesture.h
         src/TableLayout.h

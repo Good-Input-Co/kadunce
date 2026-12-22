@@ -81,7 +81,9 @@ public:
                float strength, const Veil &veil)
     {
         if (!ready()) return false;
-        const QRect area = box.intersected(bounds).toAlignedRect().intersected(bounds.toAlignedRect());
+        // A picture of part of the display holds nothing to blur past its own edge.
+        const QRectF shown = bounds.intersected(QRectF(viewport.renderRect()));
+        const QRect area = box.intersected(shown).toAlignedRect().intersected(shown.toAlignedRect());
         if (area.width() >> Steps < 1 || area.height() >> Steps < 1) return false;
         QList<QVector2D> onscreen;
         for (const QRectF &part : parts) {

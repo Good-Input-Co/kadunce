@@ -27,11 +27,13 @@ with os.fdopen(read_end, 'rb') as pipe:
     while chunk := pipe.read(1 << 16):
         data += chunk
 w, h, stride = int(meta['width']), int(meta['height']), int(meta['stride'])
+# QImage's RGBX8888, RGBA8888 and its premultiplied kind, from KWin 6.8, keep red first; earlier KWin kept blue first.
+red, blue = (0, 2) if int(meta['format']) in (16, 17, 18) else (2, 0)
 counts = {c: [0] * w for c in colours}
 for row in range(h):
     base = row * stride
     for col in range(w):
-        b, g, r = data[base + col * 4:base + col * 4 + 3]
+        r, g, b = (data[base + col * 4 + i] for i in (red, 1, blue))
         for c, (tr, tg, tb) in targets.items():
             if abs(r - tr) <= 24 and abs(g - tg) <= 24 and abs(b - tb) <= 24:
                 counts[c][col] += 1

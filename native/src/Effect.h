@@ -599,7 +599,7 @@ private:
     // session: its own cards and its own layouts, which carry on unseen while another desktop is shown.
     struct DesktopSession;
     class SessionHost;
-    class SessionScope; class HeldDrawScope; struct PaneMapAim;
+    class SessionScope; class HeldDrawScope; struct PaneMapAim; struct AreaPaint;
     // Carried to another display and rested on a pane or card there, it joins that Stack once landed,
     // retrying while the landing settles, until anything is carried again or another desktop is shown.
     void stackWhenLanded(QPointer<KWin::EffectWindow> carried, QPointer<KWin::EffectWindow> onto,
@@ -1488,10 +1488,10 @@ private:
     DesktopStageController *m_desktopStage = nullptr;
     CardStageController *m_cardStage = nullptr;
     KWin::LogicalOutput *m_paintingOutput = nullptr;
+    std::unique_ptr<AreaPaint> m_areaPaint;
+    bool paintOverScene(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::Region &deviceRegion, KWin::LogicalOutput *screen);
     bool m_continueRepaint = false;
-    // A quiet record of frames the card display waited for while Kadunce was
-    // moving something, with what the frame before cost, so a stall seen on
-    // hardware can be told apart from Kadunce's own drawing.
+    // Frames the card display waited for while Kadunce moved something, and what the frame before cost.
     QElapsedTimer m_frameClock;
     qint64 m_frameStartedAt = -1;
     qint64 m_frameWork = 0;
