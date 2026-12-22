@@ -220,7 +220,8 @@ bool WorkspaceInputRouter::routePointerButton(KWin::PointerButtonEvent *event)
     }
     if (event->state == KWin::PointerButtonState::Pressed && event->button == Qt::LeftButton
         && !pointerTransactionHeld() && m_drainingPointerButtons.isEmpty() && m_forwardedPointerButtons.isEmpty()) {
-        if (const int side = m_target->layoutSideForInput(event->position)) {
+        // Beside a layout as beside the Active card, a panel keeps what lands on it.
+        if (const int side = m_target->isPanelPoint(event->position) ? 0 : m_target->layoutSideForInput(event->position)) {
             m_drainingPointerButtons.insert(event->button);
             m_target->pageBesideLayoutFromInput(side);
             return true;
@@ -767,7 +768,7 @@ bool WorkspaceInputRouter::routeTouchDown(KWin::TouchDownEvent *event)
             m_sideCandidateSide = side;
         }
         if (m_touchId < 0 && m_observedTouchIds.size() == 1) {
-            if (const int layoutSide = m_target->layoutSideForInput(event->pos)) {
+            if (const int layoutSide = m_target->isPanelPoint(event->pos) ? 0 : m_target->layoutSideForInput(event->pos)) {
                 // Beside a layout the margin is the layout's, as the gap
                 // beside the Active card is: a tap pages that side, and a
                 // swipe across pages the way it goes, the edge key included.
