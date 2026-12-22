@@ -762,7 +762,7 @@ bool WorkspaceInputRouter::routeTouchDown(KWin::TouchDownEvent *event)
             && m_target->presentationForInput() != WorkspacePresentation::Spread
             && !m_target->tableOpenForInput() && !m_target->cardGrabActiveForInput()
             && !m_target->inCardGapForInput(event->pos) && !m_target->inputPanelContainsForInput(event->pos)
-            && m_target->edgeSwipeSetForInput(side)) {
+            && !m_target->isPanelPoint(event->pos) && m_target->edgeSwipeSetForInput(side)) {
             m_sideCandidateId = event->id;
             m_sideCandidateStart = event->pos;
             m_sideCandidateSide = side;
@@ -1381,7 +1381,9 @@ WorkspaceInputRouter::touchModeAt(const QPointF &position) const
     if (presentation == WorkspacePresentation::Spread) {
         return TouchMode::Spread;
     }
-    const int side = m_target->activeSideForPoint(position);
+    // A panel reaching the display's edge keeps its own touches there, as it
+    // keeps its clicks.
+    const int side = m_target->isPanelPoint(position) ? 0 : m_target->activeSideForPoint(position);
     if (side < 0) {
         return TouchMode::ActiveLeft;
     }

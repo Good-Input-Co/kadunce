@@ -66,8 +66,8 @@ bottom edge is theirs.
 | Drag a window onto a card display | It becomes its card. |
 | Pull a tab out by touch or mouse | Its card follows like a title bar drag; let go, it settles as `PulledOutTab` says. |
 | Swipe in from a touchscreen's side edge | Sends that edge's key from Settings › Shortcuts › Edge swipes; with none, the window keeps it. |
-| Tap, click or swipe inward in the gap beside the Active card, or another display's lone card | The card before (left) or after (right) slides in, round a Stack's ring. |
-| Wheel in the gap beside the Active card | Up: the card before; down: the one after. |
+| Tap, click or swipe inward in the gap beside the Active card, or another display's lone card | The card before (left) or after (right) slides in, round a Stack; panels keep theirs. |
+| Wheel in the gap beside the Active card | Up: the card before; down: after. |
 | `Meta+Left`, `Meta+Right` | The card before or after opens, round a Stack. |
 | `Meta+Tab`, `Meta+Shift+Tab` | The next or previous card of the Stack. |
 | `Meta+Ctrl+Shift+Left`, `Right` | It and its Stack go to the workspace beside. |
