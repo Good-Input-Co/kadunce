@@ -866,6 +866,10 @@ private:
         // Several windows arrive together: each goes beside the one before it.
         bool gathering = false;
     };
+    // The window to take over when the one in use is no longer whole in view:
+    // the whole one nearest the middle; none when nothing need change.
+    KWin::EffectWindow *boardTakesOver(const BoardOnDisplay &board) const;
+    bool m_boardUnderFinger = false;
     QHash<QString, BoardOnDisplay> m_boards;
     QHash<const KWin::EffectWindow *, Board::WindowId> m_boardIds;
     // Where a minimized Board window stood: beside which window, on which

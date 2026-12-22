@@ -434,8 +434,8 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         client->move(next.frame.topLeft());
     }
     // Live windows stand over pictures and icons, which are larger than they look.
-    // Once it stops sliding, not at every step under a finger.
-    if (geometryNow && live.size() != drawn.size())
+    // Not at every step under a finger, nor over one that fills the screen.
+    if (!m_boardUnderFinger && !board->filled && live.size() != drawn.size())
         for (const auto &window : std::as_const(live))
             if (window && window->window()) KWin::workspace()->raiseWindow(window->window());
     if (board->filled && board->filled == KWin::effects->activeWindow() && board->filled->window()) KWin::workspace()->raiseWindow(board->filled->window());
@@ -475,7 +475,10 @@ bool DesktopStageController::boardPage(QPointF at, int direction)
     const bool moved = direction > 0 ? board->view.next(board->layout) : board->view.previous(board->layout);
     qInfo() << "Kadunce" << Revision << "Board on" << key << (direction > 0 ? "next" : "previous") << "screenful:"
             << (moved ? "pages from" : "stays at") << was << (moved ? "to" : "") << (moved ? board->view.offset() : was);
-    if (moved && session != m_sessions.end()) (void)applyBoard(session.value(), false, nullptr, false);
+    if (moved && session != m_sessions.end()) {
+        KWin::EffectWindow *next = boardTakesOver(*board);
+        (void)applyBoard(session.value(), next != nullptr, next, false);
+    }
     return true;
 }
 

@@ -150,6 +150,27 @@ QString DesktopStageController::boardRailState(const QString &key) const
         .toJson(QJsonDocument::Compact));
 }
 
+KWin::EffectWindow *DesktopStageController::boardTakesOver(const BoardOnDisplay &board) const
+{
+    const Board::WindowId inUse = m_boardIds.value(KWin::effects->activeWindow(), Board::NoWindow);
+    const auto whole = [&](Board::WindowId id) {
+        return board.view.fullyShown(board.layout, board.layout.rectOf(board.layout.placeOf(id)));
+    };
+    if (!board.windows.contains(inUse) || whole(inUse)) return nullptr;
+    const double middle = board.layout.area().center().x();
+    double nearest = std::numeric_limits<double>::max();
+    KWin::EffectWindow *next = nullptr;
+    for (const Board::WindowId id : board.layout.windows()) {
+        KWin::EffectWindow *window = board.windows.value(id).data();
+        if (!window || !whole(id)) continue;
+        const double away = std::abs(board.view.toScreen(board.layout.rectOf(board.layout.placeOf(id))).center().x() - middle);
+        if (away >= nearest) continue;
+        nearest = away;
+        next = window;
+    }
+    return next;
+}
+
 bool DesktopStageController::boardSlideTo(const QString &key, double offset, bool rest)
 {
     auto board = m_boards.find(key);
@@ -166,23 +187,9 @@ bool DesktopStageController::boardSlideTo(const QString &key, double offset, boo
             [offset](double a, double b) { return std::abs(a - offset) < std::abs(b - offset); });
     }
     board->view.setOffset(board->layout, offset);
-    // The window in use stays one that can be seen whole: slid away, the one
-    // nearest the middle takes over.
-    KWin::EffectWindow *next = nullptr;
-    const Board::WindowId inUse = m_boardIds.value(KWin::effects->activeWindow(), Board::NoWindow);
-    if (rest && board->windows.contains(inUse) && !board->view.fullyShown(board->layout, board->layout.rectOf(board->layout.placeOf(inUse)))) {
-        const double middle = board->layout.area().center().x();
-        double nearest = std::numeric_limits<double>::max();
-        for (const Board::WindowId id : board->layout.windows()) {
-            const QRectF place = board->layout.rectOf(board->layout.placeOf(id));
-            if (!board->windows.value(id) || !board->view.fullyShown(board->layout, place)) continue;
-            const double away = std::abs(board->view.toScreen(place).center().x() - middle);
-            if (away < nearest) {
-                nearest = away;
-                next = board->windows.value(id);
-            }
-        }
-    }
+    KWin::EffectWindow *next = rest ? boardTakesOver(*board) : nullptr;
+    m_boardUnderFinger = !rest;
+    const auto lifted = qScopeGuard([this] { m_boardUnderFinger = false; });
     if (!applyBoard(session.value(), next != nullptr, next, false)) return false;
     // Under a finger it is there already, with nothing left to travel.
     if (!rest) boardPlaceAll(key, false);

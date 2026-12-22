@@ -112,6 +112,13 @@ check "and the first goes back to the start" is "$(board rail Virtual-1 | jq .of
 probe activateWindowId "$(idOf 'Wide B')" >/dev/null; sleep .8
 probe maximizeCaption 'Wide B' >/dev/null; sleep .8
 check "no rail while one window fills the screen" is "$(board rail Virtual-1)" ""
+# Something elsewhere is used and a Board window closes: it stays on top.
+probe activateWindowId "$b" >/dev/null; sleep .8
+probe maximizeCaption 'Wide B' >/dev/null; sleep .8
+echo "arrived filled $(facts 'Wide B' .width) $(board rail Virtual-1)"
+probe activateWindowId "$only" >/dev/null; sleep .6
+client closeCompanion 'Wide D' >/dev/null; sleep 1.2
+check "one that fills the screen stays over the Board while another display is used" is "$(facts 'Wide B' ".width > $mw * 0.9") $(probe windowFacts | jq -r '[.[] | select(.class == "unload-client" and .output == "Virtual-1")] | last.caption')" "true Wide B"
 probe activateWindowId "$a" >/dev/null; sleep .8
 check "and it is back with the Board" test -n "$(board rail Virtual-1)"
 check "no display is left with a rail when there is none" is "$(board rail Virtual-0)" ""
