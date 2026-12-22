@@ -52,11 +52,7 @@ void CardStageController::joinSpreadPair()
     const bool firstLeads = std::abs(a.x - b.x) > 1e-3 ? a.x < b.x : a.y < b.y;
     const int left = firstLeads ? ids[0] : ids[1];
     const int right = firstLeads ? ids[1] : ids[0];
-    // A pane fronting a Stack keeps today's row: its Stack stands around it.
-    if (m_workspace.stackSizeForId(left) != 1 || m_workspace.stackSizeForId(right) != 1) {
-        qInfo() << "Kadunce" << Revision << "Spread shows the pair as two cards: a pane fronts a Stack";
-        return;
-    }
+    // A pane fronting a Stack is a half with its Stack behind it.
     if (!m_workspace.join(left, right)) {
         qInfo() << "Kadunce" << Revision << "Spread could not join the pair: its cards do not stand side by side";
         return;
@@ -65,13 +61,35 @@ void CardStageController::joinSpreadPair()
             << logNameOf(m_workspace.windowForId(left)) << "and" << logNameOf(m_workspace.windowForId(right));
 }
 
+const KWin::EffectWindow *CardStageController::paneOfHalf(const KWin::EffectWindow *window) const
+{
+    if (inProjectedLayout(window)) return window;
+    for (auto *member : stackFrontToBack(window))
+        if (inProjectedLayout(member)) return member;
+    return window;
+}
+
+KWin::Rect CardStageController::pairHalfTarget(const KWin::EffectWindow *window, const KWin::Rect &place) const
+{
+    const auto share = bentoProjectionRect(paneOfHalf(window));
+    if (!share) return place;
+    const QRectF pane = pairPaneRect(QRectF(place), *share);
+    return KWin::Rect(qRound(pane.x()), qRound(pane.y()), qRound(pane.width()), qRound(pane.height()));
+}
+
+bool CardStageController::stepsInHalf(const KWin::EffectWindow *window) const
+{
+    const int id = liveCardIndex(window) + 1;
+    return id > 0 && m_workspace.joinedForId(id) && m_workspace.stackSizeForId(id) > 1;
+}
+
 KWin::Rect CardStageController::pairPaneTarget(const KWin::EffectWindow *window, const KWin::Rect &place) const
 {
     const int id = liveCardIndex(window) + 1;
     if (id <= 0 || place.width() <= 0 || !m_workspace.joinedForId(id)) return place;
-    const auto share = bentoProjectionRect(window);
-    if (!share) return place;
-    const QRectF pane = pairPaneRect(QRectF(place), *share);
+    const int count = m_workspace.stackSizeForId(id);
+    const int depth = (m_workspace.stackActivePositionForId(id) - m_workspace.stackPositionForId(id) + count) % count;
+    const QRectF pane = pairStackRect(QRectF(pairHalfTarget(window, place)), depth, count);
     return KWin::Rect(qRound(pane.x()), qRound(pane.y()), qRound(pane.width()), qRound(pane.height()));
 }
 
@@ -159,7 +177,12 @@ std::optional<QRectF> CardStageController::carryGapBox(KWin::LogicalOutput *outp
     const double after = gap < items ? carryItemPosition(gap, frame->pitch) : before + beside;
     const double width = (after - before - 2.0 * frame->pitch + frame->width) * m_carry.scale;
     if (width < frame->width * m_carry.scale * 0.1) return std::nullopt;
-    const double centreX = frame->centreX + ((before + after) / 2.0 - m_carry.position) * m_carry.scale;
+    // Past either end the row has no far side, so it stays with the hand.
+    double centre = (before + after) / 2.0;
+    const double held = carryRowAt(QRectF(cardGrabTarget()).translated(m_cardGrabOffset).center().x(), *frame);
+    if (gap == items) centre = std::max(centre, held);
+    else if (gap == 0) centre = std::min(centre, held);
+    const double centreX = frame->centreX + (centre - m_carry.position) * m_carry.scale;
     const double height = frame->height * m_carry.scale;
     return QRectF(centreX - width / 2.0, frame->centreY - height / 2.0, width, height);
 }
@@ -177,18 +200,20 @@ bool CardStageController::pairHalfUnderHand(const KWin::EffectWindow *window) co
     const KWin::Rect whole(qRound(centreX - width / 2.0), 0, qRound(width), qRound(frame->height * m_carry.scale));
     const double x = (m_cardGrabStart + m_cardGrabOffset).x();
     const auto away = [&](int member) {
-        const QRectF pane(pairPaneTarget(m_workspace.windowForId(member), whole));
+        const QRectF pane(pairHalfTarget(m_workspace.windowForId(member), whole));
         return std::max({pane.left() - x, x - pane.right(), 0.0});
     };
-    const auto pair = m_workspace.stackMembersForId(id);
-    return pair.size() == 2 && away(id) <= away(pair.front() == id ? pair.back() : pair.front());
+    const auto pair = m_workspace.entryFacesForId(id);
+    const auto half = m_workspace.stackMembersForId(id);
+    const bool left = std::find(half.cbegin(), half.cend(), pair.front()) != half.cend();
+    return pair.size() == 2 && away(id) <= away(left ? pair.back() : pair.front());
 }
 
 int CardStageController::partPairUnderHand(int entryId)
 {
     if (!m_workspace.joinedForId(entryId)) return entryId;
     int half = entryId;
-    for (const int member : m_workspace.stackMembersForId(entryId))
+    for (const int member : m_workspace.entryFacesForId(entryId))
         if (pairHalfUnderHand(m_workspace.windowForId(member))) half = member;
     (void)m_workspace.unjoin(half);
     return half;
@@ -200,7 +225,7 @@ QRectF CardStageController::pairLabelPlace(KWin::LogicalOutput *output, const KW
     const int id = liveCardIndex(window) + 1;
     if (id <= 0 || !output || !m_workspace.joinedForId(id)) return drawn;
     QRectF whole = drawn;
-    for (const int member : m_workspace.stackMembersForId(id)) {
+    for (const int member : m_workspace.entryFacesForId(id)) {
         const auto other = m_workspace.windowForId(member);
         if (other && other != window) whole = whole.united(QRectF(previewTargetForWindow(output, other)));
     }

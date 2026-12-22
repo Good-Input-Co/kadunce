@@ -314,8 +314,8 @@ void CardStageController::beginCardGrab(const QPointF &position)
     QPointer<KWin::EffectWindow> pairPartner;
     bool pairLeft = false;
     if (m_workspace.joinedForId(cardId)) {
-        const auto pair = m_workspace.stackMembersForId(cardId);
-        pairLeft = pair.front() == cardId;
+        const auto pair = m_workspace.entryFacesForId(cardId);
+        pairLeft = m_workspace.stackMembersForId(pair.front()) == m_workspace.stackMembersForId(cardId);
         pairPartner = m_workspace.windowForId(pairLeft ? pair.back() : pair.front());
         (void)m_workspace.unjoin(cardId);
     }
@@ -760,6 +760,7 @@ void CardStageController::finishCardGrab(bool commit)
     const bool home = m_carry.inStack ? m_carry.paging.place == m_carry.home
                                       : aim.kind == CarryAim::Kind::Gap && aim.index == m_carry.home;
     bool stacked = false;
+    bool ontoPair = false;
     const char *outcome = "stayed";
     if (!commit || still || home) {
         // Cancelled, let go still, or where it was: back as it was.
@@ -787,7 +788,9 @@ void CardStageController::finishCardGrab(bool commit)
         const int entry = m_carry.items[std::size_t(aim.index)].entry;
         // §6: over a pair it joins the half under the hand, and that half's
         // Stack keeps its place in the layout.
-        const int destinationId = partPairUnderHand(m_workspace.idAtOffset(entry - m_workspace.selectedIndex()));
+        const int overId = m_workspace.idAtOffset(entry - m_workspace.selectedIndex());
+        ontoPair = m_workspace.joinedForId(overId);
+        const int destinationId = partPairUnderHand(overId);
         const int faceBefore = liveCardIndex(m_carry.faceBefore) + 1;
         if (faceBefore > 0 && m_workspace.model().sameStack(faceBefore, m_workspace.selectedId()))
             (void)m_workspace.selectCard(faceBefore);
@@ -798,7 +801,9 @@ void CardStageController::finishCardGrab(bool commit)
         const int entry = m_carry.items[std::size_t(aim.index)].entry;
         // §6: over a pair it joins the half under the hand, and that half's
         // Stack keeps its place in the layout.
-        const int destinationId = partPairUnderHand(m_workspace.idAtOffset(entry - m_workspace.selectedIndex()));
+        const int overId = m_workspace.idAtOffset(entry - m_workspace.selectedIndex());
+        ontoPair = m_workspace.joinedForId(overId);
+        const int destinationId = partPairUnderHand(overId);
         // A pane joining a Stack leaves its own slot first; the Stack it
         // joins fills one pane, never two.
         const bool left = !(grabbed && inProjectedLayout(grabbed))
@@ -824,16 +829,23 @@ void CardStageController::finishCardGrab(bool commit)
     if (stacked) standStackAsOne(selectedWindow());
     if (pairPartner && grabbed) {
         const bool parted = !qstrcmp(outcome, "moved") || !qstrcmp(outcome, "joined")
-            || !qstrcmp(outcome, "merged") || !qstrcmp(outcome, "reordered");
+            || !qstrcmp(outcome, "merged");
         if (!parted) {
             closePairAgain(grabbed, pairPartner, pairLeft);
         } else {
-            // Out of the pair: the layout ends, and both stand as cards.
-            if (inProjectedLayout(grabbed)) (void)detachProjectedPane(grabbed);
+            // Out of the pair, a half's Stack whole: the layout ends, and both stand as cards.
+            auto half = stackFrontToBack(grabbed);
+            if (half.isEmpty()) half.append(grabbed);
+            for (auto *member : std::as_const(half))
+                if (inProjectedLayout(member)) { (void)detachProjectedPane(member); break; }
             if (!pairPartner->isDeleted() && !pairPartner->isMinimized()) settleCardsInActivePlace({pairPartner});
             qInfo() << "Kadunce" << Revision << "took" << logNameOf(grabbed) << "out of the Single pair with"
                     << logNameOf(pairPartner);
         }
+    } else if (ontoPair) {
+        // The half it joined stands beside the other again.
+        joinSpreadPair();
+        syncSelectedElevation();
     }
     qInfo() << "Kadunce" << Revision << "released Spread card"
             << m_workspace.selectedId() << outcome << "at entry" << m_workspace.selectedIndex() + 1;
@@ -936,7 +948,7 @@ void CardStageController::syncSelectedElevation()
             const bool elevated = m_presentation == CardPresentation::Spread
                 && !m_launcherGuestActive
                 && index + 1 == selectedId
-                && m_workspace.stackSizeForId(selectedId) > 1;
+                && m_workspace.entrySizeForId(selectedId) > 1;
             KWin::effects->setElevatedWindow(window, elevated);
             cardsElevated = cardsElevated || elevated;
         }
@@ -975,8 +987,12 @@ void CardStageController::syncSelectedStackingOrder()
     }
     if (m_cardGrabActive) return;
     const int faceId = m_workspace.selectedId();
-    const std::vector<int> paintOrder =
-        m_workspace.stackPaintOrderForId(faceId);
+    std::vector<int> paintOrder;
+    // A pair's halves in turn, the one in use last.
+    for (const int face : m_workspace.entryFacesForId(faceId)) {
+        const auto half = m_workspace.stackPaintOrderForId(face);
+        paintOrder.insert(face == faceId ? paintOrder.end() : paintOrder.begin(), half.cbegin(), half.cend());
+    }
     if (paintOrder.size() <= 1) {
         return;
     }

@@ -266,11 +266,7 @@ bool CardStageController::selectCardEntry(KWin::EffectWindow *window)
     const int offset = spreadEntryOffset(m_workspace.model(), cardId);
     if (offset < 0) return false;
     m_workspace.page(offset);
-    for (int step = 0; step < m_workspace.stackSizeForId(cardId)
-         && m_workspace.selectedId() != cardId; ++step) {
-        m_workspace.pageStack(1);
-    }
-    return m_workspace.selectedId() == cardId;
+    return m_workspace.bringForward(cardId) && m_workspace.selectedId() == cardId;
 }
 
 bool CardStageController::isEligiblePartner(const KWin::EffectWindow *window) const
@@ -1348,8 +1344,7 @@ void CardStageController::stageWindowArrival(KWin::EffectWindow *window)
     const int id = liveCardIndex(window) + 1;
     for (int i = 0; i < m_workspace.count() && !m_workspace.sameStack(id, m_workspace.selectedId()); ++i)
         m_workspace.page(1);
-    for (int i = 0; i < m_workspace.stackSizeForId(id) && m_workspace.selectedId() != id; ++i)
-        m_workspace.pageStack(1);
+    (void)m_workspace.bringForward(id);
     if (replacesGuest && m_workspace.count() == 2)
         m_workspace.setPairNeighborSide(m_launcherGuestPrimarySide);
     startArrivalTimer(window);
@@ -1472,7 +1467,7 @@ void CardStageController::handleWindowClosed(KWin::EffectWindow *window)
         endLift();
     }
 
-    if (m_workspace.count() == 3 && m_workspace.stackSizeForId(closedIndex + 1) == 1)
+    if (m_workspace.count() == 3 && m_workspace.entrySizeForId(closedIndex + 1) == 1)
         captureCardTransition();
     else if (m_presentation == CardPresentation::Spread && (flicked || !m_launcherGuestActive))
         captureCardTransition(false, true); // The row closes the gap it left.
@@ -1628,12 +1623,7 @@ void CardStageController::handleWindowActivated(KWin::EffectWindow *window)
         (void)resumeSelectedBentoProjection();
         return;
     }
-    const int stackSize = m_workspace.stackSizeForId(targetId);
-    for (int step = 0;
-         step < stackSize && m_workspace.selectedId() != targetId;
-         ++step) {
-        m_workspace.pageStack(1);
-    }
+    (void)m_workspace.bringForward(targetId);
 
     syncSelectedElevation();
     if (!enterActive()) {

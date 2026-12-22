@@ -31,6 +31,20 @@ namespace Kadunce
     return QRectF(left, top, std::max(0.0, right - left), std::max(0.0, bottom - top));
 }
 
+// A half holding a Stack steps back inside its pane: its front card gives a
+// narrow edge at the right to each card behind it, every one a little lower
+// and shorter than the one before. Cards past the fourth stay out of sight.
+constexpr int PairStackShown = 4;
+[[nodiscard]] inline QRectF pairStackRect(const QRectF &pane, int depth, int count)
+{
+    const int behind = std::min(count, PairStackShown) - 1;
+    if (behind <= 0) return pane;
+    const double step = std::min(16.0, pane.width() * 0.05);
+    const int at = std::clamp(depth, 0, behind);
+    return QRectF(pane.x() + step * at, pane.y() + 5.0 * at, std::max(0.0, pane.width() - step * behind),
+                  std::max(0.0, pane.height() - 10.0 * at));
+}
+
 // Which pane of a pair's entry a point is over, by the panes' drawn rects;
 // -1 over the line between them or off the entry.
 [[nodiscard]] inline int pairPaneAt(const QPointF &point, const std::vector<QRectF> &panes)

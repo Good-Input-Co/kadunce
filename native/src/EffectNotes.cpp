@@ -148,7 +148,7 @@ QList<NotesCard> Effect::notesCards() const
             if (!window || window->isDeleted() || (window == selected) != (pass == 0)
                 || m_cardStage->paintSlot(window) == 99 || m_cardStage->thrownAway(window)) continue;
             const int cardId = index + 1;
-            if (model.stackPositionForId(cardId) != model.stackActivePositionForId(cardId)) continue;
+            if (!model.leadsEntry(cardId)) continue;
             // Where the card was last drawn, as the notes on it were; a card
             // not drawn yet stands where Spread puts it.
             const auto drawn = m_cardLabelTargets.constFind(window);
@@ -253,7 +253,7 @@ void Effect::paintStuckNotes(const KWin::RenderTarget &renderTarget, const KWin:
         auto *window = windows.at(index).data();
         if (!window || window->isDeleted() || m_cardStage->paintSlot(window) == 99) continue;
         const int cardId = index + 1;
-        if (model.stackPositionForId(cardId) != model.stackActivePositionForId(cardId)) continue;
+        if (!model.leadsEntry(cardId)) continue;
         const auto *entry = m_stuckNotes.entryFor(window->internalId());
         const auto target = m_cardLabelTargets.constFind(window);
         if (!entry || target == m_cardLabelTargets.cend()) continue;

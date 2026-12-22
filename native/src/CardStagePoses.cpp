@@ -6,6 +6,7 @@
 // Where each card is drawn: row slots, carry geometry, transitions, poses and
 // the Active place's target.
 #include "CardStageInternal.h"
+#include "SpreadPairs.h"
 
 namespace Kadunce
 {
@@ -578,7 +579,7 @@ KWin::Rect CardStageController::restingPreviewTarget(
         // A Single pair's panes leave from where the layout stands them,
         // both together, as one entry, as they come back to it.
         const bool pane = m_workspace.joinedForId(liveCardIndex(window) + 1);
-        QRectF from = pane ? QRectF(window->frameGeometry())
+        QRectF from = pane ? QRectF(paneOfHalf(window)->frameGeometry())
             : fromActive ? QRectF(activeTargetFor(output, window)) : to;
         if (!fromActive && !pane) from.translate(slot * output->geometry().width() / 2.0, 0);
         const auto blend = [p](double a, double b) { return qRound(a + (b - a) * p); };
@@ -739,8 +740,12 @@ CardStackPose CardStageController::stackPoseForWindow(const KWin::EffectWindow *
     const int memberIndex = spread.stackPositionForId(cardId);
     const int activeIndex = spread.stackActivePositionForId(cardId);
     CardStackPose pose{0.0, 0.0, 0.0, true};
-    // A Single pair's panes stand side by side in their place, never fanned.
-    if (spread.joinedForId(cardId)) return pose;
+    // A Single pair's panes stand side by side in their place, never fanned:
+    // a half's Stack steps back inside it (pairPaneTarget).
+    if (spread.joinedForId(cardId)) {
+        pose.visible = (activeIndex - memberIndex + memberCount) % std::max(1, memberCount) < PairStackShown;
+        return pose;
+    }
     if (memberCount > 1) {
         // Compact neighbors around their selected face, not storage order.
         // Keep the same visible identities as the open fan (three shoulders).

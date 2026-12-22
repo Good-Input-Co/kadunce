@@ -1075,7 +1075,7 @@ bool Effect::paintOverScene(const KWin::RenderTarget &renderTarget, const KWin::
             if (!window || window->isDeleted() || m_cardStage->paintSlot(window) == 99)
                 continue;
             const int cardId = index + 1;
-            if (model.stackPositionForId(cardId) != model.stackActivePositionForId(cardId)) continue;
+            if (!model.leadsEntry(cardId)) continue;
             const QString applicationName = spreadCardName(window, cardId);
             const int count = model.joinedForId(cardId) ? 1 : model.stackSizeForId(cardId);
             const auto target = m_cardLabelTargets.constFind(window);
@@ -1860,13 +1860,15 @@ PaintResult Effect::paintWindow(const KWin::RenderTarget &renderTarget,
     // paints around it, so a window drawing margins of its own outside its
     // frame is fitted, cut and backed at the frame.
     const QSizeF frameSize = QRectF(window->frameGeometry()).size();
+    // One stepped back in its half fills its place and is cut to it.
+    const bool stepped = !grabbedWindow && m_cardStage->stepsInHalf(window);
     if (!grabbedWindow && !frameSize.isEmpty()
         && visualTarget.width() > 0 && visualTarget.height() > 0) {
         const QSizeF fitted = frameSize
-            .scaled(QSizeF(visualTarget.width(), visualTarget.height()), Qt::KeepAspectRatio);
+            .scaled(QSizeF(visualTarget.width(), visualTarget.height()), stepped ? Qt::KeepAspectRatioByExpanding : Qt::KeepAspectRatio);
         visualTarget = KWin::Rect(
-            qRound(visualTarget.x() + (visualTarget.width() - fitted.width()) / 2.0),
-            qRound(visualTarget.y() + (visualTarget.height() - fitted.height()) / 2.0),
+            stepped ? target.x() : qRound(visualTarget.x() + (visualTarget.width() - fitted.width()) / 2.0),
+            stepped ? target.y() : qRound(visualTarget.y() + (visualTarget.height() - fitted.height()) / 2.0),
             qRound(fitted.width()), qRound(fitted.height()));
     }
     const bool rotatedFanCard = !qFuzzyIsNull(paintPose.rotation);
@@ -1890,6 +1892,7 @@ PaintResult Effect::paintWindow(const KWin::RenderTarget &renderTarget,
     QRectF face = QRectF(logicalRegion.x(), logicalRegion.y(),
         window->width() * data.xScale(), window->height() * data.yScale())
         .intersected(QRectF(visualTarget));
+    if (stepped) face = face.intersected(QRectF(target));
     if (room != 0.0) face.setRight(std::max(face.left(), std::min(face.right(), inRoom.right)));
     {
         // The window's edge fades over its last physical pixel; the backing

@@ -276,7 +276,13 @@ public:
     // kaduncerc [Spread] PairsAsOne, on unless set false.
     [[nodiscard]] bool pairsAsOne() const;
     void joinSpreadPair();
-    // A pane of a joined pair is drawn in its share of the entry's place.
+    // The layout's own window in a card's half of a pair, or the card itself.
+    [[nodiscard]] const KWin::EffectWindow *paneOfHalf(const KWin::EffectWindow *window) const;
+    // A half's whole share of the entry's place, whatever stands in it.
+    [[nodiscard]] KWin::Rect pairHalfTarget(const KWin::EffectWindow *window, const KWin::Rect &place) const;
+    // Whether a card belongs to a Stack stepping back inside a pair's half.
+    [[nodiscard]] bool stepsInHalf(const KWin::EffectWindow *window) const;
+    // A card of a joined pair is drawn in its half, a Stack's stepped back.
     [[nodiscard]] KWin::Rect pairPaneTarget(const KWin::EffectWindow *window, const KWin::Rect &place) const;
     // §5: over the left or right third of the centred lone card, the held
     // lone card would pair with it on that side.

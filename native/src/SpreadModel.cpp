@@ -102,8 +102,14 @@ bool SpreadModel::invariantHolds() const
     std::vector<int> actual;
     actual.reserve(static_cast<std::size_t>(m_cardCount));
     for (const CardStack &stack : m_stacks) {
-        if (stack.cards.empty() || stack.activeIndex < 0
-            || stack.activeIndex >= static_cast<int>(stack.cards.size())) {
+        const int size = static_cast<int>(stack.cards.size());
+        if (stack.cards.empty() || stack.activeIndex < 0 || stack.activeIndex >= size) {
+            return false;
+        }
+        // A pair has two halves, and a face in each.
+        if (stack.joined && (stack.split <= 0 || stack.split >= size || stack.otherFace < 0
+                || stack.otherFace >= size
+                || (stack.otherFace < stack.split) == (stack.activeIndex < stack.split))) {
             return false;
         }
         actual.insert(actual.end(), stack.cards.begin(), stack.cards.end());
@@ -118,79 +124,115 @@ bool SpreadModel::sameStack(int firstId, int secondId) const
     return first >= 0 && first == stackIndexForId(secondId);
 }
 
+SpreadModel::Half SpreadModel::halfAt(const CardStack &stack, int index)
+{
+    const int size = static_cast<int>(stack.cards.size());
+    if (!stack.joined) return {0, size, stack.activeIndex};
+    const bool left = index < stack.split;
+    const int face = left == (stack.activeIndex < stack.split) ? stack.activeIndex : stack.otherFace;
+    return left ? Half{0, stack.split, face} : Half{stack.split, size, face};
+}
+
+int SpreadModel::indexInEntry(const CardStack &stack, int cardId)
+{
+    return static_cast<int>(std::distance(stack.cards.cbegin(),
+        std::find(stack.cards.cbegin(), stack.cards.cend(), cardId)));
+}
+
 int SpreadModel::stackSizeForId(int cardId) const
 {
     const int index = stackIndexForId(cardId);
-    return index < 0 ? 0 : static_cast<int>(
-        m_stacks.at(static_cast<std::size_t>(index)).cards.size());
+    if (index < 0) return 0;
+    const CardStack &stack = m_stacks.at(static_cast<std::size_t>(index));
+    const Half half = halfAt(stack, indexInEntry(stack, cardId));
+    return half.end - half.begin;
 }
 
 int SpreadModel::stackPositionForId(int cardId) const
 {
-    const int stackIndex = stackIndexForId(cardId);
-    if (stackIndex < 0) {
-        return -1;
-    }
-    const std::vector<int> &cards =
-        m_stacks.at(static_cast<std::size_t>(stackIndex)).cards;
-    const auto it = std::find(cards.cbegin(), cards.cend(), cardId);
-    return it == cards.cend() ? -1
-                              : static_cast<int>(std::distance(cards.cbegin(), it));
+    const int index = stackIndexForId(cardId);
+    if (index < 0) return -1;
+    const CardStack &stack = m_stacks.at(static_cast<std::size_t>(index));
+    const int at = indexInEntry(stack, cardId);
+    return at - halfAt(stack, at).begin;
 }
 
 int SpreadModel::stackActivePositionForId(int cardId) const
 {
     const int index = stackIndexForId(cardId);
-    return index < 0 ? -1
-                     : m_stacks.at(static_cast<std::size_t>(index)).activeIndex;
+    if (index < 0) return -1;
+    const CardStack &stack = m_stacks.at(static_cast<std::size_t>(index));
+    const Half half = halfAt(stack, indexInEntry(stack, cardId));
+    return half.face - half.begin;
 }
 
 std::vector<int> SpreadModel::stackMembersForId(int cardId) const
 {
     const int index = stackIndexForId(cardId);
-    return index < 0 ? std::vector<int>{}
-                     : m_stacks.at(static_cast<std::size_t>(index)).cards;
+    if (index < 0) return {};
+    const CardStack &stack = m_stacks.at(static_cast<std::size_t>(index));
+    const Half half = halfAt(stack, indexInEntry(stack, cardId));
+    return {stack.cards.cbegin() + half.begin, stack.cards.cbegin() + half.end};
 }
 
 std::vector<int> SpreadModel::stackPaintOrderForId(int cardId) const
 {
-    const int index = stackIndexForId(cardId);
-    if (index < 0) {
-        return {};
-    }
-    const CardStack &stack = m_stacks.at(static_cast<std::size_t>(index));
-    const int size = static_cast<int>(stack.cards.size());
+    const std::vector<int> cards = stackMembersForId(cardId);
+    const int size = static_cast<int>(cards.size());
     if (size <= 1) {
-        return stack.cards;
+        return cards;
     }
 
-    // makeOpenStackPose assigns the four preceding unique members to the reference layout's
-    // fixed shoulder slots. Record them nearest-first, then reverse that list
-    // so KWin raises farthest shoulder -> nearest shoulder -> active face.
+    // makeOpenStackPose assigns the preceding unique members to the reference layout's
+    // fixed shoulder slots, nearest first; KWin raises farthest shoulder ->
+    // nearest shoulder -> active face.
     constexpr int MaximumRearShoulders = 3;
-    std::vector<int> nearestFirst;
-    nearestFirst.reserve(std::min(size - 1, MaximumRearShoulders));
-    for (int distance = 1; distance <= MaximumRearShoulders; ++distance) {
-        const int remainder = (stack.activeIndex - distance) % size;
-        const int candidate = remainder < 0 ? remainder + size : remainder;
-        if (candidate == stack.activeIndex) {
-            continue;
-        }
-        const int candidateId = stack.cards.at(
-            static_cast<std::size_t>(candidate));
-        if (std::find(nearestFirst.cbegin(), nearestFirst.cend(), candidateId)
-            == nearestFirst.cend()) {
-            nearestFirst.push_back(candidateId);
-        }
-    }
-
+    const int active = stackActivePositionForId(cardId);
     std::vector<int> paintOrder;
-    paintOrder.reserve(nearestFirst.size() + 1);
-    paintOrder.insert(paintOrder.end(), nearestFirst.crbegin(),
-                      nearestFirst.crend());
-    paintOrder.push_back(stack.cards.at(
-        static_cast<std::size_t>(stack.activeIndex)));
+    for (int distance = std::min(size - 1, MaximumRearShoulders); distance >= 0; --distance)
+        paintOrder.push_back(cards.at(static_cast<std::size_t>((active - distance + size) % size)));
     return paintOrder;
+}
+
+int SpreadModel::entrySizeForId(int cardId) const
+{
+    const int index = stackIndexForId(cardId);
+    return index < 0 ? 0 : static_cast<int>(m_stacks.at(static_cast<std::size_t>(index)).cards.size());
+}
+
+std::vector<int> SpreadModel::entryFacesForId(int cardId) const
+{
+    const int index = stackIndexForId(cardId);
+    if (index < 0) return {};
+    const CardStack &stack = m_stacks.at(static_cast<std::size_t>(index));
+    const auto card = [&stack](int at) { return stack.cards.at(static_cast<std::size_t>(at)); };
+    if (!stack.joined) return {card(stack.activeIndex)};
+    return {card(halfAt(stack, 0).face), card(halfAt(stack, stack.split).face)};
+}
+
+bool SpreadModel::leadsEntry(int cardId) const
+{
+    const int index = stackIndexForId(cardId);
+    if (index < 0) return false;
+    const CardStack &stack = m_stacks.at(static_cast<std::size_t>(index));
+    return stack.cards.at(static_cast<std::size_t>(stack.activeIndex)) == cardId;
+}
+
+bool SpreadModel::bringForward(int cardId)
+{
+    const int index = stackIndexForId(cardId);
+    if (index < 0) return false;
+    CardStack &stack = m_stacks.at(static_cast<std::size_t>(index));
+    turnTo(stack, indexInEntry(stack, cardId));
+    return true;
+}
+
+void SpreadModel::turnTo(CardStack &stack, int index)
+{
+    // Into a pair's other half, the half left keeps the face it had.
+    if (stack.joined && (index < stack.split) != (stack.activeIndex < stack.split))
+        stack.otherFace = stack.activeIndex;
+    stack.activeIndex = index;
 }
 
 bool SpreadModel::joinedForId(int cardId) const
@@ -203,11 +245,16 @@ bool SpreadModel::join(int leftId, int rightId)
 {
     const int left = stackIndexForId(leftId);
     const int right = stackIndexForId(rightId);
-    if (m_detachedMember.valid || left < 0 || right != left + 1 || stackSizeForId(leftId) != 1
-        || stackSizeForId(rightId) != 1) {
+    if (m_detachedMember.valid || left < 0 || right != left + 1 || joinedForId(leftId) || joinedForId(rightId)) {
         return false;
     }
-    CardStack joined{{leftId, rightId}, m_selectedIndex == right ? 1 : 0, true};
+    CardStack joined = m_stacks.at(static_cast<std::size_t>(left));
+    const CardStack &other = m_stacks.at(static_cast<std::size_t>(right));
+    joined.split = static_cast<int>(joined.cards.size());
+    joined.otherFace = joined.split + other.activeIndex;
+    joined.cards.insert(joined.cards.end(), other.cards.cbegin(), other.cards.cend());
+    joined.joined = true;
+    if (m_selectedIndex == right) std::swap(joined.activeIndex, joined.otherFace);
     m_stacks.at(static_cast<std::size_t>(left)) = joined;
     m_stacks.erase(m_stacks.begin() + right);
     if (m_selectedIndex >= right) --m_selectedIndex;
@@ -221,16 +268,39 @@ bool SpreadModel::unjoin(int cardId)
         return false;
     }
     const CardStack joined = m_stacks.at(static_cast<std::size_t>(index));
-    m_stacks.at(static_cast<std::size_t>(index)) = CardStack{{joined.cards.front()}, 0};
-    m_stacks.insert(m_stacks.begin() + index + 1, CardStack{{joined.cards.back()}, 0});
-    if (m_selectedIndex == index) m_selectedIndex += joined.activeIndex;
+    const auto alone = [&joined](const Half &half) {
+        return CardStack{{joined.cards.cbegin() + half.begin, joined.cards.cbegin() + half.end}, half.face - half.begin};
+    };
+    m_stacks.at(static_cast<std::size_t>(index)) = alone(halfAt(joined, 0));
+    m_stacks.insert(m_stacks.begin() + index + 1, alone(halfAt(joined, joined.split)));
+    if (m_selectedIndex == index) m_selectedIndex += joined.activeIndex < joined.split ? 0 : 1;
     else if (m_selectedIndex > index) ++m_selectedIndex;
     return invariantHolds();
 }
 
+void SpreadModel::takeFromPair(CardStack &stack, int index)
+{
+    // The card behind a half's face takes its place; a half left empty ends
+    // the pair, and the other stands as it stood.
+    const Half half = halfAt(stack, index);
+    const bool left = index < stack.split;
+    int face = half.face;
+    if (index == face) face = index > half.begin ? index - 1 : half.end - 1;
+    const bool leads = left == (stack.activeIndex < stack.split);
+    (leads ? stack.activeIndex : stack.otherFace) = face;
+    stack.cards.erase(stack.cards.begin() + index);
+    if (left) --stack.split;
+    if (stack.activeIndex > index) --stack.activeIndex;
+    if (stack.otherFace > index) --stack.otherFace;
+    if (half.end - half.begin > 1) return;
+    if (leads) stack.activeIndex = stack.otherFace;
+    stack.joined = false;
+    stack.split = stack.otherFace = 0;
+}
+
 bool SpreadModel::selectedIsStandalone() const
 {
-    return stackSizeForId(selectedId()) == 1;
+    return entrySizeForId(selectedId()) == 1;
 }
 
 void SpreadModel::page(int delta)
@@ -258,7 +328,7 @@ void SpreadModel::pageStack(int delta)
         return;
     }
     const int remainder = (stack.activeIndex + delta) % size;
-    stack.activeIndex = remainder < 0 ? remainder + size : remainder;
+    turnTo(stack, remainder < 0 ? remainder + size : remainder);
 }
 
 void SpreadModel::selectIndex(int index)
@@ -307,7 +377,7 @@ bool SpreadModel::removeCard(int cardId)
         return false;
     }
 
-    if (count() == 3 && stackSizeForId(cardId) == 1) {
+    if (count() == 3 && entrySizeForId(cardId) == 1) {
         // Removing a shoulder must not teleport the surviving shoulder.
         m_pairNeighborSide = stackIndex == wrappedIndex(m_selectedIndex + 1)
             ? -1 : 1;
@@ -317,7 +387,12 @@ bool SpreadModel::removeCard(int cardId)
     const auto member = std::find(stack.cards.begin(), stack.cards.end(), cardId);
     const int memberIndex = static_cast<int>(
         std::distance(stack.cards.begin(), member));
-    stack.cards.erase(member);
+    const bool fromPair = stack.joined;
+    if (fromPair) {
+        takeFromPair(stack, memberIndex);
+    } else {
+        stack.cards.erase(member);
+    }
     if (stack.cards.empty()) {
         m_stacks.erase(m_stacks.begin() + stackIndex);
         if (stackIndex < m_selectedIndex) {
@@ -325,13 +400,12 @@ bool SpreadModel::removeCard(int cardId)
         } else if (m_selectedIndex >= count()) {
             m_selectedIndex = count() - 1;
         }
-    } else {
+    } else if (!fromPair) {
         if (stack.activeIndex > memberIndex) {
             --stack.activeIndex;
         }
         stack.activeIndex = std::min(
             stack.activeIndex, static_cast<int>(stack.cards.size()) - 1);
-        if (stack.cards.size() < 2) stack.joined = false;
     }
 
     for (CardStack &remaining : m_stacks) {
@@ -438,13 +512,17 @@ bool SpreadModel::releaseMember(int cardId)
     }
     const int memberIndex = static_cast<int>(std::distance(source.cards.begin(),
         std::find(source.cards.begin(), source.cards.end(), cardId)));
-    source.cards.erase(source.cards.begin() + memberIndex);
-    if (memberIndex == source.activeIndex) {
-        source.activeIndex = memberIndex > 0 ? memberIndex - 1 : size - 2;
-    } else if (memberIndex < source.activeIndex) {
-        --source.activeIndex;
+    if (source.joined) {
+        // Out of a half's Stack, the pair stays with the half's next card.
+        takeFromPair(source, memberIndex);
+    } else {
+        source.cards.erase(source.cards.begin() + memberIndex);
+        if (memberIndex == source.activeIndex) {
+            source.activeIndex = memberIndex > 0 ? memberIndex - 1 : size - 2;
+        } else if (memberIndex < source.activeIndex) {
+            --source.activeIndex;
+        }
     }
-    source.joined = false;
     m_stacks.insert(m_stacks.begin() + stackIndex + 1, CardStack{{cardId}, 0});
     if (m_selectedIndex > stackIndex) {
         ++m_selectedIndex;
@@ -461,6 +539,8 @@ bool SpreadModel::detachSelectedMember()
     const int sourceStackIndex = m_selectedIndex;
     CardStack &source = m_stacks.at(
         static_cast<std::size_t>(sourceStackIndex));
+    // A pair with a Stack in it parts first (unjoin).
+    if (source.joined && source.cards.size() > 2) return false;
     const int sourceMemberIndex = source.activeIndex;
     const int cardId = source.cards.at(
         static_cast<std::size_t>(sourceMemberIndex));
@@ -517,6 +597,8 @@ bool SpreadModel::restoreDetachedMember()
         detached.sourceActiveIndex, 0,
         static_cast<int>(source.cards.size()) - 1);
     source.joined = detached.sourceJoined && source.cards.size() == 2;
+    source.split = source.joined ? 1 : 0;
+    source.otherFace = source.joined ? 1 - source.activeIndex : 0;
     m_selectedIndex = sourceStackIndex;
     m_detachedMember = DetachedMember{};
     return invariantHolds();

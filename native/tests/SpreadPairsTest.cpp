@@ -4,6 +4,7 @@
 #include "SpreadModel.h"
 #include "SpreadPairs.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -34,7 +35,7 @@ int main()
         require(row.join(3, 4), "Two cards side by side did not join");
         require(row.count() == 3 && row.invariantHolds(), "A joined pair is not one entry");
         require(row.joinedForId(3) && row.joinedForId(4) && !row.joinedForId(2), "The pair is not marked joined");
-        require(row.stackMembersForId(4) == std::vector<int>({3, 4}), "The pair lost its left-to-right order");
+        require(row.entryFacesForId(4) == std::vector<int>({3, 4}) && row.stackSizeForId(4) == 1, "The pair lost its left-to-right order");
         require(row.selectedId() == 4 && row.entryIndexForId(3) == 2, "Joining lost the card in use");
         row.page(-1);
         require(row.selectedId() == 2, "Paging from the pair took more than one step");
@@ -53,6 +54,62 @@ int main()
         // Closing one card of a pair leaves a lone card.
         require(row.join(3, 4) && row.removeCard(4) && !row.joinedForId(3) && row.invariantHolds(),
                 "A pair with one card left still reads as a pair");
+    }
+    {
+        // A Stack is a half: 2 in front of 1, beside 3, then a lone 4.
+        const auto paired = [] {
+            SpreadModel row(4);
+            row.selectIndex(1);
+            require(row.stackSelectedWith(1) && row.join(2, 3), "A Stack and a card did not join");
+            return row;
+        };
+        SpreadModel row = paired();
+        require(row.count() == 2 && row.invariantHolds() && row.entrySizeForId(3) == 3, "They are not one entry");
+        require(row.selectedId() == 2 && row.entryFacesForId(1) == std::vector<int>({2, 3}), "A half lost its face");
+        require(row.stackSizeForId(1) == 2 && row.stackMembersForId(2) == std::vector<int>({1, 2})
+                    && row.stackSizeForId(3) == 1 && row.stackMembersForId(3) == std::vector<int>({3}),
+                "A half's Stack is not its own");
+        require(row.stackPaintOrderForId(1) == std::vector<int>({1, 2}), "A half's Stack is painted out of order");
+        require(!row.selectedIsStandalone() && !row.detachSelectedMember(), "A card left a pair still joined");
+        // The other half in use, and back: each keeps its face.
+        require(row.bringForward(3) && row.leadsEntry(3) && row.entryFacesForId(3) == std::vector<int>({2, 3}),
+                "Using the other half turned this one's Stack");
+        require(row.bringForward(1) && row.entryFacesForId(3) == std::vector<int>({1, 3}), "A tapped edge did not come forward");
+        // Every card is reached by stepping.
+        std::vector<int> seen;
+        for (int step = 0; step < 3; ++step, row.pageStack(1)) seen.push_back(row.selectedId());
+        std::sort(seen.begin(), seen.end());
+        require(seen == std::vector<int>({1, 2, 3}) && row.invariantHolds(), "Stepping missed a card of the pair");
+        // Parted, each half stands as it stood, the one in use still in use.
+        row = paired();
+        row.bringForward(3);
+        require(row.unjoin(1) && row.count() == 3 && row.selectedId() == 3 && row.stackSizeForId(1) == 2
+                    && row.stackActivePositionForId(1) == 1 && row.stackSizeForId(3) == 1, "Parting lost a half");
+        require(row.join(1, 3) && row.selectedId() == 3 && row.entryFacesForId(1) == std::vector<int>({2, 3}),
+                "The pair did not close again");
+        // A Stack's front card leaves: the next keeps the half and the pair.
+        row = paired();
+        require(row.releaseMember(2) && row.joinedForId(1) && row.entryFacesForId(1) == std::vector<int>({1, 3})
+                    && !row.joinedForId(2) && row.entryIndexForId(2) == 1, "A card pulled out ended the pair");
+        row = paired();
+        require(row.removeCard(2) && row.joinedForId(1) && row.entryFacesForId(1) == std::vector<int>({1, 2})
+                    && row.selectedId() == 1 && row.invariantHolds(), "A card closed ended the pair");
+        // The lone half closes: its Stack stands alone, whole.
+        row = paired();
+        row.bringForward(3);
+        require(row.removeCard(3) && !row.joinedForId(1) && row.stackSizeForId(1) == 2 && row.selectedId() == 2
+                    && row.invariantHolds(), "The half left is not the Stack it was");
+        // Two Stacks side by side, 2 before 1 and 4 before 3.
+        SpreadModel both(4);
+        both.selectIndex(3);
+        require(both.stackSelectedWith(3), "4 did not stack onto 3");
+        both.selectIndex(1);
+        require(both.stackSelectedWith(1) && both.join(1, 3) && both.count() == 1
+                    && both.entryFacesForId(1) == std::vector<int>({2, 4}) && both.stackSizeForId(4) == 2,
+                "Two Stacks did not join");
+        require(both.removeCard(4) && both.entryFacesForId(1) == std::vector<int>({2, 3})
+                    && both.removeCard(1) && both.entryFacesForId(1) == std::vector<int>({1, 2})
+                    && both.invariantHolds(), "Closing cards mixed the halves");
     }
     {
         // Sub-rects: 2/3 and 1/3, with the seam kept on the inner edges only.
@@ -94,6 +151,19 @@ int main()
         const QRectF narrow(75, 0, 150, 200);
         require(near(cardInRoom(card, narrow, -1.0).shift, 28) && near(cardInRoom(card, narrow, 1.0).right, 197),
                 "A narrow card moved further than the room it gives");
+    }
+    {
+        // A Stack in a half: the face as tall as the half, an edge to each
+        // card behind it, all inside the half.
+        const QRectF pane(100, 50, 400, 600);
+        require(pairStackRect(pane, 0, 1) == pane, "A lone card stepped back");
+        const QRectF face = pairStackRect(pane, 0, 3);
+        const QRectF last = pairStackRect(pane, 2, 3);
+        require(near(face.left(), 100) && near(face.height(), 600) && near(face.width(), 368), "The face is not in place");
+        require(near(last.right(), pane.right()) && near(last.top(), 60) && near(last.bottom(), 640),
+                "The last card does not end with its half");
+        require(pairStackRect(pane, 7, 9) == pairStackRect(pane, 3, 4), "A deep Stack took more than four cards' room");
+        require(near(pairStackRect(QRectF(0, 0, 100, 100), 1, 2).left(), 5), "A small half gave a full step");
     }
     std::cout << "A Single pair stands in Spread as one entry\n";
     return EXIT_SUCCESS;

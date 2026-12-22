@@ -104,6 +104,25 @@ check "step: round to the first" behind_is "${w[Gamma]}" "[\"${w[Beta]}\"]"
 spread_open
 check "spread: open" presents cardLine
 check "spread: the half's Stack is whole" stack_of "${w[Gamma]}" 2
+check "spread: the pair is one entry" context --arg a "${w[Gamma]}" --arg b "$other" --arg c "${w[Beta]}" \
+    '[.applications[] | select(.windowId == $a or .windowId == $b or .windowId == $c) | .entry] | unique | length == 1'
+# The other card shows an edge at the front one's right, inside the half, and
+# clear of the other half.
+steps_back() { context --arg f "$1" --arg b "$2" --arg o "$other" '[.applications[] | {key: .windowId, value: .spreadRect}] | from_entries
+    | .[$f] as $f | .[$b] as $b | .[$o] as $o
+    | $b.x > $f.x and $b.x + $b.width > $f.x + $f.width and $b.y > $f.y and $b.height < $f.height
+    and ($b.x + $b.width <= $o.x or $o.x + $o.width <= $f.x)'; }
+check "spread: the Stack steps back inside its half" steps_back "${w[Gamma]}" "${w[Beta]}"
+# A tap on that edge brings its card forward, and Spread stays open.
+edge() { kad workspaceContext | jq -r --arg id "$1" 'first(.applications[] | select(.windowId == $id)) | .spreadRect
+    | "\(.x + .width - 4 | floor) \(.y + .height / 2 | floor)"'; }
+tap_edge() { local ex ey; read -r ex ey < <(edge "$1"); probe down 84 "$ex" "$ey"; sleep .08; probe up 84; sleep .8; }
+tap_edge "${w[Beta]}"
+check "edge: Spread stays open" presents cardLine
+check "edge: its card came forward" selected "${w[Beta]}"
+check "edge: the first stands behind it" steps_back "${w[Beta]}" "${w[Gamma]}"
+tap_edge "${w[Gamma]}"
+check "edge: and back" steps_back "${w[Gamma]}" "${w[Beta]}"
 select_card "${w[Gamma]}"; open_selected
 check "spread: the layout is back" layout_shown
 check "spread: with its Stack" behind_is "${w[Gamma]}" "[\"${w[Beta]}\"]"
@@ -130,6 +149,8 @@ bring 81 "${w[Delta]}" "${w[Beta]}" "$other"
 sleep 1
 probe up 81; sleep 1.2
 check "join: the card is in that half's Stack" stack_of "${w[Delta]}" 2
+check "join: the pair is still one entry" context --arg a "${w[Delta]}" --arg b "${w[Beta]}" --arg c "$other" \
+    '[.applications[] | select(.windowId == $a or .windowId == $b or .windowId == $c) | .entry] | unique | length == 1'
 # Whichever half the middle fell on is the one it joined.
 joined=$(kad workspaceContext | jq -r --arg d "${w[Delta]}" 'first(.applications[] | select(.windowId == $d)) as $s
     | first(.applications[] | select(.stackId == $s.stackId and .windowId != $d)) | .windowId')
@@ -202,7 +223,21 @@ check "beside a Stack: a side by side" layout_shown
 check "beside a Stack: the Stack is the other half" context --arg u "$under" '[.applications[] | select(.windowId != $u and (.paneStack | length) == 1)] | length == 1'
 check "beside a Stack: the card is alone in its half" is_pane "$under"
 
-# 9. Everything goes back.
+# 9. Beside the layout a panel keeps the press that lands on it, by hand and by
+# pointer; clear of the panel the margin pages.
+client dockSurface 40; sleep 1.2
+read -r right bottom < <(kad workspaceContext | jq -r '.displayContext.displays[] | select(.name == "Virtual-0") | .geometry | "\(.x + .width - 3) \(.y + .height - 12)"')
+for x in 3 "$right"; do
+    probe pointer "$x" "$bottom"; sleep .1; probe button true; sleep .08; probe button false; sleep 1
+    check "panel: a click on it beside the layout is its own ($x)" layout_shown
+    probe down 85 "$x" "$bottom"; sleep .08; probe up 85; sleep 1
+    check "panel: and a tap ($x)" layout_shown
+done
+probe down 86 "$right" "$cy"; sleep .08; probe up 86; sleep 1.2
+if layout_shown >/dev/null; then probe down 87 3 "$cy"; sleep .08; probe up 87; sleep 1.2; fi
+check "panel: clear of it, a tap in the margin pages" presents active
+
+# 10. Everything goes back.
 test "$(probe releaseRuntime)" = true || true
 sleep .8
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kwin4_effect_kadunce

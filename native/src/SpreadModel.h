@@ -25,7 +25,9 @@ public:
     [[nodiscard]] int idAtOffset(int offset) const;
     [[nodiscard]] std::array<int, 3> visibleNeighborhood() const;
     [[nodiscard]] std::array<int, 3> detachedNeighborhood(int pageOffset) const;
+    // Whether two cards belong to one entry of the row.
     [[nodiscard]] bool sameStack(int firstId, int secondId) const;
+    // A card's own Stack: its entry, or in a Single pair the half it is in.
     [[nodiscard]] int stackSizeForId(int cardId) const;
     [[nodiscard]] int stackPositionForId(int cardId) const;
     [[nodiscard]] int stackActivePositionForId(int cardId) const;
@@ -34,20 +36,29 @@ public:
     [[nodiscard]] bool selectedIsStandalone() const;
     // The entry a card belongs to, counted along the row, or -1.
     [[nodiscard]] int entryIndexForId(int cardId) const { return stackIndexForId(cardId); }
+    [[nodiscard]] int entrySizeForId(int cardId) const;
+    // The entry's face, or a pair's two, the left half's first.
+    [[nodiscard]] std::vector<int> entryFacesForId(int cardId) const;
+    // Whether the card is the one its entry is named for and opens with.
+    [[nodiscard]] bool leadsEntry(int cardId) const;
+    // The card becomes its entry's face; the selected entry stays.
+    bool bringForward(int cardId);
     [[nodiscard]] bool invariantHolds() const;
     // A Single pair (CARD-LIFECYCLE.md §4, Spread): the two panes of a live
     // layout stand as one entry, drawn side by side as the display shows
-    // them. Its cards are ordered left to right; the one in front is the pane
-    // last in use. A joined entry is never a Stack: nothing stacks onto it,
-    // and it stops being joined once a card leaves it.
+    // them. Each half is a card or a Stack, ordered left half first, with a
+    // face of its own; the entry's face is the pane last in use. Nothing
+    // stacks onto a joined entry, and it stops being joined once a half is
+    // empty.
     [[nodiscard]] bool joinedForId(int cardId) const;
-    // Joins two single cards whose entries stand next to each other, the
-    // first on the left. Selection stays on the card it was on.
+    // Joins two entries that stand next to each other, the first on the
+    // left. Selection stays on the card it was on.
     bool join(int leftId, int rightId);
-    // The joined entry holding cardId parts into its two cards, side by side.
+    // The joined entry holding cardId parts into its halves, side by side.
     bool unjoin(int cardId);
 
     void page(int delta);
+    // Through every card of the selected entry, a pair's halves in turn.
     void pageStack(int delta);
     void selectIndex(int index);
     int appendCard(bool preserveSelection = false);
@@ -63,7 +74,8 @@ public:
     bool mergeSelectedInto(int destinationId);
     // A member pulled down out of its Stack becomes an individual entry just
     // after it. The Stack keeps its place, its order and the selection; a
-    // pulled face gives way to its nearest shoulder.
+    // pulled face gives way to its nearest shoulder. Out of a pair's Stack it
+    // leaves the pair whole.
     bool releaseMember(int cardId);
     bool detachSelectedMember();
     bool restoreDetachedMember();
@@ -74,7 +86,16 @@ private:
     struct CardStack {
         std::vector<int> cards;
         int activeIndex = 0;
+        // A pair: `split` cards are the left half's, and `otherFace` is the
+        // face of the half activeIndex is not in.
         bool joined = false;
+        int split = 0;
+        int otherFace = 0;
+    };
+    struct Half {
+        int begin = 0;
+        int end = 0;
+        int face = 0;
     };
 
     struct DetachedMember {
@@ -88,6 +109,10 @@ private:
 
     [[nodiscard]] int wrappedIndex(int index) const;
     [[nodiscard]] int stackIndexForId(int cardId) const;
+    [[nodiscard]] static Half halfAt(const CardStack &stack, int index);
+    [[nodiscard]] static int indexInEntry(const CardStack &stack, int cardId);
+    static void turnTo(CardStack &stack, int index);
+    static void takeFromPair(CardStack &stack, int index);
 
     std::vector<CardStack> m_stacks;
     DetachedMember m_detachedMember;
