@@ -33,6 +33,8 @@ public:
     bool carrying = false;
     std::function<void(QPointF)> carryMove;
     std::function<void(bool)> carryEnd;
+    // Leaves a line held between places where it was; whether one was held.
+    std::function<bool()> dropLine;
     // The press was Spread's, so its lift is too.
     bool ownPress = false;
     // A Board display's Spread answers first.
@@ -154,7 +156,13 @@ public:
     bool pinchGestureCancelled(KWin::PointerPinchGestureCancelEvent *) override { return spread.pinchEnd(); }
     bool keyboardKey(KWin::KeyboardKeyEvent *event) override
     {
-        if (!carrying || event->key != Qt::Key_Escape) return false;
+        if (event->key != Qt::Key_Escape) return false;
+        // The key's own lift is taken with the press that left a line.
+        if (event->state != KWin::KeyboardKeyState::Pressed && m_escapeTaken) {
+            m_escapeTaken = event->state != KWin::KeyboardKeyState::Released;
+            return true;
+        }
+        if (!carrying) return event->state == KWin::KeyboardKeyState::Pressed && dropLine && (m_escapeTaken = dropLine());
         if (event->state == KWin::KeyboardKeyState::Pressed) {
             // The button still held is let go to nobody.
             const bool own = finish(false);
@@ -178,6 +186,7 @@ private:
         return own;
     }
     bool m_touch = false;
+    bool m_escapeTaken = false;
     QPointF m_turned;
     bool m_gutterButton = false;
     qint32 m_gutterTouch = -1;

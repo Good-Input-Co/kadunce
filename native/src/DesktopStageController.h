@@ -271,6 +271,10 @@ public:
     struct GrabRail { QString output; int index; bool vertical; QRectF pill; QRectF hitArea;
         bool both = false; int rowIndex = -1; bool wholeRow = false; bool alone = false; };
     QList<GrabRail> grabRails() const;
+    // The middle grab's round plate, and how near a line between rows comes to
+    // one in another column to stand level with it, in logical pixels.
+    static constexpr double MiddleGrabRadius = 18.0;
+    static constexpr double RowSnapReach = 16.0;
     // Why the layout on `output` draws no dividers, for the workspace
     // context; empty when nothing withholds them.
     [[nodiscard]] QString dividersWithheld(KWin::LogicalOutput *output) const;
@@ -802,6 +806,7 @@ public:
     // The Board's lines a press at `at` would take: 1 between columns, 2
     // between rows, 3 both, where they meet.
     [[nodiscard]] int boardLineAt(QPointF at) const;
+    [[nodiscard]] bool boardLineHeld() const { return m_boardRail.has_value(); }
     // A window on a Board came into use: its place is brought on screen.
     // Whether the window was the last in use, and a panel's popup or Search
     // only had the keys meanwhile.
@@ -824,6 +829,13 @@ public:
     [[nodiscard]] static QRectF boardStanding(const QRectF &place, const KWin::EffectWindow *window);
     // The last window a Board held has left it for another display.
     void boardEmptied(const QString &key);
+    // How long a saved Board keeps places for windows after the last that
+    // came back; boardForgetLate lets them go, saving the Board while `shown`.
+    static constexpr int BoardKeepsPlacesMs = 20000;
+    bool boardForgetLate(const QString &key, bool shown);
+    // Lets every waiting place go, Spread and a window filling the screen end,
+    // and the window in use is brought into view.
+    void boardTidy(const QString &key);
     // The Board there lets its windows go and is no longer kept in memory.
     void boardDiscard(const QString &key);
     // Meta+Shift+Left or Right: the window in use trades places with its
@@ -904,8 +916,12 @@ private:
             return QRectF(from.topLeft() + (to.topLeft() - from.topLeft()) * pulled,
                           from.size() + (to.size() - from.size()) * pulled);
         }
-        // Since a window last arrived; places a restored Board kept are let
-        // go once none has reclaimed one for a while.
+        // The saved Board, its places waiting for their windows, which take
+        // no room until each comes back. Let go once none has come back for
+        // a while (`opened`), or a person has arranged the Board since
+        // (`keptAt`, its changes by hand when it last gave the Board).
+        std::optional<Board::Layout> kept;
+        int keptAt = 0;
         QElapsedTimer opened;
         // Several windows arrive together: each goes beside the one before it.
         bool gathering = false;
@@ -926,6 +942,11 @@ private:
         bool stacked = false;
     };
     QHash<const KWin::EffectWindow *, BoardAddress> m_boardAddresses;
+    // Adds an arrival to a Board, in its saved place where one waits for it;
+    // answers whether one did.
+    static bool boardPlace(BoardOnDisplay &board, const Board::Arrival &arrival, Board::WindowId inUse);
+    // The saved Board as it still holds beside what is on the Board now.
+    static void boardTrimKept(BoardOnDisplay &board);
     void boardRemember(const QString &key, KWin::EffectWindow *window);
     bool boardReturn(BoardOnDisplay &board, KWin::EffectWindow *window, Board::WindowId id);
     Board::WindowId m_nextBoardWindow = 1;
@@ -965,8 +986,15 @@ private:
         // Both ways where lines meet; each with where it began.
         QList<Board::Divider> lines;
         QList<double> startedAt;
+        // The Board as it would be, drawn as glass while the lines are held;
+        // the windows stay where they are until they are let go.
+        std::optional<Board::Layout> preview;
     };
     std::optional<BoardRail> m_boardRail;
+    [[nodiscard]] QList<QRectF> boardRailPreview() const;
+    // A Board's lines as a layout's dividers, and where its columns and rows
+    // meet; while some are held, where they would stand.
+    [[nodiscard]] QList<GrabRail> boardGrabRails(const QString &key) const;
     bool boardBeginRail(const QString &key, QPointF position);
 public:
     // Where a window carried by its title bar over a Board display would go:

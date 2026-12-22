@@ -638,6 +638,11 @@ void Effect::toggleBento()
     KWin::LogicalOutput *target = m_cardsOnEveryDisplay ? nullptr : externalDesktopOutput();
     if (!target) target = tabletOutput();
     if (!target) return;
+    // A Board is laid out already, and is never taken apart: the key tidies it.
+    if (m_board && m_board->isOn(target)) {
+        m_desktopStage->boardTidy(target->name());
+        return;
+    }
     // §11, Connected: in Spread the key never ends a layout it does not show;
     // it closes Spread on what is centred and lays out every card.
     if (m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread

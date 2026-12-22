@@ -112,6 +112,11 @@ BoardStage::BoardStage(Effect *effect)
     wireSpreadInput();
     m_input->carryMove = [this](QPointF at) { carryMove(at); };
     m_input->carryEnd = [this](bool commit) { carryEnd(commit); };
+    m_input->dropLine = [this] {
+        if (!m_effect->m_desktopStage->boardLineHeld() || !m_effect->m_inputRouter) return false;
+        m_effect->m_inputRouter->cancelWorkspaceInteraction();
+        return true;
+    };
     // A window brought into use (a click in a list, Alt+Tab, Search) is
     // brought on screen when its place is off it.
     connect(KWin::effects, &KWin::EffectsHandler::windowActivated, this, [this](KWin::EffectWindow *window) {
@@ -119,6 +124,8 @@ BoardStage::BoardStage(Effect *effect)
         const bool back = handedBack(window);
         if (!m_onNow.isEmpty() && m_effect->m_desktopStage) m_effect->m_desktopStage->boardReveal(window, back);
     });
+    // A layout made, parted or ended changes a row of cards too.
+    connect(m_effect, &Effect::workspaceContextChanged, this, [this] { noteRails(); });
     // Known before any window is admitted, and read again once the effect
     // has named its primary display.
     reload();
@@ -329,6 +336,10 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
         Drawn entry = found != m_drawn.end() ? *found : Drawn{};
         entry.window = window;
         entry.output = output;
+        const bool stood = found != m_drawn.end() && found->tier == Board::Tier::Live && !found->spread
+            && (found->cropped || (!travelling(*found) && inPlace(*found, QRectF(window->frameGeometry()))));
+        entry.cropped = stood && next.tier == Board::Tier::Live && !next.spread && !next.fills
+            && (found->cropped || (next.screen.size() - from.size()).width() != 0.0 || (next.screen.size() - from.size()).height() != 0.0);
         entry.tier = next.tier;
         entry.from = from;
         entry.to = next.screen;
@@ -522,6 +533,12 @@ bool BoardStage::asItIs(const Drawn &drawn)
     return !drawn.spread && drawn.window && (drawn.fills || drawn.window->isUserResize());
 }
 
+bool BoardStage::standsLive(const KWin::EffectWindow *window) const
+{
+    const auto found = m_drawn.constFind(window);
+    return found != m_drawn.cend() && found->tier == Board::Tier::Live && !found->spread && !found->fills && !found->behind;
+}
+
 bool BoardStage::transforms(const KWin::EffectWindow *window) const
 {
     const auto found = m_drawn.constFind(window);
@@ -550,6 +567,8 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     // through, even once the view has paged its place away.
     const bool carried = carries(window);
     if (!carried && asItIs(*found)) return std::nullopt;
+    // Let go of a line, it travels as a layout's pane (animateBentoLayout).
+    if (!carried && standsLive(window) && m_effect->bentoMotionRect(window)) return std::nullopt;
     QRectF box = carried ? carriedBox() : drawnNow(*found);
     if (carried) data.multiplyOpacity(0.8);
     if (!carried && !found->spread && found->tier == Board::Tier::Parked && !travelling(*found)) return true;
@@ -572,6 +591,14 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
         box = QRectF(box.center() - QPointF(frame.width() * sx, frame.height() * sy) / 2.0,
                      QSizeF(frame.width() * sx, frame.height() * sy));
     }
+    const bool cropped = !carried && !roomed && found->cropped && found->tier == Board::Tier::Live && !found->spread;
+    if (cropped) {
+        sx = sy = 1.0;
+        // Room its client has not drawn into yet is the card backing's.
+        if (m_effect->m_destinationShader && (frame.width() < box.width() - 0.5 || frame.height() < box.height() - 0.5))
+            paintCardBacking(m_effect->m_destinationShader.get(), renderTarget, viewport,
+                deviceRegion & KWin::Region(viewport.mapToDeviceCoordinatesAligned(KWin::RectF(box))), box, float(data.opacity()));
+    }
     data.setXScale(data.xScale() * sx);
     data.setYScale(data.yScale() * sy);
     // Making room for the window in hand, it keeps its scale and is cut.
@@ -580,16 +607,17 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     data.setXTranslation(data.xTranslation() + box.x() - frame.x());
     data.setYTranslation(data.yTranslation() + box.y() - frame.y());
     KWin::Region clip = deviceRegion;
-    if (room) {
-        clip &= KWin::Region(viewport.mapToDeviceCoordinatesAligned(KWin::RectF(room->seen)));
+    const auto seen = room ? std::optional<QRectF>(room->seen) : cropped ? std::optional<QRectF>(box) : std::nullopt;
+    if (seen) {
+        clip &= KWin::Region(viewport.mapToDeviceCoordinatesAligned(KWin::RectF(*seen)));
         m_effect->m_fanApertureWindow = window;
         m_effect->m_fanPaintSize = QSizeF(data.xScale(), data.yScale());
-        m_effect->m_fanApertureOrigin = (room->seen.topLeft() - box.topLeft()) * viewport.scale();
-        m_effect->m_fanApertureSize = room->seen.size() * viewport.scale();
+        m_effect->m_fanApertureOrigin = (seen->topLeft() - box.topLeft()) * viewport.scale();
+        m_effect->m_fanApertureSize = seen->size() * viewport.scale();
         m_effect->m_fanApertureRadius = float(cardTuning().cornerRadius * viewport.scale());
     }
     const auto uncut = qScopeGuard([&] {
-        if (!room) return;
+        if (!seen) return;
         m_effect->m_fanApertureWindow = nullptr;
         m_effect->m_fanPaintSize = {};
         m_effect->m_fanApertureOrigin = {};
@@ -641,25 +669,29 @@ void BoardStage::drawIcon(const KWin::RenderTarget &renderTarget, const KWin::Re
 
 QString BoardStage::rail(const QString &output) const
 {
-    if (!m_effect->m_desktopStage || !m_onNow.contains(output)) return QString();
-    return m_effect->m_desktopStage->boardRailState(output);
+    if (!m_onNow.contains(output)) return cardRailState(output);
+    return m_effect->m_desktopStage ? m_effect->m_desktopStage->boardRailState(output) : QString();
 }
 
 bool BoardStage::slideTo(const QString &output, double offset, bool rest)
 {
-    return m_effect->m_desktopStage && m_onNow.contains(output) && !m_carry
+    if (!m_onNow.contains(output)) return cardSlideTo(output, offset, rest);
+    return m_effect->m_desktopStage && !m_carry
         && m_effect->m_desktopStage->boardSlideTo(output, offset, rest);
 }
 
 bool BoardStage::goTo(const QString &output, int column)
 {
-    return m_effect->m_desktopStage && m_onNow.contains(output) && !m_carry
+    if (!m_onNow.contains(output)) return cardGoToColumn(output, column);
+    return m_effect->m_desktopStage && !m_carry
         && m_effect->m_desktopStage->boardGoToColumn(output, column);
 }
 
 bool BoardStage::page(const QString &output, int direction)
 {
-    if (!m_effect->m_desktopStage || !m_onNow.contains(output) || m_carry || direction == 0) return false;
+    if (direction == 0) return false;
+    if (!m_onNow.contains(output)) return cardPage(output, direction);
+    if (!m_effect->m_desktopStage || m_carry) return false;
     // One screenful per slide, as for the wheel over the windows.
     if (m_frames.isActive()) return true;
     const KWin::LogicalOutput *screen = KWin::effects->findScreen(output);
@@ -674,6 +706,7 @@ void BoardStage::noteRails()
     QTimer::singleShot(0, this, [this] {
         m_railsDue = false;
         QSet<QString> displays = m_onNow;
+        for (const KWin::LogicalOutput *display : KWin::effects->screens()) displays.insert(display->name());
         for (auto told = m_railsTold.cbegin(); told != m_railsTold.cend(); ++told) displays.insert(told.key());
         for (const QString &output : std::as_const(displays)) {
             const QString now = rail(output);

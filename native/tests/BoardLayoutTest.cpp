@@ -207,6 +207,48 @@ void savedBoardIsReclaimedByAppAndTitle()
     require(same(settled[10], before[1]), "Giving away a place moved a window outside its nest");
 }
 
+void waitingPlacesTakeNoRoom()
+{
+    // Five half-screen columns are saved; only the second and the last of
+    // their windows come back.
+    Layout board(BenQ, 8);
+    board.setUseful(Layout::UsefulSize);
+    const QStringList apps{QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c"), QStringLiteral("d"), QStringLiteral("e")};
+    for (int i = 0; i < apps.size(); ++i) board.add(window(i + 1, Small, apps[i], apps[i]), i);
+    require(board.bounds().width() > BenQ.width() * 2, "Five apps did not make a Board wider than its display");
+    Layout kept(BenQ, 8);
+    kept.setUseful(Layout::UsefulSize);
+    kept.restore(board.save());
+    require(kept.withoutWaiting().isEmpty(), "A Board with no window back yet has a place");
+    kept.add(window(20, Small, QStringLiteral("b"), QStringLiteral("b")));
+    Layout shown = kept.withoutWaiting();
+    require(shown.placed().size() == 1 && shown.waitingPlaces().isEmpty() && shown.bounds().width() == BenQ.width(),
+            "One window back does not have the display to itself");
+    kept.add(window(50, Small, QStringLiteral("e"), QStringLiteral("e")));
+    shown = kept.withoutWaiting();
+    const auto two = slotsByWindow(shown);
+    require(shown.columns().size() == 2 && shown.bounds().width() == BenQ.width() && two[20].right() < two[50].left(),
+            "Two windows back are not the two halves of the display, in their order");
+    // The third comes back between them, and a new app opens a column.
+    kept.add(window(30, Small, QStringLiteral("c"), QStringLiteral("c")));
+    kept.add(window(60, Small, QStringLiteral("new"), QStringLiteral("new")), 50);
+    shown = kept.withoutWaiting();
+    const auto four = slotsByWindow(shown);
+    require(four.size() == 4 && four[20].right() < four[30].left() && four[30].right() < four[50].left() && four[50].right() < four[60].left(),
+            "A window back late did not take its own place in the order");
+    // The rows of a column share what a waiting one kept, as they stood.
+    Layout rows(BenQ, 8);
+    for (int i = 0; i < 3; ++i) rows.add(window(i + 1, Small, apps[i], apps[i]), i);
+    Layout again(BenQ, 8);
+    again.restore(rows.save());
+    again.add(window(10, Small, apps[0], apps[0]));
+    again.add(window(30, Small, apps[2], apps[2]));
+    const int before = again.withoutWaiting().changesByHand();
+    shown = again.withoutWaiting();
+    require(shown.changesByHand() == before, "Leaving waiting places out counted as a change by hand");
+    require(shown.swap(10, 30) && shown.changesByHand() == before + 1, "A trade by hand was not counted");
+}
+
 void openingAndClosingLeavesTheBoardAsItWas()
 {
     // A wide monitor: window 3 joins the row of 1 and 2 beside 2.
@@ -488,6 +530,7 @@ int main()
     openingAndClosingLeavesTheBoardAsItWas();
     reclaimMatchesTitleThenApp();
     restoreReadsOddSavesSafely();
+    waitingPlacesTakeNoRoom();
     nodeAtFindsTheDeepestNode();
     movingAWindowBesideAnotherSetsItThere();
     setBesideAHalfItTakesAHalfOfItsOwn();

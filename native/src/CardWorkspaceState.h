@@ -256,6 +256,13 @@ public:
         if (!applyAdmission(result, model, planned)) return std::nullopt;
         return result;
     }
+    // The row as it would stand with these windows admitted, for reading only.
+    std::optional<std::pair<SpreadModel, QList<Handle>>> rowWith(const QList<Handle> &windows) const {
+        const auto admission = prepareRowAdmission(windows);
+        std::pair<SpreadModel, QList<Handle>> row{m_model, m_windows};
+        if (!admission || !applyAdmission(*admission, row.first, row.second)) return std::nullopt;
+        return row;
+    }
     // Synchronous source-model callback only: no native operations, signals,
     // or destination mutations. Validate destination before touching source,
     // then publish immediately, with no externally observable calls between.

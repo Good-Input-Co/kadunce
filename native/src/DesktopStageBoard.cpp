@@ -38,7 +38,7 @@ QSizeF largestFrame(const KWin::Window *client)
 }
 
 // How far either side of a line between places a press takes it.
-constexpr double BoardLineReach = 11.0;
+constexpr double BoardLineReach = 16.0;
 
 // How far `point` stands from a display.
 double distanceTo(const KWin::LogicalOutput *output, QPointF point)
@@ -103,9 +103,11 @@ DesktopStageController::BoardOnDisplay &DesktopStageController::openBoard(const 
     const KConfigGroup saved = KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(QStringLiteral("BoardSaved"));
     const QByteArray text = saved.readEntry(savedKey(key), QByteArray());
     if (!text.isEmpty()) {
-        board.layout.restore(QJsonDocument::fromJson(text).object());
-        qInfo() << "Kadunce" << Revision << "Board on" << key << "restored with"
-                << board.layout.waitingPlaces().size() << "places waiting for their windows";
+        board.kept = board.layout;
+        board.kept->restore(QJsonDocument::fromJson(text).object());
+        qInfo() << "Kadunce" << Revision << "Board on" << key << "remembers"
+                << board.kept->waitingPlaces().size() << "places for windows that come back";
+        if (board.kept->isEmpty()) board.kept.reset();
     }
     return *m_boards.insert(key, board);
 }
@@ -119,8 +121,72 @@ void DesktopStageController::saveBoard(const QString &key) const
         return;
     }
     KConfigGroup saved = KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(QStringLiteral("BoardSaved"));
-    saved.writeEntry(savedKey(key), QJsonDocument(board->layout.save()).toJson(QJsonDocument::Compact));
+    const bool keeps = board->kept && board->keptAt == board->layout.changesByHand();
+    saved.writeEntry(savedKey(key), QJsonDocument((keeps ? *board->kept : board->layout).save()).toJson(QJsonDocument::Compact));
     saved.sync();
+}
+
+void DesktopStageController::boardTrimKept(BoardOnDisplay &board)
+{
+    if (!board.kept) return;
+    if (board.keptAt != board.layout.changesByHand()) {
+        board.kept.reset();
+        return;
+    }
+    for (const Board::WindowId id : board.kept->windows())
+        if (!board.layout.contains(id)) (void)board.kept->remove(id);
+}
+
+bool DesktopStageController::boardPlace(BoardOnDisplay &board, const Board::Arrival &arrival, Board::WindowId inUse)
+{
+    boardTrimKept(board);
+    if (!board.kept) {
+        (void)board.layout.add(arrival, inUse);
+        return false;
+    }
+    Board::Layout &kept = *board.kept;
+    kept.setArea(board.layout.area());
+    kept.setGap(board.layout.gap());
+    const qsizetype waiting = kept.waitingPlaces().size();
+    (void)kept.add(arrival, inUse);
+    const bool reclaimed = kept.waitingPlaces().size() < waiting;
+    board.layout = kept.withoutWaiting();
+    for (const Board::WindowId id : board.layout.windows()) board.layout.makeRoomFor(id);
+    board.keptAt = board.layout.changesByHand();
+    if (kept.waitingPlaces().isEmpty()) board.kept.reset();
+    return reclaimed;
+}
+
+bool DesktopStageController::boardForgetLate(const QString &key, bool shown)
+{
+    auto board = m_boards.find(key);
+    if (board == m_boards.end() || !board->kept || !board->opened.isValid() || board->opened.elapsed() < BoardKeepsPlacesMs) return false;
+    qInfo() << "Kadunce" << Revision << "Board on" << key << "lets go of"
+            << board->kept->waitingPlaces().size() << "places whose windows did not come back";
+    board->kept.reset();
+    if (shown) saveBoard(key);
+    return true;
+}
+
+void DesktopStageController::boardTidy(const QString &key)
+{
+    auto board = m_boards.find(key);
+    const auto session = m_sessions.find(key);
+    if (board == m_boards.end() || session == m_sessions.end() || session->applying) return;
+    if (board->spread) {
+        (void)boardCloseSpread(key, boardSpreadSelected(key));
+        return;
+    }
+    const BoardStage *stage = m_host->boardStage();
+    KWin::EffectWindow *inUse = KWin::effects->activeWindow();
+    if (!board->windows.values().contains(inUse)) inUse = stage ? stage->lastUsed() : nullptr;
+    if (inUse) inUse = boardFrontOf(inUse) ? boardFrontOf(inUse) : inUse;
+    board->kept.reset();
+    board->filled.clear();
+    const Board::WindowId id = m_boardIds.value(inUse, Board::NoWindow);
+    const bool paged = board->layout.contains(id) && board->view.reveal(board->layout, id);
+    qInfo() << "Kadunce" << Revision << "Meta+B tidies the Board on" << key << (paged ? "and pages to" : "around") << logNameOf(inUse);
+    (void)applyBoard(session.value(), false, nullptr);
 }
 
 bool DesktopStageController::boardAdmits(KWin::EffectWindow *window)
@@ -236,12 +302,14 @@ bool DesktopStageController::boardBeginRail(const QString &key, QPointF position
 {
     auto board = m_boards.find(key);
     if (board == m_boards.end() || board->spread) return false;
+    // A window over the Board there takes its own press.
+    if (const BoardStage *stage = m_host->boardStage()) if (const auto press = stage->pressAt(position); !press || press->line == 0) return false;
     // The display shows the Board from the view's offset; a T-joint gives
     // the deeper nest's line (dividerAt looks at the deepest first).
     const QPointF onBoard = position + QPointF(board->view.offset(), 0.0);
     const QList<Board::Divider> lines = board->layout.dividersAt(onBoard, BoardLineReach);
     if (lines.isEmpty()) return false;
-    BoardRail rail{key, lines, {}};
+    BoardRail rail{key, lines, {}, {}};
     for (const Board::Divider &line : lines) {
         rail.startedAt.append(line.at);
         qInfo() << "Kadunce" << Revision << "Board on" << key << "holds the"
@@ -260,9 +328,79 @@ void DesktopStageController::boardUpdateRail(QPointF position)
         return;
     }
     const QPointF onBoard = position + QPointF(board->view.offset(), 0.0);
+    Board::Layout preview = board->layout;
     for (Board::Divider &line : m_boardRail->lines)
-        line.at = board->layout.drag(line, line.axis == Board::Axis::Across ? onBoard.x() : onBoard.y());
-    (void)applyBoard(session.value(), false, nullptr, false);
+        line.at = preview.drag(line, line.axis == Board::Axis::Across ? onBoard.x() : onBoard.y());
+    // A line between rows stands level with one in another column once near
+    // it, and comes free dragged further.
+    if (m_boardRail->lines.size() == 1 && m_boardRail->lines.first().axis == Board::Axis::Down) {
+        Board::Divider &line = m_boardRail->lines.first();
+        std::optional<double> level;
+        for (const Board::Divider &other : preview.dividers()) {
+            const double away = std::abs(other.at - line.at);
+            if (other.axis != line.axis || other.nest == line.nest || away > RowSnapReach) continue;
+            if (!level || away < std::abs(*level - line.at)) level = other.at;
+        }
+        if (level) line.at = preview.drag(line, *level);
+    }
+    m_boardRail->preview = std::move(preview);
+    KWin::effects->addRepaintFull();
+}
+
+QList<DesktopStageController::GrabRail> DesktopStageController::boardGrabRails(const QString &key) const
+{
+    QList<GrabRail> plates, pills;
+    const auto board = m_boards.constFind(key);
+    KWin::LogicalOutput *output = outputForKey(key);
+    if (board == m_boards.cend() || !output || board->spread || board->filled || m_restoring) return pills;
+    const bool held = m_boardRail && m_boardRail->key == key;
+    const Board::Layout &layout = held && m_boardRail->preview ? *m_boardRail->preview : board->layout;
+    const QRectF display = boardRect(output->geometry());
+    const QList<Board::Divider> lines = layout.dividers();
+    const auto shown = [&](const Board::Divider &line) { return line.line.translated(-board->view.offset(), 0.0); };
+    for (const Board::Divider &line : lines) {
+        const bool vertical = line.axis == Board::Axis::Across;
+        const QRectF at = shown(line);
+        const QRectF hit = (vertical ? at.adjusted(-BoardLineReach, 0, BoardLineReach, 0) : at.adjusted(0, -BoardLineReach, 0, BoardLineReach)).intersected(display);
+        const QPointF centre = vertical ? QPointF(at.x(), at.center().y())
+            : QPointF((std::max(at.left(), display.left()) + std::min(at.right(), display.right())) / 2.0, at.y());
+        if (hit.isEmpty() || !display.contains(centre)) continue;
+        const bool holds = held && std::any_of(m_boardRail->lines.cbegin(), m_boardRail->lines.cend(),
+            [&](const Board::Divider &each) { return each.nest == line.nest && each.after == line.after; });
+        const double length = holds && m_boardRail->lines.size() == 1 ? 48.0 : 42.0;
+        const QSizeF size = vertical ? QSizeF(4.0, length) : QSizeF(length, 4.0);
+        pills.append({key, -1, vertical, QRectF(centre - QPointF(size.width(), size.height()) / 2.0, size), hit});
+    }
+    // A single line held leaves the meeting, so the plate waits for it.
+    if (held && m_boardRail->lines.size() == 1) return pills;
+    for (const Board::Divider &column : lines) {
+        if (column.axis != Board::Axis::Across) continue;
+        for (const Board::Divider &row : lines) {
+            if (row.axis != Board::Axis::Down) continue;
+            const QRectF down = shown(column);
+            const QRectF across = shown(row);
+            const QPointF centre(down.x(), across.y());
+            const bool meet = std::min(std::abs(across.left() - centre.x()), std::abs(across.right() - centre.x())) < 1.5
+                && centre.y() > down.top() - 1.0 && centre.y() < down.bottom() + 1.0;
+            const QRectF plate(centre - QPointF(MiddleGrabRadius, MiddleGrabRadius), QSizeF(2 * MiddleGrabRadius, 2 * MiddleGrabRadius));
+            if (!meet || !display.contains(centre)
+                || std::any_of(plates.cbegin(), plates.cend(), [&](const GrabRail &other) { return (other.pill.center() - centre).manhattanLength() < 2.0; })) continue;
+            plates.append({key, -1, true, plate, plate.intersected(display), true});
+        }
+    }
+    return plates + pills;
+}
+
+QList<QRectF> DesktopStageController::boardRailPreview() const
+{
+    QList<QRectF> boxes;
+    const auto board = m_boardRail && m_boardRail->preview ? m_boards.constFind(m_boardRail->key) : m_boards.cend();
+    KWin::LogicalOutput *output = board != m_boards.cend() ? outputForKey(m_boardRail->key) : nullptr;
+    if (!output || board->spread || board->filled) return boxes;
+    const QRectF display = boardRect(output->geometry());
+    for (const Board::Shown &shown : board->view.drawn(*m_boardRail->preview))
+        if (shown.screen.intersects(display)) boxes.append(shown.screen);
+    return boxes;
 }
 
 void DesktopStageController::boardFinishRail(bool commit)
@@ -270,15 +408,36 @@ void DesktopStageController::boardFinishRail(bool commit)
     if (!m_boardRail) return;
     const BoardRail rail = *m_boardRail;
     m_boardRail.reset();
+    KWin::effects->addRepaintFull();
     auto board = m_boards.find(rail.key);
     auto session = m_sessions.find(rail.key);
     if (board == m_boards.end() || session == m_sessions.end()) return;
-    for (qsizetype i = 0; i < rail.lines.size(); ++i) {
-        if (!commit) (void)board->layout.drag(rail.lines.at(i), rail.startedAt.at(i));
-        qInfo() << "Kadunce" << Revision << "Board on" << rail.key << (commit ? "lets go of its line at" : "puts its line back at")
+    for (qsizetype i = 0; i < rail.lines.size(); ++i)
+        qInfo() << "Kadunce" << Revision << "Board on" << rail.key << (commit ? "lets go of its line at" : "leaves its line at")
                 << (commit ? rail.lines.at(i).at : rail.startedAt.at(i)) << "from" << rail.startedAt.at(i);
-    }
+    if (!commit || !rail.preview) return;
+    for (const Board::Divider &line : rail.lines) (void)board->layout.drag(line, line.at);
+    // Each window then travels to its new size as a layout's panes do,
+    // cropped by its place and never stretched.
+    const QList<QPointer<KWin::EffectWindow>> windows = session->windows;
+    QList<QRectF> from;
+    for (const auto &window : windows) from.append(window ? QRectF(window->frameGeometry()) : QRectF());
     (void)applyBoard(session.value(), false, nullptr, true);
+    const QPointer<KWin::LogicalOutput> output = outputForKey(rail.key);
+    const BoardStage *stage = m_host->boardStage();
+    if (!output || !stage) return;
+    QList<QPointer<KWin::EffectWindow>> moved;
+    QList<QRectF> starts, ends;
+    for (qsizetype i = 0; i < windows.size(); ++i) {
+        const auto &window = windows.at(i);
+        if (!window || window->isDeleted() || !window->window() || !stage->standsLive(window)) continue;
+        const QRectF to(window->window()->moveResizeGeometry());
+        if (to == from.at(i) || !QRectF(output->geometry()).contains(from.at(i))) continue;
+        moved.append(window);
+        starts.append(from.at(i));
+        ends.append(to);
+    }
+    if (!moved.isEmpty()) m_host->animateBentoLayout(output, moved, starts, ends);
 }
 
 int DesktopStageController::boardLineAt(QPointF position) const
@@ -349,9 +508,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         }
         const Board::WindowId inUse = board->gathering && arrived != Board::NoWindow ? arrived
             : active && active != window ? m_boardIds.value(active, Board::NoWindow) : Board::NoWindow;
-        const qsizetype waiting = board->layout.waitingPlaces().size();
-        (void)board->layout.add(
-            Board::Arrival{id, minimum, boardAppOf(window), window->caption()}, inUse);
+        const bool reclaimed = boardPlace(*board, Board::Arrival{id, minimum, boardAppOf(window), window->caption()}, inUse);
         board->windows.insert(id, window);
         arrived = id;
         (void)boardReturn(*board, window, id);
@@ -364,8 +521,10 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
                 (void)board->layout.moveBeside(id, landing->target,
                     landing->kind == BoardAim::Kind::Beside ? landing->side : Board::Side::Right);
         }
-        const bool reclaimed = board->layout.waitingPlaces().size() < waiting;
-        if (reclaimed || !board->opened.isValid()) board->opened.start();
+        if (reclaimed || !board->opened.isValid()) {
+            board->opened.start();
+            if (board->kept) stage->forgetPlacesIn(BoardKeepsPlacesMs + 100);
+        }
         qInfo() << "Kadunce" << Revision << "Board on" << key << (reclaimed ? "gives back its saved place to" : "places")
                 << logNameOf(window) << "at" << board->layout.rectOf(board->layout.placeOf(id)) << "minimum" << minimum;
     }
@@ -382,11 +541,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
             stage->forget(window);
         }
     }
-    if (!board->layout.waitingPlaces().isEmpty() && board->opened.isValid() && board->opened.elapsed() > 20000) {
-        qInfo() << "Kadunce" << Revision << "Board on" << key << "lets go of"
-                << board->layout.waitingPlaces().size() << "places whose windows did not come back";
-        board->layout.forgetWaiting();
-    }
+    boardTrimKept(*board);
     // The view keeps within the Board, and an arrival is brought on screen.
     board->view.settle(board->layout);
     if (board->spread) board->spread->settle(board->layout);

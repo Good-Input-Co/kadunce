@@ -128,6 +128,9 @@ scenes=(
     monitor-flee-runtime tablet
     monitor-side-runtime tablet
     board-gutter-runtime tablet
+    card-rail-runtime tablet
+    board-line-runtime tablet
+    board-return-runtime tablet
     board-spread-runtime tablet
     board-gather-runtime tablet
     board-safety-runtime tablet

@@ -102,6 +102,18 @@ void BoardStage::gather()
     if (waiting && --m_gatherTries > 0) QTimer::singleShot(GatherAgainMs, this, &BoardStage::gather);
 }
 
+void BoardStage::forgetPlacesIn(int ms)
+{
+    // Exact: a coarse timer may be a second early, and nothing asks again.
+    QTimer::singleShot(ms, Qt::PreciseTimer, this, [this] {
+        if (m_effect->m_releasing) return;
+        m_effect->forEachSession([this] {
+            for (const QString &display : std::as_const(m_onNow))
+                (void)m_effect->m_desktopStage->boardForgetLate(display, m_effect->m_scopedSession == m_effect->m_currentSession);
+        });
+    });
+}
+
 void BoardStage::giveBackToCards()
 {
     QTimer::singleShot(0, this, [this] {

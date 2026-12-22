@@ -141,7 +141,7 @@ client closeCompanion 'Wide D' >/dev/null; sleep 1.2
 check "one that fills the screen stays over the Board while another display is used" is "$(facts 'Wide B' ".width > $mw * 0.9") $(probe windowFacts | jq -r '[.[] | select(.class == "unload-client" and .output == "Virtual-1")] | last.caption')" "true Wide B"
 probe activateWindowId "$a" >/dev/null; sleep .8
 check "and it is back with the Board" test -n "$(board rail Virtual-1)"
-check "no display is left with a rail when there is none" is "$(board rail Virtual-0)" ""
+check "the other display's rail is its row of cards, not a Board" is "$(board rail Virtual-0 | jq .steps)" true
 
 probe key 31 125 >/dev/null; sleep .6
 kscreen-doctor output.Virtual-1.disable >/dev/null 2>&1; sleep 2

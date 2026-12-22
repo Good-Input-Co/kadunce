@@ -100,6 +100,9 @@
 
 namespace Kadunce
 {
+// A card's plain backing in `box`, for room its window has not drawn into.
+void paintCardBacking(KWin::GLShader *shader, const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                      const KWin::Region &clip, const QRectF &box, float opacity);
 
 // The version this build is, as the journal names it (CMakeLists.txt).
 #ifndef KADUNCE_REVISION

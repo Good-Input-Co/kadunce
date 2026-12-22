@@ -13,11 +13,6 @@ namespace Kadunce
 
 namespace
 {
-// Half the middle grab's round plate, which is also its reach.
-constexpr double MiddleGrabRadius = 18.0;
-// How near, in pixels, a line between rows clicks level with another column's.
-constexpr double RowSnapReach = 16.0;
-
 // A surface laid over one pane at its size, as Gooseberry's notes are over
 // the window they belong to, covers that pane and nothing beside it, so no
 // divider of the layout is hidden behind it.
@@ -244,7 +239,8 @@ QList<DesktopStageController::GrabRail> DesktopStageController::grabRails() cons
         auto *output = outputForKey(session.outputName);
         // KWin owns the edges between panes in its zones. A pane short of its
         // place still shares the divider at its place's edge.
-        if (!output || session.applying || !session.zones.isEmpty()
+        // A Board draws its own lines (boardGrabRails).
+        if (!output || session.applying || !session.zones.isEmpty() || isBoardSession(session)
             || !sessionGeometryMatches(session, true)) continue;
         const QRectF area(stageArea(output));
         for (int i = 0; i < int(session.rects.size()); ++i) {
@@ -343,6 +339,7 @@ QList<DesktopStageController::GrabRail> DesktopStageController::grabRails() cons
         if (!rail.both) rail.pill.setSize(rail.vertical ? QSizeF(4,48) : QSizeF(48,4));
         rail.pill.moveCenter(center);
     }
+    for (auto board = m_boards.keyBegin(); board != m_boards.keyEnd(); ++board) rails += boardGrabRails(*board);
     return rails;
 }
 
@@ -476,6 +473,7 @@ void DesktopStageController::updateRail(QPointF position)
 QList<QRectF> DesktopStageController::railPreview(const QString &output) const
 {
     QList<QRectF> boxes;
+    if (m_boardRail && m_boardRail->key == output) return boardRailPreview();
     if (!m_railRevealed || !railValid() || m_railDrag->rail.output != output) return boxes;
     const auto &a = m_railDrag->area;
     for (const auto &r : makePixelBentoLayout(m_railDrag->preview.rects, a.x(), a.y(), a.width(), a.height()))

@@ -273,6 +273,31 @@ public:
     {
         for (NodeId id : waitingPlaces()) removeNode(id);
     }
+    // The Board as its windows alone make it: a waiting place takes no room,
+    // and those beside it share what it kept in the proportions they have.
+    [[nodiscard]] Layout withoutWaiting() const
+    {
+        Layout out = *this;
+        for (NodeId id : waitingPlaces()) {
+            const NodeId parent = out.m_nodes.value(id).parent;
+            if (parent != NoNode) {
+                Node &nest = out.m_nodes[parent];
+                const qsizetype at = nest.children.indexOf(id);
+                const double others = 1.0 - nest.weights[at];
+                // A column leaving a Board wider than its display is not shared out.
+                const bool column = parent == out.m_root && out.m_extent > out.m_area.width() && nest.axis == Axis::Across;
+                if (!column && others > 1e-6) {
+                    for (double &w : nest.weights) w /= others;
+                    nest.weights[at] = 0.0;
+                }
+            }
+            out.removeNode(id);
+        }
+        return out;
+    }
+    // Counts what a person changes by hand: a window moved or traded, a line
+    // dragged. A shape kept from before no longer holds after one.
+    [[nodiscard]] int changesByHand() const { return m_byHand; }
 
     // A node's rectangle on the Board, as `rects()` lays it out.
     [[nodiscard]] QRectF rectOf(NodeId id) const { return rects().value(id); }
@@ -341,6 +366,7 @@ public:
         if (m_root == from) return false;
         const Layout before = *this;
         const QSet<WindowId> held = suited();
+        ++m_byHand;
         removeNode(from);
         target = resolve(target);
         if (target == NoNode) target = m_root;
@@ -390,6 +416,7 @@ public:
         if (pa == NoNode || pb == NoNode || pa == pb) return false;
         const Layout before = *this;
         const QSet<WindowId> held = suited();
+        ++m_byHand;
         Node &na = m_nodes[pa];
         Node &nb = m_nodes[pb];
         std::swap(na.window, nb.window);
@@ -406,6 +433,7 @@ public:
         if (place == NoNode || contains(window)) return;
         m_nodes[place].window = window;
         m_nodes[place].minimum = minimum;
+        ++m_byHand;
     }
     // Whether a window's place gives its app what it needs.
     [[nodiscard]] bool hasRoom(WindowId window) const
@@ -519,6 +547,7 @@ public:
         const double total = nest->axis == Axis::Across ? rect.width() : rect.height();
         if (total <= 0.0) return now.at;
         const double moved = (settled - now.at) / total;
+        ++m_byHand;
         nest->weights[divider.after] += moved;
         nest->weights[divider.after + 1] -= moved;
         return settled;
@@ -971,6 +1000,7 @@ private:
 
     QRectF m_area;
     double m_gap = 8.0;
+    int m_byHand = 0;
     // How wide the Board has grown; 0 while it is the display's width.
     double m_extent = 0.0;
     QSizeF m_useful;

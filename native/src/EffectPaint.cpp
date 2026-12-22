@@ -358,14 +358,16 @@ void Effect::postPaintScreen()
     if (std::exchange(m_framingTablet, false)) noteTabletFrameEnd(continueRepaint);
     // Spread, Bento and the rest open and close along many paths, each ending in a frame, so the context is
     // announced here whenever the presentation it reports changes, or Spread starts closing: the panels follow at once.
-    QString presentation;
+    QString presentation, row;
     eachCardDisplay([&](KWin::LogicalOutput *output) {
+        row += QString::number(m_cardStage->rowRevision()) + QLatin1Char(' ');
         presentation += output->name() + QLatin1Char(' ')
             + QString::number(m_cardStage->isActive() ? int(m_cardStage->presentation()) : -1) + QLatin1String(m_cardStage->spreadClosing() ? " closing " : " ");
     });
     // What a context line says changes the same way, while one is claimed.
     const QString line = m_contextLineClaims.isEmpty() ? QString() : contextLineSignature();
     const bool lineChanged = line != std::exchange(m_reportedContextLine, line);
+    if (m_board) m_board->noteCardRow(presentation + row);
     if (presentation != std::exchange(m_reportedPresentation, presentation) || lineChanged)
         Q_EMIT workspaceContextChanged();
     if (continueRepaint) {
@@ -962,6 +964,12 @@ PaintResult Effect::paintScreen(const KWin::RenderTarget &renderTarget,
     const bool drawn = paintOverScene(renderTarget, viewport, deviceRegion, screen);
     m_paintingOutput = nullptr;
     return paintResult(drawn);
+}
+
+void paintCardBacking(KWin::GLShader *shader, const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                      const KWin::Region &clip, const QRectF &box, float opacity)
+{
+    paintCardSurface(shader, renderTarget, viewport, clip, box, 0.0, opacity, 0.0F);
 }
 
 bool Effect::paintOverScene(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,

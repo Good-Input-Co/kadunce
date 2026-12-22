@@ -99,6 +99,8 @@ public:
     [[nodiscard]] bool parkedAtHome(const KWin::EffectWindow *window) const;
     // Some display's cards hold it, so the Board takes it from them (BoardGather.cpp).
     [[nodiscard]] bool heldAsCard(const KWin::EffectWindow *window) const;
+    // Whether a window is shown at its own size, not as a picture or in Spread.
+    [[nodiscard]] bool standsLive(const KWin::EffectWindow *window) const;
     // The application window last in use, whatever has the keys now.
     [[nodiscard]] KWin::EffectWindow *lastUsed() const { return m_lastUsed; }
     // Drawn moved or scaled this frame.
@@ -154,6 +156,11 @@ public:
     [[nodiscard]] KWin::EffectWindow *spreadSelected() const;
     [[nodiscard]] bool spreadEmptyHere() const;
 
+    // Lets saved places go whose windows have not come back in this time.
+    void forgetPlacesIn(int ms);
+    // The rows of cards as they stand this frame; a change tells the rails.
+    void noteCardRow(const QString &row);
+
     // Reads which displays the switch is on for, and starts or ends each.
     void reload();
 
@@ -169,7 +176,9 @@ public Q_SLOTS:
     Q_SCRIPTABLE bool step(const QString &which);
     // The Board on a display as a rail shows it, in Board pixels: its columns
     // ([left, width]), its whole width, and the part in view (offset, view).
-    // Empty where there is none, and while one window fills the screen.
+    // Empty where there is none, and while one window fills the screen. On a
+    // display of cards it is their row, each entry a screen wide, and it `steps` from one to the next
+    // rather than sliding (CardRail.cpp).
     Q_SCRIPTABLE QString rail(const QString &output) const;
     // Slides the Board so that `offset` is at the display's left edge, at
     // once, or, with `rest`, to the nearest place it rests.
@@ -219,6 +228,9 @@ private:
         bool spread = false;
         bool fills = false;
         bool behind = false;
+        // Its place changed size while it stood there live: its picture keeps
+        // its own size, cropped by the place, until its client has drawn it.
+        bool cropped = false;
     };
     // Drawn as KWin has it: it fills the screen, or is being resized.
     [[nodiscard]] static bool asItIs(const Drawn &drawn);
@@ -248,6 +260,25 @@ private:
     // popup that has had them since.
     QPointer<KWin::EffectWindow> m_lastUsed;
     QPointer<KWin::EffectWindow> m_popup;
+    // A display's row of cards as its rail shows it.
+    struct CardRail {
+        struct Column { int entry = 0; double x = 0.0; double width = 0.0; QPointer<KWin::EffectWindow> window; };
+        QList<Column> columns;
+        double screen = 0.0;
+        int entries = 0;
+        int at = 0;
+        bool spread = false;
+    };
+    [[nodiscard]] CardRail cardRailHere(KWin::LogicalOutput *output) const;
+    [[nodiscard]] std::optional<CardRail> cardRail(const QString &output) const;
+    [[nodiscard]] QString cardRailState(const QString &output) const;
+    bool cardGoTo(const QString &output, int entry, KWin::EffectWindow *window);
+    bool cardGoToEntry(const QString &output, const CardRail &rail, int entry);
+    bool cardGoToColumn(const QString &output, int column);
+    bool cardSlideTo(const QString &output, double offset, bool rest);
+    bool cardPage(const QString &output, int direction);
+    QElapsedTimer m_railPaged;
+    QString m_cardRow;
     bool m_popupHadKeys = false;
     QHash<const KWin::EffectWindow *, Drawn> m_drawn;
     QSet<const KWin::EffectWindow *> m_watched;
