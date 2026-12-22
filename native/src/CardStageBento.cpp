@@ -556,7 +556,7 @@ void CardStageController::standPanesInCardPlace()
         // A Single pair stands in Spread as it stood on the display.
         if (m_workspace.joinedForId(liveCardIndex(window) + 1)) continue;
         if (client->isFullScreen()) client->setFullScreen(false);
-        if (client->maximizeMode() != KWin::MaximizeRestore)
+        if (client->requestedMaximizeMode() != KWin::MaximizeRestore)
             client->maximize(KWin::MaximizeRestore);
         if (client->quickTileMode() != KWin::QuickTileMode{})
             client->setQuickTileMode(KWin::QuickTileMode{}, window->frameGeometry().center());
@@ -889,7 +889,7 @@ bool CardStageController::admitCardFromOtherDisplay(
         // Spread can draw it on this display.
         QScopedValueRollback<bool> applying(m_applyingWindowState, true);
         if (client->isFullScreen()) client->setFullScreen(false);
-        if (client->maximizeMode() != KWin::MaximizeRestore)
+        if (client->requestedMaximizeMode() != KWin::MaximizeRestore)
             client->maximize(KWin::MaximizeRestore);
         if (client->quickTileMode() != KWin::QuickTileMode{})
             client->setQuickTileMode(KWin::QuickTileMode{}, arrival->frameGeometry().center());
@@ -1117,7 +1117,7 @@ int CardStageController::returnCardsToDisplay(bool every)
         // KWin may have given the window back a state it held on that layout.
         // A card holds none of them; its restore record keeps the originals.
         if (client->isFullScreen()) client->setFullScreen(false);
-        if (client->maximizeMode() != KWin::MaximizeRestore)
+        if (client->requestedMaximizeMode() != KWin::MaximizeRestore)
             client->maximize(KWin::MaximizeRestore);
         if (client->quickTileMode() != KWin::QuickTileMode{})
             client->setQuickTileMode(KWin::QuickTileMode{}, window->frameGeometry().center());

@@ -707,7 +707,9 @@ bool CardStageController::enterActive()
     if (!ownSize && client->isFullScreen()) {
         client->setFullScreen(false);
     }
-    if (!ownSize && client->maximizeMode() != KWin::MaximizeRestore) {
+    // What was last asked: a layout just ended may have asked its window to
+    // fill the screen again, which its application has yet to answer.
+    if (!ownSize && client->requestedMaximizeMode() != KWin::MaximizeRestore) {
         client->maximize(KWin::MaximizeRestore);
     }
     if (client->quickTileMode() != KWin::QuickTileMode{}) {
@@ -858,7 +860,7 @@ void CardStageController::settleCardsInActivePlace(const QList<QPointer<KWin::Ef
             continue;
         }
         if (client->isFullScreen()) client->setFullScreen(false);
-        if (client->maximizeMode() != KWin::MaximizeRestore) client->maximize(KWin::MaximizeRestore);
+        if (client->requestedMaximizeMode() != KWin::MaximizeRestore) client->maximize(KWin::MaximizeRestore);
         if (client->quickTileMode() != KWin::QuickTileMode{})
             client->setQuickTileMode(KWin::QuickTileMode{}, window->frameGeometry().center());
         if (client->moveResizeGeometry() == target) continue;
@@ -1865,7 +1867,7 @@ void CardStageController::sizingChanged(KWin::EffectWindow *window)
     } else {
         QScopedValueRollback<bool> applying(m_applyingWindowState, true);
         if (client->isFullScreen()) client->setFullScreen(false);
-        if (client->maximizeMode() != KWin::MaximizeRestore) client->maximize(KWin::MaximizeRestore);
+        if (client->requestedMaximizeMode() != KWin::MaximizeRestore) client->maximize(KWin::MaximizeRestore);
         client->moveResize(KWin::RectF(activePlacement(tablet)));
         m_activeSettleRemaining = std::max(m_activeSettleRemaining, 2);
         m_activeSettleTimer.start();
