@@ -94,6 +94,22 @@ std::optional<KWin::RectF> CardStageController::pairPlaceOf(const KWin::EffectWi
     return pane->window()->moveResizeGeometry();
 }
 
+QList<QPointer<KWin::EffectWindow>> CardStageController::cardsOfHalf(const KWin::EffectWindow *card) const
+{
+    QList<QPointer<KWin::EffectWindow>> cards;
+    if (!pairPlaceOf(card)) return cards;
+    for (auto *member : stackFrontToBack(card)) cards.append(member);
+    return cards;
+}
+
+void CardStageController::standOutOfHalf(const QList<QPointer<KWin::EffectWindow>> &cards)
+{
+    QList<QPointer<KWin::EffectWindow>> out;
+    for (const auto &card : cards)
+        if (card && !card->isDeleted() && !card->isMinimized() && !pairPlaceOf(card)) out.append(card);
+    if (!out.isEmpty()) settleCardsInActivePlace(out);
+}
+
 KWin::Rect CardStageController::pairHalfTarget(const KWin::EffectWindow *window, const KWin::Rect &place) const
 {
     const auto share = bentoProjectionRect(paneOfHalf(window));

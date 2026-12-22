@@ -573,7 +573,9 @@ bool CardStageController::releaseFromStack(KWin::EffectWindow *window)
     const int cardId = liveCardIndex(window) + 1;
     if (cardId <= 0 || m_workspace.stackSizeForId(cardId) <= 1) return false;
     forgetFromPaneStacks(window);
+    const auto half = cardsOfHalf(window);
     if (!m_workspace.releaseMember(cardId)) return false;
+    standOutOfHalf(half);
     syncSelectedStackingOrder();
     if (m_active) syncSelectedElevation();
     KWin::effects->addRepaintFull();
@@ -601,6 +603,7 @@ bool CardStageController::pullOut(KWin::EffectWindow *window, bool group)
         (void)m_workspace.unjoin(cardId);
     }
     KWin::EffectWindow *holder = group ? nullptr : paneHolding(window);
+    const auto half = group ? QList<QPointer<KWin::EffectWindow>>{} : cardsOfHalf(window);
     const bool pulled = cardId > 0
         && (next ? handProjectedPaneTo(window, next) && m_workspace.releaseMember(cardId)
             : group ? takePaneOutOfLayout(window)
@@ -610,6 +613,7 @@ bool CardStageController::pullOut(KWin::EffectWindow *window, bool group)
         KWin::effects->addRepaintFull();
         return false;
     }
+    standOutOfHalf(half);
     if (pairPartner && !pairPartner->isDeleted() && !pairPartner->isMinimized()) {
         if (inProjectedLayout(pairPartner)) (void)detachProjectedPane(pairPartner);
         settleCardsInActivePlace({pairPartner});

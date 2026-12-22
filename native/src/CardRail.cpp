@@ -112,7 +112,8 @@ QString BoardStage::railName(KWin::EffectWindow *window) const
     // An application that names itself nowhere would be called by its
     // window's title, which can hold private words: it has no name here.
     const KWin::Window *client = window && !window->isDeleted() ? window->window() : nullptr;
-    if (!client || (client->resourceClass().trimmed().isEmpty() && window->windowClass().trimmed().isEmpty()))
+    if (!client || (client->resourceClass().trimmed().isEmpty()
+        && window->windowClass().section(QLatin1Char(' '), -1).trimmed().isEmpty()))
         return QString();
     return m_effect->applicationDisplayName(window);
 }

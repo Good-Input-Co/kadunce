@@ -285,6 +285,10 @@ public:
     [[nodiscard]] std::optional<BentoRect> halfShare(const KWin::EffectWindow *window) const { return bentoProjectionRect(paneOfHalf(window)); }
     // Where a card of a pair's half stands: its pane's place. None for any other card.
     std::optional<KWin::RectF> pairPlaceOf(const KWin::EffectWindow *card) const;
+    // The cards of a half before one leaves it, and those no longer in it
+    // brought to a card's size after.
+    QList<QPointer<KWin::EffectWindow>> cardsOfHalf(const KWin::EffectWindow *card) const;
+    void standOutOfHalf(const QList<QPointer<KWin::EffectWindow>> &cards);
     // The layout's own window in a card's half of a pair, or the card itself.
     [[nodiscard]] const KWin::EffectWindow *paneOfHalf(const KWin::EffectWindow *window) const;
     // A half's whole share of the entry's place, whatever stands in it.

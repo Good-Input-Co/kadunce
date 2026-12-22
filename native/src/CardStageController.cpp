@@ -822,7 +822,7 @@ void CardStageController::standStackAt(const QList<KWin::EffectWindow *> &stack,
         settleCardsInActivePlace(behind, pane->screen(), pane->window()->moveResizeGeometry());
         return;
     }
-    // §11: in Spread a Stack that is half of a pair keeps the half's size.
+    // §11: a Stack that is half of a pair keeps the half's size.
     if (const auto half = pairPlaceOf(stack.first())) {
         QList<QPointer<KWin::EffectWindow>> behind;
         for (auto *card : stack) if (!inProjectedLayout(card)) behind.append(card);
