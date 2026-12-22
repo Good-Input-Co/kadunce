@@ -608,8 +608,8 @@ void CardStageController::growCardsIntoSpreadPlace(KWin::LogicalOutput *output, 
             || card->screen() != output || card->isMinimized() || m_bentoProjectionWindows.contains(card)
             || m_host->sizesItselfForCardStage(card)
             || card->window()->isInteractiveMove() || card->window()->isInteractiveResize()) continue;
-        // Its own place: a Stack's width, or the width its kind wants.
-        const KWin::RectF place(activeTargetFor(output, card));
+        // Its own place: its half of a pair, a Stack's width, or the width its kind wants.
+        const KWin::RectF place = pairPlaceOf(card).value_or(KWin::RectF(activeTargetFor(output, card)));
         const KWin::RectF placed = card->window()->moveResizeGeometry();
         const bool smaller = placed.width() < place.width() - 1 || placed.height() < place.height() - 1;
         const bool larger = placed.width() > place.width() + 1 || placed.height() > place.height() + 1;

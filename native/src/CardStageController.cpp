@@ -822,6 +822,13 @@ void CardStageController::standStackAt(const QList<KWin::EffectWindow *> &stack,
         settleCardsInActivePlace(behind, pane->screen(), pane->window()->moveResizeGeometry());
         return;
     }
+    // §11: in Spread a Stack that is half of a pair keeps the half's size.
+    if (const auto half = pairPlaceOf(stack.first())) {
+        QList<QPointer<KWin::EffectWindow>> behind;
+        for (auto *card : stack) if (!inProjectedLayout(card)) behind.append(card);
+        settleCardsInActivePlace(behind, nullptr, half);
+        return;
+    }
     // Each card comes forward already at the Stack's width.
     for (auto it = byDisplay.cbegin(); it != byDisplay.cend(); ++it)
         settleCardsInActivePlace(it.value(), it.key(),
@@ -984,7 +991,7 @@ void CardStageController::holdCardInActivePlace(KWin::EffectWindow *window)
     QTimer::singleShot(0, &m_activeSettleTimer, [this, held] {
         if (!held || held->isDeleted() || !held->window() || !m_active
             || liveCardIndex(held) < 0 || m_activeRestore.window == held) return;
-        settleCardsInActivePlace({held});
+        settleCardsInActivePlace({held}, nullptr, pairPlaceOf(held));
     });
 }
 

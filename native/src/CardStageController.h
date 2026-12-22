@@ -283,6 +283,8 @@ public:
     [[nodiscard]] quint64 rowRevision() const { return m_workspace.revision(); }
     [[nodiscard]] auto rowWith(const QList<QPointer<KWin::EffectWindow>> &windows) const { return m_workspace.rowWith(windows); }
     [[nodiscard]] std::optional<BentoRect> halfShare(const KWin::EffectWindow *window) const { return bentoProjectionRect(paneOfHalf(window)); }
+    // Where a card of a pair's half stands: its pane's place. None for any other card.
+    std::optional<KWin::RectF> pairPlaceOf(const KWin::EffectWindow *card) const;
     // The layout's own window in a card's half of a pair, or the card itself.
     [[nodiscard]] const KWin::EffectWindow *paneOfHalf(const KWin::EffectWindow *window) const;
     // A half's whole share of the entry's place, whatever stands in it.

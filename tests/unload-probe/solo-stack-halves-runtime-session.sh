@@ -104,6 +104,8 @@ check "step: round to the first" behind_is "${w[Gamma]}" "[\"${w[Beta]}\"]"
 spread_open
 check "spread: open" presents cardLine
 check "spread: the half's Stack is whole" stack_of "${w[Gamma]}" 2
+check "spread: its front card keeps the half's size" same_rect "${w[Gamma]}" "$place"
+check "spread: and the one behind it" same_rect "${w[Beta]}" "$place"
 check "spread: the pair is one entry" context --arg a "${w[Gamma]}" --arg b "$other" --arg c "${w[Beta]}" \
     '[.applications[] | select(.windowId == $a or .windowId == $b or .windowId == $c) | .entry] | unique | length == 1'
 # The other card shows an edge at the front one's right, inside the half, and
@@ -120,6 +122,7 @@ tap_edge() { local ex ey; read -r ex ey < <(edge "$1"); probe down 84 "$ex" "$ey
 tap_edge "${w[Beta]}"
 check "edge: Spread stays open" presents cardLine
 check "edge: its card came forward" selected "${w[Beta]}"
+check "edge: at the half's size too" same_rect "${w[Beta]}" "$place"
 check "edge: the first stands behind it" steps_back "${w[Beta]}" "${w[Gamma]}"
 tap_edge "${w[Gamma]}"
 check "edge: and back" steps_back "${w[Gamma]}" "${w[Beta]}"
@@ -161,6 +164,13 @@ open_selected
 check "join: the pair is shown again" layout_shown
 check "join: the card in front, the half's behind it" behind_is "${w[Delta]}" "[\"$joined\"]"
 check "join: the other half is as it was" same_rect "$other" "$beside"
+
+spread_open
+check "join: in Spread the card is the half's size" same_rect "${w[Delta]}" "$(rect "$joined")"
+check "join: which did not change" same_rect "$joined" "$place"
+open_selected
+check "join: and shown once more" layout_shown
+probe activateWindowId "${w[Delta]}" >/dev/null; sleep .4
 
 # 6. The key pulls the front card out: the next one keeps the half.
 place=$(rect "${w[Delta]}")
@@ -264,7 +274,20 @@ probe down 86 "$right" "$cy"; sleep .08; probe up 86; sleep 1.2
 if layout_shown >/dev/null; then probe down 87 3 "$cy"; sleep .08; probe up 87; sleep 1.2; fi
 check "panel: clear of it, a tap in the margin pages" presents active
 
-# 11. Everything goes back.
+# 11. One half closed in Spread, card by card: its other card keeps the half,
+# and once both are gone the Stack left is a card's size, every card of it.
+whole() { local card; for card; do ! half "$card" || return 1; done; }
+titled() { kad workspaceContext | jq -r --arg id "$1" 'first(.applications[] | select(.windowId == $id)) | .title'; }
+spread_open
+check "parted: a half each before" half "$mate"
+client closeCompanion Echo; sleep 1.2
+check "parted: the card behind has the half" half "$under"
+check "parted: the Stack beside it is still a half" half "$mate"
+client closeCompanion "$(titled "$under")"; sleep 1.4
+check "parted: a Stack alone" stack_of "$face" 2
+check "parted: every card of it is a card's size" whole "$face" "$mate"
+
+# 12. Everything goes back.
 test "$(probe releaseRuntime)" = true || true
 sleep .8
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kwin4_effect_kadunce

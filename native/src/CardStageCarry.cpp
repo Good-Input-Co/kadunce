@@ -838,7 +838,10 @@ void CardStageController::finishCardGrab(bool commit)
             if (half.isEmpty()) half.append(grabbed);
             for (auto *member : std::as_const(half))
                 if (inProjectedLayout(member)) { (void)detachProjectedPane(member); break; }
-            if (!pairPartner->isDeleted() && !pairPartner->isMinimized()) settleCardsInActivePlace({pairPartner});
+            if (!pairPartner->isDeleted() && !pairPartner->isMinimized()) {
+                settleCardsInActivePlace({pairPartner});
+                standStackAsOne(pairPartner);
+            }
             qInfo() << "Kadunce" << Revision << "took" << logNameOf(grabbed) << "out of the Single pair with"
                     << logNameOf(pairPartner);
         }

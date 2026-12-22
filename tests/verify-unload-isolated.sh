@@ -201,7 +201,8 @@ if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == keyboard-offscreen-runtime-session
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == spread-fingers-runtime-session.sh ]]; then session_timeout=180s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == connected-sizes-runtime-session.sh ]]; then session_timeout=180s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == stacks-stress-runtime-session.sh ]]; then session_timeout=480s; fi
-if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-*-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == solo-stack-halves-runtime-session.sh ]]; then session_timeout=90s; fi
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-*-runtime-session.sh ]]; then session_timeout=90s; fi
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == solo-stack-halves-runtime-session.sh ]]; then session_timeout=150s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == guest-beside-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == table-spread-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == spread-bento-top-runtime-session.sh ]]; then session_timeout=90s; fi
 # Scenes drive Kadunce with bus tools, which it refuses outside a private
 # compositor. The scene that proves the refusal keeps it, in a home of its own.

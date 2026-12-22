@@ -82,6 +82,18 @@ const KWin::EffectWindow *CardStageController::paneOfHalf(const KWin::EffectWind
     return window;
 }
 
+std::optional<KWin::RectF> CardStageController::pairPlaceOf(const KWin::EffectWindow *card) const
+{
+    // The same pair joinSpreadPair makes one entry of; its Stacks are put
+    // together before it is joined.
+    if (!m_bentoProjectionSession || m_bentoProjectionSession->panes.size() != 2
+        || m_host->connectedForCardStage() || !pairsAsOne()) return std::nullopt;
+    const auto *pane = paneOfHalf(card);
+    if (!pane || !inProjectedLayout(pane) || pane->isDeleted() || !pane->window() || pane->isMinimized())
+        return std::nullopt;
+    return pane->window()->moveResizeGeometry();
+}
+
 KWin::Rect CardStageController::pairHalfTarget(const KWin::EffectWindow *window, const KWin::Rect &place) const
 {
     const auto share = bentoProjectionRect(paneOfHalf(window));

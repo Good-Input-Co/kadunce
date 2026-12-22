@@ -613,6 +613,7 @@ bool CardStageController::pullOut(KWin::EffectWindow *window, bool group)
     if (pairPartner && !pairPartner->isDeleted() && !pairPartner->isMinimized()) {
         if (inProjectedLayout(pairPartner)) (void)detachProjectedPane(pairPartner);
         settleCardsInActivePlace({pairPartner});
+        standStackAsOne(pairPartner);
         qInfo() << "Kadunce" << Revision << "pulled" << logNameOf(window) << "out of the Single pair with"
                 << logNameOf(pairPartner);
     }
@@ -737,8 +738,10 @@ bool CardStageController::detachProjectedPane(KWin::EffectWindow *pane)
         m_bentoProjectionPaneWindows.removeAll(pane);
         m_host->retireBentoProjectionForCardStage({pane});
     }
-    // §3: the card stands in the Active card's place, as every card does.
+    // §3: the card stands in the Active card's place, as every card does, and
+    // the Stack it fronted with it.
     if (!pane->isMinimized()) settleCardsInActivePlace({pane});
+    standStackAsOne(pane);
     ++m_restoreGeneration;
     qInfo() << "Kadunce" << Revision << "took" << logNameOf(pane) << "out of the layout";
     return true;
