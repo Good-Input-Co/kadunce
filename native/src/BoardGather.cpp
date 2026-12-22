@@ -78,6 +78,11 @@ void BoardStage::gather()
         if (!active && effect.m_cardStage->isActive() && here(effect.m_cardStage->selectedWindow()))
             active = effect.m_cardStage->selectedWindow();
         const QList<KWin::EffectWindow *> cards = cardsHere();
+        // A Stack among them is one place, its front card's.
+        for (KWin::EffectWindow *card : cards) {
+            const QList<KWin::EffectWindow *> deck = effect.m_cardStage->stackFrontToBack(card);
+            if (deck.size() > 1 && deck.first() == card) layouts.boardFollow(card, deck.mid(1));
+        }
         const auto release = [&effect](KWin::EffectWindow *window) {
             return effect.m_cardStage->liveCardIndex(window) < 0 || effect.m_cardStage->releaseCardToStage(window);
         };
@@ -100,7 +105,20 @@ void BoardStage::gather()
 void BoardStage::giveBackToCards()
 {
     QTimer::singleShot(0, this, [this] {
-        if (!m_effect->m_releasing) (void)m_effect->holdDisplaysInCards(nullptr);
+        if (m_effect->m_releasing) return;
+        (void)m_effect->holdDisplaysInCards(nullptr);
+        // Its Stacks are Stacks of cards.
+        m_effect->forEachSession([this] {
+            for (const auto &whole : m_effect->m_desktopStage->takeBoardStacks()) {
+                KWin::EffectWindow *front = whole.first();
+                if (!front || front->isDeleted()) continue;
+                QList<KWin::EffectWindow *> behind;
+                for (const auto &member : whole.mid(1))
+                    if (member) behind.append(member);
+                Effect::SessionScope scope(m_effect, m_effect->m_scopedSession, m_effect->stageKeyOf(front));
+                m_effect->rejoinStack(front, behind);
+            }
+        });
     });
 }
 }

@@ -50,14 +50,18 @@ near_third() { echo $(($1 > middle ? $1 - $2 / 3 : $1 + $2 / 3)); }
 # The entry across the display's middle that is not the one held.
 centred() { kad workspaceContext | jq -r --arg h "$1" --argjson m "$middle" \
     'first(.applications[] | select(.windowId != $h and .spreadRect and .spreadRect.x <= $m and .spreadRect.x + .spreadRect.width >= $m)) | .windowId'; }
+# Whether the entry of $1 and $2 has the display's middle well inside it: near
+# its edge a card is let go between entries.
+across() { context --arg a "$1" --arg b "$2" --argjson m "$middle" '[.applications[] | select((.windowId == $a or .windowId == $b) and .spreadRect) | .spreadRect]
+    | (map(.x) | min) as $l | (map(.x + .width) | max) as $r | ($r - $l) / 4 as $in | $l + $in <= $m and $m <= $r - $in' >/dev/null; }
 # Leaned a little at a time to one side, then the other, the row under finger
 # $1 brings $3 or $4 to the middle, $2 held.
 bring() {
     local lean side
-    for side in -200 200; do for lean in {1..14}; do
-        probe motion "$1" "$((middle + side))" "$((cy + 20))"; sleep .2
-        probe motion "$1" "$middle" "$((cy + 20))"; sleep .4
-        [[ $(centred "$2") == "$3" || $(centred "$2") == "$4" ]] && return
+    for side in -200 200; do for lean in {1..20}; do
+        probe motion "$1" "$((middle + side))" "$((cy + 20))"; sleep .12
+        probe motion "$1" "$middle" "$((cy + 20))"; sleep .35
+        across "$3" "$4" && return
     done; done
 }
 for attempt in {1..40}; do
@@ -122,21 +126,25 @@ select_card "${w[Delta]}"; sleep .4
 read -r cx cy cw < <(place_of "${w[Delta]}")
 probe down 81 "$cx" "$cy"; sleep .45
 # The row closes up behind it, and the pair comes across the middle.
-bring 81 "${w[Delta]}" "${w[Beta]}" "${w[Beta]}"
+bring 81 "${w[Delta]}" "${w[Beta]}" "$other"
 sleep 1
 probe up 81; sleep 1.2
 check "join: the card is in that half's Stack" stack_of "${w[Delta]}" 2
+# Whichever half the middle fell on is the one it joined.
+joined=$(kad workspaceContext | jq -r --arg d "${w[Delta]}" 'first(.applications[] | select(.windowId == $d)) as $s
+    | first(.applications[] | select(.stackId == $s.stackId and .windowId != $d)) | .windowId')
+if [[ $joined == "$other" ]]; then other=${w[Beta]}; swap=$beside; beside=$place; place=$swap; fi
 check "join: the other half is alone" stack_of "$other" 1
 select_card "${w[Delta]}"; sleep .3
 open_selected
 check "join: the pair is shown again" layout_shown
-check "join: the card in front, the half's behind it" behind_is "${w[Delta]}" "[\"${w[Beta]}\"]"
+check "join: the card in front, the half's behind it" behind_is "${w[Delta]}" "[\"$joined\"]"
 check "join: the other half is as it was" same_rect "$other" "$beside"
 
 # 6. The key pulls the front card out: the next one keeps the half.
 place=$(rect "${w[Delta]}")
 probe keyHeld 22 1 125 42; sleep 1.4
-check "pull out: the next card keeps the half" same_rect "${w[Beta]}" "$place"
+check "pull out: the next card keeps the half" same_rect "$joined" "$place"
 check "pull out: the pair stays whole" same_rect "$other" "$beside"
 check "pull out: the card stands alone" stack_of "${w[Delta]}" 1
 
@@ -179,10 +187,16 @@ spread_open
 select_card "$under"; sleep .4
 read -r cx cy cw < <(place_of "$under")
 probe down 83 "$cx" "$cy"; sleep .45
-bring 83 "$under" "$face" "$mate"
-over=$(centred "$under")
-read -r ux uy uw < <(place_of "$over")
-probe motion 83 "$(near_third "$ux" "$uw")" "$((cy + 20))"; sleep .8
+# Leaned to its side, the row slides until the Stack's near side is under the
+# finger and holds still there, the pair offered.
+probe motion 83 "$((middle - 200))" "$((cy + 20))"
+last=
+for step in {1..30}; do
+    sleep .4; now=$(place_of "$face")
+    [[ -n $now && $now == "$last" ]] && break
+    last=$now
+done
+echo "held over: $now"
 probe up 83; sleep 1.5
 check "beside a Stack: a side by side" layout_shown
 check "beside a Stack: the Stack is the other half" context --arg u "$under" '[.applications[] | select(.windowId != $u and (.paneStack | length) == 1)] | length == 1'

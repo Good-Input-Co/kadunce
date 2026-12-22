@@ -97,7 +97,8 @@ public:
 
     // How every window is drawn from here, at 1:1: a place wholly on screen
     // is live, one partly on screen is a picture of its window at its place's
-    // size, and one off screen is parked.
+    // size, and one off screen is parked. A window that needs more than its
+    // place gives is a picture too, scaled evenly.
     [[nodiscard]] QList<Shown> drawn(const Layout &layout) const
     {
         QList<Shown> out;
@@ -109,8 +110,12 @@ public:
             const QSizeF size(std::floor(slot.rect.width()), std::floor(slot.rect.height()));
             s.size = size.expandedTo(slot.minimum);
             if (!s.screen.intersects(area.adjusted(Slack, Slack, -Slack, -Slack))) s.tier = Tier::Parked;
-            else if (fullyShown(layout, slot.rect)) s.tier = Tier::Live;
-            else s.tier = Tier::Picture;
+            else if (!fullyShown(layout, slot.rect)) s.tier = Tier::Picture;
+            else if (size.width() + 1.0 >= slot.minimum.width() && size.height() + 1.0 >= slot.minimum.height()) s.tier = Tier::Live;
+            else {
+                s.tier = Tier::Picture;
+                s.size = Camera::keepShape(slot.rect.size(), slot.minimum);
+            }
             out.append(s);
         }
         return out;

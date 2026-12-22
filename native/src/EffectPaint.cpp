@@ -176,7 +176,7 @@ void Effect::prePaintScreen(KWin::ScreenPrePaintData &data)
     m_framingTablet = isTabletOutput(data.screen);
     if (m_framingTablet) noteTabletFrameStart();
     // A released row, a returning card or a thrown one moves once per frame.
-    if (isTabletOutput(data.screen)) m_cardStage->advanceMotion();
+    if (isTabletOutput(data.screen)) { m_cardStage->advanceMotion(); lookAgainUnderCardGrab(); }
     // Notes and Search follow the Spread of the display in use, the one a person reaches for last.
     if (isTabletOutput(data.screen) && isInUseDisplay(data.screen)) {
         const bool wasShown = std::exchange(m_notesSpreadShown, m_cardStage->isActive()
@@ -1421,11 +1421,11 @@ PaintResult Effect::drawWindow(const KWin::RenderTarget &renderTarget,
             KWin::ShaderManager::instance()->popShader();
             return paintResult(drawn);
         }
-        m_drawnAs.insert(window, QStringLiteral("plain"));
-        // Redirection is otherwise ephemeral. A window Kadunce does not trim,
-        // hidden deck members, and shader failure all return to KWin's exact r20 direct path.
-        unredirect(window);
-        m_previewSourceBounds.remove(window);
+        // Drawn smaller straight from its surfaces, a window is cut where it would leave the screen at full size:
+        // the Board's Spread draws a whole picture of it instead. Any other returns to KWin's direct path.
+        const bool whole = m_board && m_board->drawsWhole(window);
+        m_drawnAs.insert(window, whole ? QStringLiteral("whole picture") : QStringLiteral("plain"));
+        if (whole) { (void)redirectSource(window, false); setShader(window, nullptr); } else { unredirect(window); m_previewSourceBounds.remove(window); }
         if (!painted([&] { return KWin::OffscreenEffect::drawWindow(
             renderTarget, viewport, window, mask, deviceRegion, data); })) return paintResult(false);
         return paintResult(true);

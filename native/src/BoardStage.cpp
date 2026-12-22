@@ -106,11 +106,7 @@ BoardStage::BoardStage(Effect *effect)
     };
     m_input->gutterSide = [this](QPointF at) {
         const int side = m_effect->m_desktopStage ? m_effect->m_desktopStage->boardGutterSide(at) : 0;
-        if (side == 0 || m_effect->isPanelPoint(at)) return 0;
-        // What lies over the gutter, a menu or a dialog, takes its own press.
-        const KWin::Window *top = KWin::input()->findToplevel(at);
-        const KWin::EffectWindow *window = top ? top->effectWindow() : nullptr;
-        return !window || window->isDesktop() || (m_drawn.contains(window) && !m_drawn.value(window).fills) ? side : 0;
+        return side != 0 && boardUnder(at) ? side : 0;
     };
     wireSpreadInput();
     m_input->carryMove = [this](QPointF at) { carryMove(at); };
@@ -126,6 +122,27 @@ BoardStage::BoardStage(Effect *effect)
     // has named its primary display.
     reload();
     QTimer::singleShot(0, this, [this] { reload(); });
+}
+
+bool BoardStage::boardUnder(QPointF at) const
+{
+    // What lies over the Board there, a panel, a menu or a dialog, takes its
+    // own press.
+    if (m_effect->isPanelPoint(at)) return false;
+    const KWin::Window *top = KWin::input()->findToplevel(at);
+    const KWin::EffectWindow *window = top ? top->effectWindow() : nullptr;
+    return !window || window->isDesktop() || (m_drawn.contains(window) && !m_drawn.value(window).fills);
+}
+
+std::optional<BoardStage::Press> BoardStage::pressAt(QPointF at) const
+{
+    if (m_onNow.isEmpty() || !m_effect->m_desktopStage || !isOn(KWin::effects->screenAt(at.toPoint()))) return std::nullopt;
+    Press press;
+    if (m_carry || !boardUnder(at)) return press;
+    press.line = m_effect->m_desktopStage->boardLineAt(at);
+    const int side = press.line == 0 ? m_effect->m_desktopStage->boardGutterSide(at) : 0;
+    if (side != 0 && m_effect->m_desktopStage->boardCanPage(at, side)) press.side = side;
+    return press;
 }
 
 BoardStage::~BoardStage()
@@ -254,29 +271,49 @@ bool BoardStage::step(const QString &which)
 QRectF BoardStage::drawnNow(const Drawn &drawn) const
 {
     if (!travelling(drawn)) return drawn.to;
-    const double t = QEasingCurve(QEasingCurve::OutCubic)
-                         .valueForProgress(std::clamp(double(drawn.clock.elapsed()) / travelDuration(), 0.0, 1.0));
+    // A far slide starts gently too, so the columns it passes are seen to pass.
+    const double t = QEasingCurve(drawn.travel > travelDuration() ? QEasingCurve::InOutCubic : QEasingCurve::OutCubic)
+                         .valueForProgress(std::clamp(double(drawn.clock.elapsed()) / drawn.travel, 0.0, 1.0));
     return QRectF(drawn.from.topLeft() + (drawn.to.topLeft() - drawn.from.topLeft()) * t,
                   drawn.from.size() + (drawn.to.size() - drawn.from.size()) * t);
 }
 
 bool BoardStage::travelling(const Drawn &drawn) const
 {
-    return drawn.clock.isValid() && drawn.clock.elapsed() < travelDuration() && drawn.from != drawn.to;
+    return drawn.clock.isValid() && drawn.clock.elapsed() < drawn.travel && drawn.from != drawn.to;
 }
 
 bool BoardStage::inPlace(const Drawn &drawn, const QRectF &frame) const
 {
+    // Its frame is already where it goes while its picture still slides there.
+    if (travelling(drawn)) return false;
     if (standsAt(frame, drawn.to)) return true;
     // One that keeps a smaller size of its own is drawn as it is, sharp and
     // where it takes its clicks, not stretched over its place.
-    return !drawn.spread && !drawn.resizing && !travelling(drawn)
+    return !drawn.spread && !drawn.resizing
         && standsAt(frame, QRectF(drawn.to.topLeft(), frame.size())) && frame.width() <= drawn.to.width() + 1.5
         && frame.height() <= drawn.to.height() + 1.5;
 }
 
+int BoardStage::travelFor(double distance, double screen)
+{
+    // A screenful takes the usual time; each one more, a little longer, so a
+    // jump across the Board reads as the Board moving and not as a cut.
+    constexpr double Longest = 520.0;
+    const double beyond = screen > 0.0 ? std::max(0.0, distance / screen - 1.0) : 0.0;
+    return qRound(std::min(Longest, travelDuration() * (1.0 + 0.5 * beyond)));
+}
+
 void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, bool settleAfter)
 {
+    // Every window of one move takes the same time, so they go as one sheet.
+    double furthest = 0.0;
+    for (const BoardDrawn &next : drawn) {
+        const auto found = m_drawn.constFind(next.window.data());
+        if (found != m_drawn.cend()) furthest = std::max(furthest, std::abs(next.screen.x() - drawnNow(*found).x()));
+    }
+    const KWin::LogicalOutput *screen = KWin::effects->findScreen(output);
+    const int travel = travelFor(furthest, screen ? outputRect(screen).width() : 0.0);
     for (const BoardDrawn &next : drawn) {
         KWin::EffectWindow *window = next.window.data();
         if (!window || window->isDeleted()) continue;
@@ -296,6 +333,7 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
         entry.to = next.screen;
         entry.spread = next.spread;
         entry.fills = next.fills;
+        entry.behind = next.behind;
         if (next.frame != entry.frame) {
             const QSizeF now = QRectF(window->frameGeometry()).size();
             if (next.frame.size() != entry.frame.size() && next.frame.size() != now) {
@@ -307,6 +345,7 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
             entry.frame = next.frame;
         }
         if (next.tier != Board::Tier::Parked) entry.asked = {};
+        entry.travel = travel;
         entry.clock.start();
         m_drawn.insert(window, entry);
         watch(window);
@@ -320,7 +359,7 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
                 if (m_effect->m_desktopStage) m_effect->m_desktopStage->boardSettle(output);
             });
         }
-        timer->start(travelDuration() + 16);
+        timer->start(travel + 16);
     }
     m_frames.start();
     noteSpread();
@@ -336,7 +375,10 @@ void BoardStage::place(const QList<BoardDrawn> &drawn, bool travel)
         found->from = travel ? drawnNow(*found) : next.screen;
         found->to = next.screen;
         found->spread = next.spread;
-        if (travel) found->clock.start();
+        if (travel) {
+            found->travel = travelDuration();
+            found->clock.start();
+        }
     }
     if (travel) m_frames.start();
     noteSpread();
@@ -397,7 +439,7 @@ void BoardStage::frameChanged(KWin::EffectWindow *window)
 
 void BoardStage::tick()
 {
-    const bool moving = std::any_of(m_drawn.cbegin(), m_drawn.cend(), [this](const Drawn &d) { return travelling(d); });
+    const bool moving = carryStirs() || std::any_of(m_drawn.cbegin(), m_drawn.cend(), [this](const Drawn &d) { return travelling(d); });
     repaint(Repaint::Tick);
     if (!moving) m_frames.stop();
 }
@@ -485,6 +527,12 @@ bool BoardStage::transforms(const KWin::EffectWindow *window) const
     return carries(window) || found->spread || found->tier != Board::Tier::Live || travelling(*found) || !inPlace(*found, QRectF(window->frameGeometry()));
 }
 
+bool BoardStage::drawsWhole(const KWin::EffectWindow *window) const
+{
+    const auto found = m_drawn.constFind(window);
+    return found != m_drawn.cend() && (found->spread || carries(window)) && KWin::effects->isOpenGLCompositing();
+}
+
 std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarget,
                                             const KWin::RenderViewport &viewport, KWin::EffectWindow *window,
                                             int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data)
@@ -494,11 +542,12 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     // A Board window is drawn on its own display only.
     // In hand it is drawn wherever the hand is.
     if (m_effect->m_paintingOutput && m_effect->m_paintingOutput->name() != found->output && !carries(window)) return true;
+    if (found->behind) return true;
     // The window in hand follows it, a little faint, so the map shows
     // through, even once the view has paged its place away.
     const bool carried = carries(window);
     if (!carried && asItIs(*found)) return std::nullopt;
-    QRectF box = carried ? m_carry->lifted.translated(m_carry->now - m_carry->contact) : drawnNow(*found);
+    QRectF box = carried ? carriedBox() : drawnNow(*found);
     if (carried) data.multiplyOpacity(0.8);
     if (!carried && !found->spread && found->tier == Board::Tier::Parked && !travelling(*found)) return true;
     if (!carried && !found->spread && found->tier == Board::Tier::Icon && !travelling(*found)) {
@@ -507,7 +556,7 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     }
     const QRectF frame(window->frameGeometry());
     if (frame.width() <= 0.0 || frame.height() <= 0.0) return true;
-    if (!carried && found->tier == Board::Tier::Live && (standsAt(frame, box) || inPlace(*found, frame))) return std::nullopt;
+    if (!carried && found->tier == Board::Tier::Live && ((travelling(*found) && standsAt(frame, box)) || inPlace(*found, frame))) return std::nullopt;
     // The window's whole frame is fitted into its box. A picture keeps its
     // window's shape, centred in its place.
     double sx = box.width() / frame.width();
@@ -624,6 +673,8 @@ QString BoardStage::boardState() const
             {QStringLiteral("screenOutput"), drawn.window->screen() ? drawn.window->screen()->name() : QString()},
             {QStringLiteral("tier"), QString::fromLatin1(tierName(drawn.tier))},
             {QStringLiteral("spread"), drawn.spread},
+            {QStringLiteral("behind"), drawn.behind},
+            {QStringLiteral("stack"), int(m_effect->m_desktopStage ? m_effect->m_desktopStage->boardBehind(drawn.window).size() + 1 : 1)},
             {QStringLiteral("drawn"), QJsonArray{now.x(), now.y(), now.width(), now.height()}},
             {QStringLiteral("frame"), QJsonArray{frame.x(), frame.y(), frame.width(), frame.height()}},
             {QStringLiteral("active"), KWin::effects->activeWindow() == drawn.window}});

@@ -81,7 +81,7 @@ void aBigAppGetsAColumnItsSize()
     board.setUseful(Layout::UsefulSize);
     board.add(window(1));
     board.add(window(2, QSizeF(1400, 900)), 1);
-    require(near(board.rectOf(board.placeOf(2)).width(), 1400), "A big app's column is not its minimum width");
+    require(near(board.rectOf(board.placeOf(2)).width(), 1400 + board.gap()), "A big app's column is not its minimum width and its gap");
     require(near(board.rectOf(board.placeOf(1)).width(), BenQ.width()), "The window in use was split for a big app");
 }
 

@@ -534,8 +534,7 @@ QString Effect::workspaceContext() const
             // §11, Connected: the cards waiting behind a pane, front to back.
             {QStringLiteral("paneStack"), [&] {
                 QJsonArray behind;
-                if (keeper)
-                    for (auto *member : keeper->paneStack(window)) behind.append(windowIdentity(member));
+                for (auto *member : behindPane(*m_desktopStage, keeper, window)) behind.append(windowIdentity(member));
                 return behind;
             }()},
         };

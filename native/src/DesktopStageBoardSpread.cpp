@@ -51,8 +51,7 @@ bool DesktopStageController::boardOpenSpread(const QString &key, double pulled)
     BoardStage *stage = m_host->boardStage();
     if (!output || !stage || !stage->isOn(output) || m_boardRail) return false;
     BoardOnDisplay &board = openBoard(key);
-    const auto area = stageArea(output);
-    board.layout.setArea(QRectF(area.x(), area.y(), area.width(), area.height()));
+    boardMeasure(board.layout, output);
     const bool opening = !board.spread;
     if (opening) {
         KWin::EffectWindow *active = KWin::effects->activeWindow();
@@ -77,6 +76,7 @@ bool DesktopStageController::boardCloseSpread(const QString &key, KWin::EffectWi
     if (board == m_boards.end() || !board->spread) return false;
     board->spread.reset();
     board->pulled = 1.0;
+    if (boardFrontOf(chosen)) return boardCallForward(chosen);
     const Board::WindowId id = chosen ? m_boardIds.value(chosen, Board::NoWindow) : Board::NoWindow;
     if (id != Board::NoWindow) (void)board->view.reveal(board->layout, id);
     qInfo() << "Kadunce" << Revision << "Board on" << key << "closes Spread"

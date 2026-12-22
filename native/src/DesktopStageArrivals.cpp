@@ -589,7 +589,7 @@ QList<KWin::EffectWindow *> DesktopStageController::panesOn(const KWin::LogicalO
     const auto *session = sessionForOutput(output);
     if (!session) return panes;
     for (const auto &window : session->windows)
-        if (window && !window->isDeleted() && !window->isMinimized()) panes.append(window.data());
+        if (window && !window->isDeleted() && !window->isMinimized() && !boardFrontOf(window)) panes.append(window.data());
     return panes;
 }
 

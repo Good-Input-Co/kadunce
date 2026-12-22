@@ -76,12 +76,13 @@ void Effect::moveInStackByKeys(int delta)
     if (pane) {
         SessionScope scope(this, m_scopedSession, stageKeyOf(focused));
         QList<KWin::EffectWindow *> order{focused};
-        order.append(m_cardStage->paneStack(focused));
+        order.append(behindPane(*m_desktopStage, m_cardStage, focused));
         if (order.size() < 2) return;
         KWin::EffectWindow *card = order.contains(m_movingInStack.data()) ? m_movingInStack.data() : focused;
         const QList<KWin::EffectWindow *> moved = movedInStack(order, card, delta);
         if (moved == order) return;
         m_movingInStack = card;
+        if (m_desktopStage->boardOrderStack(focused, moved)) return;
         KWin::EffectWindow *face = moved.first();
         m_cardStage->forgetPaneStack(focused);
         m_cardStage->notePaneStack(face, moved.mid(1));

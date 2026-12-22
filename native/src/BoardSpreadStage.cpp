@@ -275,7 +275,7 @@ void BoardStage::drawSpread(const KWin::RenderTarget &renderTarget, const KWin::
     };
     if (spread.showsNames()) {
         for (const Drawn &drawn : std::as_const(m_drawn)) {
-            if (!drawn.window || !drawn.spread || drawn.output != screen->name() || carries(drawn.window)) continue;
+            if (!drawn.window || !drawn.spread || drawn.behind || drawn.output != screen->name() || carries(drawn.window)) continue;
             const QRectF box = drawnNow(drawn);
             if (!box.intersects(QRectF(screen->geometry()))) continue;
             m_effect->fillDestinationParts(renderTarget, viewport, partsOf(box), box, 0.62f, 0.f, QVector3D(0.055f, 0.055f, 0.07f));

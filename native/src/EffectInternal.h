@@ -162,6 +162,15 @@ inline QList<KWin::EffectWindow *> cardsBehind(const CardStageController &stage,
     return behind;
 }
 
+// The cards waiting behind a pane, front to back: on a Board display its Board
+// keeps them, anywhere else the display's card stage does.
+inline QList<KWin::EffectWindow *> behindPane(const DesktopStageController &layouts, const CardStageController *stage,
+                                              const KWin::EffectWindow *pane)
+{
+    const QList<KWin::EffectWindow *> onBoard = layouts.boardBehind(pane);
+    return !onBoard.isEmpty() || !stage ? onBoard : stage->paneStack(pane);
+}
+
 // One display's card stage on one desktop, its host declared first so it
 // outlives the stage.
 struct Effect::DisplayStage {

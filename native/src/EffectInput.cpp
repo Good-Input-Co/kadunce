@@ -334,7 +334,10 @@ void Effect::quietCardGap(const QPointF &position)
             // A panel, or a popup of one lying over a divider, keeps its
             // own pointer, as its clicks are its own.
             const bool panel = isPanelPoint(position);
-            if (!panel)
+            // On a Board display the Board says what a press there takes.
+            const auto board = panel || !m_board ? std::nullopt : m_board->pressAt(position);
+            if (board) place.divider = board->line;
+            else if (!panel)
                 for (const auto &rail : m_desktopStage->grabRails())
                     if (rail.hitArea.contains(position)) {
                         place.divider = rail.both ? 3 : rail.vertical ? 1 : 2;
@@ -531,6 +534,22 @@ void Effect::beginCardGrab(const QPointF &position)
     if (m_cardStage->cardGrabActive()) takeCarriedDialogs(m_cardStage->selectedWindow());
 }
 
+void Effect::lookAgainUnderCardGrab()
+{
+    // The row may bring a card under a finger held still, or take one from
+    // it: the side offered is then another, though nothing was moved.
+    if (!m_cardStage->cardGrabActive() || m_cardStage->heldInStack()) return;
+    const auto third = m_cardStage->pairDropAt(m_lastCarryContact);
+    const QRectF now = third ? third->outline : QRectF();
+    if (now == m_pairLookedFor) return;
+    m_pairLookedFor = now;
+    onThisStageLater(0, [this] {
+        if (!m_cardStage->cardGrabActive()) return;
+        updateCardGrab(m_lastCarryContact);
+        KWin::effects->addRepaintFull();
+    });
+}
+
 void Effect::updateCardGrab(const QPointF &position)
 {
     const auto previousDestination = m_lineDestination;
@@ -716,7 +735,7 @@ void Effect::finishCardGrab(bool commit)
 {
     m_cardStage->finishCardGrab(commit);
     m_lineDestination.reset(); m_lineDestinationWindow.clear();
-    m_lineCardEntryOutput.clear();
+    m_lineCardEntryOutput.clear(); m_pairLookedFor = {};
     if (!m_carriedWindow) forgetPaneMap();
     if (m_dialogsLead) m_carriedDialogsRelease.start();
 }

@@ -57,6 +57,16 @@ public:
                               middle.y() + (onBoard.y() - middle.y()) * m_scale),
                       onBoard.size() * m_scale);
     }
+    // Where a window is drawn: its place, a little smaller where the pulled
+    // back gap would be too thin to tell two cards apart. Its shape stays.
+    [[nodiscard]] QRectF cardAt(const Layout &layout, const QRectF &onBoard) const
+    {
+        const QRectF place = toScreen(layout, onBoard);
+        const double thin = layout.gap() * std::min(1.0, m_scale / Readable) - layout.gap() * m_scale;
+        if (thin <= 0.0 || place.width() <= thin || place.height() <= thin) return place;
+        const double share = std::min((place.width() - thin) / place.width(), (place.height() - thin) / place.height());
+        return QRectF(place.center() - QPointF(place.width(), place.height()) * share / 2.0, place.size() * share);
+    }
     [[nodiscard]] QPointF toBoard(const Layout &layout, QPointF onScreen) const
     {
         const QPointF middle = layout.area().center();

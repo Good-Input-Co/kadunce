@@ -3,6 +3,7 @@
 
 #include "DesktopStageController.h"
 
+#include <QElapsedTimer>
 #include <QPointF>
 #include <QPointer>
 #include <QString>
@@ -26,6 +27,16 @@ struct BoardCarry {
     // Held near the display's left or right edge, the view pages that way.
     QTimer edge;
     int edgeDirection = 0;
+    // Rested over the middle of a card, it goes in front of that one's Stack
+    // instead of trading places with it, and leans in to say so.
+    QTimer rest;
+    QElapsedTimer rested;
+    Board::WindowId restsOn = Board::NoWindow;
+    [[nodiscard]] double held(int dwell) const
+    {
+        return restsOn == Board::NoWindow || !rested.isValid() ? 0.0
+            : std::clamp(double(rested.elapsed()) / std::max(1, dwell), 0.0, 1.0);
+    }
     // Lifted in Spread, by any part of its card.
     bool fromSpread = false;
 };

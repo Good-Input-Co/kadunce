@@ -50,6 +50,8 @@ struct BoardDrawn {
     QRectF frame;
     // Its display shows Spread, so it is drawn whatever its tier.
     bool spread = false;
+    // It waits behind the front window of a Stack, drawn nowhere.
+    bool behind = false;
     // It fills the screen over the Board, at the frame KWin gave it.
     bool fills = false;
 };
@@ -74,6 +76,12 @@ public:
     // Meta+Shift+Left and Right swap the window in use with its neighbour.
     bool answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat);
 
+    // What a press at `at`, on a Board display, would take: a line between
+    // places (1 columns, 2 rows, 3 both) or the outer gutter that pages the
+    // view (-1 left, 1 right, 0 with nothing there to page to).
+    struct Press { int line = 0; int side = 0; };
+    [[nodiscard]] std::optional<Press> pressAt(QPointF at) const;
+
     // A display's Board windows now stand as `drawn`. Each travels from where
     // it was drawn to its new place; with `settleAfter` the stage is told
     // once that travel ends, so live windows are resized only then.
@@ -91,13 +99,18 @@ public:
     [[nodiscard]] bool parkedAtHome(const KWin::EffectWindow *window) const;
     // Some display's cards hold it, so the Board takes it from them (BoardGather.cpp).
     [[nodiscard]] bool heldAsCard(const KWin::EffectWindow *window) const;
+    // The application window last in use, whatever has the keys now.
+    [[nodiscard]] KWin::EffectWindow *lastUsed() const { return m_lastUsed; }
     // Drawn moved or scaled this frame.
     [[nodiscard]] bool transforms(const KWin::EffectWindow *window) const;
+    // In Spread or in hand, one picture of the whole window is drawn.
+    [[nodiscard]] bool drawsWhole(const KWin::EffectWindow *window) const;
     // Draws a Board window at its place; nothing for any other window.
     std::optional<bool> paintWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                                     KWin::EffectWindow *window, int mask, const KWin::Region &deviceRegion,
                                     KWin::WindowPaintData &data);
     [[nodiscard]] static int travelDuration() { return 220; }
+    [[nodiscard]] static int travelFor(double distance, double screen);
     // A Board window's title bar is dragged on a Board display: the Board
     // takes the carry from KWin (BoardCarry.cpp). False for any other move.
     bool beginCarry(KWin::EffectWindow *window);
@@ -197,6 +210,7 @@ private:
         QRectF to;
         QRectF frame;
         QElapsedTimer clock;
+        int travel = travelDuration();
         // The frame was changed and its client has not yet drawn it.
         std::optional<QElapsedTimer> resizing;
         QSizeF before;
@@ -204,10 +218,12 @@ private:
         QSizeF asked;
         bool spread = false;
         bool fills = false;
+        bool behind = false;
     };
     // Drawn as KWin has it: it fills the screen, or is being resized.
     [[nodiscard]] static bool asItIs(const Drawn &drawn);
     [[nodiscard]] QRectF drawnNow(const Drawn &drawn) const;
+    [[nodiscard]] bool boardUnder(QPointF at) const;
     [[nodiscard]] bool travelling(const Drawn &drawn) const;
     [[nodiscard]] bool inPlace(const Drawn &drawn, const QRectF &frame) const;
     void watch(KWin::EffectWindow *window);
@@ -242,6 +258,10 @@ private:
     void carryMove(QPointF at);
     void carryEnd(bool commit);
     void carryPage();
+    // What the hand names now, the middle of a card it rests on included.
+    void carryAim();
+    [[nodiscard]] QRectF carriedBox() const;
+    [[nodiscard]] bool carryStirs() const;
     [[nodiscard]] KWin::LogicalOutput *displayHere() const;
     void wireSpreadInput();
     // Tells the panels when a display's Spread opened or closed.

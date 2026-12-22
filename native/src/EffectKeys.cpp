@@ -788,7 +788,7 @@ void Effect::runKeyAction(KeyAction action)
             if (const auto place = m_desktopStage->aloneRectOf(focused)) {
                 if (const auto lower = loneRectStepped(*place, true))
                     (void)m_desktopStage->placeAloneAt(focused, *lower, "by the keys");
-            } else if (m_cardStage->paneStack(focused).isEmpty()) {
+            } else if (behindPane(*m_desktopStage, m_cardStage, focused).isEmpty()) {
                 letPaneGo();
             }
         }
@@ -798,7 +798,7 @@ void Effect::runKeyAction(KeyAction action)
             (void)m_cardStage->pullOutSelected();
         else if (KWin::EffectWindow *focused = KWin::effects->activeWindow();
                  focused && m_desktopStage->managesWindow(focused)) {
-            if (!m_cardStage->paneStack(focused).isEmpty()) letPaneGo();
+            if (!behindPane(*m_desktopStage, m_cardStage, focused).isEmpty()) letPaneGo();
         } else letActiveCardGo();
         break;
     case KeyAction::DividerLeft: moveDividerByKey(-1); break;
@@ -992,6 +992,12 @@ void Effect::stepKeyLadder(int delta)
     if (!m_stackScrub.active()) {
         KWin::EffectWindow *pane = KWin::effects->activeWindow();
         if (!pane || !m_desktopStage->managesWindow(pane) || delta <= 0) return;
+        if (!m_desktopStage->boardBehind(pane).isEmpty()) {
+            // On a Board each press goes one deeper at once.
+            m_movingInStack = pane;
+            moveInStackByKeys(1);
+            return;
+        }
         if (m_cardStage->paneStack(pane).isEmpty()) {
             // With no Stack it joins the one of the pane used before it, as a
             // pane rested on another does.
@@ -1031,7 +1037,7 @@ void Effect::keyReleased(int key)
 void Effect::letPaneGo(KWin::EffectWindow *pane)
 {
     if (!pane) pane = KWin::effects->activeWindow();
-    if (!pane || !m_desktopStage->managesWindow(pane)) return;
+    if (!pane || !m_desktopStage->managesWindow(pane) || m_desktopStage->boardPullOut(pane)) return;
     // Its Stack is kept by the stage of the display it stands on.
     SessionScope scope(this, m_scopedSession, stageKeyOf(pane));
     const QList<KWin::EffectWindow *> behind = m_cardStage->paneStack(pane);

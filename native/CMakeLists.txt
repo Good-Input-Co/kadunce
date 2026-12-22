@@ -81,6 +81,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/BoardSpreadStage.cpp
         src/BoardGather.cpp
         src/DesktopStageBoardSpread.cpp
+        src/DesktopStageBoardStacks.cpp
         src/BoardStage.h
         src/WorkspaceInputRouter.cpp
         src/WorkspaceInputRouter.h

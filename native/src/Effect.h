@@ -1187,7 +1187,7 @@ private:
     void pageHorizontal(int delta);
     void pageStack(int delta);
     void beginCardGrab(const QPointF &position) override;
-    void updateCardGrab(const QPointF &position) override;
+    void lookAgainUnderCardGrab(); void updateCardGrab(const QPointF &position) override;
     void finishCardGrab(bool commit) override;
     [[nodiscard]] bool finishCardGrabOnOutput(
         const QPointF &position) override;
@@ -1465,7 +1465,7 @@ private:
     QPointer<KWin::LogicalOutput> m_carryCardExitOutput;
     QPointer<KWin::LogicalOutput> m_lineCardEntryOutput;
     QPointer<KWin::EffectWindow> m_lineDestinationWindow;
-    QPointF m_lineDestinationContact;
+    QPointF m_lineDestinationContact; QRectF m_pairLookedFor;
     DeferredCommandGuard m_inputActivationGuard;
     // Every desktop's session, by desktop id. The two stage pointers name the
     // session being worked on: the current desktop's, except inside a

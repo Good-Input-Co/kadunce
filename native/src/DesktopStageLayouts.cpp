@@ -1718,7 +1718,11 @@ bool DesktopStageController::holdOutput(KWin::LogicalOutput *output, KWin::Effec
 QList<QPointer<KWin::EffectWindow>> DesktopStageController::panesOn(const QString &outputName) const
 {
     const auto session = m_sessions.constFind(outputName);
-    return session == m_sessions.cend() ? QList<QPointer<KWin::EffectWindow>>{} : session->windows;
+    if (session == m_sessions.cend()) return {};
+    QList<QPointer<KWin::EffectWindow>> panes = session->windows;
+    // One waiting behind a Stack's front on a Board is no pane of its own.
+    if (isBoardSession(*session)) panes.removeIf([this](const auto &window) { return boardFrontOf(window) != nullptr; });
+    return panes;
 }
 
 std::vector<BentoRect> DesktopStageController::paneShapesOn(const QString &outputName) const

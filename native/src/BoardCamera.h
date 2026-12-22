@@ -159,9 +159,6 @@ public:
         return out;
     }
 
-private:
-    static constexpr qsizetype HistoryLength = 100;
-
     // A window's size at its place's shape, whole pixels, no smaller than
     // its minimum either way.
     static QSizeF keepShape(QSizeF seen, QSizeF minimum)
@@ -171,6 +168,9 @@ private:
         const QSizeF size = seen * std::max(1.0, grow);
         return QSizeF(std::ceil(size.width()), std::ceil(size.height())).expandedTo(minimum);
     }
+
+private:
+    static constexpr qsizetype HistoryLength = 100;
 
     // The view as the Board stands now: a framed node that folded or left
     // reads as the node standing in its place, a window framed alone that

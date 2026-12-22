@@ -1058,6 +1058,7 @@ bool Effect::stepPaneStack(int delta)
     // pane's slot shows the next card, and the layout keeps its shape.
     KWin::EffectWindow *pane = KWin::effects->activeWindow();
     if (!pane || !m_desktopStage->managesWindow(pane)) return false;
+    if (m_desktopStage->boardStepStack(pane, delta)) return true;
     SessionScope scope(this, m_scopedSession, stageKeyOf(pane));
     // Its own display's layout, Kadunce showing it as Bento or as the desktop.
     if (pane->screen() != tabletOutput()
@@ -1069,6 +1070,7 @@ bool Effect::stackPaneOnto(KWin::EffectWindow *pane, KWin::EffectWindow *onto)
 {
     if (!pane || !onto || pane == onto || !m_desktopStage->managesWindow(pane)
         || !m_desktopStage->managesWindow(onto)) return false;
+    if (!m_desktopStage->boardHolding(onto).isEmpty()) return m_desktopStage->boardStack(pane, onto);
     SessionScope scope(this, m_scopedSession, stageKeyOf(onto));
     const QList<KWin::EffectWindow *> paneBehind = m_cardStage->paneStack(pane);
     const QList<KWin::EffectWindow *> ontoBehind = m_cardStage->paneStack(onto);
@@ -1398,15 +1400,30 @@ void Effect::rejoinStack(KWin::EffectWindow *front, const QList<KWin::EffectWind
     if (!front) return;
     QList<QPointer<KWin::EffectWindow>> members;
     for (auto *member : behind) members.append(member);
+    // Said before any of them lands: a Board opens no place for one that
+    // comes to wait behind another.
+    if (m_board && m_board->isOn(tabletOutput())) m_desktopStage->boardFollow(front, behind);
     onThisStageLater(0, [this, front = QPointer(front), members] {
         if (!front || front->isDeleted() || m_releasing) return;
         QList<KWin::EffectWindow *> alive;
         // Those that cannot follow now stay one Stack where they are, behind
         // the first of them, rather than loose cards there.
         QHash<CardStageController *, QList<KWin::EffectWindow *>> left;
+        QList<KWin::EffectWindow *> stayed;
         for (const auto &member : members) {
             if (!member || member->isDeleted() || member == front) continue;
             CardStageController *from = stageHolding(member);
+            if (!from && !m_desktopStage->boardHolding(member).isEmpty() && !(m_board && m_board->isOn(tabletOutput()))) {
+                // Off another display's Board, where it waited behind this one.
+                const auto restore = m_desktopStage->boardRecord(member);
+                m_board->sendAway(member, tabletOutput());
+                if (!m_cardStage->admitCardFromOtherDisplay(member,
+                        [this, member] { return member && m_desktopStage->boardGiveUp(member); },
+                        restore ? &*restore : nullptr)) {
+                    stayed.append(member.data());
+                    continue;
+                }
+            }
             if (from && from != m_cardStage) {
                 const auto restore = from->managedRestore(member);
                 const QPointer<KWin::EffectWindow> follower = member;
@@ -1421,6 +1438,7 @@ void Effect::rejoinStack(KWin::EffectWindow *front, const QList<KWin::EffectWind
         }
         for (auto it = left.cbegin(); it != left.cend(); ++it)
             if (it.value().size() > 1) (void)it.key()->stackBehind(it.value().first(), it.value().mid(1));
+        if (!stayed.isEmpty()) m_desktopStage->boardStays(front, stayed);
         for (const auto &display : m_scopedSession->displays)
             if (display.second->cards.get() != m_cardStage) display.second->cards->forgetPaneStack(front);
         (void)restoreLeftLayout(front, alive);
@@ -1442,6 +1460,14 @@ void Effect::keepStackBehind(KWin::EffectWindow *front, const QList<QPointer<KWi
         if (member && !member->isDeleted() && member != front && m_cardStage->liveCardIndex(member) >= 0)
             alive.append(member.data());
     if (alive.isEmpty()) return;
+    if (KWin::LogicalOutput *here = tabletOutput(); m_board && m_board->isOn(here)) {
+        // A Board holds them itself, once they stand on its display.
+        m_desktopStage->boardFollow(front, alive);
+        for (auto *member : std::as_const(alive))
+            if (member->window() && member->window()->moveResizeOutput() != here) member->window()->sendToOutput(here);
+        m_board->gatherSoon();
+        return;
+    }
     if (m_desktopStage->managesWindow(front)) {
         m_cardStage->notePaneStack(front, alive);
         m_cardStage->settlePaneStacks();
@@ -1499,7 +1525,7 @@ bool Effect::stepStackTo(const QString &windowId)
     if (m_cardStage->launcherGuestActive()) dismissLauncherGuestFromInput();
     SessionScope scope(this, m_scopedSession, stageKeyOf(card));
     // A pane's own window is its Stack's front already.
-    if (m_desktopStage->managesWindow(card)) return true;
+    if (m_desktopStage->managesWindow(card)) return !m_desktopStage->boardFrontOf(card) || m_desktopStage->boardCallForward(card);
     // A card waiting behind a pane: the pane shows it, in place.
     if (KWin::EffectWindow *pane = m_cardStage->paneHolding(card);
         pane && m_desktopStage->managesWindow(pane)) {
@@ -1537,7 +1563,7 @@ bool Effect::takeOutOfStack(const QString &windowId)
     if (!window) return false;
     SessionScope scope(this, m_scopedSession, stageKeyOf(window));
     if (m_desktopStage->managesWindow(window)) {
-        if (m_cardStage->paneStack(window).isEmpty()) return false;
+        if (behindPane(*m_desktopStage, m_cardStage, window).isEmpty()) return false;
         letPaneGo(window);
         return true;
     }

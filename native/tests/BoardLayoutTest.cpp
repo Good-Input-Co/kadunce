@@ -402,6 +402,75 @@ void aRearrangedBoardComesBackAsItWas()
     const auto after = slotsByWindow(later);
     for (WindowId id : {1, 2, 3}) require(same(before[id], after[id]), "A rearranged Board did not come back as it was");
 }
+// Two halves of a Board whose places are kept useful.
+Layout halves(QSizeF one = Small, QSizeF two = Small, QSizeF three = Small)
+{
+    Layout board(BenQ, 10);
+    board.setUseful(Layout::UsefulSize);
+    board.add(window(1, one));
+    board.add(window(2, two), 1);
+    board.add(window(3, three), 2);
+    return board;
+}
+
+bool roomy(const Layout &board)
+{
+    for (const Slot &slot : board.placed())
+        if (slot.rect.width() + 1.0 < slot.minimum.width() || slot.rect.height() + 1.0 < slot.minimum.height()) return false;
+    return true;
+}
+
+void aColumnSharesItsHeightByNeed()
+{
+    // 600 high in half of a column's half was squeezed to a third.
+    Layout board = halves(Small, Small, QSizeF(800, 600));
+    require(board.moveBeside(2, 1, Side::Below), "A second row was refused");
+    require(board.moveBeside(3, 2, Side::Below), "A third row that fits was refused");
+    require(roomy(board), "A column did not share its height so that every app has what it needs");
+    const auto at = slotsByWindow(board);
+    require(near(at[1].left(), at[3].left()) && at[3].height() >= 600.0, "The tall app did not get its height");
+}
+
+void aRowThatCannotFitIsRefused()
+{
+    Layout board = halves(QSizeF(300, 700), QSizeF(300, 700), Small);
+    const QJsonObject before = board.save();
+    const Arrival two{2, QSizeF(300, 700), QString(), QString()};
+    require(!board.offers(two, board.placeOf(1), Side::Below), "A place without room was offered");
+    require(!board.moveBeside(2, 1, Side::Below), "Two apps too tall for one column were put in it");
+    require(board.save() == before, "A refused drop changed the Board");
+    require(board.offers(window(9), board.placeOf(1), Side::Below), "A place with room was not offered to a newcomer");
+}
+
+void aNarrowColumnIsWidenedForItsApp()
+{
+    Layout board = halves(Small, Small, QSizeF(1300, 300));
+    const double half = board.rectOf(board.placeOf(1)).width();
+    require(board.moveBeside(3, 1, Side::Below), "A wide app was refused below a half");
+    require(roomy(board), "The column was not widened for the wide app");
+    require(board.rectOf(board.placeOf(2)).width() >= std::min(half, 720.0), "Its neighbour gave more than it had to spare");
+    Layout traded = halves(Small, Small, QSizeF(1300, 300));
+    require(traded.swap(1, 3) && roomy(traded), "Two windows traded places and one was squeezed");
+}
+
+void aLineStopsAtWhatTheAppsNeed()
+{
+    Layout board = halves(QSizeF(700, 300), QSizeF(900, 300));
+    const auto line = board.dividers().first();
+    require(near(board.drag(line, 0), BenQ.left() + 710), "A line squeezed the app on its left");
+    require(roomy(board), "A dragged line left an app less than it needs");
+}
+
+void linesHoldBothWaysWhereTheyMeet()
+{
+    Layout board = halves();
+    board.moveBeside(3, 2, Side::Below);
+    const QRectF two = board.rectOf(board.placeOf(2));
+    const auto meet = board.dividersAt(QPointF(two.left() + 3, two.bottom() - 3), 11);
+    require(meet.size() == 2 && meet[0].axis != meet[1].axis, "Where a column and a row meet, both lines were not held");
+    require(board.dividersAt(QPointF(two.left() + 3, two.top() + 100), 11).size() == 1, "Away from the meeting, more than one line was held");
+    require(board.dividersAt(two.center(), 11).isEmpty(), "A line was held inside a window");
+}
 }
 
 int main()
@@ -428,6 +497,11 @@ int main()
     neighboursFollowTheEdges();
     draggingADividerMovesOnlyItsTwoNeighbours();
     aRearrangedBoardComesBackAsItWas();
+    aColumnSharesItsHeightByNeed();
+    aRowThatCannotFitIsRefused();
+    aNarrowColumnIsWidenedForItsApp();
+    aLineStopsAtWhatTheAppsNeed();
+    linesHoldBothWaysWhereTheyMeet();
     std::cout << "Board layout checks passed\n";
     return 0;
 }

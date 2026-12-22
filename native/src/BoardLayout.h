@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QRectF>
+#include <QSet>
 #include <QSizeF>
 #include <QString>
 
@@ -109,13 +110,14 @@ struct Slot {
 class Layout
 {
 public:
-    explicit Layout(QRectF area = QRectF(), double gap = 8.0)
+    explicit Layout(QRectF area = QRectF(), double gap = 10.0)
         : m_area(area)
         , m_gap(gap)
     {
     }
 
     void setArea(QRectF area) { m_area = area; }
+    void setGap(double gap) { m_gap = gap; }
     // The display's work area: the part of the Board one screen shows.
     [[nodiscard]] QRectF area() const { return m_area; }
     // The whole Board: the display's height, and at least its width.
@@ -127,7 +129,7 @@ public:
     // none set, every arrival splits whatever its minimum, and a window too
     // big for its place is drawn smaller; a display's Board sets UsefulSize.
     static constexpr QSizeF UsefulSize = QSizeF(720.0, 480.0);
-    // The least a row is made by hand.
+    // The least a row is made by hand, unless its app needs more.
     static constexpr double LeastRow = 120.0;
     void setUseful(QSizeF useful) { m_useful = useful; }
     [[nodiscard]] QSizeF useful() const { return m_useful; }
@@ -326,8 +328,10 @@ public:
     // A window is set beside a node: a place, a nest, or the whole Board. It
     // leaves its own place first, which gives its space back as closing does,
     // then takes half of the node's space on the chosen side. Nothing else
-    // moves. Returns false, changing nothing, when the window isn't on the
-    // Board, the node is its own place, or the node is gone.
+    // moves. With a useful size set, the column it joins shares its space so
+    // that every app in it gets the size it needs, widened where it must be.
+    // Returns false, changing nothing, when one of them could not, when the
+    // window isn't on the Board, the node is its own place, or it is gone.
     bool move(WindowId window, NodeId target, Side side)
     {
         const NodeId from = placeOf(window);
@@ -335,8 +339,8 @@ public:
         if (target != m_root && isWithin(target, from)) return false;
         const Node kept = m_nodes.value(from);
         if (m_root == from) return false;
-        // Above or below, neither half may be too low to use.
-        if (!m_useful.isEmpty() && axisOf(side) == Axis::Down && rectOf(target).height() / 2.0 < LeastRow) return false;
+        const Layout before = *this;
+        const QSet<WindowId> held = suited();
         removeNode(from);
         target = resolve(target);
         if (target == NoNode) target = m_root;
@@ -349,7 +353,7 @@ public:
         // end opens a column of its own there, and nothing else narrows.
         if (target == m_root && !m_useful.isEmpty() && axisOf(side) == Axis::Across) {
             growAfter(columns().last(), moved.id, moved.minimum, !comesAfter(side));
-            return true;
+            return keepsRoom(before, held, {moved.id});
         }
         // Set at the side of a place whose half would be less than a useful
         // size, it opens a column beside that one, and nothing narrows.
@@ -358,10 +362,10 @@ public:
             && !(fits(QSizeF(at.width() / 2.0, at.height()), moved.minimum)
                  && fits(QSizeF(at.width() / 2.0, at.height()), m_nodes[target].minimum))) {
             growAfter(columnOf(target), moved.id, moved.minimum, false, !comesAfter(side));
-            return true;
+            return keepsRoom(before, held, {moved.id});
         }
         splitBeside(target, moved.id, axisOf(side), comesAfter(side));
-        return true;
+        return keepsRoom(before, held, {moved.id});
     }
     // A window is set beside another window's place.
     bool moveBeside(WindowId window, WindowId other, Side side)
@@ -369,19 +373,52 @@ public:
         return move(window, placeOf(other), side);
     }
 
-    // Two windows trade places; every place keeps its size.
+    // Whether a drop there would be taken, a window not yet here included.
+    [[nodiscard]] bool offers(const Arrival &window, NodeId target, Side side) const
+    {
+        Layout trial = *this;
+        if (!trial.contains(window.window)) (void)trial.add(window);
+        return trial.move(window.window, target, side);
+    }
+
+    // Two windows trade places; every place keeps its size, unless an app
+    // needs more there: then its column makes room, as for `move`.
     bool swap(WindowId a, WindowId b)
     {
         const NodeId pa = placeOf(a);
         const NodeId pb = placeOf(b);
         if (pa == NoNode || pb == NoNode || pa == pb) return false;
+        const Layout before = *this;
+        const QSet<WindowId> held = suited();
         Node &na = m_nodes[pa];
         Node &nb = m_nodes[pb];
         std::swap(na.window, nb.window);
         std::swap(na.minimum, nb.minimum);
         std::swap(na.app, nb.app);
         std::swap(na.title, nb.title);
-        return true;
+        return keepsRoom(before, held, {pa, pb});
+    }
+
+    // `window` takes the very place `instead` has, which leaves the Board.
+    void put(WindowId window, WindowId instead, QSizeF minimum)
+    {
+        const NodeId place = placeOf(instead);
+        if (place == NoNode || contains(window)) return;
+        m_nodes[place].window = window;
+        m_nodes[place].minimum = minimum;
+    }
+    // Whether a window's place gives its app what it needs.
+    [[nodiscard]] bool hasRoom(WindowId window) const
+    {
+        const NodeId place = placeOf(window);
+        return place != NoNode && suits(place, rects());
+    }
+
+    // A window's app needs more than its place gives: its column makes room.
+    void makeRoomFor(WindowId window)
+    {
+        const NodeId place = placeOf(window);
+        if (place != NoNode && !m_useful.isEmpty() && !suits(place, rects())) makeRoom(columnOf(place));
     }
 
     // The window whose place lies next to `window`'s on `side`: of the places
@@ -447,10 +484,28 @@ public:
         }
         return std::nullopt;
     }
+    // Every divider held by a press at `point`: the nearest one, and where
+    // lines between columns and rows meet, both ways.
+    [[nodiscard]] QList<Divider> dividersAt(QPointF point, double reach) const
+    {
+        const auto first = dividerAt(point, reach);
+        if (!first) return {};
+        QList<Divider> held{*first};
+        for (const Divider &line : dividers()) {
+            const bool same = line.nest == first->nest && line.after == first->after;
+            if (same || !line.line.adjusted(-reach, -reach, reach, reach).contains(point)) continue;
+            // Two rows' lines on either side of a column's move together only
+            // where they stand level.
+            const auto level = [&](const Divider &other) { return other.axis == line.axis && std::abs(other.at - line.at) > 1.5; };
+            if (std::none_of(held.cbegin(), held.cend(), level)) held.append(line);
+        }
+        return held;
+    }
     // A divider is dragged to `position` along its nest's axis. Only the two
     // children either side of it change size; the line stops where either
-    // would get thinner than `MinimumShare` pixels, and two children already
-    // thinner than that together don't move. Returns where it settled.
+    // would get thinner than its apps need, and `MinimumShare` at the least.
+    // Two children already thinner than that together don't move. Returns
+    // where it settled.
     double drag(const Divider &divider, double position)
     {
         auto nest = m_nodes.find(divider.nest);
@@ -494,10 +549,112 @@ public:
     }
 
 private:
+    // What a node needs, the gap its windows keep included: along a nest its
+    // children's needs add up, across it the largest counts. No app is taken
+    // to need more than the display.
+    [[nodiscard]] QSizeF needOf(NodeId id) const
+    {
+        const Node *n = node(id);
+        if (!n) return {};
+        if (n->isPlace) return (n->minimum + QSizeF(m_gap, m_gap)).boundedTo(m_area.size());
+        QSizeF need(0.0, 0.0);
+        for (NodeId child : n->children) {
+            const QSizeF each = needOf(child);
+            need = n->axis == Axis::Across ? QSizeF(need.width() + each.width(), std::max(need.height(), each.height()))
+                                           : QSizeF(std::max(need.width(), each.width()), need.height() + std::max(each.height(), LeastRow));
+        }
+        return need;
+    }
+    [[nodiscard]] bool suits(NodeId place, const QHash<NodeId, QRectF> &all) const
+    {
+        const QSizeF need = needOf(place);
+        const QSizeF size = all.value(place).size();
+        return size.width() + 1.0 >= need.width() && size.height() + 1.0 >= need.height();
+    }
+    [[nodiscard]] QSet<WindowId> suited() const
+    {
+        QSet<WindowId> out;
+        if (m_useful.isEmpty()) return out;
+        const auto all = rects();
+        for (NodeId id : places())
+            if (suits(id, all)) out.insert(node(id)->window);
+        return out;
+    }
+
+    // After a change by hand: the columns of `moved` make room. When a moved
+    // app, or one that had what it needs before, still would not, the Board
+    // goes back to `before`.
+    bool keepsRoom(const Layout &before, const QSet<WindowId> &held, const QList<NodeId> &moved)
+    {
+        if (m_useful.isEmpty()) return true;
+        for (NodeId place : moved) makeRoom(columnOf(place));
+        const auto all = rects();
+        for (NodeId id : places()) {
+            const QRectF r = all.value(id);
+            const bool mustSuit = moved.contains(id) || held.contains(node(id)->window);
+            if (!mustSuit || (suits(id, all) && r.height() + 1.0 >= LeastRow)) continue;
+            *this = before;
+            return false;
+        }
+        return true;
+    }
+
+    // A column is widened to what its apps need, from its neighbours' spare
+    // room while the Board fits its display, else by growing the Board; then
+    // it shares its space out.
+    void makeRoom(NodeId column)
+    {
+        if (column == NoNode) return;
+        const double lacks = std::min(needOf(column).width(), m_area.width()) - rectOf(column).width();
+        if (column != m_root && lacks > 0.5) {
+            Node &strip = m_nodes[m_root];
+            const double was = bounds().width();
+            if (was <= m_area.width() + 0.5 && needOf(m_root).width() <= was) {
+                shareOut(m_root, bounds(), false);
+            } else {
+                const qsizetype at = strip.children.indexOf(column);
+                for (qsizetype i = 0; i < strip.weights.size(); ++i)
+                    strip.weights[i] = (strip.weights[i] * was + (i == at ? lacks : 0.0)) / (was + lacks);
+                m_extent = was + lacks;
+            }
+        }
+        shareOut(column, rectOf(column), true);
+    }
+
+    // A nest whose children all fit gives each short one what it needs, the
+    // others in proportion to what they have to spare.
+    void shareOut(NodeId id, QRectF rect, bool within)
+    {
+        Node &nest = m_nodes[id];
+        if (nest.isPlace) return;
+        const bool across = nest.axis == Axis::Across;
+        const double total = across ? rect.width() : rect.height();
+        QList<double> needs;
+        double wanted = 0.0, missing = 0.0, spare = 0.0;
+        for (qsizetype i = 0; i < nest.children.size(); ++i) {
+            const QSizeF need = needOf(nest.children[i]);
+            needs.append(across ? need.width() : std::max(need.height(), LeastRow));
+            const double has = nest.weights[i] * total;
+            wanted += needs[i];
+            missing += std::max(0.0, needs[i] - has);
+            spare += std::max(0.0, has - needs[i]);
+        }
+        if (missing > 0.5 && wanted <= total && spare > 0.0) {
+            for (qsizetype i = 0; i < nest.children.size(); ++i) {
+                const double has = nest.weights[i] * total;
+                nest.weights[i] = (has < needs[i] ? needs[i] : has - (has - needs[i]) * missing / spare) / total;
+            }
+        }
+        if (!within) return;
+        const QList<NodeId> children = nest.children;
+        const auto all = rects();
+        for (NodeId child : children) shareOut(child, all.value(child), true);
+    }
+
     [[nodiscard]] bool fits(QSizeF size, QSizeF minimum) const
     {
         if (m_useful.isEmpty()) return true;
-        const QSizeF need = m_useful.expandedTo(minimum);
+        const QSizeF need = m_useful.expandedTo(minimum + QSizeF(m_gap, m_gap));
         return size.width() + 0.5 >= need.width() && size.height() + 0.5 >= need.height();
     }
 
@@ -506,7 +663,7 @@ private:
     void growAfter(NodeId after, NodeId place, QSizeF minimum, bool first = false, bool before = false)
     {
         const double was = bounds().width();
-        const double width = std::max({m_area.width() / 2.0, m_useful.width(), minimum.width()});
+        const double width = std::max({m_area.width() / 2.0, m_useful.width(), minimum.width() + m_gap});
         if (m_nodes[m_root].isPlace || m_nodes[m_root].axis != Axis::Across) {
             Node strip;
             strip.id = m_next++;
@@ -570,15 +727,21 @@ private:
         d.axis = nest.axis;
         const QRectF first = all.value(nest.children[after]);
         const QRectF second = all.value(nest.children[after + 1]);
+        // One already smaller than its apps need may still be given more.
+        const bool across = nest.axis == Axis::Across;
+        const auto least = [&](qsizetype child, double has) {
+            const QSizeF need = m_useful.isEmpty() ? QSizeF() : needOf(nest.children[child]);
+            return std::max(MinimumShare, std::min(has, across ? need.width() : need.height()));
+        };
         if (nest.axis == Axis::Across) {
             d.at = first.right();
-            d.least = first.left() + MinimumShare;
-            d.most = second.right() - MinimumShare;
+            d.least = first.left() + least(after, first.width());
+            d.most = second.right() - least(after + 1, second.width());
             d.line = QRectF(d.at, rect.top(), 0.0, rect.height());
         } else {
             d.at = first.bottom();
-            d.least = first.top() + MinimumShare;
-            d.most = second.bottom() - MinimumShare;
+            d.least = first.top() + least(after, first.height());
+            d.most = second.bottom() - least(after + 1, second.height());
             d.line = QRectF(rect.left(), d.at, rect.width(), 0.0);
         }
         return d;

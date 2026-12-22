@@ -236,12 +236,16 @@ bool DesktopStageController::handoffPaneToOutput(KWin::EffectWindow *window,
     for (auto it = m_sessions.cbegin(); it != m_sessions.cend(); ++it)
         if (it->windows.contains(window)) sourceKey = it.key();
     if (sourceKey.isEmpty() || sourceKey == outputKey(destination)) return false;
+    // On a Board its Stack goes with it, so none of it takes the place meanwhile.
+    const QList<KWin::EffectWindow *> behind = boardBehind(window);
+    boardLeaves(behind);
     if (!handoffWindowToOutput(window, destination, window->frameGeometry())) {
         // A refused transfer keeps the layout it had, the pane back in it.
         qInfo() << "Kadunce" << Revision << "kept" << logNameOf(window) << "in the layout on"
                 << sourceKey << "rather than hand it to" << outputKey(destination);
         auto source = m_sessions.find(sourceKey);
         if (source != m_sessions.end() && applySession(source.value(), false)) scheduleSettle();
+        boardStays(window, behind);
     }
     return true;
 }

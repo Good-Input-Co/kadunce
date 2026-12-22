@@ -136,9 +136,8 @@ void Effect::handleWindowOutputChanged()
         }
         // A pane sent to another display leaves its layout there as one
         // carried there by its title bar does. Spread moves no pane.
-        CardStageController *keeper = window ? stageKeepingStackOf(window) : nullptr;
-        const QList<KWin::EffectWindow *> behind = keeper ? keeper->paneStack(window)
-                                                          : QList<KWin::EffectWindow *>{};
+        const QList<KWin::EffectWindow *> behind = window
+            ? behindPane(*m_desktopStage, stageKeepingStackOf(window), window) : QList<KWin::EffectWindow *>{};
         if (window && !m_releasing && window->window() && !window->isUserMove()
             && !window->isUserResize() && window != m_carriedWindow && window != m_nativeCarry
             && !stageHolding(window) && (!anySpreadShown() || (m_board && m_board->holds(window)))
@@ -153,7 +152,7 @@ void Effect::handleWindowOutputChanged()
                 SessionScope scope(this, m_scopedSession, stageKeyFor(there));
                 if (!m_desktopStage->managesWindow(window)) claimWindowForItsDisplay(window);
                 rejoinStack(window, behind);
-            }
+            } else m_desktopStage->boardStays(window, behind);
             KWin::effects->activateWindow(window);
             observeCardOwnership();
             Q_EMIT workspaceContextChanged();
