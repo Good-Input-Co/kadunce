@@ -3,7 +3,8 @@
 # keyboard comes up for the text, not for focus). A tap on a field keeps them;
 # the application focusing its field itself after a touch elsewhere, or a new
 # window arriving with its field focused, leaves them down; a request through
-# Kadunce raises them.
+# Kadunce raises them. In Qt's applications too, a tap anywhere in a terminal
+# asks, and so does a tap on another line of an editor.
 #
 # Needs the tablet fixture: the window is a card on the touch display.
 # Every check is reported, so a failure does not hide the ones after it.
@@ -23,6 +24,10 @@ down() { test "$(vk visible)" = false; }
 tap() { probe down "$1" "$2" "$3"; sleep .05; probe up "$1"; sleep .3; }
 lower() { probe hideKeyboard; sleep .6; }
 report() { echo "  $1: keys $(vk visible) cursor $(probe keyboardState | jq -c '.cursor')"; }
+mkdir -p "$XDG_DATA_HOME/applications"
+printf '[Desktop Entry]\nType=Application\nName=Probe terminal\nExec=true\nCategories=System;TerminalEmulator;\n' \
+    >"$XDG_DATA_HOME/applications/co.goodinput.ProbeTerminal.desktop"
+middle() { probe windowFacts | jq -r --arg name "$1" 'first(.[] | select(.caption == $name)) | "\(.x + .width / 2 | floor) \(.y + .height / 2 | floor)"'; }
 for attempt in {1..40}; do qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kadunce_unload_probe && break; sleep .1; done
 for attempt in {1..40}; do [[ $(vk available 2>/dev/null) == true ]] && break; sleep .1; done
 "${KADUNCE_UNLOAD_PROBE_BUILD}/bin/unload-client" &
@@ -61,5 +66,25 @@ report 'a request'
 check 'a request through Kadunce brings them up' up
 lower
 
+client terminalTextCompanion co.goodinput.ProbeTerminal
+sleep 2
+lower
+read -r tx ty <<<"$(middle 'Keyboard terminal probe')"
+tap 5 "$tx" "$ty"
+sleep 1.2
+report 'a tap in a terminal, off its line'
+check 'a tap anywhere in a Qt terminal brings them up' up
+lower
+
+client linesTextCompanion
+sleep 2
+lower
+read -r lx ly <<<"$(middle 'Keyboard lines probe')"
+tap 7 "$lx" "$ly"
+sleep 1.2
+report 'a tap on another line'
+check "a tap on another line of a Qt editor brings them up" up
+lower
+
 if ((failures)); then echo "FAIL: keyboard tap: $failures checks failed" >&2; exit 1; fi
-echo 'PASS: the keys come up for a tap on the text and a request, and for nothing else'
+echo 'PASS: the keys come up for a tap on the text, in a terminal, and a request, and for nothing else'

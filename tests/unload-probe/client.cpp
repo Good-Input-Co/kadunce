@@ -15,6 +15,7 @@
 #include <QCloseEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QVBoxLayout>
 #include <QPalette>
 #include <QPainter>
@@ -32,6 +33,16 @@ class BlindText : public QWidget {
 public:
  QVariant inputMethodQuery(Qt::InputMethodQuery query) const override {
   if (query == Qt::ImCursorRectangle || query == Qt::ImAnchorRectangle) return QRect();
+  if (query == Qt::ImEnabled) return true;
+  return QWidget::inputMethodQuery(query);
+ }
+};
+// A Qt terminal: its field is the whole window, its cursor stays on the line
+// being typed on at the top, and nothing it says calls it a terminal.
+class TerminalText : public QWidget {
+public:
+ QVariant inputMethodQuery(Qt::InputMethodQuery query) const override {
+  if (query == Qt::ImCursorRectangle || query == Qt::ImAnchorRectangle) return QRect(10, 10, 1, 18);
   if (query == Qt::ImEnabled) return true;
   return QWidget::inputMethodQuery(query);
  }
@@ -341,6 +352,19 @@ public Q_SLOTS:
  void blindTextCompanion() {
   auto *w = new BlindText; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Keyboard blind probe");
   w->setAttribute(Qt::WA_InputMethodEnabled); w->setFocusPolicy(Qt::StrongFocus); w->resize(560,420); w->show(); w->activateWindow(); w->setFocus();
+ }
+ // The window's application is the terminal a desktop file by this name
+ // describes; the ones after it are the probe's own again.
+void terminalTextCompanion(const QString &app) {
+  const QString own = QGuiApplication::desktopFileName(); QGuiApplication::setDesktopFileName(app);
+  auto *w = new TerminalText; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Keyboard terminal probe");
+  w->setAttribute(Qt::WA_InputMethodEnabled); w->setFocusPolicy(Qt::StrongFocus); w->resize(560,420); w->show(); w->activateWindow(); w->setFocus();
+  QGuiApplication::setDesktopFileName(own);
+ }
+ // An editor holding many lines, its cursor on the first.
+void linesTextCompanion() {
+  auto *w = new QPlainTextEdit; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Keyboard lines probe");
+  w->setPlainText(QString("a line of text\n").repeated(60)); w->resize(560,420); w->show(); w->activateWindow(); w->setFocus();
  }
  // The window takes a size of its own accord, as a client answering a
  // configure the compositor has since superseded does.

@@ -836,12 +836,8 @@ QString Effect::naturalAppOf(const KWin::EffectWindow *window) const
     return app;
 }
 
-std::optional<NaturalNeed> Effect::naturalNeedForDesktopStage(const KWin::EffectWindow *window,
-    const KWin::LogicalOutput *output) const
+AppKind Effect::appKindOf(const KWin::EffectWindow *window) const
 {
-    if (!window || !window->window() || !output || !connectedOutputForDesktopStage(output)) return std::nullopt;
-    const QSizeF area = workAreaForCardStage(output).size();
-    if (area.isEmpty()) return std::nullopt;
     const QString app = naturalAppOf(window);
     auto kind = m_appKinds.constFind(app);
     if (kind == m_appKinds.cend()) {
@@ -854,7 +850,17 @@ std::optional<NaturalNeed> Effect::naturalNeedForDesktopStage(const KWin::Effect
         const AppKind named = service ? appKindFromCategories(service->categories()) : AppKind::Other;
         kind = m_appKinds.insert(app, service && named == AppKind::Other ? AppKind::Communication : named);
     }
-    std::optional<QSizeF> natural = naturalSizeFor(*kind, area);
+    return *kind;
+}
+
+std::optional<NaturalNeed> Effect::naturalNeedForDesktopStage(const KWin::EffectWindow *window,
+    const KWin::LogicalOutput *output) const
+{
+    if (!window || !window->window() || !output || !connectedOutputForDesktopStage(output)) return std::nullopt;
+    const QSizeF area = workAreaForCardStage(output).size();
+    if (area.isEmpty()) return std::nullopt;
+    const QString app = naturalAppOf(window);
+    std::optional<QSizeF> natural = naturalSizeFor(appKindOf(window), area);
     const QString key = naturalWidthKey(app, output->geometry().width());
     if (!key.isEmpty()) {
         if (!m_naturalWidthsRead) {

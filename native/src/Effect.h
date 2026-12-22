@@ -599,7 +599,7 @@ private:
     // session: its own cards and its own layouts, which carry on unseen while another desktop is shown.
     struct DesktopSession;
     class SessionHost;
-    class SessionScope; class HeldDrawScope; struct PaneMapAim;
+    class SessionScope; class HeldDrawScope; struct PaneMapAim; struct AreaPaint;
     // Carried to another display and rested on a pane or card there, it joins that Stack once landed,
     // retrying while the landing settles, until anything is carried again or another desktop is shown.
     void stackWhenLanded(QPointer<KWin::EffectWindow> carried, QPointer<KWin::EffectWindow> onto,
@@ -1007,6 +1007,7 @@ private:
         teachNaturalWidth(window, output, share);
     }
     [[nodiscard]] QString naturalAppOf(const KWin::EffectWindow *window) const;
+    [[nodiscard]] AppKind appKindOf(const KWin::EffectWindow *window) const;
     // The wheel set this window's width, a share of `output`'s work area:
     // its application stands that wide there from now on.
     void teachNaturalWidth(const KWin::EffectWindow *window, const KWin::LogicalOutput *output,
@@ -1138,8 +1139,7 @@ private:
     void showHeldPointer(HeldPointer held, bool wasHeld);
     [[nodiscard]] bool inCardGap(const QPointF &position) const;
     void touchBeganForInput() override;
-    // A terminal's field is enabled for as long as it has the focus and never
-    // asks for the keys again, so a tap in it asks on its behalf.
+    // A terminal's field never asks for the keys again, so a tap in it asks.
     void tapEndedForInput(const KWin::Window *window) override;
     void raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touchEvents); QElapsedTimer m_textAskedSince; QMetaObject::Connection m_textAskWatch; // a field asking for the text: EffectKeys.cpp
     bool m_gapHeld = false;
@@ -1488,10 +1488,10 @@ private:
     BoardStage *boardStage() const override { return m_board.get(); } std::unique_ptr<BoardStage> m_board; friend class BoardStage;
     CardStageController *m_cardStage = nullptr;
     KWin::LogicalOutput *m_paintingOutput = nullptr;
+    std::unique_ptr<AreaPaint> m_areaPaint;
+    bool paintOverScene(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::Region &deviceRegion, KWin::LogicalOutput *screen);
     bool m_continueRepaint = false;
-    // A quiet record of frames the card display waited for while Kadunce was
-    // moving something, with what the frame before cost, so a stall seen on
-    // hardware can be told apart from Kadunce's own drawing.
+    // Frames the card display waited for while Kadunce moved something, and what the frame before cost.
     QElapsedTimer m_frameClock;
     qint64 m_frameStartedAt = -1;
     qint64 m_frameWork = 0;

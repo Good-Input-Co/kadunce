@@ -235,6 +235,37 @@ private:
     QString m_previousKey;
 };
 
+// A picture or recording of an area of the desktop, which KWin paints in a view
+// of its own. KWin names its first display for it whatever the area covers, and
+// even when it covers several, so asking that display's stage what to draw would
+// leave out every other display's cards. Each display in the area is painted by
+// its own stage instead, held to its own bounds: every window in turn, then what
+// goes over the scene.
+struct Effect::AreaPaint {
+    // A display in the area, and what has been drawn on it in this frame.
+    struct Part {
+        KWin::LogicalOutput *output = nullptr;
+        QPointer<KWin::LogicalOutput> heldBoxDrawnOn;
+        QPointer<KWin::LogicalOutput> placeMapDrawnOn;
+        QPointer<KWin::LogicalOutput> settingsFrostDrawnOn;
+        QPointer<KWin::LogicalOutput> signInGlassDrawnOn;
+        std::optional<QPointF> stackHoldCentre;
+    };
+    class Painting;
+
+    // Null when the view is a whole display, which paints as itself.
+    static std::unique_ptr<AreaPaint> of(const KWin::ScreenPrePaintData &data);
+    // False when painting failed and is to stop.
+    bool paintScreen(Effect *effect, const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                     int mask, const KWin::Region &deviceRegion, KWin::LogicalOutput *screen);
+    bool paintWindow(Effect *effect, const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                     KWin::EffectWindow *window, int mask, const KWin::Region &deviceRegion,
+                     const KWin::WindowPaintData &data);
+
+    KWin::SceneView *view = nullptr;
+    QList<Part> parts;
+};
+
 // CARD-LIFECYCLE.md §11: what a window or card in hand over another display
 // would do by the pane, or the card shown alone, under it there
 // (Effect::aimAtPaneMap). A title-bar carry and a carry out of Spread ask it

@@ -186,7 +186,11 @@ void Effect::raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touc
     if (!window || !m_inputRouter || m_inputRouter->touchEvents() != touchEvents) return;
     KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
     if (!method || method->isVisible()) return;
-    KWin::TextInputV3Interface *input = KWin::waylandServer()->seat()->textInputV3();
+    // Two versions of the protocol carry fields: Qt's applications, Konsole
+    // and KWrite among them, speak the second, GTK's and browsers the third.
+    KWin::TextInputV2Interface *second = KWin::waylandServer()->seat()->textInputV2();
+    KWin::TextInputV3Interface *third = KWin::waylandServer()->seat()->textInputV3();
+    const bool inThird = third && third->isEnabled();
     const KWin::Window *target = method->activeWindow();
     // Each tap on a window the keys could type into says why it brought none.
     const auto none = [&window](const char *why) {
@@ -199,7 +203,7 @@ void Effect::raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touc
         return;
     }
     if (!method->isEnabled()) return none("the on-screen keyboard is turned off");
-    if (!input || !input->isEnabled()) return none("no field holds the text");
+    if (!inThird && !(second && second->isEnabled())) return none("no field holds the text");
     if (!target || (target != window.data() && !window->hasTransient(target, true)))
         return none("the text is in another window");
     // The compositor shows the keys only as a field takes the text, so a tap
@@ -207,11 +211,14 @@ void Effect::raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touc
     // browser asks once, as the field is focused.
     // A field that asked for the text since the tap began was the one
     // tapped. A terminal says where its cursor is nowhere useful, so any tap
-    // in it asks. Any other field is asked for when the tap landed on the
-    // line of its cursor.
+    // in it asks; Qt has no word for a terminal's field, so its desktop file
+    // says so too. Any other field is asked for when the tap landed on the
+    // line of its cursor, which by now has moved to where the finger was.
     constexpr qint64 AskedWithTapMs = 600;
     const bool askedNow = m_textAskedSince.isValid() && m_textAskedSince.elapsed() < AskedWithTapMs;
-    if (!askedNow && input->contentPurpose() != KWin::TextInputContentPurpose::Terminal) {
+    const bool terminal = (inThird && third->contentPurpose() == KWin::TextInputContentPurpose::Terminal)
+        || appKindOf(window->effectWindow()) == AppKind::Terminal;
+    if (!askedNow && !terminal) {
         const KWin::RectF cursor = method->cursorRectangle();
         KWin::TouchInputRedirection *touch = KWin::input() ? KWin::input()->touch() : nullptr;
         if (cursor.height() <= 0.0 || !touch) return none("its field does not say where its cursor is");

@@ -6,6 +6,7 @@
 // Painting: each frame's preparation, the screen, and every window drawn as a card.
 #include "EffectInternal.h"
 #include "CardTuning.h"
+#include "PointerAbove.h"
 
 namespace Kadunce
 {
@@ -40,57 +41,6 @@ constexpr int SessionEndDarkenInstantMs = 150;
 constexpr double ChosenRingWidth = 2.0;
 constexpr float ChosenRingOpacity = 0.55f;
 
-// The renderer that draws a view's scene. From KWin 6.8 each render device has its own; earlier KWin has one.
-template<typename SceneT, typename View>
-KWin::ItemRenderer *sceneRenderer(SceneT *scene, View *view)
-{
-    if constexpr (requires { scene->renderer(view->renderDevice()); }) return scene->renderer(view->renderDevice());
-    else return scene->renderer();
-}
-
-// Draws the pointer again over what Kadunce painted after the scene, so no
-// label, note or outline ever covers it. KWin draws the pointer inside the
-// scene when it has no cursor plane, such as with a software cursor, and then
-// anything an effect paints after the scene lands on top of it. The pointer
-// is drawn again only where Kadunce painted, `overlaid` in logical pixels, and
-// only when KWin composited it into this display's scene, so a pointer on its
-// own hardware plane, or one nothing covered, is never doubled. False when drawing failed and painting is to stop.
-bool paintPointerAbove(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
-                       const KWin::Region &deviceRegion, KWin::LogicalOutput *screen,
-                       const QList<QRectF> &overlaid)
-{
-    if (overlaid.isEmpty()) return true;
-    auto *scene = KWin::kwinApp() ? KWin::kwinApp()->scene() : nullptr;
-    KWin::Item *pointer = scene ? scene->cursorItem() : nullptr;
-    if (!screen || !pointer || !pointer->isVisible()) return true;
-    const KWin::RectF bounds = pointer->mapToScene(pointer->boundingRect());
-    if (bounds.isEmpty() || !QRectF(bounds).intersects(QRectF(screen->geometry()))) return true;
-    KWin::Region covered;
-    for (const QRectF &rect : overlaid) {
-        const QRectF under = rect.intersected(QRectF(bounds));
-        if (!under.isEmpty()) covered |= KWin::Region(viewport.mapToDeviceCoordinatesAligned(KWin::RectF(under)));
-    }
-    if (covered.isEmpty()) return true;
-    KWin::SceneView *drawnIn = nullptr;
-    for (KWin::RenderView *view : scene->views()) {
-        auto *sceneView = qobject_cast<KWin::SceneView *>(view);
-        if (!sceneView || sceneView->logicalOutput() != screen) continue;
-        // On its own plane for any view of this display: not in the scene.
-        if (!sceneView->shouldRenderItem(pointer)) return true;
-        if (!drawnIn) drawnIn = sceneView;
-    }
-    if (!drawnIn) return true;
-    KWin::ItemRenderer *renderer = sceneRenderer(scene, drawnIn);
-    if (!renderer) return true;
-    const KWin::Region region = deviceRegion & covered;
-    if (region.isEmpty()) return true;
-    return painted([&] {
-        return renderer->renderItem(renderTarget, viewport, pointer, KWin::Scene::PAINT_SCREEN_TRANSFORMED,
-            region, KWin::WindowPaintData{},
-            [drawnIn](KWin::Item *item) { return !drawnIn->shouldRenderItem(item); },
-            [](KWin::Item *) { return false; });
-    });
-}
 // Card backing and vacant seam share one rigid transform and neutral material.
 void paintCardSurface(KWin::GLShader *shader, const KWin::RenderTarget &renderTarget,
     const KWin::RenderViewport &viewport, const KWin::Region &clip,
@@ -150,6 +100,15 @@ KWin::Region roundedClip(const KWin::Rect &rect, double radius)
 
 void Effect::prePaintScreen(KWin::ScreenPrePaintData &data)
 {
+    // A picture or recording of an area shows every display in it as it
+    // stands. The displays' own frames move things on; it only draws them,
+    // and every window may be drawn off its place.
+    m_areaPaint = AreaPaint::of(data);
+    if (m_areaPaint) {
+        data.mask |= PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS;
+        KWin::effects->prePaintScreen(data);
+        return;
+    }
     // §11, Every display: each display is framed for its own cards.
     SessionScope scope(this, m_currentSession,
         isCardDisplay(data.screen) ? stageKeyFor(data.screen) : m_scopedKey);
@@ -394,6 +353,7 @@ void Effect::postPaintScreen()
     if (m_settlingWindow && m_settleDrawnMoving && !m_dropSettleTimer.isValid()) m_dropSettleTimer.start();
     settlePaneLeavers(); settleLayoutEndHold();
     KWin::effects->postPaintScreen();
+    m_areaPaint.reset();
     if (std::exchange(m_framingTablet, false)) noteTabletFrameEnd(continueRepaint);
     // Spread, Bento and the rest open and close along many paths, each ending in a frame, so the context is
     // announced here whenever the presentation it reports changes, or Spread starts closing: the panels follow at once.
@@ -588,6 +548,7 @@ bool Effect::paintedAsItStands(KWin::EffectWindow *window)
 
 void Effect::traceSpreadPaint(const QJsonObject &entry)
 {
+    if (m_areaPaint) return;
     ++m_spreadPaintTraced;
     if (!m_paintingOutput || m_paintingOutput != tabletOutput() || !m_cardStage->isActive()
         || m_cardStage->presentation() != CardPresentation::Spread) return;
@@ -963,6 +924,7 @@ PaintResult Effect::paintScreen(const KWin::RenderTarget &renderTarget,
                          const KWin::Region &deviceRegion,
                          KWin::LogicalOutput *screen)
 {
+    if (m_areaPaint) return paintResult(m_areaPaint->paintScreen(this, renderTarget, viewport, mask, deviceRegion, screen));
     // §11, Every display: each display paints its own cards.
     SessionScope scope(this, m_currentSession, isCardDisplay(screen) ? stageKeyFor(screen) : m_scopedKey);
     m_paintingOutput = screen;
@@ -995,6 +957,14 @@ PaintResult Effect::paintScreen(const KWin::RenderTarget &renderTarget,
     }
     if (!painted([&] { return KWin::effects->paintScreen(renderTarget, viewport, mask, deviceRegion, screen); })) return paintResult(false);
     HeldDrawScope::endFrame(this, screen);
+    const bool drawn = paintOverScene(renderTarget, viewport, deviceRegion, screen);
+    m_paintingOutput = nullptr;
+    return paintResult(drawn);
+}
+
+bool Effect::paintOverScene(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                            const KWin::Region &deviceRegion, KWin::LogicalOutput *screen)
+{
     // A display with no panel or splash drawn over it takes the sign-in glass over everything.
     drawSignInGlass(renderTarget, viewport, nullptr);
     drawSignInBlack(renderTarget, viewport, screen);
@@ -1004,7 +974,7 @@ PaintResult Effect::paintScreen(const KWin::RenderTarget &renderTarget,
     // before, a window just woken for the offer can still have none.
     if (m_roomOffer && screen == m_roomOffer->output) captureOfferPictures();
     // Labels, rails and outlines belong to the current desktop's presentation.
-    if (m_previewDesktop) return paintResult(true);
+    if (m_previewDesktop) return true;
     // Where anything below is painted over the scene, and so over the pointer when KWin composites it.
     QList<QRectF> overlaid;
     // A display's dividers are drawn while it shows its layout, its cards
@@ -1133,9 +1103,8 @@ PaintResult Effect::paintScreen(const KWin::RenderTarget &renderTarget,
         overlaid.append(m_gestureNote->box);
     }
     // The pointer stays above everything Kadunce draws.
-    const bool pointerPainted = paintPointerAbove(renderTarget, viewport, deviceRegion, screen, overlaid);
-    m_paintingOutput = nullptr;
-    return paintResult(pointerPainted);
+    return paintPointerAbove(renderTarget, viewport, deviceRegion, screen, overlaid,
+                             m_areaPaint ? m_areaPaint->view : nullptr);
 }
 
 int Effect::liveCardIndex(const KWin::EffectWindow *window) const
@@ -1494,6 +1463,9 @@ PaintResult Effect::paintWindow(const KWin::RenderTarget &renderTarget,
                          const KWin::Region &deviceRegion,
                          KWin::WindowPaintData &data)
 {
+    // Not yet painting one display's part: this comes back for each of them.
+    if (m_areaPaint && !m_paintingOutput)
+        return paintResult(m_areaPaint->paintWindow(this, renderTarget, viewport, window, mask, deviceRegion, data));
     // A card held in another display's Spread is drawn here by the stage carrying it (HeldDrawScope).
     HeldDrawScope held(this, window); if (const auto slide = paintPageSlide(renderTarget, viewport, window, mask, deviceRegion, data)) return paintResult(*slide); // paging to or from a pair slides (EffectPageSlide.cpp)
     traceSpreadPaint(QJsonObject{{QStringLiteral("title"), window->caption()},
