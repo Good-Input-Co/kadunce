@@ -476,7 +476,10 @@ bool DesktopStageController::boardPage(QPointF at, int direction)
     qInfo() << "Kadunce" << Revision << "Board on" << key << (direction > 0 ? "next" : "previous") << "screenful:"
             << (moved ? "pages from" : "stays at") << was << (moved ? "to" : "") << (moved ? board->view.offset() : was);
     if (moved && session != m_sessions.end()) {
-        KWin::EffectWindow *next = boardTakesOver(*board);
+        // Not from a window in hand, which pages the Board at its edge.
+        const BoardStage *stage = m_host->boardStage();
+        KWin::EffectWindow *inUse = KWin::effects->activeWindow();
+        KWin::EffectWindow *next = stage && inUse && stage->carries(inUse) ? nullptr : boardTakesOver(*board);
         (void)applyBoard(session.value(), next != nullptr, next, false);
     }
     return true;
