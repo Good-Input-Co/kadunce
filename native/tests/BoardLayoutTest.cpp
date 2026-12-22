@@ -499,6 +499,22 @@ void aNarrowColumnIsWidenedForItsApp()
     require(traded.swap(1, 3) && roomy(traded), "Two windows traded places and one was squeezed");
 }
 
+void aColumnThatStoodAloneGivesUpHalf()
+{
+    // Two windows, one above the other, have the whole width; a third opens.
+    Layout board(BenQ, 10);
+    board.setUseful(Layout::UsefulSize);
+    board.add(window(1));
+    board.add(window(2), 1);
+    require(board.moveBeside(2, 1, Side::Below) && near(board.rectOf(board.placeOf(1)).width(), BenQ.width()),
+            "A column alone did not have the whole width");
+    board.add(window(3), 1);
+    require(near(board.bounds().width(), BenQ.width()), "The third window made a Board wider than its display");
+    for (const WindowId id : {1, 2, 3})
+        require(near(board.rectOf(board.placeOf(id)).width(), BenQ.width() / 2), "They did not stand in halves");
+    require(near(board.rectOf(board.placeOf(1)).height(), BenQ.height() / 2), "The column's rows moved");
+}
+
 void aLineStopsAtWhatTheAppsNeed()
 {
     Layout board = halves(QSizeF(700, 300), QSizeF(900, 300));
@@ -547,6 +563,7 @@ int main()
     aColumnSharesItsHeightByNeed();
     aRowThatCannotFitIsRefused();
     aNarrowColumnIsWidenedForItsApp();
+    aColumnThatStoodAloneGivesUpHalf();
     aLineStopsAtWhatTheAppsNeed();
     linesHoldBothWaysWhereTheyMeet();
     std::cout << "Board layout checks passed\n";

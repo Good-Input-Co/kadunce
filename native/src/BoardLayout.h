@@ -689,12 +689,18 @@ private:
     }
 
     // A new column right after `after`, before it, or first: half a screen wide, or what
-    // the window needs, full height. Every other column keeps its width.
+    // the window needs, full height. Every other column keeps its width, one
+    // that stood alone excepted.
     void growAfter(NodeId after, NodeId place, QSizeF minimum, bool first = false, bool before = false)
     {
-        const double was = bounds().width();
         const double width = std::max({m_area.width() / 2.0, m_useful.width(), minimum.width() + m_gap});
-        if (m_nodes[m_root].isPlace || m_nodes[m_root].axis != Axis::Across) {
+        const bool alone = m_nodes[m_root].isPlace || m_nodes[m_root].axis != Axis::Across;
+        double was = bounds().width();
+        // One that has the whole width only because it stood alone gives up
+        // half of it, as a window does, when both do with a half.
+        const double half = m_area.width() / 2.0;
+        if (alone && !m_useful.isEmpty() && std::max(width, needOf(m_root).width()) <= half + 0.5) was = std::min(was, half);
+        if (alone) {
             Node strip;
             strip.id = m_next++;
             strip.isPlace = false;
@@ -714,7 +720,7 @@ private:
         strip.children.insert(at, place);
         strip.weights.insert(at, width / now);
         m_nodes[place].parent = m_root;
-        m_extent = now;
+        m_extent = now > m_area.width() + 0.5 ? now : 0.0;
     }
 
     // A column leaves a Board wider than its display: the others keep their
