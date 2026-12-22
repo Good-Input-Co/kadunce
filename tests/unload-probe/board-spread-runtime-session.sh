@@ -123,6 +123,30 @@ photo 7-dropped
 check "a card dropped at another's right goes there" is "$(state | jq --arg a "$moved" --arg b "$onto" 'map({key: .window, value: .drawn[0]}) | from_entries | .[$a] > .[$b]')" true
 check "and Spread stays open" is "$(spread)" true
 
+# A panel's popup takes the keys and gives them back. That is the popup
+# closing, not a window called, whether it opened over Spread or before it.
+used=$(active)
+client keyedPopup Virtual-1; sleep .8
+echo "popup: active $(active), spread $(spread)"
+check "a panel's popup opens over Spread" is "$(spread) $(active)" "true "
+key $ESC; sleep .3
+echo "popup: active $(active), spread $(spread)"
+check "Escape closes the popup first, back to the window in use" is "$(active)" "$used"
+check "and Spread stays open" is "$(spread)" true
+key $ESC
+check "the next Escape closes Spread" is "$(spread)" false
+client keyedPopup Virtual-1; sleep .8
+kad showCardLine >/dev/null; sleep .8
+check "Spread opens beside a popup" is "$(spread)" true
+client closePopup; sleep .8
+check "and stays as the popup closes" is "$(spread)" true
+probe activateWindowId "$(state | jq -r '[.[] | select(.active | not)] | first | .id')" >/dev/null; sleep .8
+check "a window called still closes it" is "$(spread)" false
+key $S $META
+kad activateApplicationWindow "$(state | jq -r '.[] | select(.active) | .id')" >/dev/null; sleep .8
+check "as does the window in use, asked for by name" is "$(spread)" false
+key $S $META
+
 # An app that opens is what the person asked to see.
 client colouredCompanion "Board opened" "d0a040" 560 420
 sleep 1

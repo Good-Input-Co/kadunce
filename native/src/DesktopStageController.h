@@ -798,7 +798,9 @@ public:
     // -1 at the left, 1 at the right, 0 elsewhere.
     [[nodiscard]] int boardGutterSide(QPointF at) const;
     // A window on a Board came into use: its place is brought on screen.
-    void boardReveal(KWin::EffectWindow *window);
+    // Whether the window was the last in use, and a panel's popup or Search
+    // only had the keys meanwhile.
+    void boardReveal(KWin::EffectWindow *window, bool handedBack = false);
     // A window on a Board was maximized or made full screen, or given back:
     // it stands over the Board while it is in use, and then in its place.
     void boardFillChanged(KWin::EffectWindow *window);

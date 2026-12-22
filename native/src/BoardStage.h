@@ -123,6 +123,8 @@ public:
     // Spread on Board displays (BoardSpreadStage.cpp). The display meant is
     // the one the effect's calls are scoped to; nothing, where its Board is off.
     [[nodiscard]] std::optional<bool> spreadHere() const;
+    // Asked for by name, even the window in use: its Spread closes on it.
+    void called(KWin::EffectWindow *window);
     bool toggleSpread();
     // A gesture pulls the Board back under the fingers, then keeps it so or
     // lets it spring back.
@@ -220,6 +222,17 @@ private:
     // it was switched on under.
     QHash<QString, QString> m_switchedOn;
     QSet<QString> m_onNow;
+    // A panel's popup, or a notification: while one has the keys, the plain
+    // ones are its own.
+    [[nodiscard]] static bool isPopup(const KWin::EffectWindow *window);
+    // Whether the keys came to this window as something else let them go,
+    // rather than by a person calling it.
+    [[nodiscard]] bool handedBack(KWin::EffectWindow *window);
+    // The application window last in use, whatever has the keys now, and the
+    // popup that has had them since.
+    QPointer<KWin::EffectWindow> m_lastUsed;
+    QPointer<KWin::EffectWindow> m_popup;
+    bool m_popupHadKeys = false;
     QHash<const KWin::EffectWindow *, Drawn> m_drawn;
     QSet<const KWin::EffectWindow *> m_watched;
     QHash<const KWin::EffectWindow *, std::shared_ptr<KWin::GLTexture>> m_icons;

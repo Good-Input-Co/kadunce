@@ -51,16 +51,19 @@ public:
     {
         if (!carrying && spread.axis(event)) return true;
         const Qt::KeyboardModifiers held = event->modifiers & (Qt::MetaModifier | Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier);
-        if (held != Qt::MetaModifier || event->orientation != Qt::Vertical) {
-            m_turned = 0.0;
+        if (held != Qt::MetaModifier) {
+            m_turned = {};
             return false;
         }
         if (!onBoard || !onBoard(event->position)) return false;
-        // A notch is 120; a touchpad's fine steps add up to one.
-        m_turned += event->deltaV120 != 0 ? event->deltaV120 / 120.0 : event->delta / 15.0;
-        if (std::abs(m_turned) < 1.0) return true;
-        const int direction = m_turned > 0.0 ? 1 : -1;
-        m_turned = 0.0;
+        // A notch is 120; a touchpad's fine steps add up to one. A swipe is
+        // never quite straight, so each way adds up by itself and the first
+        // to reach a step starts both again: one step never pages twice.
+        double &turned = event->orientation == Qt::Horizontal ? m_turned.rx() : m_turned.ry();
+        turned += event->deltaV120 != 0 ? event->deltaV120 / 120.0 : event->delta / 15.0;
+        if (std::abs(turned) < 1.0) return true;
+        const int direction = turned > 0.0 ? 1 : -1;
+        m_turned = {};
         if (page) (void)page(event->position, direction);
         return true;
     }
@@ -137,6 +140,13 @@ public:
         if (carrying && ownPress) return finish(false);
         return false;
     }
+    // The carry ended other than by its own lift: nothing of it stays for the
+    // next, and a button still held is let go to nobody.
+    void carryOver()
+    {
+        if (ownPress && !m_touch) spread.swallow();
+        carrying = ownPress = m_touch = false;
+    }
     bool pinchGestureBegin(KWin::PointerPinchGestureBeginEvent *) override { return spread.pinchBegin(); }
     bool pinchGestureUpdate(KWin::PointerPinchGestureUpdateEvent *event) override { return spread.pinch(event->scale); }
     bool pinchGestureEnd(KWin::PointerPinchGestureEndEvent *) override { return spread.pinchEnd(); }
@@ -167,7 +177,7 @@ private:
         return own;
     }
     bool m_touch = false;
-    double m_turned = 0.0;
+    QPointF m_turned;
     bool m_gutterButton = false;
     qint32 m_gutterTouch = -1;
     int m_gutterSide = 0;

@@ -167,7 +167,7 @@ void BoardStage::carryEnd(bool commit)
 {
     if (!m_carry) return;
     std::unique_ptr<BoardCarry> carry = std::move(m_carry);
-    m_input->carrying = false;
+    m_input->carryOver();
     carry->edge.stop();
     if (carry->window && !carry->window->isDeleted() && m_effect->m_desktopStage) {
         // It glides from the hand to where it goes.
@@ -179,6 +179,12 @@ void BoardStage::carryEnd(bool commit)
         KWin::LogicalOutput *there = KWin::effects->screenAt(carry->now.toPoint());
         if (commit && there && there->name() != carry->output) {
             qInfo() << "Kadunce" << Revision << "Board carry takes" << applicationIdentity(carry->window) << "to" << there->name();
+            // The person goes with it, so Spread closes where it was opened
+            // from: always, whichever window was in use. Queued ahead of the
+            // window's own activation there, which reads as one called.
+            QTimer::singleShot(0, this, [this, name = carry->output] {
+                if (m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardCloseSpread(name);
+            });
             sendAway(carry->window, there);
             repaint(Repaint::Tick);
             return;

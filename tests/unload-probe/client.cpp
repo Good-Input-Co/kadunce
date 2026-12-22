@@ -22,6 +22,7 @@
 #include <QtGui/qguiapplication_platform.h>
 #include <xcb/xcb.h>
 #include <QScreen>
+#include <QShortcut>
 #include <QThread>
 #include <QTimer>
 #include <LayerShellQt/Window>
@@ -467,6 +468,23 @@ public Q_SLOTS:
    layer->setScreenConfiguration(LayerShellQt::Window::ScreenFromQWindow);
   }
   w->resize(420, 300); w->show();
+ }
+ // A panel's popup that takes the keys while it is open, as the calendar
+ // and the tray's do, at the top of a named display.
+ void keyedPopup(const QString &display) {
+  if (qGuiApp->platformName() != "wayland") return;
+  auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setObjectName("popup"); w->setWindowTitle("Keyed popup probe"); tint(w, QColor(0x8a, 0x2b, 0xe2));
+  w->winId();
+  for (QScreen *screen : qGuiApp->screens()) if (screen->name() == display) w->windowHandle()->setScreen(screen);
+  if (auto *layer = LayerShellQt::Window::get(w->windowHandle())) {
+   layer->setScope(QStringLiteral("notification"));
+   layer->setLayer(LayerShellQt::Window::LayerTop);
+   layer->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop));
+   layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityExclusive);
+   layer->setScreenConfiguration(LayerShellQt::Window::ScreenFromQWindow);
+  }
+  QObject::connect(new QShortcut(QKeySequence(Qt::Key_Escape), w), &QShortcut::activated, w, &QWidget::close);
+  w->resize(300, 200); w->show();
  }
  // A popup band across the whole display's middle, over whatever card
  // stands there, as a panel applet's popup stands over a card.

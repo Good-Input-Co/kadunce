@@ -63,10 +63,41 @@ QString BoardStage::spreadKeysStage(const QString &otherwise) const
     return open;
 }
 
+bool BoardStage::isPopup(const KWin::EffectWindow *window)
+{
+    return window && (window->isAppletPopup() || window->isNotification() || window->isCriticalNotification());
+}
+
+bool BoardStage::handedBack(KWin::EffectWindow *window)
+{
+    if (isPopup(window)) {
+        m_popup = window;
+        m_popupHadKeys = true;
+    }
+    if (!m_effect->isApplicationWindow(window)) return false;
+    // A window called from a popup, as from a list of the dock's, comes while
+    // that is still there. Once it has gone, KWin gives the keys to a window
+    // of its own choosing, and nobody called that one.
+    const bool popupGone = std::exchange(m_popupHadKeys, false)
+        && (!m_popup || m_popup->isDeleted() || !m_popup->window() || !m_popup->window()->isShown());
+    const QPointer<KWin::EffectWindow> before = m_lastUsed;
+    if (window == before) return true;
+    if (popupGone && before && !before->isDeleted() && !before->isMinimized() && before->isOnCurrentDesktop()
+        && spreadOpenOn(window->screen())) {
+        // The window in use stays the one it was as the popup opened.
+        QTimer::singleShot(0, this, [before] {
+            if (before && !before->isDeleted() && !before->isMinimized()) KWin::effects->activateWindow(before);
+        });
+        return true;
+    }
+    m_lastUsed = window;
+    return popupGone;
+}
+
 bool BoardStage::spreadTakesKeys() const
 {
     return spreadHere().value_or(false) && !m_carry && !m_effect->m_table.isOpen() && !KWin::effects->hasKeyboardGrab()
-        && !Effect::isSearchSurface(KWin::effects->activeWindow());
+        && !Effect::isSearchSurface(KWin::effects->activeWindow()) && !isPopup(KWin::effects->activeWindow());
 }
 
 KWin::EffectWindow *BoardStage::spreadSelected() const
@@ -106,6 +137,14 @@ bool BoardStage::toggleSpread()
     // they stand on.
     (void)stage->boardCloseSpread(name, stage->boardSpread(name)->byKeys ? stage->boardSpreadSelected(name) : nullptr);
     return true;
+}
+
+void BoardStage::called(KWin::EffectWindow *window)
+{
+    const KWin::LogicalOutput *output = window ? window->screen() : nullptr;
+    if (!spreadOpenOn(output) || !m_drawn.contains(window)) return;
+    qInfo() << "Kadunce" << Revision << "Board on" << output->name() << "leaves Spread for" << applicationIdentity(window) << "asked for";
+    (void)m_effect->m_desktopStage->boardCloseSpread(output->name(), window);
 }
 
 bool BoardStage::followSpread(double progress)

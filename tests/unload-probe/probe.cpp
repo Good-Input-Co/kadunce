@@ -139,16 +139,16 @@ struct EdgeOrderProbe final : KWin::InputEventFilter {
     QPointF touchPosition;
 };
 
-// A vertical scroll step, not inverted. Newer KWin also asks whether it is an
+// A scroll step, not inverted. Newer KWin also asks whether it is an
 // autoscroll, before the time; older KWin has no such flag.
 template<typename Pointer>
-void verticalAxis(Pointer *pointer, qreal delta, qint32 deltaV120, KWin::PointerAxisSource source,
+void scrollAxis(Pointer *pointer, KWin::PointerAxis axis, qreal delta, qint32 deltaV120, KWin::PointerAxisSource source,
                   std::chrono::microseconds time)
 {
-    if constexpr (requires { pointer->processAxis(KWin::PointerAxis::Vertical, delta, deltaV120, source, false, false, time); }) {
-        pointer->processAxis(KWin::PointerAxis::Vertical, delta, deltaV120, source, false, false, time);
+    if constexpr (requires { pointer->processAxis(axis, delta, deltaV120, source, false, false, time); }) {
+        pointer->processAxis(axis, delta, deltaV120, source, false, false, time);
     } else {
-        pointer->processAxis(KWin::PointerAxis::Vertical, delta, deltaV120, source, false, time);
+        pointer->processAxis(axis, delta, deltaV120, source, false, time);
     }
 }
 
@@ -711,14 +711,26 @@ public Q_SLOTS:
     // A continuous vertical scroll, as a touchpad or finger source sends one
     // per frame: no notch, only a delta, down for a positive one.
     void fingerScroll(double delta) {
-        verticalAxis(KWin::input()->pointer(), delta, 0, KWin::PointerAxisSource::Finger, now());
+        scrollAxis(KWin::input()->pointer(), KWin::PointerAxis::Vertical, delta, 0, KWin::PointerAxisSource::Finger, now());
         KWin::input()->pointer()->processFrame();
+    }
+    // A two-finger swipe across a touchpad in ten fine steps, both ways at
+    // once as fingers move, with a modifier's code held around it.
+    void fingerSwipe(int across, int down, int modifier) {
+        auto *keyboard = KWin::input()->keyboard();
+        if (modifier > 0) keyboard->processKey(modifier, KWin::KeyboardKeyState::Pressed, now());
+        for (int i = 0; i < 10; ++i) {
+            if (across != 0) scrollAxis(KWin::input()->pointer(), KWin::PointerAxis::Horizontal, across / 10.0, 0, KWin::PointerAxisSource::Finger, now());
+            if (down != 0) scrollAxis(KWin::input()->pointer(), KWin::PointerAxis::Vertical, down / 10.0, 0, KWin::PointerAxisSource::Finger, now());
+            KWin::input()->pointer()->processFrame();
+        }
+        if (modifier > 0) keyboard->processKey(modifier, KWin::KeyboardKeyState::Released, now());
     }
     // Mouse wheel notches, down for a positive count.
     void wheel(int notches) {
         const int sign = notches < 0 ? -1 : 1;
         for (int i = 0; i < std::abs(notches); ++i) {
-            verticalAxis(KWin::input()->pointer(), 15.0 * sign, 120 * sign, KWin::PointerAxisSource::Wheel, now());
+            scrollAxis(KWin::input()->pointer(), KWin::PointerAxis::Vertical, 15.0 * sign, 120 * sign, KWin::PointerAxisSource::Wheel, now());
             KWin::input()->pointer()->processFrame();
         }
     }

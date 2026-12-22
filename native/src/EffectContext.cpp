@@ -716,6 +716,7 @@ bool Effect::activateApplicationWindow(const QString &windowId)
         KWin::workspace()->activateWindow(window->window(), true);
         // Already active, KWin says nothing; Spread still comes to it.
         if (alreadyActive && m_activationAsked == window) handleWindowActivated(window);
+        if (m_board) m_board->called(window);
         return true;
     }
     return false;

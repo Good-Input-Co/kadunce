@@ -70,5 +70,20 @@ else
     tap "$left" 91
     check "a tap in the left gutter pages back" is "$(live)" "$start"
 fi
+# Meta and two fingers page it the way they move, sideways as up and down.
+swipe() { probe pointer $((mx + mw / 2)) $((my + mh / 2)); probe fingerSwipe "$1" "$2" "${3:-125}"; sleep 1.2; }
+board goTo Virtual-1 0 >/dev/null; sleep .8
+first=$(live)
+swipe 20 4
+second=$(live)
+check "Meta and a sideways swipe pages the Board" test "$second" != "$first"
+swipe -20 4
+check "and pages it back the other way" is "$(live)" "$first"
+swipe 4 20
+check "up and down pages as before, one page a step" is "$(live)" "$second"
+swipe -4 -20
+check "and back" is "$(live)" "$first"
+swipe 20 0 0
+check "a sideways swipe with no key is the app's" is "$(live)" "$first"
 if ((failures)); then echo "FAIL: board gutter: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: a click or tap in a Board'"'"'s outer gutter pages a screenful, and the gap between windows does not'

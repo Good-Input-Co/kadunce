@@ -118,7 +118,9 @@ BoardStage::BoardStage(Effect *effect)
     // A window brought into use (a click in a list, Alt+Tab, Search) is
     // brought on screen when its place is off it.
     connect(KWin::effects, &KWin::EffectsHandler::windowActivated, this, [this](KWin::EffectWindow *window) {
-        if (window && !m_onNow.isEmpty() && m_effect->m_desktopStage) m_effect->m_desktopStage->boardReveal(window);
+        if (!window) return;
+        const bool back = handedBack(window);
+        if (!m_onNow.isEmpty() && m_effect->m_desktopStage) m_effect->m_desktopStage->boardReveal(window, back);
     });
     // Known before any window is admitted, and read again once the effect
     // has named its primary display.

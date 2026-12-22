@@ -507,7 +507,7 @@ int DesktopStageController::boardGutterSide(QPointF at) const
     return at.x() < left ? -1 : at.x() > right ? 1 : 0;
 }
 
-void DesktopStageController::boardReveal(KWin::EffectWindow *window)
+void DesktopStageController::boardReveal(KWin::EffectWindow *window, bool handedBack)
 {
     if (!window) return;
     const auto id = m_boardIds.constFind(window);
@@ -515,6 +515,7 @@ void DesktopStageController::boardReveal(KWin::EffectWindow *window)
     for (auto board = m_boards.begin(); board != m_boards.end(); ++board) {
         if (!board->windows.contains(*id)) continue;
         if (board->spread) {
+            if (handedBack) return;
             // Chosen from the dock or Alt+Tab, it is what Spread closes on.
             // Told apart next turn, once a window closing has said so.
             QTimer::singleShot(0, m_host->boardStage(), [this, key = board.key(), chosen = QPointer<KWin::EffectWindow>(window)] {

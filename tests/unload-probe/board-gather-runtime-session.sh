@@ -27,6 +27,7 @@ apps() { kad workspaceContext | jq -c '[.applications[] | {title, output, hasCar
 placed() { board boardState | jq -r --arg id "$1" 'any(.[]; .id == $id)'; }
 # A card or a pane of the display it stands on.
 held_there() { app "$1" "(.hasCard or .pane)"; }
+pulled() { board boardState | jq '[.[] | select(.output == "Virtual-1")] | length > 0 and all(.[]; .spread)'; }
 count() { board boardState | jq '[.[] | select(.output == "Virtual-1")] | length'; }
 for attempt in {1..40}; do
     if qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kadunce_unload_probe; then break; fi
@@ -106,6 +107,7 @@ probe pointer $((tx + tw / 2)) $((ty + th / 2)); sleep .3
 probe button false; sleep 1.5
 echo "carried $(placed "$mb") $(held_there "$mb") $(app "$mb" .output) $(board boardState | jq -c --arg id "$mb" 'map(select(.id == $id))')"
 check "a card carried out of Spread onto the other display goes there" is "$(app "$mb" .output) $(placed "$mb") $(held_there "$mb")" "Virtual-0 false true"
+check "and Spread closes behind it" is "$(pulled)" false
 
 # Carried by hand from the other display, it goes where the place map says.
 probe activateWindowId "$md" >/dev/null; sleep .8
@@ -143,7 +145,7 @@ probe pointer $((tx + tw / 2)) $((ty + th / 2)); sleep .3
 probe button false; sleep 1.5
 echo "away $away $x $y $(app "$away" .output) $(apps) $(board boardState)"
 check "a window that was off screen, carried out of Spread, goes there" is "$(app "$away" .output) $(placed "$away") $(held_there "$away")" "Virtual-0 false true"
-probe key 1 0 >/dev/null; sleep .6
+check "and Spread closes behind that one too" is "$(pulled)" false
 
 echo "board: $(board setBoard Virtual-1 false)"; sleep 1.5
 echo "off $(apps) $(board boardState)"
