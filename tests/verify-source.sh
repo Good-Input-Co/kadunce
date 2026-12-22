@@ -280,7 +280,7 @@ rg -q 'windowStepUserMovedResized' "${effect_cpp}" "${card_cpp}"
 rg -q 'armed Bento drop across output seam' "${desktop_cpp}"
 rg -q 'm_forwardedPointerButtons.remove\(event->button\)' "${router_cpp}"
 rg -q 'Foreign desktop release activated a tablet card' "${native_dir}/tests/PanelInputTest.cpp"
-rg -q 'm_workspace\.stackSizeForId\(selectedId\) > 1' "${effect_cpp}" "${card_cpp}"
+rg -q 'm_workspace\.(stack|entry)SizeForId\(selectedId\) > 1' "${effect_cpp}" "${card_cpp}"
 rg -q 'ExportScriptableSlots' "${effect_cpp}" "${card_cpp}"
 rg -q 'Q_SCRIPTABLE QString workspaceContext\(\) const' "${effect_header}"
 rg -q 'Q_SCRIPTABLE bool activateApplicationWindow' "${effect_header}"
@@ -625,10 +625,12 @@ test "$(sha256sum "${native_dir}/src/SpreadLayout.h" | cut -d' ' -f1)" = \
 # (mergeSelectedInto, covered in SpreadModelTest); no existing path changed.
 # Updated deliberately when a Single pair became one joined entry (join and
 # unjoin, covered in SpreadPairsTest); a joined entry refuses every Stack path.
+# Updated deliberately when a half of a joined entry could be a Stack of its
+# own (covered in SpreadPairsTest).
 test "$(sha256sum "${native_dir}/src/SpreadModel.cpp" | cut -d' ' -f1)" = \
-    "063f147b7d3b5c6726eed9f7a42ff69139ee420cf3ae944aecc5b115216727aa"
+    "519f5969d7740037ac1e6376c6b7cf1cc343f3dbe80db92da1e4150340d5a2a6"
 test "$(sha256sum "${native_dir}/src/SpreadModel.h" | cut -d' ' -f1)" = \
-    "d5c52c2c4e713957a696a0907cdc1d2f6834df3833fea1557ede3081aabaf4eb"
+    "69cf0e45565c37141d29e1e09e9d73c841025664f97e65ab183ff4556bef7248"
 rg -q 'appendCenteredCard' "${native_dir}/src/CardWorkspaceState.h"
 rg -q 'window == m_arrivalWindow' "${card_cpp}"
 rg -q 'ArrivalExpandDuration = 220' "${card_cpp}"
