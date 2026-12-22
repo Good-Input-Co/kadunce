@@ -42,15 +42,25 @@ public:
 
     BoardInput()
         : InputEventFilter(KWin::InputFilterOrder::ScreenEdge)
+        , m_metaTurns(this)
     {
         KWin::input()->installInputEventFilter(this);
+        KWin::input()->installInputEventFilter(&m_metaTurns);
     }
     ~BoardInput() override
     {
-        if (KWin::input()) KWin::input()->uninstallInputEventFilter(this);
+        if (!KWin::input()) return;
+        KWin::input()->uninstallInputEventFilter(&m_metaTurns);
+        KWin::input()->uninstallInputEventFilter(this);
     }
 
+    // A turn with Meta held is taken behind KWin's shortcuts: they have to see
+    // it, or letting go of Meta after it counts as Meta tapped by itself.
     bool pointerAxis(KWin::PointerAxisEvent *event) override
+    {
+        return !(event->modifiers & Qt::MetaModifier) && turn(event);
+    }
+    bool turn(KWin::PointerAxisEvent *event)
     {
         if (!carrying && spread.axis(event)) return true;
         const Qt::KeyboardModifiers held = event->modifiers & (Qt::MetaModifier | Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier);
@@ -88,7 +98,8 @@ public:
                 m_gutterButton = false;
                 return true;
             }
-            const int side = event->state == KWin::PointerButtonState::Pressed && gutterSide
+            // With Meta held it is KWin's, whose shortcuts have to see it.
+            const int side = event->state == KWin::PointerButtonState::Pressed && gutterSide && !(event->modifiers & Qt::MetaModifier)
                 && onBoard && onBoard(event->position) ? gutterSide(event->position) : 0;
             if (side != 0) {
                 m_gutterButton = true;
@@ -172,6 +183,14 @@ public:
     }
 
 private:
+    struct MetaTurns final : KWin::InputEventFilter {
+        explicit MetaTurns(BoardInput *input) : InputEventFilter(KWin::InputFilterOrder::Effects), owner(input) {}
+        bool pointerAxis(KWin::PointerAxisEvent *event) override
+        {
+            return (event->modifiers & Qt::MetaModifier) && owner->turn(event);
+        }
+        BoardInput *owner;
+    };
     // No finger is held at -1, which is also the id of the lift Kadunce sends
     // KWin after a carry by touch (StaleTouchRelease): that one goes through.
     bool gutterHolds(qint32 id) const { return m_gutterTouch >= 0 && id == m_gutterTouch; }
@@ -185,6 +204,7 @@ private:
         if (carryEnd) carryEnd(commit);
         return own;
     }
+    MetaTurns m_metaTurns;
     bool m_touch = false;
     bool m_escapeTaken = false;
     QPointF m_turned;

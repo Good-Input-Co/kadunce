@@ -147,8 +147,10 @@ std::optional<BoardStage::Press> BoardStage::pressAt(QPointF at) const
     if (m_onNow.isEmpty() || !m_effect->m_desktopStage || !isOn(KWin::effects->screenAt(at.toPoint()))) return std::nullopt;
     Press press;
     if (m_carry || !boardUnder(at)) return press;
-    press.line = m_effect->m_desktopStage->boardLineAt(at);
-    const int side = press.line == 0 ? m_effect->m_desktopStage->boardGutterSide(at) : 0;
+    // The outer gutter comes first, as it does for the press: the line of a
+    // column partly shown stands within reach of it.
+    const int side = m_effect->m_desktopStage->boardGutterSide(at);
+    if (side == 0) press.line = m_effect->m_desktopStage->boardLineAt(at);
     if (side != 0 && m_effect->m_desktopStage->boardCanPage(at, side)) press.side = side;
     return press;
 }

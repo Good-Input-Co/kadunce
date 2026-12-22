@@ -989,6 +989,7 @@ private:
         // The Board as it would be, drawn as glass while the lines are held;
         // the windows stay where they are until they are let go.
         std::optional<Board::Layout> preview;
+        QList<Board::WindowId> windows;
     };
     std::optional<BoardRail> m_boardRail;
     [[nodiscard]] QList<QRectF> boardRailPreview() const;

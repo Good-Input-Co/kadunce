@@ -173,6 +173,7 @@ void DesktopStageController::boardTidy(const QString &key)
     auto board = m_boards.find(key);
     const auto session = m_sessions.find(key);
     if (board == m_boards.end() || session == m_sessions.end() || session->applying) return;
+    board->kept.reset();
     if (board->spread) {
         (void)boardCloseSpread(key, boardSpreadSelected(key));
         return;
@@ -181,7 +182,6 @@ void DesktopStageController::boardTidy(const QString &key)
     KWin::EffectWindow *inUse = KWin::effects->activeWindow();
     if (!board->windows.values().contains(inUse)) inUse = stage ? stage->lastUsed() : nullptr;
     if (inUse) inUse = boardFrontOf(inUse) ? boardFrontOf(inUse) : inUse;
-    board->kept.reset();
     board->filled.clear();
     const Board::WindowId id = m_boardIds.value(inUse, Board::NoWindow);
     const bool paged = board->layout.contains(id) && board->view.reveal(board->layout, id);
@@ -309,7 +309,7 @@ bool DesktopStageController::boardBeginRail(const QString &key, QPointF position
     const QPointF onBoard = position + QPointF(board->view.offset(), 0.0);
     const QList<Board::Divider> lines = board->layout.dividersAt(onBoard, BoardLineReach);
     if (lines.isEmpty()) return false;
-    BoardRail rail{key, lines, {}, {}};
+    BoardRail rail{key, lines, {}, {}, board->layout.windows()};
     for (const Board::Divider &line : lines) {
         rail.startedAt.append(line.at);
         qInfo() << "Kadunce" << Revision << "Board on" << key << "holds the"
@@ -542,6 +542,8 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         }
     }
     boardTrimKept(*board);
+    // A line held between places that are no longer the same is let go of.
+    if (m_boardRail && m_boardRail->key == key && m_boardRail->windows != board->layout.windows()) m_boardRail.reset();
     // The view keeps within the Board, and an arrival is brought on screen.
     board->view.settle(board->layout);
     if (board->spread) board->spread->settle(board->layout);
