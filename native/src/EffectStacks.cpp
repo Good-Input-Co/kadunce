@@ -1424,6 +1424,12 @@ void Effect::rejoinStack(KWin::EffectWindow *front, const QList<KWin::EffectWind
                     continue;
                 }
             }
+            if (const QString kept = !from && m_board && tabletOutput() ? m_desktopStage->boardHolding(member) : QString();
+                !kept.isEmpty() && kept != tabletOutput()->name()) {
+                // From one Board to another: its move takes it behind the front.
+                m_board->sendAway(member, tabletOutput());
+                continue;
+            }
             if (from && from != m_cardStage) {
                 const auto restore = from->managedRestore(member);
                 const QPointer<KWin::EffectWindow> follower = member;

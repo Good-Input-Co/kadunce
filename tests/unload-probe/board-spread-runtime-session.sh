@@ -143,6 +143,7 @@ check "and stays as the popup closes" is "$(spread)" true
 client keyedPopup Virtual-1; sleep .8
 other=$(state | jq -r --arg w "$used" '[.[] | select(.window != $w)] | last | .id')
 client closePopup; sleep .15; probe activateWindowId "$other" >/dev/null; sleep .8
+echo "called: used $used, other $other, active $(active), spread $(spread)"
 check "a window called just after a popup closes is the one in use" is "$(state | jq -r '.[] | select(.active) | .id') $(spread)" "$other false"
 key $S $META
 probe activateWindowId "$(state | jq -r '[.[] | select(.active | not)] | first | .id')" >/dev/null; sleep .8

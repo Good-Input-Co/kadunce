@@ -153,7 +153,8 @@ void Effect::handleWindowOutputChanged()
                 if (!m_desktopStage->managesWindow(window)) claimWindowForItsDisplay(window);
                 rejoinStack(window, behind);
             } else m_desktopStage->boardStays(window, behind);
-            KWin::effects->activateWindow(window);
+            // One come to wait behind its Stack's front is not what was sent.
+            if (!m_desktopStage->boardFrontOf(window)) KWin::effects->activateWindow(window);
             observeCardOwnership();
             Q_EMIT workspaceContextChanged();
             return;

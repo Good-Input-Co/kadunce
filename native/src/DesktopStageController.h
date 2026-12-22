@@ -946,6 +946,8 @@ private:
     };
     QHash<const KWin::EffectWindow *, BoardFollow> m_boardFollows;
     QList<QPointer<KWin::EffectWindow>> m_boardLeaving;
+    // Those that never went are given back a place.
+    void boardLeaversStay(const QList<QPointer<KWin::EffectWindow>> &leavers);
     QList<QList<QPointer<KWin::EffectWindow>>> m_boardStacksLeft;
     bool boardTakesFollower(BoardOnDisplay &board, const Session &session, KWin::EffectWindow *window);
     void boardMeasure(Board::Layout &layout, KWin::LogicalOutput *output);

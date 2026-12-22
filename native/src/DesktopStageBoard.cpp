@@ -40,22 +40,34 @@ QSizeF largestFrame(const KWin::Window *client)
 // How far either side of a line between places a press takes it.
 constexpr double BoardLineReach = 11.0;
 
-// Beyond the right edge of every display, far enough that no pointer, edge or
-// neighbouring display reaches it.
-QRectF parkedFrame(QSizeF size, double top)
+// How far `point` stands from a display.
+double distanceTo(const KWin::LogicalOutput *output, QPointF point)
 {
-    double right = 0.0;
-    for (const KWin::LogicalOutput *output : KWin::effects->screens())
-        if (output) right = std::max(right, double(output->geometry().x() + output->geometry().width()));
-    return QRectF(QPointF(right + 4000.0, top), size);
+    const QRectF rect(output->geometry());
+    return std::hypot(std::max({rect.left() - point.x(), 0.0, point.x() - rect.right()}),
+                      std::max({rect.top() - point.y(), 0.0, point.y() - rect.bottom()}));
 }
 
-bool isRightmost(const KWin::LogicalOutput *output)
+// Beyond every display, far enough that no pointer, edge or neighbouring
+// display reaches it: to the right, below, above or to the left, the first
+// of them that leaves `output` the nearest display, which is the one KWin
+// counts the window on. Nothing where another display is nearer each way.
+std::optional<QRectF> parkedFrame(const KWin::LogicalOutput *output, QSizeF size, double top)
 {
-    const double edge = output->geometry().x() + output->geometry().width();
-    for (const KWin::LogicalOutput *other : KWin::effects->screens())
-        if (other && other != output && other->geometry().x() + other->geometry().width() > edge) return false;
-    return true;
+    constexpr double Beyond = 4000.0;
+    const auto screens = KWin::effects->screens();
+    QRectF all;
+    for (const KWin::LogicalOutput *other : screens)
+        if (other) all = all.united(QRectF(other->geometry()));
+    const double left = output->geometry().x();
+    for (const QPointF at : {QPointF(all.right() + Beyond, top), QPointF(left, all.bottom() + Beyond),
+                             QPointF(left, all.top() - Beyond - size.height()), QPointF(all.left() - Beyond - size.width(), top)}) {
+        const QRectF frame(at, size);
+        const double own = distanceTo(output, frame.center());
+        if (std::all_of(screens.cbegin(), screens.cend(), [&](const KWin::LogicalOutput *other) {
+                return !other || other == output || distanceTo(other, frame.center()) > own; })) return frame;
+    }
+    return std::nullopt;
 }
 
 QString savedKey(const QString &key)
@@ -136,15 +148,18 @@ bool DesktopStageController::boardAdmits(KWin::EffectWindow *window)
 
 bool DesktopStageController::boardRemoved(const QString &key, KWin::EffectWindow *window)
 {
+    m_boardLeaving.removeAll(window);
+    m_boardFollows.remove(window);
     auto board = m_boards.find(key);
-    if (board == m_boards.end()) return false;
+    if (board == m_boards.end()) {
+        m_boardIds.remove(window);
+        return false;
+    }
     const Board::WindowId id = m_boardIds.value(window, Board::NoWindow);
     BoardStage *drawnBy = m_host->boardStage();
     const bool wasUsed = KWin::effects->activeWindow() == window || (drawnBy && drawnBy->lastUsed() == window);
     KWin::EffectWindow *next = id != Board::NoWindow ? boardTakeOut(*board, id) : nullptr;
     m_boardIds.remove(window);
-    m_boardLeaving.removeAll(window);
-    m_boardFollows.remove(window);
     board->lost.start();
     if (board->spread) board->spread->settle(board->layout);
     if (BoardStage *stage = m_host->boardStage()) stage->forget(window);
@@ -321,14 +336,15 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
     // place of the window in use split for them; places whose windows left go.
     for (const auto &window : std::as_const(session.windows)) {
         const Board::WindowId id = boardId(window);
+        // One that left another Board has come; one still held here is leaving.
+        if (!board->windows.contains(id)) m_boardLeaving.removeAll(window);
         if (board->waits(window) || m_boardLeaving.contains(window) || boardTakesFollower(*board, session, window)) continue;
         const QSizeF minimum = boardNeed(*board, window);
         if (board->layout.contains(id)) {
-            // An app that now needs more is given it.
-            const Board::Node *place = board->layout.node(board->layout.placeOf(id));
-            const bool more = minimum.width() > place->minimum.width() || minimum.height() > place->minimum.height();
+            // An app that now needs more, or whose place now gives less, is
+            // given what it needs.
             board->layout.update(id, window->caption(), minimum);
-            if (more) board->layout.makeRoomFor(id);
+            board->layout.makeRoomFor(id);
             continue;
         }
         const Board::WindowId inUse = board->gathering && arrived != Board::NoWindow ? arrived
@@ -353,12 +369,15 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         qInfo() << "Kadunce" << Revision << "Board on" << key << (reclaimed ? "gives back its saved place to" : "places")
                 << logNameOf(window) << "at" << board->layout.rectOf(board->layout.placeOf(id)) << "minimum" << minimum;
     }
-    for (const Board::WindowId id : board->layout.windows()) {
+    // Those in a place and those waiting behind one.
+    const QList<Board::WindowId> held = board->windows.keys();
+    for (const Board::WindowId id : held) {
         const auto window = board->windows.value(id);
         if (window && session.windows.contains(window)) continue;
         (void)boardTakeOut(*board, id);
-        // One handed to another display is drawn there, not here.
-        if (window) {
+        // One handed to another display is drawn there, not here, and one
+        // another Board has already taken is that Board's.
+        if (window && boardHolding(window).isEmpty()) {
             m_boardIds.remove(window);
             stage->forget(window);
         }
@@ -375,7 +394,13 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         qInfo() << "Kadunce" << Revision << "Board on" << key << "pages to its arrival at offset" << board->view.offset();
     if (geometryNow) saveBoard(key);
     const QRectF display = boardRect(output->geometry());
-    const bool canPark = isRightmost(output);
+    // Where no side of this display is clear of the others, one that waits
+    // stands on the display, under the windows in use.
+    const auto parked = [&](QSizeF size) {
+        if (const auto frame = parkedFrame(output, size, area.top())) return *frame;
+        qWarning() << "Kadunce" << Revision << "Board on" << key << "has another display on every side: a window waits on it";
+        return QRectF(display.topLeft(), size);
+    };
     QList<BoardDrawn> drawn;
     session.rects.assign(std::size_t(session.windows.size()), BentoRect{});
     QList<QPointer<KWin::EffectWindow>> live;
@@ -413,13 +438,10 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
                        .expandedTo(window->window()->minSize());
         }
         if (next.tier == Board::Tier::Parked) {
-            if (!canPark)
-                qWarning() << "Kadunce" << Revision << "Board on" << key
-                           << "is not the rightmost display, so a parked window would fall onto another";
             // Asked once for its place's size, so Spread shows it as it will
             // be; an application that answers with another keeps its own.
             const QSizeF kept = QRectF(window->window()->moveResizeGeometry()).size();
-            next.frame = parkedFrame(kept.isEmpty() || !stage->asked(window, size) ? size : kept, area.top());
+            next.frame = parked(kept.isEmpty() || !stage->asked(window, size) ? size : kept);
         } else if (next.tier == Board::Tier::Live) {
             next.frame = QRectF(QPointF(std::round(screen.x()), std::round(screen.y())), size);
             live.append(window);
@@ -456,7 +478,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
             next.screen = place.screen;
             const QSizeF size = boardStanding(QRectF(QPointF(), place.frame.size()), member).size().expandedTo(member->window()->minSize());
             const QSizeF kept = QRectF(member->window()->moveResizeGeometry()).size();
-            next.frame = parkedFrame(kept.isEmpty() || !stage->asked(member, size) ? size : kept, area.top());
+            next.frame = parked(kept.isEmpty() || !stage->asked(member, size) ? size : kept);
             drawn.append(next);
         }
     }

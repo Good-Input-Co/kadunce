@@ -21,6 +21,11 @@ QString DesktopStageController::boardAppOf(const KWin::EffectWindow *window)
 
 namespace
 {
+// Long enough for an application to answer its move between displays, and for
+// a Stack's front to have said which display that is.
+constexpr qint64 FollowsWithinMs = 10000;
+constexpr int LeavesWithinMs = 3000;
+
 QSizeF leastOf(const KWin::EffectWindow *window)
 {
     return window && window->window() ? QSizeF(window->window()->minSize()) : QSizeF();
@@ -212,8 +217,6 @@ bool DesktopStageController::boardPullOut(KWin::EffectWindow *front)
 
 void DesktopStageController::boardFollow(KWin::EffectWindow *front, const QList<KWin::EffectWindow *> &members)
 {
-    // Long enough for an application to answer its move between displays.
-    constexpr qint64 FollowsWithinMs = 10000;
     m_boardFollows.removeIf([](const auto &follow) { return !follow.value().front || follow.value().since.elapsed() > FollowsWithinMs; });
     BoardFollow follow{front, {front}, {}};
     follow.since.start();
@@ -228,6 +231,8 @@ bool DesktopStageController::boardTakesFollower(BoardOnDisplay &board, const Ses
     if (found == m_boardFollows.cend() || !found->front || !session.windows.contains(found->front)) return false;
     const BoardFollow follow = *found;
     m_boardFollows.erase(found);
+    // Kept by address, which a window opened later may have been given.
+    if (follow.since.elapsed() > FollowsWithinMs || !follow.order.contains(window)) return false;
     KWin::EffectWindow *front = follow.front;
     if (KWin::EffectWindow *stacked = boardFrontOf(front)) front = stacked;
     if (front == window) return false;
@@ -253,13 +258,31 @@ void DesktopStageController::boardLeaves(const QList<KWin::EffectWindow *> &memb
     // On their way to another display behind their front: no place here is
     // opened for them meanwhile.
     m_boardLeaving.removeIf([](const auto &window) { return !window || window->isDeleted(); });
+    QList<QPointer<KWin::EffectWindow>> gone;
     for (auto *member : members) {
         auto board = m_boards.find(boardHolding(member));
         if (board == m_boards.end()) continue;
         for (auto &stack : board->behind) stack.removeIf([member](const auto &other) { return other == member; });
         board->behind.removeIf([](const auto &stack) { return stack.value().isEmpty(); });
         m_boardLeaving.append(member);
+        gone.append(member);
     }
+    // One whose move never came would have no place anywhere.
+    if (!gone.isEmpty()) QTimer::singleShot(LeavesWithinMs, m_host->boardStage(), [this, gone] { boardLeaversStay(gone); });
+}
+
+void DesktopStageController::boardLeaversStay(const QList<QPointer<KWin::EffectWindow>> &leavers)
+{
+    QSet<QString> boards;
+    for (const auto &member : leavers) {
+        if (!member || !m_boardLeaving.removeAll(member)) continue;
+        if (const QString key = boardHolding(member); !key.isEmpty()) {
+            boards.insert(key);
+            qInfo() << "Kadunce" << Revision << "Board on" << key << "keeps" << logNameOf(member) << "that did not follow its Stack";
+        }
+    }
+    for (const QString &key : std::as_const(boards))
+        if (auto session = m_sessions.find(key); session != m_sessions.end()) (void)applyBoard(session.value(), false, nullptr);
 }
 
 void DesktopStageController::boardStays(KWin::EffectWindow *front, const QList<KWin::EffectWindow *> &members)
