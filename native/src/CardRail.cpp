@@ -107,13 +107,26 @@ std::optional<BoardStage::CardRail> BoardStage::cardRail(const QString &output) 
     return found;
 }
 
+QString BoardStage::railName(KWin::EffectWindow *window) const
+{
+    // An application that names itself nowhere would be called by its
+    // window's title, which can hold private words: it has no name here.
+    const KWin::Window *client = window && !window->isDeleted() ? window->window() : nullptr;
+    if (!client || (client->resourceClass().trimmed().isEmpty() && window->windowClass().trimmed().isEmpty()))
+        return QString();
+    return m_effect->applicationDisplayName(window);
+}
+
 QString BoardStage::cardRailState(const QString &output) const
 {
     const auto rail = cardRail(output);
     if (!rail) return QString();
-    QJsonArray columns;
-    for (const auto &column : rail->columns) columns.append(QJsonArray{column.x, column.width});
-    return QString::fromUtf8(QJsonDocument(QJsonObject{{QStringLiteral("columns"), columns},
+    QJsonArray columns, names;
+    for (const auto &column : rail->columns) {
+        columns.append(QJsonArray{column.x, column.width});
+        names.append(railName(column.window));
+    }
+    return QString::fromUtf8(QJsonDocument(QJsonObject{{QStringLiteral("columns"), columns}, {QStringLiteral("names"), names},
         {QStringLiteral("width"), rail->entries * rail->screen}, {QStringLiteral("view"), rail->screen},
         {QStringLiteral("offset"), rail->at * rail->screen}, {QStringLiteral("spread"), rail->spread},
         {QStringLiteral("steps"), true}})

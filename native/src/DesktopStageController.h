@@ -929,6 +929,8 @@ private:
     // The window to take over when the one in use is no longer whole in view:
     // the whole one nearest the middle; none when nothing need change.
     KWin::EffectWindow *boardTakesOver(const BoardOnDisplay &board) const;
+    // The window a column, at its place on the Board, is brought into use with.
+    [[nodiscard]] Board::WindowId boardColumnWindow(const BoardOnDisplay &board, const QRectF &place) const;
     bool m_boardUnderFinger = false;
     QHash<QString, BoardOnDisplay> m_boards;
     QHash<const KWin::EffectWindow *, Board::WindowId> m_boardIds;

@@ -43,6 +43,7 @@ kad showActive; sleep .6
 check "one window: one piece" is '(.columns | length) == 1 and .columns[0][0] == 0 and .columns[0][1] == .view and .width == .view and .offset == 0 and .steps'
 for name in Alpha Beta Gamma; do client titledCompanion "$name" 500 400; sleep 1; w[$name]=$(probe windowIdByCaption "$name"); done
 check "four cards: four pieces" is '(.columns | length) == 4 and .width == 4 * .view'
+check "each piece names its application, not its window" is '(.names | length) == 4 and all(.names[]; . == "unload-client")'
 here=$(rail | jq '.offset / .view')
 check "lit where the shown card stands" active "${w[Gamma]}"
 order=$(kad workspaceContext | jq -c '[.applications[] | select(.hasCard)] | sort_by(.entry) | map(.windowId)')

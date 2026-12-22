@@ -96,6 +96,7 @@ echo "arrived still $(state)"
 kill -CONT "$client_pid"; sleep .5
 rail=$(board rail Virtual-1); echo "rail $rail"
 check "the rail has a piece for each column" test "$(jq '.columns | length' <<<"$rail")" -ge 4
+check "and names each one's application" is "$(jq '(.names | length) == (.columns | length) and all(.names[]; . == "unload-client")' <<<"$rail")" true
 check "and says the Board runs past the screen" is "$(jq '.width > .view and .offset > 0' <<<"$rail")" true
 board slideTo Virtual-1 200 false >/dev/null; sleep .1
 check "a finger on the rail holds the Board where it is" is "$(board rail Virtual-1 | jq .offset)" 200

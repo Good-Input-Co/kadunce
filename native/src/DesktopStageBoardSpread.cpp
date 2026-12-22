@@ -138,13 +138,15 @@ QString DesktopStageController::boardRailState(const QString &key) const
         from = board->spread->toBoard(layout, area.topLeft()).x() - area.left();
         view = area.width() / board->spread->scale();
     }
-    QJsonArray columns;
+    QJsonArray columns, names;
     const auto all = layout.rects();
     for (Board::NodeId column : layout.columns()) {
         const QRectF place = all.value(column);
         columns.append(QJsonArray{std::round(place.left() - area.left()), std::round(place.width())});
+        const auto front = board->windows.value(boardColumnWindow(*board, place));
+        names.append(m_host->boardStage() ? m_host->boardStage()->railName(front) : QString());
     }
-    return QString::fromUtf8(QJsonDocument(QJsonObject{{QStringLiteral("columns"), columns},
+    return QString::fromUtf8(QJsonDocument(QJsonObject{{QStringLiteral("columns"), columns}, {QStringLiteral("names"), names},
         {QStringLiteral("width"), std::round(layout.bounds().width())}, {QStringLiteral("view"), std::round(view)},
         {QStringLiteral("offset"), std::round(from)}, {QStringLiteral("spread"), board->spread.has_value()}})
         .toJson(QJsonDocument::Compact));
@@ -229,6 +231,26 @@ bool DesktopStageController::boardSlideTo(const QString &key, double offset, boo
     return true;
 }
 
+Board::WindowId DesktopStageController::boardColumnWindow(const BoardOnDisplay &board, const QRectF &place) const
+{
+    const auto within = [&](Board::WindowId id) {
+        return id != Board::NoWindow && board.windows.value(id)
+            && place.contains(board.layout.rectOf(board.layout.placeOf(id)).center());
+    };
+    // The window in use, where it stands there, or the topmost.
+    Board::WindowId chosen = m_boardIds.value(KWin::effects->activeWindow(), Board::NoWindow);
+    if (within(chosen)) return chosen;
+    chosen = Board::NoWindow;
+    double top = std::numeric_limits<double>::max();
+    for (const Board::WindowId id : board.layout.windows()) {
+        const double at = board.layout.rectOf(board.layout.placeOf(id)).top();
+        if (!within(id) || at >= top) continue;
+        top = at;
+        chosen = id;
+    }
+    return chosen;
+}
+
 bool DesktopStageController::boardGoToColumn(const QString &key, int column)
 {
     auto board = m_boards.find(key);
@@ -242,22 +264,7 @@ bool DesktopStageController::boardGoToColumn(const QString &key, int column)
         const double middle = board->spread->toBoard(layout, layout.area().center()).x();
         return boardSlideSpread(key, (middle - place.center().x()) * board->spread->scale(), true);
     }
-    const auto within = [&](Board::WindowId id) {
-        return id != Board::NoWindow && board->windows.value(id)
-            && place.contains(board->layout.rectOf(board->layout.placeOf(id)).center());
-    };
-    // The window in use, where it stands there, or the topmost.
-    Board::WindowId chosen = m_boardIds.value(KWin::effects->activeWindow(), Board::NoWindow);
-    if (!within(chosen)) {
-        chosen = Board::NoWindow;
-        double top = std::numeric_limits<double>::max();
-        for (const Board::WindowId id : board->layout.windows()) {
-            const double at = board->layout.rectOf(board->layout.placeOf(id)).top();
-            if (!within(id) || at >= top) continue;
-            top = at;
-            chosen = id;
-        }
-    }
+    const Board::WindowId chosen = boardColumnWindow(*board, place);
     if (chosen == Board::NoWindow) return false;
     (void)board->view.reveal(board->layout, place);
     return applyBoard(session.value(), true, board->windows.value(chosen), false);

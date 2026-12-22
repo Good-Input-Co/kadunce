@@ -158,6 +158,8 @@ public:
 
     // Lets saved places go whose windows have not come back in this time.
     void forgetPlacesIn(int ms);
+    // The application a rail names a window by, never its title; or nothing.
+    [[nodiscard]] QString railName(KWin::EffectWindow *window) const;
     // The rows of cards as they stand this frame; a change tells the rails.
     void noteCardRow(const QString &row);
 
@@ -175,7 +177,7 @@ public Q_SLOTS:
     // in, out, back or alone, as the keys do.
     Q_SCRIPTABLE bool step(const QString &which);
     // The Board on a display as a rail shows it, in Board pixels: its columns
-    // ([left, width]), its whole width, and the part in view (offset, view).
+    // ([left, width]) and the application each is of (names), its whole width, and the part in view (offset, view).
     // Empty where there is none, and while one window fills the screen. On a
     // display of cards it is their row, each entry a screen wide, and it `steps` from one to the next
     // rather than sliding (CardRail.cpp).
