@@ -1,0 +1,124 @@
+/*
+    SPDX-FileCopyrightText: 2026 Jared Carlson
+    SPDX-License-Identifier: GPL-2.0-or-later
+*/
+
+// Spread on a display whose Board switch is on: the Board itself pulled back
+// (BoardSpread.h), every window at its place and shape. Only where windows
+// are drawn changes; their frames stay as the display's screenful has them,
+// so opening, sliding and zooming ask nothing of any app.
+#include "DesktopStageInternal.h"
+
+#include "BoardStage.h"
+
+namespace Kadunce
+{
+const Board::Spread *DesktopStageController::boardSpread(const QString &key) const
+{
+    const auto board = m_boards.constFind(key);
+    return board != m_boards.cend() && board->spread ? &*board->spread : nullptr;
+}
+
+bool DesktopStageController::boardEmpty(const QString &key) const
+{
+    const auto board = m_boards.constFind(key);
+    return board == m_boards.cend() || board->windows.isEmpty();
+}
+
+void DesktopStageController::boardPlaceAll(const QString &key, bool travel)
+{
+    const auto board = m_boards.constFind(key);
+    BoardStage *stage = m_host->boardStage();
+    if (board == m_boards.cend() || !stage) return;
+    QList<BoardDrawn> drawn;
+    for (const Board::Slot &slot : board->layout.placed()) {
+        BoardDrawn next;
+        next.window = board->windows.value(slot.window);
+        next.screen = board->onScreen(slot.rect);
+        next.spread = board->spread.has_value();
+        if (next.window) drawn.append(next);
+    }
+    stage->place(drawn, travel);
+}
+
+bool DesktopStageController::boardOpenSpread(const QString &key, double pulled)
+{
+    KWin::LogicalOutput *output = outputForKey(key);
+    BoardStage *stage = m_host->boardStage();
+    if (!output || !stage || !stage->isOn(output) || m_boardRail) return false;
+    BoardOnDisplay &board = openBoard(key);
+    const auto area = stageArea(output);
+    board.layout.setArea(QRectF(area.x(), area.y(), area.width(), area.height()));
+    const bool opening = !board.spread;
+    if (opening) {
+        KWin::EffectWindow *active = KWin::effects->activeWindow();
+        Board::Spread spread;
+        spread.open(board.layout, board.view);
+        spread.selected = active ? m_boardIds.value(active, Board::NoWindow) : Board::NoWindow;
+        const QList<Board::WindowId> all = board.layout.windows();
+        if (!all.contains(spread.selected)) spread.selected = all.isEmpty() ? Board::NoWindow : all.first();
+        board.spread = spread;
+        board.inUse = active;
+        qInfo() << "Kadunce" << Revision << "Board on" << key << "is pulled back to" << spread.scale() << "for Spread with"
+                << all.size() << "windows";
+    }
+    board.pulled = std::clamp(pulled, 0.0, 1.0);
+    boardPlaceAll(key, pulled >= 1.0);
+    return true;
+}
+
+bool DesktopStageController::boardCloseSpread(const QString &key, KWin::EffectWindow *chosen)
+{
+    auto board = m_boards.find(key);
+    if (board == m_boards.end() || !board->spread) return false;
+    board->spread.reset();
+    board->pulled = 1.0;
+    const Board::WindowId id = chosen ? m_boardIds.value(chosen, Board::NoWindow) : Board::NoWindow;
+    if (id != Board::NoWindow) (void)board->view.reveal(board->layout, id);
+    qInfo() << "Kadunce" << Revision << "Board on" << key << "closes Spread"
+            << (chosen ? QStringLiteral("on %1").arg(logNameOf(chosen)) : QStringLiteral("where it was"));
+    auto session = m_sessions.find(key);
+    if (session != m_sessions.end()) (void)applyBoard(session.value(), id != Board::NoWindow, chosen, false);
+    else boardPlaceAll(key, false);
+    return true;
+}
+
+bool DesktopStageController::boardSlideSpread(const QString &key, double distance, bool travel)
+{
+    auto board = m_boards.find(key);
+    if (board == m_boards.end() || !board->spread || !board->spread->slide(board->layout, distance)) return false;
+    boardPlaceAll(key, travel);
+    return true;
+}
+
+bool DesktopStageController::boardZoomSpread(const QString &key, double factor, QPointF about, bool travel)
+{
+    auto board = m_boards.find(key);
+    if (board == m_boards.end() || !board->spread || !board->spread->zoom(board->layout, factor, about)) return false;
+    boardPlaceAll(key, travel);
+    return true;
+}
+
+bool DesktopStageController::boardStepSpread(const QString &key, Board::Side side)
+{
+    auto board = m_boards.find(key);
+    if (board == m_boards.end() || !board->spread) return false;
+    const bool stepped = board->spread->step(board->layout, side);
+    boardPlaceAll(key, true);
+    return stepped;
+}
+
+KWin::EffectWindow *DesktopStageController::boardSpreadWindowAt(const QString &key, QPointF at) const
+{
+    const auto board = m_boards.constFind(key);
+    if (board == m_boards.cend() || !board->spread) return nullptr;
+    return board->windows.value(board->spread->at(board->layout, at)).data();
+}
+
+KWin::EffectWindow *DesktopStageController::boardSpreadSelected(const QString &key) const
+{
+    const auto board = m_boards.constFind(key);
+    if (board == m_boards.cend() || !board->spread) return nullptr;
+    return board->windows.value(board->spread->selected).data();
+}
+}

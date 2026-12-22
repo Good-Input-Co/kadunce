@@ -210,7 +210,8 @@ QJsonObject Effect::cardStageContext() const
     // Active -- the state physical review could not tell from a card actually
     // drawn over the layout. `cardLine` is a frozen interface identity; adding
     // a value beside it is not a rename.
-    const QString presentation = !m_cardStage->isActive()
+    const bool boardSpread = m_board && m_board->spreadHere().value_or(false);
+    const QString presentation = boardSpread ? QStringLiteral("cardLine") : !m_cardStage->isActive()
         ? QStringLiteral("inactive")
         : m_cardStage->presentation() == CardPresentation::Spread
             ? QStringLiteral("cardLine")
@@ -224,13 +225,13 @@ QJsonObject Effect::cardStageContext() const
     KWin::EffectWindow *active = m_cardStage->isActive()
         && m_cardStage->presentation() == CardPresentation::Active ? m_cardStage->activeCardIdentity() : nullptr;
     return QJsonObject{
-        {QStringLiteral("active"), m_cardStage->isActive()},
+        {QStringLiteral("active"), boardSpread || m_cardStage->isActive()},
         {QStringLiteral("presentation"), presentation},
         // Said as the closing begins, so what leaves with Spread is gone by
         // the time the card is whole.
         {QStringLiteral("spreadClosing"), m_cardStage->isActive() && m_cardStage->spreadClosing()},
         // Spread is open with no card in it: nothing is open on its display.
-        {QStringLiteral("spreadEmpty"), m_cardStage->emptySpread()},
+        {QStringLiteral("spreadEmpty"), boardSpread ? m_board->spreadEmptyHere() : m_cardStage->emptySpread()},
         {QStringLiteral("launcherGuestActive"), m_cardStage->launcherGuestActive()},
         {QStringLiteral("selectedCardId"), workspace.selectedCardId.isEmpty()
             ? QJsonValue(QJsonValue::Null) : QJsonValue(workspace.selectedCardId)},
@@ -242,6 +243,10 @@ QJsonObject Effect::cardStageContext() const
 
 QJsonValue Effect::spreadEntryContext() const
 {
+    if (KWin::EffectWindow *chosen = m_board ? m_board->spreadSelected() : nullptr)
+        return QJsonObject{{QStringLiteral("cardId"), windowIdentity(chosen)}, {QStringLiteral("name"), applicationDisplayName(chosen)},
+            {QStringLiteral("bento"), false}, {QStringLiteral("stackPosition"), 1}, {QStringLiteral("stackSize"), 1},
+            {QStringLiteral("sleeping"), false}};
     if (!m_cardStage->isActive() || m_cardStage->presentation() != CardPresentation::Spread)
         return QJsonValue(QJsonValue::Null);
     const SpreadModel &model = m_cardStage->model();
@@ -598,14 +603,16 @@ QString Effect::workspaceContext() const
         if (holdsCards) {
             SessionScope scope(const_cast<Effect *>(this), m_currentSession, stageKeyFor(output));
             own = cardStageContext();
-            own.insert(QStringLiteral("spreadOpen"), m_cardStage->isActive()
-                && m_cardStage->presentation() == CardPresentation::Spread && !m_cardStage->spreadOpening());
+            own.insert(QStringLiteral("spreadOpen"), (m_board && m_board->spreadHere().value_or(false)) || (m_cardStage->isActive()
+                && m_cardStage->presentation() == CardPresentation::Spread && !m_cardStage->spreadOpening()));
         }
         // What the display presents and the windows it shows that way: its
         // own Active card, or a layout's panes.
         QJsonArray shows;
         QString presents = QStringLiteral("none");
-        if (m_desktopStage->hasSessionOnOutput(output->name())) {
+        if (m_board && m_board->spreadOpenOn(output)) {
+            presents = QStringLiteral("cardLine");
+        } else if (m_desktopStage->hasSessionOnOutput(output->name())) {
             presents = QStringLiteral("layout");
             for (const auto &pane : m_desktopStage->panesOn(output->name()))
                 if (pane && !pane->isMinimized()) shows.append(windowIdentity(pane));

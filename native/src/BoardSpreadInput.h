@@ -1,0 +1,193 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+#pragma once
+
+#include <input_event.h>
+
+#include <QPointF>
+#include <QTimer>
+
+#include <cmath>
+#include <functional>
+#include <optional>
+
+namespace Kadunce
+{
+// The hand on a Board display's Spread. A click or tap opens the card under
+// it, or leaves Spread beside them; a wheel or a touchpad's scroll slides the
+// Board, and with Ctrl, as a pinch does, zooms it about the pointer. A card
+// dragged by the pointer, or held by a finger, is lifted onto the place map;
+// dragging the room between them slides. Fed by BoardInput, which holds the
+// carry once a card is lifted.
+class BoardSpreadInput
+{
+public:
+    // Whether Spread takes what lands at `at`: not a panel, nor a surface over it.
+    std::function<bool(QPointF)> takes;
+    std::function<void(QPointF)> tap;
+    std::function<void(QPointF, double)> slide;
+    std::function<void(QPointF, double)> zoom;
+    // Lifts the card under the hand; false over none.
+    std::function<bool(QPointF)> lift;
+    // Where the pointer is, for a touchpad pinch, which names no place.
+    std::function<QPointF()> pointer;
+
+    BoardSpreadInput()
+    {
+        m_hold.setSingleShot(true);
+        m_hold.setInterval(HoldMs);
+        QObject::connect(&m_hold, &QTimer::timeout, &m_hold, [this] {
+            if (m_touch && !m_second && !m_travelled && lift(m_touch->start)) m_touch.reset();
+        });
+    }
+
+    bool axis(const KWin::PointerAxisEvent *event)
+    {
+        if (!takes || !takes(event->position)) return false;
+        // A notch slides about half a card; a touchpad slides with the fingers.
+        const bool wheel = event->deltaV120 != 0;
+        if (event->modifiers & Qt::ControlModifier) {
+            zoom(event->position, std::exp(-event->delta * (wheel ? 0.015 : 0.006)));
+            return true;
+        }
+        slide(event->position, -event->delta * (wheel ? 12.0 : 1.5));
+        return true;
+    }
+    bool button(const KWin::PointerButtonEvent *event)
+    {
+        if (event->state == KWin::PointerButtonState::Released) {
+            if (!m_held.testFlag(event->button)) return false;
+            m_held.setFlag(event->button, false);
+            if (event->button != Qt::LeftButton || !m_press) return true;
+            const QPointF at = *m_press;
+            m_press.reset();
+            if (!m_sliding) tap(at);
+            return true;
+        }
+        if (!takes || !takes(event->position)) return false;
+        m_held.setFlag(event->button, true);
+        if (event->button == Qt::LeftButton) {
+            m_press = m_last = event->position;
+            m_sliding = false;
+        }
+        return true;
+    }
+    bool motion(QPointF at)
+    {
+        if (!m_press) return false;
+        if (!m_sliding) {
+            if (length(at - *m_press) < DragStart) return true;
+            const QPointF from = *m_press;
+            if (lift(from)) {
+                m_press.reset();
+                m_held.setFlag(Qt::LeftButton, false);
+                return true;
+            }
+            m_sliding = true;
+        }
+        slide(at, at.x() - m_last.x());
+        m_last = at;
+        return true;
+    }
+    // A press whose carry ended before its lift: the lift is nobody's.
+    void swallow() { m_held.setFlag(Qt::LeftButton, true); }
+
+    bool down(qint32 id, QPointF at)
+    {
+        if (m_touch && !m_second) {
+            m_second = Finger{id, at, at};
+            m_travelled = true;
+            m_hold.stop();
+            return true;
+        }
+        if (m_touch || !takes || !takes(at)) return m_touch.has_value();
+        m_touch = Finger{id, at, at};
+        m_travelled = false;
+        m_hold.start();
+        return true;
+    }
+    bool moved(qint32 id, QPointF at)
+    {
+        Finger *finger = m_touch && m_touch->id == id ? &*m_touch : m_second && m_second->id == id ? &*m_second : nullptr;
+        if (!finger) return false;
+        if (m_second) {
+            const double was = length(m_touch->now - m_second->now);
+            const QPointF middle = (m_touch->now + m_second->now) / 2.0;
+            finger->now = at;
+            const double is = length(m_touch->now - m_second->now);
+            const QPointF now = (m_touch->now + m_second->now) / 2.0;
+            slide(now, now.x() - middle.x());
+            if (was > 20.0 && is > 20.0) zoom(now, is / was);
+            return true;
+        }
+        if (!m_travelled && length(at - finger->start) < TouchStart) return true;
+        m_hold.stop();
+        slide(at, m_travelled ? at.x() - finger->now.x() : at.x() - finger->start.x());
+        m_travelled = true;
+        finger->now = at;
+        return true;
+    }
+    bool up(qint32 id)
+    {
+        if (m_second && m_second->id == id) {
+            m_second.reset();
+            return true;
+        }
+        if (!m_touch || m_touch->id != id) return false;
+        m_hold.stop();
+        const QPointF at = m_touch->start;
+        m_touch = m_second;
+        m_second.reset();
+        if (!m_travelled) tap(at);
+        return true;
+    }
+    void cancel()
+    {
+        m_hold.stop();
+        m_touch.reset();
+        m_second.reset();
+    }
+
+    bool pinchBegin()
+    {
+        if (!takes || !takes(pointer())) return false;
+        m_pinched = 1.0;
+        return true;
+    }
+    bool pinch(double scale)
+    {
+        if (m_pinched <= 0.0) return false;
+        if (scale > 0.0) zoom(pointer(), scale / m_pinched);
+        m_pinched = scale > 0.0 ? scale : m_pinched;
+        return true;
+    }
+    bool pinchEnd()
+    {
+        const bool mine = m_pinched > 0.0;
+        m_pinched = 0.0;
+        return mine;
+    }
+
+private:
+    static constexpr double DragStart = 8.0;
+    static constexpr double TouchStart = 14.0;
+    static constexpr int HoldMs = 350;
+    struct Finger {
+        qint32 id;
+        QPointF start;
+        QPointF now;
+    };
+    static double length(QPointF p) { return std::hypot(p.x(), p.y()); }
+
+    std::optional<QPointF> m_press;
+    QPointF m_last;
+    bool m_sliding = false;
+    // Buttons whose press Spread took: their lifts are its too.
+    Qt::MouseButtons m_held;
+    std::optional<Finger> m_touch;
+    std::optional<Finger> m_second;
+    bool m_travelled = false;
+    QTimer m_hold;
+    // A touchpad pinch's scale so far; none under way at 0.
+    double m_pinched = 0.0;
+};
+}

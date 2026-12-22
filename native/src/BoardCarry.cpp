@@ -58,19 +58,25 @@ bool BoardStage::beginCarry(KWin::EffectWindow *window)
         if (guarded && guarded->window()) StaleTouchRelease::cancel(guarded->window(), touched);
     });
     if (again) return true;
-    m_carry = std::make_unique<BoardCarry>();
-    m_carry->window = window;
-    m_carry->output = found->output;
-    m_carry->lifted = drawnNow(*found);
-    m_carry->contact = m_carry->now = KWin::effects->cursorPos();
-    m_carry->edge.setSingleShot(true);
-    m_carry->edge.setInterval(EdgeRestMs);
-    connect(&m_carry->edge, &QTimer::timeout, this, [this] { carryPage(); });
-    m_input->carrying = true;
+    startCarry(window, KWin::effects->cursorPos());
     qInfo() << "Kadunce" << Revision << "Board on" << found->output << "carries" << applicationIdentity(window)
             << "by its title bar onto its place map" << (touched ? "by touch" : "by the pointer");
     repaint(Repaint::Tick);
     return true;
+}
+
+void BoardStage::startCarry(KWin::EffectWindow *window, QPointF at)
+{
+    const auto found = m_drawn.constFind(window);
+    m_carry = std::make_unique<BoardCarry>();
+    m_carry->window = window;
+    m_carry->output = found->output;
+    m_carry->lifted = drawnNow(*found);
+    m_carry->contact = m_carry->now = at;
+    m_carry->edge.setSingleShot(true);
+    m_carry->edge.setInterval(EdgeRestMs);
+    connect(&m_carry->edge, &QTimer::timeout, this, [this] { carryPage(); });
+    m_input->carrying = true;
 }
 
 bool BoardStage::carries(const KWin::EffectWindow *window) const
@@ -85,7 +91,7 @@ void BoardStage::carryMove(QPointF at)
         return;
     }
     // The first contact of a touch carry is where the hand is.
-    if (m_carry->contact == m_carry->now && m_carry->now != at && !KWin::effects->cursorPos().isNull()
+    if (!m_carry->fromSpread && m_carry->contact == m_carry->now && m_carry->now != at && !KWin::effects->cursorPos().isNull()
         && QLineF(m_carry->now, at).length() > 200.0)
         m_carry->contact = at;
     m_carry->now = at;
@@ -127,12 +133,20 @@ void BoardStage::carryEnd(bool commit)
     m_input->carrying = false;
     carry->edge.stop();
     if (carry->window && m_effect->m_desktopStage) {
+        // It glides from the hand to where it goes.
+        if (auto held = m_drawn.find(carry->window.data()); held != m_drawn.end()) {
+            held->to = carry->lifted.translated(carry->now - carry->contact);
+            held->clock.invalidate();
+        }
         const auto aim = m_effect->m_desktopStage->boardAim(carry->output, carry->window, carry->now, carry->aim);
         if (commit && aim.kind != DesktopStageController::BoardAim::Kind::None) {
-            if (!m_effect->m_desktopStage->boardDrop(carry->output, carry->window, aim))
+            if (!m_effect->m_desktopStage->boardDrop(carry->output, carry->window, aim)) {
+                m_effect->m_desktopStage->boardPlaceAll(carry->output, true);
                 qInfo() << "Kadunce" << Revision << "Board carry of" << applicationIdentity(carry->window)
                         << "changed nothing";
+            }
         } else {
+            m_effect->m_desktopStage->boardPlaceAll(carry->output, true);
             qInfo() << "Kadunce" << Revision << "Board puts" << applicationIdentity(carry->window) << "back where it was:"
                     << (commit ? "let go over its own place" : "Escape");
         }
@@ -143,6 +157,7 @@ void BoardStage::carryEnd(bool commit)
 void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                            const KWin::Region &deviceRegion, KWin::LogicalOutput *screen)
 {
+    drawSpread(renderTarget, viewport, deviceRegion, screen);
     if (!m_carry || !m_carry->window || !screen || screen->name() != m_carry->output || !m_effect->m_desktopStage)
         return;
     const auto partsOf = [&](const QRectF &box) {

@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #pragma once
 
+#include "BoardSpreadInput.h"
+
 #include <input.h>
 #include <input_event.h>
 
@@ -30,6 +32,10 @@ public:
     bool carrying = false;
     std::function<void(QPointF)> carryMove;
     std::function<void(bool)> carryEnd;
+    // The press was Spread's, so its lift is too.
+    bool ownPress = false;
+    // A Board display's Spread answers first.
+    BoardSpreadInput spread;
 
     BoardInput()
         : InputEventFilter(KWin::InputFilterOrder::ScreenEdge)
@@ -43,6 +49,7 @@ public:
 
     bool pointerAxis(KWin::PointerAxisEvent *event) override
     {
+        if (!carrying && spread.axis(event)) return true;
         const Qt::KeyboardModifiers held = event->modifiers & (Qt::MetaModifier | Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier);
         if (held != Qt::MetaModifier || event->orientation != Qt::Vertical) {
             m_turned = 0.0;
@@ -63,12 +70,13 @@ public:
     // press, so nothing is left held.
     bool pointerMotion(KWin::PointerMotionEvent *event) override
     {
-        if (!carrying) return false;
+        if (!carrying) return spread.motion(event->position);
         if (carryMove) carryMove(event->position);
         return true;
     }
     bool pointerButton(KWin::PointerButtonEvent *event) override
     {
+        if (!carrying && spread.button(event)) return true;
         if (!carrying && event->button == Qt::LeftButton) {
             if (event->state == KWin::PointerButtonState::Released && m_gutterButton) {
                 m_gutterButton = false;
@@ -83,11 +91,12 @@ public:
             }
         }
         if (!carrying || m_touch) return false;
-        if (event->button == Qt::LeftButton && event->state == KWin::PointerButtonState::Released) finish(true);
-        return false;
+        if (event->button == Qt::LeftButton && event->state == KWin::PointerButtonState::Released) return finish(true);
+        return ownPress;
     }
     bool touchDown(KWin::TouchDownEvent *event) override
     {
+        if (!carrying && spread.down(event->id, event->pos)) return true;
         if (carrying || m_gutterTouch >= 0 || !gutterSide || !onBoard || !onBoard(event->pos)) return false;
         const int side = gutterSide(event->pos);
         if (side == 0) return false;
@@ -104,6 +113,7 @@ public:
                 m_gutterSide = 0;
             return true;
         }
+        if (!carrying && spread.moved(event->id, event->pos)) return true;
         if (!carrying || event->id < 0) return false;
         m_touch = true;
         if (carryMove) carryMove(event->pos);
@@ -116,18 +126,29 @@ public:
             if (m_gutterSide != 0 && page) (void)page(m_gutterStart, m_gutterSide);
             return true;
         }
-        if (carrying && event->id >= 0) finish(true);
+        if (!carrying) return spread.up(event->id);
+        if (event->id >= 0) return finish(true);
         return false;
     }
     bool touchCancel() override
     {
         m_gutterTouch = -1;
+        spread.cancel();
+        if (carrying && ownPress) return finish(false);
         return false;
     }
+    bool pinchGestureBegin(KWin::PointerPinchGestureBeginEvent *) override { return spread.pinchBegin(); }
+    bool pinchGestureUpdate(KWin::PointerPinchGestureUpdateEvent *event) override { return spread.pinch(event->scale); }
+    bool pinchGestureEnd(KWin::PointerPinchGestureEndEvent *) override { return spread.pinchEnd(); }
+    bool pinchGestureCancelled(KWin::PointerPinchGestureCancelEvent *) override { return spread.pinchEnd(); }
     bool keyboardKey(KWin::KeyboardKeyEvent *event) override
     {
         if (!carrying || event->key != Qt::Key_Escape) return false;
-        if (event->state == KWin::KeyboardKeyState::Pressed) finish(false);
+        if (event->state == KWin::KeyboardKeyState::Pressed) {
+            // The button still held is let go to nobody.
+            const bool own = finish(false);
+            if (own) spread.swallow();
+        }
         return true;
     }
 
@@ -135,11 +156,15 @@ private:
     // No finger is held at -1, which is also the id of the lift Kadunce sends
     // KWin after a carry by touch (StaleTouchRelease): that one goes through.
     bool gutterHolds(qint32 id) const { return m_gutterTouch >= 0 && id == m_gutterTouch; }
-    void finish(bool commit)
+    // Returns whether the lift that ended it is the Board's own.
+    bool finish(bool commit)
     {
+        const bool own = ownPress;
+        ownPress = false;
         carrying = false;
         m_touch = false;
         if (carryEnd) carryEnd(commit);
+        return own;
     }
     bool m_touch = false;
     double m_turned = 0.0;

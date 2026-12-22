@@ -47,6 +47,8 @@ struct BoardDrawn {
     QRectF screen;
     // The frame KWin keeps it at. A parked window's lies beyond every display.
     QRectF frame;
+    // Its display shows Spread, so it is drawn whatever its tier.
+    bool spread = false;
 };
 
 // The Board's side of the effect: the per-display switch (kaduncerc [Board]),
@@ -73,6 +75,9 @@ public:
     // it was drawn to its new place; with `settleAfter` the stage is told
     // once that travel ends, so live windows are resized only then.
     void show(const QString &output, const QList<BoardDrawn> &drawn, bool settleAfter);
+    // Windows already shown are drawn at new places, gliding there or at once;
+    // their frames are left alone.
+    void place(const QList<BoardDrawn> &drawn, bool travel);
     void forget(KWin::EffectWindow *window);
     [[nodiscard]] bool holds(const KWin::EffectWindow *window) const;
     [[nodiscard]] bool parked(const KWin::EffectWindow *window) const;
@@ -93,6 +98,25 @@ public:
     // The session may be ending (SessionEndHold.h): windows closing now are
     // not given up by the person.
     [[nodiscard]] bool sessionEnding() const;
+
+    // Spread on Board displays (BoardSpreadStage.cpp). The display meant is
+    // the one the effect's calls are scoped to; nothing, where its Board is off.
+    [[nodiscard]] std::optional<bool> spreadHere() const;
+    bool toggleSpread();
+    // A gesture pulls the Board back under the fingers, then keeps it so or
+    // lets it spring back.
+    bool followSpread(double progress);
+    bool finishSpread(bool open);
+    [[nodiscard]] bool spreadOpenOn(const KWin::LogicalOutput *output) const;
+    [[nodiscard]] bool spreadOpenAnywhere() const;
+    // The stage the keys act on: a Board display's open Spread before
+    // `otherwise`, the display in use first.
+    [[nodiscard]] QString spreadKeysStage(const QString &otherwise) const;
+    // Plain keys are Spread's now: Search, Table and a grab have none of them.
+    [[nodiscard]] bool spreadTakesKeys() const;
+    // What a display's Spread tells the panels.
+    [[nodiscard]] KWin::EffectWindow *spreadSelected() const;
+    [[nodiscard]] bool spreadEmptyHere() const;
 
 public Q_SLOTS:
     Q_SCRIPTABLE bool board(const QString &output) const;
@@ -118,6 +142,7 @@ private:
         QElapsedTimer clock;
         // The frame was changed and its client has not yet drawn it.
         std::optional<QElapsedTimer> resizing;
+        bool spread = false;
     };
     [[nodiscard]] QRectF drawnNow(const Drawn &drawn) const;
     [[nodiscard]] bool travelling(const Drawn &drawn) const;
@@ -143,6 +168,27 @@ private:
     void carryMove(QPointF at);
     void carryEnd(bool commit);
     void carryPage();
+    [[nodiscard]] KWin::LogicalOutput *displayHere() const;
+    void wireSpreadInput();
+    // Tells the panels when a display's Spread opened or closed.
+    void noteSpread();
+    QSet<QString> m_spreadTold;
+    // Fingers are pulling the Board back and have not let go.
+    bool m_followsSpread = false;
+    void startCarry(KWin::EffectWindow *window, QPointF at);
+    bool answerSpreadKey(int key, Qt::KeyboardModifiers modifiers);
+    [[nodiscard]] bool spreadTakes(QPointF at) const;
+    // In Spread any part of a card lifts it onto the place map.
+    bool liftInSpread(QPointF at);
+    void drawSpread(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                    const KWin::Region &deviceRegion, KWin::LogicalOutput *screen);
+    void drawName(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                  KWin::EffectWindow *window, const QRectF &box);
+    struct Name {
+        std::shared_ptr<KWin::GLTexture> texture;
+        double ratio = 1.0;
+    };
+    QHash<const KWin::EffectWindow *, Name> m_names;
     std::unique_ptr<BoardCarry> m_carry;
 };
 }

@@ -79,6 +79,7 @@ CardStageController *Effect::stageKeepingStackOf(const KWin::EffectWindow *windo
 bool Effect::anySpreadShown() const
 {
     if (!m_scopedSession) return false;
+    if (m_board && m_board->spreadOpenAnywhere()) return true;
     for (const auto &display : m_scopedSession->displays)
         if (display.second->cards->isActive()
             && display.second->cards->presentation() == CardPresentation::Spread) return true;
@@ -94,6 +95,7 @@ bool Effect::floatsAsideForSpread(const KWin::EffectWindow *window) const
     // Shuffle's own surfaces float by choice and keep to their own rules.
     if (!m_currentSession || !floatsAtItsOwnSize(window) || window->isMinimized()
         || applicationIdentity(window).startsWith(QStringLiteral("co.goodinput.Shuffle."), Qt::CaseInsensitive)) return false;
+    if (m_board && m_board->spreadOpenOn(window->screen())) return true;
     const QString key = stageKeyFor(window->screen());
     for (const auto &display : m_currentSession->displays)
         if (display.first == key && display.second->cards->isActive()

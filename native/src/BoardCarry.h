@@ -24,5 +24,7 @@ struct BoardCarry {
     // Held near the display's left or right edge, the view pages that way.
     QTimer edge;
     int edgeDirection = 0;
+    // Lifted in Spread, by any part of its card.
+    bool fromSpread = false;
 };
 }

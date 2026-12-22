@@ -103,6 +103,7 @@ BoardStage::BoardStage(Effect *effect)
     m_input->gutterSide = [this](QPointF at) {
         return m_effect->m_desktopStage ? m_effect->m_desktopStage->boardGutterSide(at) : 0;
     };
+    wireSpreadInput();
     m_input->carryMove = [this](QPointF at) { carryMove(at); };
     m_input->carryEnd = [this](bool commit) { carryEnd(commit); };
     // A window brought into use (a click in a list, Alt+Tab, Search) is
@@ -197,6 +198,7 @@ QString BoardStage::setBoard(const QString &outputName, bool on)
 
 bool BoardStage::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat)
 {
+    if (answerSpreadKey(key, modifiers)) return true;
     // Meta+Shift+Left and Right: the window in use trades places with its
     // neighbour on that side. Up and Down stay the fill keys.
     const Qt::KeyboardModifiers swapKeys = Qt::MetaModifier | Qt::ShiftModifier;
@@ -250,7 +252,7 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
         auto found = m_drawn.find(window);
         QRectF from;
         if (found != m_drawn.end()) {
-            from = found->tier == Board::Tier::Parked ? next.screen : drawnNow(*found);
+            from = drawnNow(*found);
         } else {
             from = QRectF(window->frameGeometry());
             if (!onAnyDisplay(from)) from = next.screen;
@@ -261,6 +263,7 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
         entry.tier = next.tier;
         entry.from = from;
         entry.to = next.screen;
+        entry.spread = next.spread;
         if (next.frame != entry.frame) {
             if (next.frame.size() != QRectF(window->frameGeometry()).size()) {
                 QElapsedTimer since;
@@ -285,6 +288,22 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
         timer->start(travelDuration() + 16);
     }
     m_frames.start();
+    noteSpread();
+    repaint(Repaint::Show);
+}
+
+void BoardStage::place(const QList<BoardDrawn> &drawn, bool travel)
+{
+    for (const BoardDrawn &next : drawn) {
+        auto found = m_drawn.find(next.window.data());
+        if (found == m_drawn.end()) continue;
+        found->from = travel ? drawnNow(*found) : next.screen;
+        found->to = next.screen;
+        found->spread = next.spread;
+        if (travel) found->clock.start();
+    }
+    if (travel) m_frames.start();
+    noteSpread();
     repaint(Repaint::Show);
 }
 
@@ -300,6 +319,7 @@ void BoardStage::watch(KWin::EffectWindow *window)
         m_watched.remove(window);
         m_drawn.remove(window);
         m_icons.remove(window);
+        m_names.remove(window);
     });
 }
 
@@ -336,6 +356,7 @@ void BoardStage::forget(KWin::EffectWindow *window)
 {
     m_drawn.remove(window);
     m_icons.remove(window);
+    m_names.remove(window);
     repaint(Repaint::Forget);
 }
 
@@ -380,7 +401,7 @@ bool BoardStage::transforms(const KWin::EffectWindow *window) const
 {
     const auto found = m_drawn.constFind(window);
     if (found == m_drawn.cend()) return false;
-    return carries(window) || found->tier != Board::Tier::Live || travelling(*found) || !standsAt(QRectF(window->frameGeometry()), found->to);
+    return carries(window) || found->spread || found->tier != Board::Tier::Live || travelling(*found) || !standsAt(QRectF(window->frameGeometry()), found->to);
 }
 
 std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarget,
@@ -390,14 +411,15 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     const auto found = m_drawn.constFind(window);
     if (found == m_drawn.cend() || !window->window()) return std::nullopt;
     // A Board window is drawn on its own display only.
-    if (m_effect->m_paintingOutput && m_effect->m_paintingOutput->name() != found->output) return true;
+    // In hand it is drawn wherever the hand is.
+    if (m_effect->m_paintingOutput && m_effect->m_paintingOutput->name() != found->output && !carries(window)) return true;
     // The window in hand follows it, a little faint, so the map shows
     // through, even once the view has paged its place away.
     const bool carried = carries(window);
     QRectF box = carried ? m_carry->lifted.translated(m_carry->now - m_carry->contact) : drawnNow(*found);
     if (carried) data.multiplyOpacity(0.8);
-    if (!carried && found->tier == Board::Tier::Parked && !travelling(*found)) return true;
-    if (!carried && found->tier == Board::Tier::Icon && !travelling(*found)) {
+    if (!carried && !found->spread && found->tier == Board::Tier::Parked && !travelling(*found)) return true;
+    if (!carried && !found->spread && found->tier == Board::Tier::Icon && !travelling(*found)) {
         drawIcon(renderTarget, viewport, window, box);
         return true;
     }
@@ -471,6 +493,7 @@ QString BoardStage::boardState() const
             {QStringLiteral("output"), drawn.output},
             {QStringLiteral("screenOutput"), drawn.window->screen() ? drawn.window->screen()->name() : QString()},
             {QStringLiteral("tier"), QString::fromLatin1(tierName(drawn.tier))},
+            {QStringLiteral("spread"), drawn.spread},
             {QStringLiteral("drawn"), QJsonArray{now.x(), now.y(), now.width(), now.height()}},
             {QStringLiteral("frame"), QJsonArray{frame.x(), frame.y(), frame.width(), frame.height()}},
             {QStringLiteral("active"), KWin::effects->activeWindow() == drawn.window}});

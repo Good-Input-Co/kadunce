@@ -673,6 +673,7 @@ QString Effect::keyStageKey() const
         if (m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread
             && (open.isEmpty() || m_scopedKey == m_inUseKey)) open = m_scopedKey;
     });
+    if (m_board) open = m_board->spreadKeysStage(open);
     if (!open.isEmpty()) return open;
     KWin::EffectWindow *focused = KWin::effects->activeWindow();
     if (focused && isCardDisplay(focused->screen())) return stageKeyOf(focused);
@@ -726,7 +727,7 @@ bool Effect::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat, co
     if (m_searchTyping && m_searchTyping->present() && !repeat && !m_table.isOpen()) {
         if (isSearchSurface(focused)) m_searchTyping->settle();
         const bool begun = m_searchTyping->carrying();
-        if ((context.spreadShown || begun) && keyStartsSearch(text, modifiers, begun)) {
+        if ((context.spreadShown || begun || (m_board && m_board->spreadTakesKeys())) && keyStartsSearch(text, modifiers, begun)) {
             noteDisplayInUse(screenNamed(m_scopedKey));
             m_searchTyping->type(text);
             return true;

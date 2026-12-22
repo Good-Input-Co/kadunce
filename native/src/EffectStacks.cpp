@@ -927,6 +927,8 @@ void Effect::toggle()
 void Effect::toggleOwnedPresentation(bool growToActive)
 {
     m_letGo = false;
+    // A Board display's Spread is its Board pulled back (BoardSpreadStage.cpp).
+    if (m_board && m_board->toggleSpread()) return;
     if (m_cardStage->launcherGuestActive()) {
         dismissLauncherGuestFromInput();
     }

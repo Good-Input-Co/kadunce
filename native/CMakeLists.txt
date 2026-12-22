@@ -78,6 +78,8 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/DesktopStageBoard.cpp
         src/BoardStage.cpp
         src/BoardCarry.cpp
+        src/BoardSpreadStage.cpp
+        src/DesktopStageBoardSpread.cpp
         src/BoardStage.h
         src/WorkspaceInputRouter.cpp
         src/WorkspaceInputRouter.h
@@ -410,6 +412,10 @@ if(BUILD_TESTING)
     target_include_directories(kadunce-board-view-test PRIVATE src)
     target_link_libraries(kadunce-board-view-test PRIVATE Qt6::Core)
     add_test(NAME board-view COMMAND kadunce-board-view-test)
+    add_executable(kadunce-board-spread-test tests/BoardSpreadTest.cpp)
+    target_include_directories(kadunce-board-spread-test PRIVATE src)
+    target_link_libraries(kadunce-board-spread-test PRIVATE Qt6::Core)
+    add_test(NAME board-spread COMMAND kadunce-board-spread-test)
     add_executable(kadunce-stack-scrub-test tests/StackScrubTest.cpp)
     target_include_directories(kadunce-stack-scrub-test PRIVATE src)
     add_test(NAME stack-scrub COMMAND kadunce-stack-scrub-test)

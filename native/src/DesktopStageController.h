@@ -7,6 +7,7 @@
 
 #include "BentoLayout.h"
 #include "BoardCamera.h"
+#include "BoardSpread.h"
 #include "BoardView.h"
 #include "BentoSidePlacement.h"
 #include "LoneCardPlace.h"
@@ -795,6 +796,22 @@ public:
     // neighbour on that side. False when the window in use is on no Board.
     bool boardSwapActive(Board::Side side);
     [[nodiscard]] bool boardHoldsActive() const;
+    // A Board display's Spread is its Board pulled back (BoardSpread.h,
+    // DesktopStageBoardSpread.cpp). `pulled` is how far: a gesture opens it
+    // part way, and only a whole one stays.
+    [[nodiscard]] const Board::Spread *boardSpread(const QString &key) const;
+    bool boardOpenSpread(const QString &key, double pulled = 1.0);
+    // Closes onto `chosen`, brought on screen and into use, or back to the
+    // screenful the display showed before.
+    bool boardCloseSpread(const QString &key, KWin::EffectWindow *chosen = nullptr);
+    bool boardSlideSpread(const QString &key, double distance, bool travel = false);
+    bool boardZoomSpread(const QString &key, double factor, QPointF about, bool travel = false);
+    bool boardStepSpread(const QString &key, Board::Side side);
+    [[nodiscard]] KWin::EffectWindow *boardSpreadWindowAt(const QString &key, QPointF at) const;
+    [[nodiscard]] KWin::EffectWindow *boardSpreadSelected(const QString &key) const;
+    [[nodiscard]] bool boardEmpty(const QString &key) const;
+    // Draws every window where its place is now, gliding there or at once.
+    void boardPlaceAll(const QString &key, bool travel);
 
 private:
     struct BoardOnDisplay {
@@ -802,6 +819,23 @@ private:
         // The screenful of the Board its display shows (BoardView.h).
         Board::View view;
         QHash<Board::WindowId, QPointer<KWin::EffectWindow>> windows;
+        // Pulled back, while its display shows Spread, and how far.
+        std::optional<Board::Spread> spread;
+        double pulled = 1.0;
+        // The window in use as Spread opened: focus handed back to it, by
+        // Search closing, picks nothing. Nor does focus moving on by itself
+        // as a window closes.
+        QPointer<KWin::EffectWindow> inUse;
+        QElapsedTimer lost;
+        // Where a rectangle on the Board is on its display.
+        [[nodiscard]] QRectF onScreen(const QRectF &onBoard) const
+        {
+            const QRectF from = view.toScreen(onBoard);
+            if (!spread) return from;
+            const QRectF to = spread->toScreen(layout, onBoard);
+            return QRectF(from.topLeft() + (to.topLeft() - from.topLeft()) * pulled,
+                          from.size() + (to.size() - from.size()) * pulled);
+        }
         // Since a window last arrived; places a restored Board kept are let
         // go once none has reclaimed one for a while.
         QElapsedTimer opened;

@@ -1,0 +1,149 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "BoardSpread.h"
+
+#include <cstdlib>
+#include <iostream>
+
+namespace
+{
+using namespace Kadunce::Board;
+
+void require(bool condition, const char *message)
+{
+    if (!condition) {
+        std::cerr << message << '\n';
+        std::exit(EXIT_FAILURE);
+    }
+}
+
+bool near(double a, double b)
+{
+    return std::abs(a - b) < 0.01;
+}
+
+// A 3840 x 2560 monitor's work area at 175 %, in logical pixels.
+const QRectF Monitor(1280, 24, 2174, 1367);
+
+Layout boardOf(int windows)
+{
+    Layout board(Monitor);
+    board.setUseful(Layout::UsefulSize);
+    for (int i = 1; i <= windows; ++i)
+        (void)board.add(Arrival{WindowId(i), QSizeF(300, 200), QString(), QString()}, WindowId(i - 1));
+    return board;
+}
+
+double leftmost(const Layout &board, const Spread &spread)
+{
+    double left = 1e9;
+    for (const Slot &slot : board.placed()) left = std::min(left, spread.toScreen(board, slot.rect).left());
+    return left;
+}
+double rightmost(const Layout &board, const Spread &spread)
+{
+    double right = -1e9;
+    for (const Slot &slot : board.placed()) right = std::max(right, spread.toScreen(board, slot.rect).right());
+    return right;
+}
+}
+
+int main()
+{
+    // A short Board opens whole, centred, and never larger than Widest.
+    {
+        const Layout board = boardOf(2);
+        View view;
+        Spread spread;
+        spread.open(board, view);
+        require(near(spread.scale(), Spread::Widest), "a screenful is drawn at the widest");
+        require(near(leftmost(board, spread) - Monitor.left(), Monitor.right() - rightmost(board, spread)), "centred");
+        require(!spread.slide(board, 300), "a Board shown whole does not slide");
+        require(!spread.showsNames(), "a readable Board shows its windows");
+    }
+    // A Board of two screenfuls still opens whole.
+    {
+        const Layout board = boardOf(4);
+        Spread spread;
+        spread.open(board, View());
+        require(spread.scale() >= Spread::Readable, "two screenfuls are readable");
+        require(leftmost(board, spread) >= Monitor.left() && rightmost(board, spread) <= Monitor.right(), "both ends show");
+    }
+    // A long Board opens near where the display stood, not shrunk to fit.
+    {
+        const Layout board = boardOf(12);
+        View view;
+        view.setOffset(board, 5000);
+        const double looking = view.shown(board).center().x();
+        Spread spread;
+        spread.open(board, view);
+        require(near(spread.scale(), Spread::Near), "a long Board opens near");
+        require(near(spread.toScreen(board, QRectF(looking, 100, 0, 0)).x(), Monitor.center().x()), "around the view");
+        // It slides to its ends and no further.
+        require(spread.slide(board, 1e6), "slides to the start");
+        require(leftmost(board, spread) > Monitor.left() && leftmost(board, spread) < Monitor.left() + 120, "stops at the start");
+        require(!spread.slide(board, 50), "goes no further");
+        require(spread.slide(board, -1e6), "slides to the end");
+        require(rightmost(board, spread) < Monitor.right() && rightmost(board, spread) > Monitor.right() - 120, "stops at the end");
+    }
+    // Zooming keeps what is under the pointer there, and has a floor.
+    {
+        const Layout board = boardOf(30);
+        View view;
+        view.setOffset(board, 9000);
+        Spread spread;
+        spread.open(board, view);
+        const QPointF at(Monitor.left() + 700, Monitor.top() + 500);
+        const QPointF held = spread.toBoard(board, at);
+        require(spread.zoom(board, 0.8, at), "zooms out");
+        const QPointF after = spread.toBoard(board, at);
+        require(near(held.x(), after.x()), "the Board stays under the pointer");
+        for (int i = 0; i < 40; ++i) (void)spread.zoom(board, 0.8, at);
+        require(near(spread.scale(), Spread::Farthest), "never smaller than its floor");
+        require(spread.showsNames(), "small cards show their names");
+        require(spread.slide(board, 200) || spread.slide(board, -200), "a Board past its floor slides");
+        for (int i = 0; i < 40; ++i) (void)spread.zoom(board, 1.25, at);
+        require(near(spread.scale(), Spread::Closest), "nor larger than its ceiling");
+    }
+    // A Board that fits farther out than the floor shows whole.
+    {
+        const Layout board = boardOf(8);
+        Spread spread;
+        spread.open(board, View());
+        for (int i = 0; i < 40; ++i) (void)spread.zoom(board, 0.8, Monitor.center());
+        require(leftmost(board, spread) >= Monitor.left() && rightmost(board, spread) <= Monitor.right(), "zoomed out, whole");
+    }
+    // The keys walk the windows and bring each into view.
+    {
+        const Layout board = boardOf(12);
+        Spread spread;
+        spread.open(board, View());
+        spread.selected = 1;
+        for (int i = 0; i < 11; ++i) {
+            require(spread.step(board, Side::Right), "a window to the right");
+            const QRectF drawn = spread.toScreen(board, board.rectOf(board.placeOf(spread.selected)));
+            require(drawn.left() >= Monitor.left() && drawn.right() <= Monitor.right(), "it is on screen");
+        }
+        require(!spread.step(board, Side::Right), "the last has no neighbour");
+        require(spread.byKeys, "the keys were used");
+    }
+    // What is under a point, and nothing beside the Board.
+    {
+        const Layout board = boardOf(2);
+        Spread spread;
+        spread.open(board, View());
+        for (const Slot &slot : board.placed())
+            require(spread.at(board, spread.toScreen(board, slot.rect).center()) == slot.window, "the window drawn there");
+        require(spread.at(board, Monitor.topLeft() + QPointF(5, 5)) == NoWindow, "nothing beside the Board");
+    }
+    // An empty Board opens, holds nothing and answers every ask.
+    {
+        const Layout board(Monitor);
+        Spread spread;
+        spread.open(board, View());
+        require(spread.at(board, Monitor.center()) == NoWindow, "nothing there");
+        require(!spread.step(board, Side::Right), "nothing to step to");
+        (void)spread.zoom(board, 0.5, Monitor.center());
+        (void)spread.slide(board, 40);
+    }
+    return EXIT_SUCCESS;
+}

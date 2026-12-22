@@ -601,7 +601,7 @@ KWin::EffectWindow *Effect::keyboardOutlineWindow(KWin::LogicalOutput *screen)
     // Nothing is outlined while a window is in hand, or while Spread, Table or
     // an open room's offer stands on the display.
     if (m_carriedWindow || grabStageKey()) return nullptr;
-    if (m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread) return nullptr;
+    if ((m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread) || (m_board && m_board->spreadOpenOn(screen))) return nullptr;
     if (m_tablePresenter && m_tablePresenter->visible() && m_tablePresenterOutput == screen) return nullptr;
     if (m_roomOffer && m_roomOffer->output == screen) return nullptr;
     KWin::EffectWindow *active = KWin::effects->activeWindow();

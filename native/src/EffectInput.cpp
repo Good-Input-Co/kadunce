@@ -892,8 +892,9 @@ void Effect::followSpreadGestureOn(qreal progress, KWin::LogicalOutput *output)
     if (!gesture.key) gesture.key = output ? stageKeyFor(output) : m_scopedKey;
     SessionScope scope(this, m_currentSession, gesture.key);
     noteDisplayInUse(output);
-    if (gesture.mode == Mode::Idle) gesture.mode = beginSpreadGesture();
     gesture.progress = std::clamp(double(progress), 0.0, 1.0);
+    if (gesture.mode == Mode::Idle && m_board && m_board->followSpread(gesture.progress)) return;
+    if (gesture.mode == Mode::Idle) gesture.mode = beginSpreadGesture();
     if (gesture.mode == Mode::Follow) {
         m_cardStage->followOpenSpread(gesture.progress);
     } else if (gesture.mode == Mode::Commit && gesture.progress > 0.5) {
@@ -906,6 +907,10 @@ void Effect::finishSpreadGesture()
 {
     SessionScope scope(this, m_currentSession, m_spreadGesture.key);
     // Past halfway Spread opens; short of it the card springs back.
+    if (m_spreadGesture.mode == SpreadGesture::Mode::Idle && m_board && m_board->finishSpread(m_spreadGesture.progress > 0.5)) {
+        m_spreadGesture = {};
+        return;
+    }
     if (m_spreadGesture.mode == SpreadGesture::Mode::Follow)
         m_cardStage->finishOpenSpread(m_spreadGesture.progress > 0.5);
     m_spreadGesture = {};

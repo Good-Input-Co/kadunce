@@ -1079,7 +1079,7 @@ void Effect::giveTableCornerBack()
 void Effect::showCardLine()
 {
     if (!callerMayDrive()) return;
-    if (presentationForInput() != WorkspacePresentation::Spread && !m_cardStage->emptySpread()) {
+    if (m_board && m_board->spreadHere() ? !*m_board->spreadHere() : presentationForInput() != WorkspacePresentation::Spread && !m_cardStage->emptySpread()) {
         toggle();
     }
 }
@@ -1087,7 +1087,7 @@ void Effect::showCardLine()
 void Effect::showActive()
 {
     if (!callerMayDrive()) return;
-    if (presentationForInput() == WorkspacePresentation::Spread || m_cardStage->emptySpread()) {
+    if (m_board && m_board->spreadHere() ? *m_board->spreadHere() : presentationForInput() == WorkspacePresentation::Spread || m_cardStage->emptySpread()) {
         toggle();
     }
 }

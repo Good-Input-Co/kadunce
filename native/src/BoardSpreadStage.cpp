@@ -1,0 +1,300 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+
+// Spread on a Board display: opened and closed by what opens Spread anywhere,
+// answered by the hand and the plain keys, and drawn with the names of cards
+// too small to read. Where each window goes is the desktop stage's
+// (DesktopStageBoardSpread.cpp).
+#include "BoardCarry.h"
+#include "BoardInput.h"
+#include "BoardStage.h"
+#include "EffectInternal.h"
+
+#include <core/output.h>
+#include <effect/effecthandler.h>
+#include <input.h>
+#include <opengl/glshader.h>
+#include <opengl/glshadermanager.h>
+#include <opengl/gltexture.h>
+#include <window.h>
+
+#include <QPainter>
+
+namespace Kadunce
+{
+namespace
+{
+// A card's name under its app's icon, in logical pixels.
+constexpr QSizeF NameSize(200.0, 78.0);
+constexpr double NameIcon = 44.0;
+}
+
+KWin::LogicalOutput *BoardStage::displayHere() const
+{
+    KWin::LogicalOutput *output = m_effect->tabletOutput();
+    return isOn(output) ? output : nullptr;
+}
+
+std::optional<bool> BoardStage::spreadHere() const
+{
+    const KWin::LogicalOutput *output = displayHere();
+    if (!output) return std::nullopt;
+    return spreadOpenOn(output);
+}
+
+bool BoardStage::spreadOpenOn(const KWin::LogicalOutput *output) const
+{
+    return output && m_effect->m_desktopStage && m_effect->m_desktopStage->boardSpread(output->name());
+}
+
+bool BoardStage::spreadOpenAnywhere() const
+{
+    return std::any_of(m_onNow.cbegin(), m_onNow.cend(),
+        [this](const QString &name) { return m_effect->m_desktopStage && m_effect->m_desktopStage->boardSpread(name); });
+}
+
+QString BoardStage::spreadKeysStage(const QString &otherwise) const
+{
+    QString open = otherwise;
+    for (KWin::LogicalOutput *output : KWin::effects->screens()) {
+        if (!spreadOpenOn(output)) continue;
+        const QString key = m_effect->stageKeyFor(output);
+        if (open.isEmpty() || key == m_effect->m_inUseKey) open = key;
+    }
+    return open;
+}
+
+bool BoardStage::spreadTakesKeys() const
+{
+    return spreadHere().value_or(false) && !m_carry && !m_effect->m_table.isOpen() && !KWin::effects->hasKeyboardGrab()
+        && !Effect::isSearchSurface(KWin::effects->activeWindow());
+}
+
+KWin::EffectWindow *BoardStage::spreadSelected() const
+{
+    const KWin::LogicalOutput *output = displayHere();
+    return output && m_effect->m_desktopStage ? m_effect->m_desktopStage->boardSpreadSelected(output->name()) : nullptr;
+}
+
+bool BoardStage::spreadEmptyHere() const
+{
+    const KWin::LogicalOutput *output = displayHere();
+    return spreadOpenOn(output) && m_effect->m_desktopStage->boardEmpty(output->name());
+}
+
+void BoardStage::noteSpread()
+{
+    QSet<QString> now;
+    for (const QString &name : std::as_const(m_onNow))
+        if (m_effect->m_desktopStage && m_effect->m_desktopStage->boardSpread(name)) now.insert(name);
+    if (now == m_spreadTold) return;
+    m_spreadTold = now;
+    // The panels show and leave with Spread; told once the change is made.
+    QTimer::singleShot(0, m_effect, [effect = m_effect] { Q_EMIT effect->workspaceContextChanged(); });
+}
+
+bool BoardStage::toggleSpread()
+{
+    const auto open = spreadHere();
+    if (!open) return false;
+    const QString name = displayHere()->name();
+    auto *stage = m_effect->m_desktopStage;
+    if (!*open) {
+        if (m_carry) carryEnd(false);
+        return stage->boardOpenSpread(name) || true;
+    }
+    // Closed as it was opened, it goes back; walked by the keys, to the card
+    // they stand on.
+    (void)stage->boardCloseSpread(name, stage->boardSpread(name)->byKeys ? stage->boardSpreadSelected(name) : nullptr);
+    return true;
+}
+
+bool BoardStage::followSpread(double progress)
+{
+    const auto open = spreadHere();
+    if (!open || m_effect->m_table.isOpen()) return open.has_value();
+    if (!*open) m_followsSpread = true;
+    if (m_followsSpread) (void)m_effect->m_desktopStage->boardOpenSpread(displayHere()->name(), std::min(progress, 0.99));
+    return true;
+}
+
+bool BoardStage::finishSpread(bool open)
+{
+    if (!spreadHere()) return false;
+    if (std::exchange(m_followsSpread, false)) {
+        const QString name = displayHere()->name();
+        if (open) (void)m_effect->m_desktopStage->boardOpenSpread(name);
+        else (void)m_effect->m_desktopStage->boardCloseSpread(name);
+    }
+    return true;
+}
+
+bool BoardStage::answerSpreadKey(int key, Qt::KeyboardModifiers modifiers)
+{
+    if (!spreadTakesKeys()) return false;
+    const Qt::KeyboardModifiers held = modifiers & (Qt::MetaModifier | Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier);
+    const bool shifted = held == Qt::ShiftModifier && (key == Qt::Key_Plus || key == Qt::Key_Underscore);
+    if (held != Qt::NoModifier && !shifted) return false;
+    std::optional<Board::Side> side;
+    double factor = 0.0;
+    switch (key) {
+    case Qt::Key_Left: side = Board::Side::Left; break;
+    case Qt::Key_Right: side = Board::Side::Right; break;
+    case Qt::Key_Up: side = Board::Side::Above; break;
+    case Qt::Key_Down: side = Board::Side::Below; break;
+    case Qt::Key_Minus: case Qt::Key_Underscore: factor = 0.8; break;
+    case Qt::Key_Equal: case Qt::Key_Plus: factor = 1.25; break;
+    case Qt::Key_Escape: case Qt::Key_Return: case Qt::Key_Enter: case Qt::Key_Delete: break;
+    default: return false;
+    }
+    // The key's own handling ends first, as for every key of Kadunce's.
+    QTimer::singleShot(0, this, [this, key, side, factor, name = displayHere()->name()] {
+        auto *stage = m_effect->m_desktopStage;
+        if (!stage || !stage->boardSpread(name)) return;
+        KWin::LogicalOutput *output = KWin::effects->findScreen(name);
+        if (side) {
+            (void)stage->boardStepSpread(name, *side);
+            Q_EMIT m_effect->workspaceContextChanged();
+        } else if (factor > 0.0 && output) {
+            (void)stage->boardZoomSpread(name, factor, QRectF(output->geometry()).center(), true);
+        } else if (key == Qt::Key_Escape) {
+            (void)stage->boardCloseSpread(name);
+        } else if (key == Qt::Key_Delete) {
+            if (KWin::EffectWindow *chosen = stage->boardSpreadSelected(name)) chosen->closeWindow();
+        } else {
+            (void)stage->boardCloseSpread(name, stage->boardSpreadSelected(name));
+        }
+    });
+    return true;
+}
+
+bool BoardStage::spreadTakes(QPointF at) const
+{
+    if (m_onNow.isEmpty() || m_effect->m_table.isOpen()) return false;
+    KWin::LogicalOutput *output = KWin::effects->screenAt(at.toPoint());
+    if (!spreadOpenOn(output) || m_effect->isPanelPoint(at)) return false;
+    // What floats over Spread, such as Search or a notification, keeps its own.
+    const KWin::Window *top = KWin::input()->findToplevel(at);
+    const KWin::EffectWindow *window = top ? top->effectWindow() : nullptr;
+    return !window || window->isDesktop() || m_drawn.contains(window) || m_effect->floatsAsideForSpread(window);
+}
+
+void BoardStage::wireSpreadInput()
+{
+    BoardSpreadInput &spread = m_input->spread;
+    const auto displayAt = [](QPointF at) {
+        KWin::LogicalOutput *output = KWin::effects->screenAt(at.toPoint());
+        return output ? output->name() : QString();
+    };
+    spread.takes = [this](QPointF at) { return spreadTakes(at); };
+    spread.pointer = [] { return KWin::effects->cursorPos(); };
+    spread.slide = [this, displayAt](QPointF at, double distance) {
+        if (m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardSlideSpread(displayAt(at), distance);
+    };
+    spread.zoom = [this, displayAt](QPointF at, double factor) {
+        if (m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardZoomSpread(displayAt(at), factor, at);
+    };
+    spread.lift = [this](QPointF at) { return liftInSpread(at); };
+    // On the next turn, never inside the input filter's own callback.
+    spread.tap = [this, displayAt](QPointF at) {
+        QTimer::singleShot(0, this, [this, at, name = displayAt(at)] {
+            auto *stage = m_effect->m_desktopStage;
+            if (stage && stage->boardSpread(name)) (void)stage->boardCloseSpread(name, stage->boardSpreadWindowAt(name, at));
+        });
+    };
+}
+
+bool BoardStage::liftInSpread(QPointF at)
+{
+    const KWin::LogicalOutput *output = KWin::effects->screenAt(at.toPoint());
+    if (m_carry || !output || !m_effect->m_desktopStage) return false;
+    KWin::EffectWindow *window = m_effect->m_desktopStage->boardSpreadWindowAt(output->name(), at);
+    const auto found = m_drawn.constFind(window);
+    if (!window || !window->window() || found == m_drawn.cend()) return false;
+    KWin::workspace()->raiseWindow(window->window());
+    startCarry(window, at);
+    m_carry->fromSpread = true;
+    m_input->ownPress = true;
+    qInfo() << "Kadunce" << Revision << "Board on" << found->output << "lifts" << applicationIdentity(window)
+            << "in Spread onto its place map";
+    return true;
+}
+
+void BoardStage::drawSpread(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                            const KWin::Region &deviceRegion, KWin::LogicalOutput *screen)
+{
+    if (!spreadOpenOn(screen)) return;
+    const Board::Spread &spread = *m_effect->m_desktopStage->boardSpread(screen->name());
+    const auto partsOf = [&](const QRectF &box) {
+        QList<QRectF> parts;
+        for (const auto &dirty : deviceRegion.rects()) {
+            const QRectF part = QRectF(viewport.mapFromDeviceCoordinates(KWin::RectF(dirty))).intersected(box);
+            if (!part.isEmpty()) parts.append(part);
+        }
+        return parts;
+    };
+    if (spread.showsNames()) {
+        for (const Drawn &drawn : std::as_const(m_drawn)) {
+            if (!drawn.window || !drawn.spread || drawn.output != screen->name() || carries(drawn.window)) continue;
+            const QRectF box = drawnNow(drawn);
+            if (!box.intersects(QRectF(screen->geometry()))) continue;
+            m_effect->fillDestinationParts(renderTarget, viewport, partsOf(box), box, 0.62f, 0.f, QVector3D(0.055f, 0.055f, 0.07f));
+            drawName(renderTarget, viewport, drawn.window, box);
+        }
+    }
+    // The card the keys stand on, once they have been used.
+    if (!spread.byKeys || m_carry) return;
+    const auto found = m_drawn.constFind(m_effect->m_desktopStage->boardSpreadSelected(screen->name()));
+    if (found == m_drawn.cend()) return;
+    const QRectF box = drawnNow(*found).adjusted(-3, -3, 3, 3);
+    m_effect->fillDestinationParts(renderTarget, viewport, partsOf(box), box, 0.f, 0.95f, QVector3D(0.97f, 0.97f, 1.f));
+}
+
+void BoardStage::drawName(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                          KWin::EffectWindow *window, const QRectF &box)
+{
+    // Drawn at the display's own pixels, so the words stay sharp at any zoom.
+    const double ratio = std::max(1.0, viewport.scale());
+    Name &name = m_names[window];
+    if (!name.texture || name.ratio != ratio) {
+        QImage image((NameSize * ratio).toSize(), QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        image.setDevicePixelRatio(ratio);
+        QPainter painter(&image);
+        painter.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing | QPainter::SmoothPixmapTransform);
+        window->icon().paint(&painter, QRectF((NameSize.width() - NameIcon) / 2.0, 0, NameIcon, NameIcon).toRect());
+        QFont font;
+        font.setPixelSize(15);
+        painter.setFont(font);
+        painter.setPen(QColor(248, 248, 255, 235));
+        const QRectF line(4, NameIcon + 8.0, NameSize.width() - 8.0, 24.0);
+        painter.drawText(line, Qt::AlignCenter,
+                         QFontMetrics(font).elidedText(m_effect->applicationDisplayName(window), Qt::ElideRight, int(line.width())));
+        painter.end();
+        name.texture = std::shared_ptr<KWin::GLTexture>(KWin::GLTexture::upload(image).release());
+        if (name.texture) name.texture->setFilter(GL_LINEAR);
+        name.ratio = ratio;
+    }
+    if (!name.texture) return;
+    // A card narrower than its words shows them smaller, never cut by it.
+    const double fit = std::min({1.0, (box.width() - 8.0) / (NameSize.width() * 0.6), (box.height() - 8.0) / NameSize.height()});
+    if (fit < 0.3) return;
+    const QSizeF size = NameSize * fit;
+    const double scale = viewport.scale();
+    const QPointF at = box.center() - QPointF(size.width(), size.height()) / 2.0;
+    KWin::ShaderBinder binder(KWin::ShaderTrait::MapTexture);
+    auto *shader = KWin::ShaderManager::instance()->getBoundShader();
+    auto matrix = viewport.projectionMatrix();
+    matrix.scale(scale, scale);
+    matrix.translate(std::round(at.x() * scale) / scale, std::round(at.y() * scale) / scale);
+    shader->setUniform(KWin::GLShader::Mat4Uniform::ModelViewProjectionMatrix, matrix);
+    shader->setColorspaceUniforms(KWin::ColorDescription::sRGB, renderTarget.colorDescription(),
+                                  KWin::RenderingIntent::Perceptual);
+    const bool blended = glIsEnabled(GL_BLEND);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    name.texture->bind();
+    name.texture->render(size);
+    name.texture->unbind();
+    if (!blended) glDisable(GL_BLEND);
+}
+}
