@@ -887,7 +887,7 @@ void Effect::drawSessionEndGlass(const KWin::RenderTarget &renderTarget, const K
 
 void Effect::fillDestinationParts(const KWin::RenderTarget &renderTarget,
     const KWin::RenderViewport &viewport, const QList<QRectF> &parts, const QRectF &box,
-    float fill, float ring, std::optional<QVector3D> fillInk)
+    float fill, float ring, std::optional<QVector3D> fillInk, std::optional<float> radius)
 {
     QList<QVector2D> vertices;
     for (const auto &part : parts) {
@@ -902,7 +902,7 @@ void Effect::fillDestinationParts(const KWin::RenderTarget &renderTarget,
         matrix.scale(viewport.scale(), viewport.scale());
         m_destinationShader->setUniform(KWin::GLShader::Mat4Uniform::ModelViewProjectionMatrix, matrix);
         m_destinationShader->setUniform("destinationBox", QVector4D(box.x(), box.y(), box.width(), box.height()));
-        m_destinationShader->setUniform("outlineRadius", float(cardCornerRadius()));
+        m_destinationShader->setUniform("outlineRadius", radius.value_or(float(cardCornerRadius())));
         const QVector3D ink = fillInk.value_or(SurfaceTone::current().lineInk());
         m_destinationShader->setUniform("surfaceFill", QVector4D(ink, fill));
         m_destinationShader->setUniform("outlineOpacity", ring);

@@ -7,6 +7,7 @@
 #include "BoardCarry.h"
 #include "BoardInput.h"
 #include "BoardStage.h"
+#include "CardTuning.h"
 #include "EffectInternal.h"
 
 #include <core/output.h>
@@ -293,12 +294,18 @@ void BoardStage::drawSpread(const KWin::RenderTarget &renderTarget, const KWin::
         }
         return parts;
     };
+    // A card drawn smaller than its window has corners smaller by as much.
+    const auto cornerOf = [this](const KWin::EffectWindow *window, const QRectF &box) {
+        const double width = window->frameGeometry().width();
+        return float(cardTuning().cornerRadius * (width > 0.0 ? std::min(1.0, box.width() / width) : 1.0));
+    };
     if (spread.showsNames()) {
         for (const Drawn &drawn : std::as_const(m_drawn)) {
             if (!drawn.window || !drawn.spread || drawn.behind || drawn.output != screen->name() || carries(drawn.window)) continue;
             const QRectF box = drawnNow(drawn);
             if (!box.intersects(QRectF(screen->geometry()))) continue;
-            m_effect->fillDestinationParts(renderTarget, viewport, partsOf(box), box, 0.62f, 0.f, QVector3D(0.055f, 0.055f, 0.07f));
+            m_effect->fillDestinationParts(renderTarget, viewport, partsOf(box), box, 0.62f, 0.f, QVector3D(0.055f, 0.055f, 0.07f),
+                                           cornerOf(drawn.window, box));
             drawName(renderTarget, viewport, drawn.window, box);
         }
     }
@@ -313,15 +320,18 @@ void BoardStage::drawSpread(const KWin::RenderTarget &renderTarget, const KWin::
                 if (const double right = peekBox(other).right(); right < box.right() - 0.5) from = std::max(from, right);
         const QRectF edge(from, box.top(), box.right() - from, box.height());
         if (edge.width() < 0.5) continue;
-        m_effect->fillDestinationParts(renderTarget, viewport, partsOf(edge), box, 0.28f, 0.f, QVector3D(0.055f, 0.055f, 0.07f));
-        m_effect->fillDestinationParts(renderTarget, viewport, partsOf(edge), box, 0.f, 0.5f, QVector3D(0.97f, 0.97f, 1.f));
+        const float corner = drawn.window ? cornerOf(drawn.window, box) : 0.f;
+        m_effect->fillDestinationParts(renderTarget, viewport, partsOf(edge), box, 0.28f, 0.f, QVector3D(0.055f, 0.055f, 0.07f), corner);
+        m_effect->fillDestinationParts(renderTarget, viewport, partsOf(edge), box, 0.f, 0.5f, QVector3D(0.97f, 0.97f, 1.f), corner);
     }
     // The card the keys stand on, once they have been used.
     if (!spread.byKeys || m_carry) return;
     const auto found = m_drawn.constFind(m_effect->m_desktopStage->boardSpreadSelected(screen->name()));
     if (found == m_drawn.cend()) return;
-    const QRectF box = drawnNow(*found).adjusted(-3, -3, 3, 3);
-    m_effect->fillDestinationParts(renderTarget, viewport, partsOf(box), box, 0.f, 0.95f, QVector3D(0.97f, 0.97f, 1.f));
+    const QRectF card = drawnNow(*found), box = card.adjusted(-3, -3, 3, 3);
+    // It stands 3 px outside the card, so its corner is that much rounder.
+    const float corner = found->window ? cornerOf(found->window, card) + 3.f : 3.f;
+    m_effect->fillDestinationParts(renderTarget, viewport, partsOf(box), box, 0.f, 0.95f, QVector3D(0.97f, 0.97f, 1.f), corner);
 }
 
 void BoardStage::drawName(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
