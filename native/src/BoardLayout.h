@@ -221,7 +221,7 @@ public:
         if (halves && fits(half, arrival.minimum) && fits(half, m_nodes[target].minimum)) {
             splitBeside(target, place, axis);
         } else {
-            growAfter(columnOf(target), place, arrival.minimum);
+            growAfter(columnOf(target), place, arrival.minimum, false, false, true);
         }
         return place;
     }
@@ -691,15 +691,16 @@ private:
     // A new column right after `after`, before it, or first: half a screen wide, or what
     // the window needs, full height. Every other column keeps its width, one
     // that stood alone excepted.
-    void growAfter(NodeId after, NodeId place, QSizeF minimum, bool first = false, bool before = false)
+    void growAfter(NodeId after, NodeId place, QSizeF minimum, bool first = false, bool before = false,
+                   bool arrives = false)
     {
         const double width = std::max({m_area.width() / 2.0, m_useful.width(), minimum.width() + m_gap});
         const bool alone = m_nodes[m_root].isPlace || m_nodes[m_root].axis != Axis::Across;
         double was = bounds().width();
         // One that has the whole width only because it stood alone gives up
-        // half of it, as a window does, when both do with a half.
+        // half of it to an arrival, as a window does, when both do with one.
         const double half = m_area.width() / 2.0;
-        if (alone && !m_useful.isEmpty() && std::max(width, needOf(m_root).width()) <= half + 0.5) was = std::min(was, half);
+        if (arrives && alone && !m_useful.isEmpty() && std::max(width, needOf(m_root).width()) <= half + 0.5) was = std::min(was, half);
         if (alone) {
             Node strip;
             strip.id = m_next++;

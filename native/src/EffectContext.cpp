@@ -879,6 +879,7 @@ bool Effect::placeApplication(const QStringList &applicationIds, const QString &
         return false;
     }
     const bool placed = placeWindow(window, aim, point);
+    if (m_board) m_board->forgetAsked();
     Q_EMIT placementSettled(requestToken, windowIdentity(window), placed);
     return placed;
 }

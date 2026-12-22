@@ -63,6 +63,18 @@ ta=$(idOf 'Tab A') ma=$(idOf 'Mon A') mb=$(idOf 'Mon B')
 app=$(kad workspaceContext | jq -r --arg id "$ma" 'first(.applications[] | select(.windowId == $id)) | .appId')
 check "two places" is "$(places)" 2
 
+# 0. Beside a card too narrow to share, the map shows the column it opens:
+# every card steps aside whole, and stands as it was once nothing is carried.
+use "$ma"
+stood=$(of "$ma" .drawn)
+carry ''
+read -r x y < <(at "$ma" .05 .5)
+check "own column: a side is a place" is "$(aim "$x" "$y")" place; sleep .5
+check "own column: the card steps aside whole" jq -en --argjson was "$stood" --argjson now "$(of "$ma" .seen)" \
+    '$now[0] > $was[0] + $was[2] * .8 and ($now[2] - $was[2] | fabs) < 2'
+kad clearPlacementAim; sleep .5
+check "own column: put back" is "$(of "$ma" '.seen | map(floor)')" "$(jq -c 'map(floor)' <<<"$stood")"
+
 # 1. Not open yet, let go at a card's foot: it opens in a small place under it.
 carry ''
 read -r x y < <(at "$ma" .5 .95)
@@ -146,6 +158,14 @@ check "waiting: a place" is "$(aim "$x" "$y") $(let_go '' "$x" "$y")" "place tru
 kad placeApplication "$app" "$na" 1 1 refused >/dev/null; sleep .2
 client titledCompanion 'New D' 240 160; sleep 1.3
 check "waiting: over that card all the same" is "$(under "$(idOf 'New D')" "$ma")" true
+
+# 10. A finished screenshot stands over the Board at its own size.
+use "$ma"
+was=$(board boardState | jq -c '[.[] | {id, drawn}]')
+client terminalTextCompanion org.kde.spectacle; sleep 1.3
+check "screenshot: nothing moved, nor paged" is "$(board boardState | jq -c '[.[] | {id, drawn}]')" "$was"
+check "screenshot: over the Board" is "$(probe windowFacts | jq -r 'first(.[] | select(.caption == "Keyboard terminal probe")) | "\(.output) \(.hidden)"')" "Virtual-1 false"
+check "screenshot: at its own size" is "$(probe windowGeometry "$(idOf 'Keyboard terminal probe')" | jq -c '.width')" 560
 
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board placement: $failures checks failed" >&2; exit 1; fi

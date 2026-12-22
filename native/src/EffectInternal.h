@@ -124,6 +124,14 @@ inline QString windowIdentity(const KWin::EffectWindow *window)
         : QString();
 }
 
+inline QString applicationIdentity(const KWin::EffectWindow *window);
+
+inline bool isScreenshotTool(const QString &identity)
+{
+    return identity.compare(QStringLiteral("org.kde.spectacle"), Qt::CaseInsensitive) == 0
+        || identity.compare(QStringLiteral("spectacle"), Qt::CaseInsensitive) == 0;
+}
+
 inline QString applicationIdentity(const KWin::EffectWindow *window)
 {
     if (!window) {

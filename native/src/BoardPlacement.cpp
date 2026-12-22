@@ -140,6 +140,13 @@ void BoardStage::letGoAsked(const QStringList &applicationIds, const QString &wi
     endAsked(placed.what.running && placed.what.window);
 }
 
+void BoardStage::forgetAsked()
+{
+    const auto was = std::exchange(m_letGo, std::nullopt);
+    // Its neighbour made room for it, and takes its whole place again.
+    if (was && m_effect->m_desktopStage) m_effect->m_desktopStage->boardPlaceAll(was->output, true);
+}
+
 bool BoardStage::landAsked(KWin::EffectWindow *window, KWin::LogicalOutput *output)
 {
     // A window already open is let go now; one just started was let go before.

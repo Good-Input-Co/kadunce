@@ -77,6 +77,9 @@ public:
     // On for the display, by its name or by the lasting identity it was
     // switched on under. Never on the primary card display or a built-in panel.
     [[nodiscard]] bool isOn(const KWin::LogicalOutput *output) const;
+    // A finished screenshot stands over the Board's windows at its own size:
+    // a place of its own would move the person's work out of view.
+    [[nodiscard]] bool floatsOver(const KWin::EffectWindow *window, const QString &identity) const;
     [[nodiscard]] QString refusal(const KWin::LogicalOutput *output) const;
     // Meta+Alt+Up, Down, Left, Right and Return (deprecated: Meta+wheel pages);
     // Meta+Shift+Left and Right swap the window in use with its neighbour.
@@ -128,6 +131,14 @@ public:
     bool visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, QPointF at);
     // Where a window that just landed was let go on the map, told once.
     std::optional<DesktopStageController::BoardAim> takeLanding(const KWin::EffectWindow *window);
+    // The carry of `window` over the display is over: it lands soon or not at all.
+    void visitorLetGo(const KWin::EffectWindow *window)
+    {
+        if (m_visitor && m_visitor->window == window) m_visitor->since.start();
+    }
+    // A tab pulled out of `source` and let go stands beside it, where the
+    // place map named nowhere else.
+    bool settlePulledOut(KWin::EffectWindow *window, KWin::EffectWindow *source);
     // An application another program carries is over `at` (BoardPlacement.cpp):
     // Place where the map names one, None where it offers none, and nothing
     // where no Board answers.
@@ -138,7 +149,7 @@ public:
     void letGoAsked(const QStringList &applicationIds, const QString &windowId);
     // Refused, it goes nowhere; a launch taken keeps its place until its
     // window opens, and one no longer waited for loses it.
-    void forgetAsked() { m_letGo.reset(); }
+    void forgetAsked();
     void keepAsked() { m_placed = std::exchange(m_letGo, std::nullopt); }
     void forgetLaunch() { m_placed.reset(); }
     // Puts the window it was for in that place, from wherever it stands.
@@ -231,7 +242,7 @@ private:
         QPointer<KWin::EffectWindow> window;
         QString output;
         DesktopStageController::BoardAim aim;
-        QElapsedTimer since;
+        QElapsedTimer since; // started as it is let go: in the hand it waits
     };
     std::optional<Visitor> m_visitor;
     // What a requester carries, and where it was let go until its window is there.
@@ -250,6 +261,7 @@ private:
         bool landed = false;
     };
     std::optional<Placed> m_letGo;
+    const KWin::EffectWindow *m_landed = nullptr; // compared, never followed
     std::optional<Placed> m_placed;
     QHash<QString, QSizeF> m_needs;
     [[nodiscard]] static Asked askedFor(const QStringList &applicationIds, const QString &windowId);
@@ -388,6 +400,8 @@ private:
         bool wanted = true;
         double from = 0.0;
         QElapsedTimer since;
+        // For a column of its own, every card steps aside whole.
+        QHash<const KWin::EffectWindow *, double> steps;
         [[nodiscard]] double given() const;
     };
     QList<Room> m_rooms;

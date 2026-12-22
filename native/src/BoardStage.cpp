@@ -432,6 +432,7 @@ void BoardStage::watch(KWin::EffectWindow *window)
     });
     connect(window, &QObject::destroyed, this, [this, window] {
         m_watched.remove(window);
+        if (m_landed == window) m_landed = nullptr;
         m_drawn.remove(window);
         m_icons.remove(window);
         m_names.remove(window);
@@ -512,6 +513,7 @@ void BoardStage::tick()
 
 void BoardStage::forget(KWin::EffectWindow *window)
 {
+    if (m_landed == window) m_landed = nullptr;
     m_drawn.remove(window);
     m_icons.remove(window);
     m_names.remove(window);
@@ -727,8 +729,17 @@ QString BoardStage::rail(const QString &output) const
     return m_effect->m_desktopStage ? m_effect->m_desktopStage->boardRailState(output) : QString();
 }
 
+bool BoardStage::floatsOver(const KWin::EffectWindow *window, const QString &identity) const
+{
+    return isScreenshotTool(identity) && window->hasDecoration() && !window->keepAbove() && !window->isFullScreen()
+        && window->screen() && isOn(window->screen())
+        // Said as it opens: one already held as a card or in a place stays so.
+        && !holds(window) && m_effect->m_cardStage->liveCardIndex(window) < 0 && !m_effect->sessionHolding(window);
+}
+
 bool BoardStage::slideTo(const QString &output, double offset, bool rest)
 {
+    if (!m_effect->callerMayDrive(this)) return false;
     if (!m_onNow.contains(output)) return cardSlideTo(output, offset, rest);
     return m_effect->m_desktopStage && !m_carry
         && m_effect->m_desktopStage->boardSlideTo(output, offset, rest);
@@ -736,6 +747,7 @@ bool BoardStage::slideTo(const QString &output, double offset, bool rest)
 
 bool BoardStage::goTo(const QString &output, int column)
 {
+    if (!m_effect->callerMayDrive(this)) return false;
     if (!m_onNow.contains(output)) return cardGoToColumn(output, column);
     return m_effect->m_desktopStage && !m_carry
         && m_effect->m_desktopStage->boardGoToColumn(output, column);
@@ -743,6 +755,7 @@ bool BoardStage::goTo(const QString &output, int column)
 
 bool BoardStage::page(const QString &output, int direction)
 {
+    if (!m_effect->callerMayDrive(this)) return false;
     if (direction == 0) return false;
     if (!m_onNow.contains(output)) return cardPage(output, direction);
     if (!m_effect->m_desktopStage || m_carry) return false;

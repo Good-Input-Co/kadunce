@@ -97,10 +97,11 @@ workspace. It does not make cards of:
 - Desktop surfaces
 - Tooltips or menus
 - Temporary popups
-- Child dialogs that must follow a parent
-- Windows explicitly excluded from normal task switching
-- Windows set to appear on every workspace
-- Screenshot captures and desktop portal dialogs
+- Child dialogs that follow a parent
+- Windows excluded from task switching
+- Windows on every workspace
+- Screenshot captures, desktop portal dialogs, and on a Board a finished
+  screenshot
 - Windows that keep their own size, floating centred; Shuffle Settings at the
   tablet's card size
 

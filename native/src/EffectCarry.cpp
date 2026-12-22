@@ -529,6 +529,7 @@ void Effect::endNativeCarryPresentation()
     if (m_carriedWindow) {
         KWin::effects->setElevatedWindow(m_carriedWindow, false);
         unredirect(m_carriedWindow);
+        if (m_board) m_board->visitorLetGo(m_carriedWindow);
     }
     m_carriedWindow.clear(); m_carryDestination.reset(); m_carryPreview.reset();
     m_carryCardSize.reset(); m_carryCardPop.invalidate(); m_carryCardHeld.invalidate(); m_carryCardBar.invalidate(); m_carryCardToken.clear();

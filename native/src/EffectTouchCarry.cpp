@@ -162,7 +162,8 @@ bool Effect::carryOpenedWindow(const QString &token, uint pid, const QString &ap
         KWin::EffectWindow *window = opening.window;
         // Never the window the tab is pulled from, nor one long taken in.
         if (!window || window->isDeleted() || opening.since.elapsed() > AskBeforeMs || !window->window()
-            || window->window()->pid() != pid || window == inUse || m_desktopStage->managesWindow(window)
+            || window->window()->pid() != pid || window == inUse
+            || (m_desktopStage->managesWindow(window) && !(m_board && m_board->holds(window)))
             || m_cardStage->liveCardIndex(window) >= 0) continue;
         if (carryAskedFor(window, nullptr)) return true;
     }
@@ -225,8 +226,18 @@ bool Effect::carryAskedFor(KWin::EffectWindow *window, const std::function<void(
     if (!KWin::input() || !(KWin::input()->qtButtonStates() & Qt::LeftButton)) {
         qInfo().noquote() << "Kadunce" << Revision << "opens" << logNameOf(window) << "for" << token
                           << "as any window; the button was already up";
-        return false;
+        // On a Board it stands beside its source all the same, not at the end.
+        const QPointer<KWin::EffectWindow> source = m_carryAsk.source;
+        if (m_board && m_board->holds(window) && source) return settlePulledOut(window, source, KWin::effects->cursorPos());
+        if (!admit || !m_board || !source || !m_board->holds(source) || !m_board->isOn(window->screen())) return false;
+        admitWithoutCarry(window, admit);
+        (void)settlePulledOut(window, source, KWin::effects->cursorPos());
+        return true;
     }
+    // A Board that already gave it a place gives it the one beside its source,
+    // so the view stays where the hand is.
+    if (m_board && m_board->holds(window) && m_carryAsk.source && cardTuning().pulledOutTab == CardTuning::PulledOut::Pane)
+        (void)m_board->settlePulledOut(window, m_carryAsk.source);
     qInfo().noquote() << "Kadunce" << Revision << "carries" << logNameOf(window) << "for" << token;
     // One already taken in, as a card or a pane, is carried as its title bar
     // would be; one still opening is admitted where it is let go.
@@ -476,6 +487,9 @@ void Effect::touchCarryLifted(qint32 id)
         SessionScope scope(this, m_scopedSession, stageKeyOf(window));
         if (m_desktopStage->managesWindow(window) || m_cardStage->liveCardIndex(window) >= 0) {
             qInfo().noquote() << "Kadunce" << Revision << "carried" << logNameOf(window) << "settled where it was let go";
+            // Where its place map named none, a Board has it beside its source.
+            if (m_board && m_board->holds(window) && source && m_board->holds(source))
+                (void)settlePulledOut(window, source, lift);
             return;
         }
         qInfo().noquote() << "Kadunce" << Revision << "carried" << logNameOf(window)
@@ -520,7 +534,10 @@ bool Effect::pairCarriedWithSource(KWin::EffectWindow *window, KWin::EffectWindo
     SessionScope scope(this, m_scopedSession, stageKeyFor(display));
     const bool right = lift.x() >= QRectF(display->geometry()).center().x();
     bool paired = false;
-    if (m_desktopStage->managesWindow(source)) {
+    if (m_board && m_board->holds(source)) {
+        // Told apart from the sides below: the view has slid by now.
+        return m_board->settlePulledOut(window, source);
+    } else if (m_desktopStage->managesWindow(source)) {
         // Opened on a display showing the source's layout, the layout took it
         // as it opened (§8); else it joins as a pick does.
         paired = m_desktopStage->managesWindow(window)

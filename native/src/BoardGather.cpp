@@ -58,11 +58,24 @@ void BoardStage::gather()
                 if (here(card)) cards.append(card);
             return cards;
         };
+        // One still opening is taken in as it is ready, which is also where a
+        // tab pulled out of its window is given to the hand: gathered first,
+        // it would have a place at the Board's end, and the view would go there.
+        const auto opening = [&](KWin::EffectWindow *window) {
+            constexpr qint64 OpensWithinMs = 1000;
+            return effect.m_touchCarry.window == window
+                || std::any_of(effect.m_opening.cbegin(), effect.m_opening.cend(), [&](const auto &fresh) {
+                       return fresh.window == window && fresh.since.elapsed() < OpensWithinMs;
+                   });
+        };
         const auto looseHere = [&] {
             QList<KWin::EffectWindow *> loose;
             for (KWin::EffectWindow *window : KWin::effects->stackingOrder())
                 if (here(window) && !effect.sessionHolding(window) && effect.isCardWindow(window)
-                    && !Effect::isDependentWindow(window)) loose.append(window);
+                    && !Effect::isDependentWindow(window)) {
+                    if (opening(window)) waiting = true;
+                    else loose.append(window);
+                }
             return loose;
         };
         if (!layout && cardsHere().isEmpty() && looseHere().isEmpty()) continue;

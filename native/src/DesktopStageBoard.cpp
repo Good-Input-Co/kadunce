@@ -968,9 +968,35 @@ DesktopStageController::BoardAim DesktopStageController::boardAim(const QString 
         case PanePlace::Bottom: aim.side = Board::Side::Below;
             aim.named = QRectF(middle.left(), f.bottom() - inset - thick, middle.width(), thick); break;
         }
+        if (aim.kind == BoardAim::Kind::Beside) boardAimLands(*board, coming, aim);
         return aim;
     }
     return aim;
+}
+
+void DesktopStageController::boardAimLands(const BoardOnDisplay &board, const Board::Arrival &coming, BoardAim &aim)
+{
+    // Beside a card too narrow to share, it opens a column at its own width
+    // rather than half that card, and the view slides to show it. Pulled back
+    // in Spread the row stays as it is, and the card makes the room.
+    if (board.spread || (aim.side != Board::Side::Left && aim.side != Board::Side::Right)) return;
+    Board::Layout after = board.layout;
+    if (!after.contains(coming.window)) (void)after.add(coming);
+    if (!after.moveBeside(coming.window, aim.target, aim.side)) return;
+    const QRectF was = board.layout.rectOf(board.layout.placeOf(aim.target));
+    const QRectF now = after.rectOf(after.placeOf(aim.target));
+    const QRectF own = after.rectOf(after.placeOf(coming.window));
+    if (now.width() < was.width() - 1.0 || own.height() < after.area().height() - after.gap() - 1.0) return;
+    Board::View view = board.view;
+    (void)view.reveal(after, coming.window);
+    for (const Board::Slot &slot : after.placed()) {
+        if (slot.window == coming.window) {
+            aim.lands = view.toScreen(slot.rect);
+            continue;
+        }
+        const QRectF card = board.onScreen(board.layout.rectOf(board.layout.placeOf(slot.window)));
+        aim.steps.append({card, board.windows.value(slot.window), view.toScreen(slot.rect).left() - card.left()});
+    }
 }
 
 QList<QRectF> DesktopStageController::boardCards(const QString &key, const KWin::EffectWindow *except) const
@@ -982,6 +1008,18 @@ QList<QRectF> DesktopStageController::boardCards(const QString &key, const KWin:
     for (const Board::Slot &slot : board->layout.placed())
         if (slot.window != skip) cards.append(board->onScreen(slot.rect));
     return cards;
+}
+
+bool DesktopStageController::boardSetBeside(KWin::EffectWindow *window, KWin::EffectWindow *source, Board::Side side)
+{
+    const QString key = boardHolding(window);
+    if (key.isEmpty() || key != boardHolding(source)) return false;
+    KWin::EffectWindow *front = boardFrontOf(source);
+    BoardAim aim;
+    aim.kind = BoardAim::Kind::Beside;
+    aim.target = boardId(front ? front : source);
+    aim.side = side;
+    return boardDrop(key, window, aim);
 }
 
 bool DesktopStageController::boardDrop(const QString &key, KWin::EffectWindow *carried, const BoardAim &aim)

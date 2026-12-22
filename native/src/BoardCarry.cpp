@@ -174,14 +174,17 @@ void BoardStage::aimRooms(const QString &output, const DesktopStageController::B
         room.wanted = wanted;
         room.since.start();
     };
+    QHash<const KWin::EffectWindow *, double> steps;
+    for (const auto &step : aim.steps) if (step.window) steps.insert(step.window, step.by);
     bool known = !card;
     for (Room &room : m_rooms) {
-        const bool here = card && room.card == card && room.side == aim.side;
+        const bool here = card && room.card == card && room.side == aim.side && room.steps.isEmpty() == steps.isEmpty();
+        if (here) room.steps = steps;
         turn(room, here);
         known = known || here;
     }
     if (!known) {
-        Room room{card, aim.side, true, 0.0, {}};
+        Room room{card, aim.side, true, 0.0, {}, steps};
         room.since.start();
         m_rooms.append(room);
     }
@@ -193,9 +196,16 @@ std::optional<BoardStage::InRoom> BoardStage::inRoom(const KWin::EffectWindow *w
     InRoom left{{}, box};
     bool gives = false;
     for (const Room &room : m_rooms) {
-        const double given = room.card == window ? room.given() : 0.0;
+        const bool steps = room.steps.contains(window);
+        const double given = steps || (room.steps.isEmpty() && room.card == window) ? room.given() : 0.0;
         if (given <= 0.0) continue;
         gives = true;
+        if (steps) {
+            const double by = given * room.steps.value(window);
+            left.shift.rx() += by;
+            left.seen.translate(by, 0.0);
+            continue;
+        }
         const double wide = given * (box.width() / 2.0 + RoomSeam);
         const double high = given * (box.height() / 2.0 + RoomSeam);
         switch (room.side) {
@@ -252,7 +262,9 @@ bool BoardStage::visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, 
     if (next.aim.kind == DesktopStageController::BoardAim::Kind::Swap
         && m_effect->m_desktopStage->boardStacksOn(next.output, window, next.aim.target))
         next.aim.kind = DesktopStageController::BoardAim::Kind::Stack;
-    next.since.start();
+    if (!m_visitor || next.aim.kind != m_visitor->aim.kind || next.aim.target != m_visitor->aim.target || next.aim.side != m_visitor->aim.side)
+        qInfo() << "Kadunce" << Revision << "Board on" << next.output << "names" << kindName(next.aim.kind) << int(next.aim.side)
+                << "for" << applicationIdentity(window) << "carried there, at" << at;
     m_visitor = next;
     aimRooms(next.output, next.aim);
     return true;
@@ -272,10 +284,31 @@ std::optional<DesktopStageController::BoardAim> BoardStage::takeLanding(const KW
                 << "where it was let go:" << kindName(m_placed->aim.kind) << int(m_placed->aim.side);
         return m_placed->aim;
     }
-    if (!m_visitor || m_visitor->window != window || m_visitor->since.elapsed() > LandsWithinMs) return std::nullopt;
+    if (!m_visitor || m_visitor->window != window) return std::nullopt;
+    if (m_visitor->since.isValid() && m_visitor->since.elapsed() > LandsWithinMs) {
+        qInfo() << "Kadunce" << Revision << "Board on" << m_visitor->output << "takes" << applicationIdentity(window)
+                << "too late for the place it was let go on:" << m_visitor->since.elapsed() << "ms";
+        m_visitor.reset();
+        return std::nullopt;
+    }
     const auto aim = m_visitor->aim;
     m_visitor.reset();
+    if (aim.kind == DesktopStageController::BoardAim::Kind::None) return std::nullopt;
+    m_landed = window;
     return aim;
+}
+
+bool BoardStage::settlePulledOut(KWin::EffectWindow *window, KWin::EffectWindow *source)
+{
+    if (!m_effect->m_desktopStage || !holds(window) || !holds(source)) {
+        qInfo() << "Kadunce" << Revision << "Board does not hold both" << applicationIdentity(window) << "and the window it was pulled out of";
+        return false;
+    }
+    if (std::exchange(m_landed, nullptr) == window) return true;
+    const bool set = m_effect->m_desktopStage->boardSetBeside(window, source, Board::Side::Right);
+    qInfo() << "Kadunce" << Revision << "Board" << (set ? "sets" : "could not set") << applicationIdentity(window)
+            << "beside the window it was pulled out of";
+    return set;
 }
 
 void BoardStage::sendAway(KWin::EffectWindow *window, KWin::LogicalOutput *there)
@@ -292,13 +325,17 @@ void BoardStage::sendAway(KWin::EffectWindow *window, KWin::LogicalOutput *there
 
 void BoardStage::settleRooms(bool commit)
 {
-    // The card it goes beside travels from what was left of it.
-    for (const Room &room : std::as_const(m_rooms)) {
-        const auto drawn = commit && room.wanted && room.card ? m_drawn.find(room.card.data()) : m_drawn.end();
-        if (drawn == m_drawn.end()) continue;
-        if (const auto left = inRoom(room.card, drawnNow(*drawn))) {
-            drawn->to = left->seen;
-            drawn->clock.invalidate();
+    // Each card that made room travels from where it stood, or from what was
+    // left of it.
+    if (commit) {
+        for (Drawn &drawn : m_drawn) {
+            const bool gave = std::any_of(m_rooms.cbegin(), m_rooms.cend(), [&](const Room &room) {
+                return room.wanted && (room.card == drawn.window || room.steps.contains(drawn.window));
+            });
+            const auto left = gave ? inRoom(drawn.window, drawnNow(drawn)) : std::nullopt;
+            if (!left) continue;
+            drawn.to = left->seen;
+            drawn.clock.invalidate();
         }
     }
     if (commit) m_rooms.removeIf([](const Room &room) { return room.wanted; });
@@ -316,6 +353,8 @@ void BoardStage::carryEnd(bool commit)
     m_input->carryOver();
     carry->edge.stop();
     carry->rest.stop();
+    // Where it goes from here is the person's word, for a pulled-out tab too.
+    m_landed = carry->window;
     if (carry->window && !carry->window->isDeleted() && m_effect->m_desktopStage) {
         // It glides from the hand to where it goes.
         if (auto drawn = m_drawn.find(carry->window.data()); drawn != m_drawn.end()) {
@@ -383,7 +422,7 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
     const auto &aim = own ? m_carry->aim : m_visitor->aim;
     using Kind = DesktopStageController::BoardAim::Kind;
     for (const QRectF &card : m_effect->m_desktopStage->boardCards(screen->name(), own ? carriedAs() : m_visitor->window.data()))
-        if (aim.kind != Kind::Beside || card != aim.card) fill(card, 0.03f, 0.35f);
+        if (aim.lands.isEmpty() && (aim.kind != Kind::Beside || card != aim.card)) fill(card, 0.03f, 0.35f);
     if (aim.kind == Kind::Swap || aim.kind == Kind::Stack) {
         // Held on, the card fills from its foot until it would take the
         // window into its Stack.
@@ -405,6 +444,11 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
     case Board::Side::Right: place.setLeft(f.center().x() + RoomSeam); break;
     case Board::Side::Above: place.setBottom(f.center().y() - RoomSeam); break;
     case Board::Side::Below: place.setTop(f.center().y() + RoomSeam); break;
+    }
+    if (!aim.lands.isEmpty()) {
+        place = aim.lands.intersected(QRectF(screen->geometry()));
+        for (const auto &step : aim.steps)
+            if (const auto room = step.window ? inRoom(step.window, step.card) : std::nullopt) fill(room->seen, 0.03f, 0.35f);
     }
     fill(place, 0.17f, 0.9f);
 }

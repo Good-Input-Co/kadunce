@@ -1021,10 +1021,18 @@ public:
         QRectF card;
         QRectF named;
         std::optional<PanePlace> place;
+        // Where it opens a column of its own: the place it would stand in,
+        // and how far each card steps aside for it, as the view would show it.
+        struct Step { QRectF card; KWin::EffectWindow *window = nullptr; double by = 0.0; };
+        QRectF lands;
+        QList<Step> steps;
     };
     [[nodiscard]] BoardAim boardAim(const QString &key, KWin::EffectWindow *carried, QPointF at,
                                     const BoardAim &previous, QSizeF need = {}) const;
+    static void boardAimLands(const BoardOnDisplay &board, const Board::Arrival &coming, BoardAim &aim);
     bool boardDrop(const QString &key, KWin::EffectWindow *carried, const BoardAim &aim);
+    // Beside the window it came out of, or beside the Stack that holds it.
+    bool boardSetBeside(KWin::EffectWindow *window, KWin::EffectWindow *source, Board::Side side);
     [[nodiscard]] KWin::EffectWindow *boardWindow(const QString &key, Board::WindowId id) const;
     // On screen, every Board card of the display but `except`.
     [[nodiscard]] QList<QRectF> boardCards(const QString &key, const KWin::EffectWindow *except) const;

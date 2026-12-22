@@ -1157,6 +1157,7 @@ bool Effect::floatsAtItsOwnSize(const KWin::EffectWindow *window) const
     const QString identity = applicationIdentity(window);
     if (identity.startsWith(QStringLiteral("co.goodinput.Shuffle."), Qt::CaseInsensitive)
         && !window->hasDecoration()) return true;
+    if (m_board && m_board->floatsOver(window, identity)) return true;
     // A window that cannot be resized fills no pane and no Active card; a game a launcher starts is a card all the same (§4).
     const QSizeF least = window->window()->minSize();
     const QSizeF most = window->window()->maxSize();
@@ -1166,7 +1167,7 @@ bool Effect::floatsAtItsOwnSize(const KWin::EffectWindow *window) const
 void Effect::centreFloatingWindow(KWin::EffectWindow *window, KWin::LogicalOutput *on)
 {
     if (!floatsAtItsOwnSize(window) || window->isFullScreen() || window->isUserMove()) return;
-    KWin::LogicalOutput *output = on ? on : screenNamed(inUseKey());
+    KWin::LogicalOutput *output = on ? on : isScreenshotTool(applicationIdentity(window)) ? window->screen() : screenNamed(inUseKey());
     if (!output) output = tabletOutput();
     if (!output) output = window->screen();
     if (!output) return;
@@ -1249,10 +1250,9 @@ bool Effect::isApplicationWindow(const KWin::EffectWindow *window, bool anyDeskt
     }
     // The screenshot tool's capture floats over cards as a guest: it asks to
     // fill the screen, frameless and above the rest, and would otherwise join
-    // a layout half drawn. The window showing the result is a card
-    // (CARD-LIFECYCLE.md §4).
-    if ((identity.compare(QStringLiteral("org.kde.spectacle"), Qt::CaseInsensitive) == 0
-            || identity.compare(QStringLiteral("spectacle"), Qt::CaseInsensitive) == 0)
+    // a layout half drawn. The window showing the result is a card, except
+    // beside a Board's windows (floatsAtItsOwnSize; CARD-LIFECYCLE.md §3).
+    if (isScreenshotTool(identity)
         && (window->isFullScreen() || window->keepAbove() || !window->hasDecoration())) {
         return false;
     }

@@ -247,7 +247,7 @@ bool Effect::callerMayDrive(const QDBusContext *asked) const
         verdict = m_callerVerdicts.insert(caller, may);
     }
     if (!verdict.value()) {
-        sendErrorReply(QDBusError::AccessDenied,
+        from.sendErrorReply(QDBusError::AccessDenied,
             QStringLiteral("Only the suite's own programs may drive Kadunce"));
     }
     return verdict.value();
