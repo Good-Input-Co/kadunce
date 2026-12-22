@@ -473,7 +473,7 @@ private:
     bool nothingHoldsTheMove() const;
     // A window opened under a finger still pulling follows it (EffectTouchCarry.cpp).
     bool carryOpenedUnderFinger(KWin::EffectWindow *window, const std::function<void()> &admit, qint64 openedAt);
-    void admitWithoutCarry(KWin::EffectWindow *window, const std::function<void()> &admit); bool carryUnder(KWin::EffectWindow *window, KWin::EffectWindow *source, qint32 contact, QPointF point, const std::function<void()> &admit, std::optional<QPointF> grab = std::nullopt);
+    void endCarryFor(const KWin::EffectWindow *window, const char *what); void admitWithoutCarry(KWin::EffectWindow *window, const std::function<void()> &admit); bool carryUnder(KWin::EffectWindow *window, KWin::EffectWindow *source, qint32 contact, QPointF point, const std::function<void()> &admit, std::optional<QPointF> grab = std::nullopt);
     void touchCarryLifted(qint32 id); void pointerCarryEnded(KWin::EffectWindow *window); bool endDragOf(uint pid, const char *why);
     void watchTouchCarry();
     bool pairCarriedWithSource(KWin::EffectWindow *window, KWin::EffectWindow *source, QPointF lift); bool settlePulledOut(KWin::EffectWindow *window, KWin::EffectWindow *source, QPointF lift);

@@ -1378,7 +1378,7 @@ void Effect::handleWindowAdded(KWin::EffectWindow *window)
     // of the desktop's plays on them.
     if ((m_notesSpreadShown || m_notesHandover) && isNotesSurface(window))
         window->setData(KWin::WindowAddedGrabRole, QVariant::fromValue(static_cast<void *>(this)));
-    if (m_carriedWindow && m_carryRuntime) m_carryRuntime->cancel();
+    endCarryFor(window, "opened");
     // A window just opened, from the dock or anywhere, appears in its pane.
     appearInPlace(window);
     Q_EMIT workspaceContextChanged();
@@ -1637,7 +1637,7 @@ void Effect::handleWindowActivated(KWin::EffectWindow *window)
         return;
     }
     if (m_settlingWindow && window != m_settlingWindow) clearDropSettle();
-    if (m_carriedWindow && window != m_carriedWindow && m_carryRuntime) m_carryRuntime->cancel();
+    if (window != m_carriedWindow) endCarryFor(window, "has the focus");
     // Asked for by name (Search's open app): a pick, even of focus returning.
     const bool askedByName = window && window == m_activationAsked;
     if (askedByName) m_activationAsked.clear();

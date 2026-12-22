@@ -462,6 +462,20 @@ void Effect::pointerCarryEnded(KWin::EffectWindow *window)
     touchCarryLifted(PointerContact);
 }
 
+// Another window came while one is carried. What only passes over the screen,
+// a tooltip, a menu, a notification, the keyboard or the dock, leaves it in the hand, and so
+// does a moment with no window in use.
+void Effect::endCarryFor(const KWin::EffectWindow *window, const char *what)
+{
+    if (!m_carriedWindow || !m_carryRuntime) return;
+    if (!window || window->isPopupWindow() || window->isAppletPopup() || window->isTooltip() || window->isNotification()
+        || window->isCriticalNotification() || window->isOnScreenDisplay() || window->isInputMethod()
+        || window->isDock()) return;
+    qInfo().noquote() << "Kadunce" << Revision << "ends the carry of" << logNameOf(m_carriedWindow) << "as"
+                      << logNameOf(window) << what;
+    m_carryRuntime->cancel();
+}
+
 void Effect::admitWithoutCarry(KWin::EffectWindow *window, const std::function<void()> &admit)
 {
     m_touchCarry.passed = window;
