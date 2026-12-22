@@ -408,7 +408,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         const QPointer<KWin::EffectWindow> window = next.window;
         if (!window || window->isDeleted() || !window->window()) continue;
         const QRectF frame(window->frameGeometry());
-        if (next.fills || frame == next.frame) continue;
+        if (next.fills || (frame == next.frame && QRectF(window->window()->moveResizeGeometry()) == next.frame)) continue;
         // While the view slides, only a window coming out of its park is
         // moved; the rest are moved once it stops.
         const bool wasParked = frame.left() >= display.right() + 1000.0;
@@ -423,9 +423,15 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
             // view once the client draws the new size; it is parked again then.
             stage->ask(window, next.frame.size());
             if (valid()) client->moveResize(KWin::RectF(next.frame));
+            // It leaves now, whether or not its client draws the size.
+            if (valid()) client->move(next.frame.topLeft());
             continue;
         }
         if (!applyNativePlacement(client.data(), output.data(), KWin::RectF(next.frame), valid)) continue;
+        // KWin moves a window it has also asked for another size only once the
+        // client draws one, and one that keeps a size of its own may draw
+        // none: its place is taken now, and the size may follow.
+        client->move(next.frame.topLeft());
     }
     // Live windows stand over pictures and icons, which are larger than they look.
     if (live.size() != drawn.size())

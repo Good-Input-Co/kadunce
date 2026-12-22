@@ -193,6 +193,7 @@ private:
         QElapsedTimer clock;
         // The frame was changed and its client has not yet drawn it.
         std::optional<QElapsedTimer> resizing;
+        QSizeF before;
         // The size it was last asked for while parked.
         QSizeF asked;
         bool spread = false;
@@ -202,6 +203,7 @@ private:
     [[nodiscard]] static bool asItIs(const Drawn &drawn);
     [[nodiscard]] QRectF drawnNow(const Drawn &drawn) const;
     [[nodiscard]] bool travelling(const Drawn &drawn) const;
+    [[nodiscard]] bool inPlace(const Drawn &drawn, const QRectF &frame) const;
     void watch(KWin::EffectWindow *window);
     void frameChanged(KWin::EffectWindow *window);
     void tick();

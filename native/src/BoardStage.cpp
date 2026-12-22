@@ -256,6 +256,16 @@ bool BoardStage::travelling(const Drawn &drawn) const
     return drawn.clock.isValid() && drawn.clock.elapsed() < travelDuration() && drawn.from != drawn.to;
 }
 
+bool BoardStage::inPlace(const Drawn &drawn, const QRectF &frame) const
+{
+    if (standsAt(frame, drawn.to)) return true;
+    // One that keeps a smaller size of its own is drawn as it is, sharp and
+    // where it takes its clicks, not stretched over its place.
+    return !drawn.spread && !drawn.resizing && !travelling(drawn)
+        && standsAt(frame, QRectF(drawn.to.topLeft(), frame.size())) && frame.width() <= drawn.to.width() + 1.5
+        && frame.height() <= drawn.to.height() + 1.5;
+}
+
 void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, bool settleAfter)
 {
     for (const BoardDrawn &next : drawn) {
@@ -278,7 +288,9 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
         entry.spread = next.spread;
         entry.fills = next.fills;
         if (next.frame != entry.frame) {
-            if (next.frame.size() != QRectF(window->frameGeometry()).size()) {
+            const QSizeF now = QRectF(window->frameGeometry()).size();
+            if (next.frame.size() != entry.frame.size() && next.frame.size() != now) {
+                entry.before = now;
                 QElapsedTimer since;
                 since.start();
                 entry.resizing = since;
@@ -365,6 +377,9 @@ void BoardStage::frameChanged(KWin::EffectWindow *window)
     if (found->resizing && frame.size() == found->frame.size()) {
         qInfo().nospace() << "Kadunce " << Revision << " Board " << logNameOf(window) << " drew its new size "
                           << frame.size() << " " << found->resizing->elapsed() << " ms after it was asked";
+        found->resizing.reset();
+    } else if (found->resizing && frame.size() != found->before) {
+        // It answered with a size of its own, as a terminal keeps whole rows.
         found->resizing.reset();
     }
     // Only where it was drawn and where it stands now needs drawing again.
@@ -458,7 +473,7 @@ bool BoardStage::transforms(const KWin::EffectWindow *window) const
     const auto found = m_drawn.constFind(window);
     if (found == m_drawn.cend()) return false;
     if (!carries(window) && asItIs(*found)) return false;
-    return carries(window) || found->spread || found->tier != Board::Tier::Live || travelling(*found) || !standsAt(QRectF(window->frameGeometry()), found->to);
+    return carries(window) || found->spread || found->tier != Board::Tier::Live || travelling(*found) || !inPlace(*found, QRectF(window->frameGeometry()));
 }
 
 std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarget,
@@ -483,7 +498,7 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     }
     const QRectF frame(window->frameGeometry());
     if (frame.width() <= 0.0 || frame.height() <= 0.0) return true;
-    if (!carried && found->tier == Board::Tier::Live && standsAt(frame, box)) return std::nullopt;
+    if (!carried && found->tier == Board::Tier::Live && (standsAt(frame, box) || inPlace(*found, frame))) return std::nullopt;
     // The window's whole frame is fitted into its box. A picture keeps its
     // window's shape, centred in its place.
     double sx = box.width() / frame.width();

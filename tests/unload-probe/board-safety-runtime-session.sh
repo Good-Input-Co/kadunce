@@ -34,7 +34,7 @@ read -r mx my mw mh < <(kad workspaceContext | jq -r '.displayContext.displays[]
 echo "board: $(board setBoard Virtual-1 true)"
 "${KADUNCE_UNLOAD_PROBE_BUILD}/bin/unload-client" &
 client_pid=$!
-trap 'kill "$client_pid" 2>/dev/null || true' EXIT
+trap 'kill -CONT "$client_pid" 2>/dev/null; kill "$client_pid" 2>/dev/null || true' EXIT
 sleep 1
 cx=$((mx + mw / 2)) cy=$((my + mh / 2))
 probe pointer "$cx" "$cy"
@@ -80,7 +80,20 @@ echo "let go $x $y $(places)"
 check "a title bar let go near where it was carried from moves nothing" is "$(places)" "$was"
 
 # The rail a dock draws, and slides the Board by.
-for title in 'Wide C' 'Wide D'; do client titledCompanion "$title" 500 400; sleep .8; done
+# Every window drawn live takes its clicks where it is drawn.
+adrift() { state | jq -c '[.[] | select(.tier == "live" and ([.drawn[:2], .frame[:2]] | transpose | any((.[0] - .[1] | fabs) > 1.5)))]'; }
+for title in 'Wide C' 'Steps' 'Wide D' 'Wide E'; do
+    if [[ $title == Steps ]]; then client steppedCompanion "$title" 5a3c7a 37; else client titledCompanion "$title" 500 400; fi
+    sleep 1.2
+    check "$title arrived, every window in view stands where it is drawn" is "$(adrift)" "[]"
+done
+# One keeping a size of its own, whose client draws nothing more, moves too.
+probe activateWindowId "$(idOf Steps)" >/dev/null; sleep .8
+kill -STOP "$client_pid"
+board step back >/dev/null; sleep 1.2
+check "a window that draws nothing new still stands where it is drawn" is "$(adrift)" "[]"
+echo "arrived still $(state)"
+kill -CONT "$client_pid"; sleep .5
 rail=$(board rail Virtual-1); echo "rail $rail"
 check "the rail has a piece for each column" test "$(jq '.columns | length' <<<"$rail")" -ge 4
 check "and says the Board runs past the screen" is "$(jq '.width > .view and .offset > 0' <<<"$rail")" true
@@ -96,7 +109,12 @@ kscreen-doctor output.Virtual-1.disable >/dev/null 2>&1; sleep 2
 echo "unplugged $(probe windowFacts | jq -c 'map(select(.class == "unload-client") | {caption, output, x, y, width, height, onDisplay})') $(board boardState)"
 check "unplugged, every window is on the display left" is "$(probe windowFacts | jq '[.[] | select(.class == "unload-client")] | all(.output == "Virtual-0" and .onDisplay)')" true
 check "and none is a Board's" is "$(board boardState)" "[]"
+kill -STOP "$client_pid"
 kscreen-doctor output.Virtual-1.enable >/dev/null 2>&1; sleep 2
 check "plugged in again, its Board is on" is "$(board board Virtual-1)" true
+echo "arrived again $(state) $(probe windowFacts | jq -c 'map(select(.class == "unload-client") | {caption, output, x, y, width, height})')"
+check "and every window in view there stands where it is drawn, drawn anew or not" is "$(adrift)" "[]"
+check "none is left over the other display" is "$(state | jq 'map(select(.screenOutput != "Virtual-1" and .tier == "live" or (.tier == "parked" and .frame[0] < 8000))) | length')" 0
+kill -CONT "$client_pid"; sleep 1
 if ((failures)); then echo "FAIL: board safety: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: no window on a Board is lost: sent away last, fixed in size, filling the screen, or unplugged'

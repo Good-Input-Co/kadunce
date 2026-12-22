@@ -494,6 +494,20 @@ public Q_SLOTS:
  }
  // A window that keeps its own size, as a fixed dialog-like app does.
  void fixedCompanion(const QString &title, const QString &hex, int width, int height) { auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle(title); tint(w, QColor(QLatin1Char('#') + hex)); w->setFixedSize(width, height); w->show(); }
+ // A client that draws the nearest size of its own to the one it is given,
+ // as a terminal keeps whole rows and columns.
+ void steppedCompanion(const QString &title, const QString &hex, int step) {
+  struct Stepped : QWidget {
+   int step = 1;
+   void resizeEvent(QResizeEvent *event) override {
+    QWidget::resizeEvent(event);
+    const QSize whole(width() - width() % step, height() - height() % step);
+    if (whole != size()) QTimer::singleShot(0, this, [this, whole] { resize(whole); });
+   }
+  };
+  auto *w = new Stepped; w->step = std::max(1, step); w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle(title);
+  tint(w, QColor(QLatin1Char('#') + hex)); w->resize(500, 400); w->show();
+ }
  void ordinaryCompanion() { auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Ordinary neighbor probe"); tint(w, QColor(0xc8, 0x8a, 0x1e)); w->resize(560,420); w->show(); }
  void oversizedCompanion() { auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Oversized ownership probe"); w->setMinimumSize(1500,900); w->resize(1500,900); w->show(); }
  // A client that changes its own frame, the way a terminal does on a font or
