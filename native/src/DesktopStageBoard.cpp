@@ -357,19 +357,30 @@ QList<DesktopStageController::GrabRail> DesktopStageController::boardGrabRails(c
     const Board::Layout &layout = held && m_boardRail->preview ? *m_boardRail->preview : board->layout;
     const QRectF display = boardRect(output->geometry());
     const QList<Board::Divider> lines = layout.dividers();
+    QList<QRectF> places;
+    for (const Board::WindowId id : layout.windows()) places.append(layout.rectOf(layout.placeOf(id)));
     const auto shown = [&](const Board::Divider &line) { return line.line.translated(-board->view.offset(), 0.0); };
     for (const Board::Divider &line : lines) {
         const bool vertical = line.axis == Board::Axis::Across;
         const QRectF at = shown(line);
         const QRectF hit = (vertical ? at.adjusted(-BoardLineReach, 0, BoardLineReach, 0) : at.adjusted(0, -BoardLineReach, 0, BoardLineReach)).intersected(display);
-        const QPointF centre = vertical ? QPointF(at.x(), at.center().y())
-            : QPointF((std::max(at.left(), display.left()) + std::min(at.right(), display.right())) / 2.0, at.y());
-        if (hit.isEmpty() || !display.contains(centre)) continue;
+        if (hit.isEmpty()) continue;
         const bool holds = held && std::any_of(m_boardRail->lines.cbegin(), m_boardRail->lines.cend(),
             [&](const Board::Divider &each) { return each.nest == line.nest && each.after == line.after; });
         const double length = holds && m_boardRail->lines.size() == 1 ? 48.0 : 42.0;
         const QSizeF size = vertical ? QSizeF(4.0, length) : QSizeF(length, 4.0);
-        pills.append({key, -1, vertical, QRectF(centre - QPointF(size.width(), size.height()) / 2.0, size), hit});
+        // A mark for each two windows either side of it, midway along what
+        // they share of the line and the screen shows.
+        for (const QRectF &a : std::as_const(places)) for (const QRectF &b : std::as_const(places)) {
+            if (std::abs((vertical ? a.right() : a.bottom()) - line.at) > 1.5
+                || std::abs((vertical ? b.left() : b.top()) - line.at) > 1.5) continue;
+            const double from = std::max({vertical ? a.top() : a.left(), vertical ? b.top() : b.left(), vertical ? line.line.top() : line.line.left()});
+            const double to = std::min({vertical ? a.bottom() : a.right(), vertical ? b.bottom() : b.right(), vertical ? line.line.bottom() : line.line.right()});
+            const double left = std::max(from - board->view.offset(), display.left()), right = std::min(to - board->view.offset(), display.right());
+            const QPointF centre = vertical ? QPointF(at.x(), (from + to) / 2.0) : QPointF((left + right) / 2.0, at.y());
+            if ((vertical ? to - from : right - left) <= size.width() + size.height() || !display.contains(centre)) continue;
+            pills.append({key, -1, vertical, QRectF(centre - QPointF(size.width(), size.height()) / 2.0, size), hit});
+        }
     }
     // A single line held leaves the meeting, so the plate waits for it.
     if (held && m_boardRail->lines.size() == 1) return pills;
@@ -549,7 +560,11 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
     if (board->spread) board->spread->settle(board->layout);
     if (arrived != Board::NoWindow && board->view.reveal(board->layout, arrived))
         qInfo() << "Kadunce" << Revision << "Board on" << key << "pages to its arrival at offset" << board->view.offset();
-    if (geometryNow) saveBoard(key);
+    if (geometryNow) {
+        saveBoard(key);
+        // Panels that come or go after this lay it out again (followWorkArea).
+        session.laidArea = stageArea(output);
+    }
     const QRectF display = boardRect(output->geometry());
     // Where no side of this display is clear of the others, one that waits
     // stands on the display, under the windows in use.

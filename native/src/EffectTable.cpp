@@ -91,11 +91,11 @@ void Effect::handleDesktopChanged(KWin::VirtualDesktop *previous, KWin::VirtualD
     if (holding) scheduleCardDisplaySettle();
     // §3 for a display with no cards yet on this desktop: its windows become
     // cards, the one in use Active, as when Kadunce is switched on. The turn
-    // lets KWin finish activating a window on the desktop it switched to. A
-    // display presenting its layout starts no cards; what arrived there while
-    // it was not shown waits behind the layout instead.
+    // lets KWin finish activating a window on the desktop it switched to. A display presenting
+    // its layout starts no cards; what arrived there meanwhile waits behind the layout instead.
     QTimer::singleShot(0, this, [this, holding] {
         if (!holdDisplaysInCards(nullptr) && !holding) scheduleCardDisplaySettle();
+        if (m_keysWorkAreas.isEmpty()) m_desktopStage->followWorkArea(); // panels that came or went meanwhile
     });
     scheduleDependentSync();
     observeCardOwnership();

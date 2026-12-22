@@ -1649,6 +1649,9 @@ PaintResult Effect::paintWindow(const KWin::RenderTarget &renderTarget,
             data.setXTranslation(target.x() - frameRect.x());
             data.setYTranslation(target.y() - frameRect.y());
             logicalRegion = target;
+            // Narrower but taller, or the other way: what the kept picture does not reach is the backing's.
+            if (const QRectF seen = leaned.intersected(plan->clip); layoutMotion->keptFrame.width() < leaned.width() - 0.5 || layoutMotion->keptFrame.height() < leaned.height() - 0.5)
+                paintCardBacking(m_destinationShader.get(), renderTarget, viewport, deviceRegion & KWin::Region(viewport.mapToDeviceCoordinatesAligned(KWin::RectF(seen))), leaned, float(data.opacity()));
         } else if (fitted && frameSize.width() > 0.0 && frameSize.height() > 0.0) {
             // Otherwise the picture its client draws now, at its own size,
             // its frame's top-left corner on the box's: never stretched or
