@@ -108,9 +108,9 @@ workspace. It does not make cards of:
 A dependent dialog follows its application's card. Over that card, or its pane,
 it floats at its own size. Behind, it waits hidden with that card and the
 application wants attention; brought forward, it shows on top. In Spread a
-waiting dialog is drawn on its application's card. A carried card takes its
+waiting dialog shows on its application's card. A carried card takes its
 dialogs, each landing in the same place on it, or its middle when wider, wholly
-on the display. Switching Cards off gives every waiting dialog back. A dialog
+on the display. Switching Cards off gives waiting dialogs back. A dialog
 that names its application late, as Electron's do, follows it from then on.
 
 ## 4. What you see
@@ -155,8 +155,7 @@ Other layouts, and `[Spread] PairsAsOne=false` in
 `kaduncerc` show each pane as a card of its own. While
 Spread is open a new window becomes its selected entry.
 
-With nothing open, Spread still opens, empty, as closing the last card from it
-leaves it. It ends as any Spread does, or with a press off the panels.
+With nothing open, Spread still opens, empty. It ends as any does, or with a press off the panels.
 
 Spread has one order. Its entries are cards, Stacks and the cards of the
 layout's panes, which stand side by side in the layout's order, left to right,
