@@ -2,7 +2,7 @@
 // The marks on the card under the hand while another is carried over it, on
 // the Board and in its Spread: a bar at each side it can be set beside, and a
 // block in the middle, where it trades places or joins the Stack. They show
-// at once, faintly. The one the hand is on is lit and fills while it rests
+// at once. The one the hand is on is lit and fills while it rests
 // there, and once full the cards make way, or the Stack takes it.
 
 #include "BoardCarry.h"
@@ -119,17 +119,17 @@ void BoardStage::drawMarks(const KWin::RenderTarget &renderTarget, const KWin::R
 
     const QColor accent = QGuiApplication::palette().color(QPalette::Highlight);
     const QVector3D ink(float(accent.redF()), float(accent.greenF()), float(accent.blueF()));
-    const auto fill = [&](const QRectF &box, float surface, float ring, std::optional<float> radius) {
+    const auto fill = [&](const QRectF &box, float surface, float ring, std::optional<float> radius, std::optional<QVector3D> in = std::nullopt) {
         if (box.width() <= 0.0 || box.height() <= 0.0) return;
         QList<QRectF> parts;
         for (const auto &dirty : deviceRegion.rects()) {
             const QRectF part = QRectF(viewport.mapFromDeviceCoordinates(KWin::RectF(dirty))).intersected(box).intersected(area);
             if (!part.isEmpty()) parts.append(part);
         }
-        m_effect->fillDestinationParts(renderTarget, viewport, parts, box, surface * up, ring * up, ink, radius);
+        m_effect->fillDestinationParts(renderTarget, viewport, parts, box, surface * up, ring * up, in.value_or(ink), radius);
     };
     // Smaller on a card pulled back in Spread, never too thin to see.
-    const double thick = std::clamp(std::min(card.width(), card.height()) * 0.012, 5.0, 8.0);
+    const double thick = std::clamp(std::min(card.width(), card.height()) * 0.014, 6.0, 10.0);
     const double inset = thick * 1.75;
     const double share = PanePlaceMiddleShare;
     const double wide = card.width() * share, high = card.height() * share;
@@ -143,15 +143,21 @@ void BoardStage::drawMarks(const KWin::RenderTarget &renderTarget, const KWin::R
     for (const Mark &mark : sides) {
         const bool lit = mark.place == *named;
         if (!lit && (!mark.offered || stacked)) continue;
-        const float round = float(thick / 2.0);
-        fill(mark.box, lit ? 0.5F : 0.3F, 0.0F, round);
-        if (!lit) continue;
-        // From its middle to both its ends.
+        // Edged dark and then in the color, a bar shows on a window of any.
+        // The one aimed at stands out thicker, and fills bright from its
+        // middle to both its ends.
         const bool tall = mark.box.height() > mark.box.width();
-        const QSizeF full = mark.box.size();
+        const double more = lit ? thick * 0.3 : 0.0;
+        const QRectF bar = tall ? mark.box.adjusted(-more, 0.0, more, 0.0) : mark.box.adjusted(0.0, -more, 0.0, more);
+        const float round = float(std::min(bar.width(), bar.height()) / 2.0);
+        constexpr double Edge = 2.0;
+        fill(bar.adjusted(-Edge, -Edge, Edge, Edge), 0.55F, 0.0F, round + float(Edge), QVector3D());
+        fill(bar, 0.85F, 0.0F, round);
+        if (!lit) continue;
+        const QSizeF full = bar.size();
         QRectF done(QPointF(), QSizeF(tall ? full.width() : full.width() * waited, tall ? full.height() * waited : full.height()));
-        done.moveCenter(mark.box.center());
-        fill(done, 1.0F, 0.0F, round);
+        done.moveCenter(bar.center());
+        fill(done, 1.0F, 0.0F, round, ink * 0.35F + QVector3D(0.65F, 0.65F, 0.65F));
     }
     if (!m_marks.offers.middle && !middle) return;
     const QRectF block(centre.x() - wide / 2.0, centre.y() - high / 2.0, wide, high);
