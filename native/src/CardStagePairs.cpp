@@ -48,6 +48,12 @@ void CardStageController::partJoinedCards(const QList<int> &keep)
     }
 }
 
+void CardStageController::settleSpreadPair()
+{
+    if (pairsAsOne()) joinSpreadPair();
+    else partJoinedCards({});
+}
+
 void CardStageController::joinSpreadPair()
 {
     if (!m_bentoProjectionSession || m_presentation != CardPresentation::Spread || m_host->connectedForCardStage()

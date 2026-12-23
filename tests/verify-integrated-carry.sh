@@ -133,6 +133,7 @@ scenes=(
     board-placement-runtime tablet
     board-tab-runtime tablet
     board-top-runtime tablet
+    board-off-runtime tablet
     board-sent-runtime tablet
     board-panel-runtime tablet
     board-return-runtime tablet

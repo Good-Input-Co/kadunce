@@ -194,6 +194,7 @@ void BoardStage::reload()
     config->reparseConfiguration();
     const KConfigGroup group = config->group(BoardGroup);
     const KConfigGroup displays = config->group(BoardDisplaysGroup);
+    const bool wasOn = switchedOn();
     m_switchedOn.clear();
     for (const QString &name : group.keyList())
         if (group.readEntry(name, false)) m_switchedOn.insert(name, displays.readEntry(name, QString()));
@@ -210,6 +211,8 @@ void BoardStage::reload()
         if (on) now.insert(output->name());
     }
     const QSet<QString> was = m_onNow;
+    // A window in the hand of a Board about to go is let go of first.
+    if (m_carry && !now.contains(m_carry->output)) carryEnd(false);
     m_onNow = now;
     for (const QString &name : now - was) {
         qInfo() << "Kadunce" << Revision << "Board on for" << name;
@@ -219,6 +222,8 @@ void BoardStage::reload()
         qInfo() << "Kadunce" << Revision << "Board off for" << name;
         if (m_effect->m_currentSession) m_effect->forEachSession([&] { m_effect->m_desktopStage->boardSwitched(name, false); });
     }
+    if (wasOn != switchedOn() && m_effect->m_currentSession)
+        m_effect->forEachSession([&] { if (m_effect->m_cardStage) m_effect->m_cardStage->settleSpreadPair(); });
     if (!(now - was).isEmpty()) gatherSoon();
     if (!(was - now).isEmpty()) giveBackToCards();
     noteRails();
