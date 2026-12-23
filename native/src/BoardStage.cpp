@@ -477,6 +477,7 @@ void BoardStage::askAgain()
     for (Drawn &drawn : m_drawn) {
         KWin::EffectWindow *window = drawn.window.data();
         if (!window || window->isDeleted() || !window->window() || drawn.tier != Board::Tier::Live || drawn.spread || drawn.fills
+            || window->window()->requestedMaximizeMode() == KWin::MaximizeFull || window->window()->isRequestedFullScreen()
             || drawn.behind || window->isUserMove() || window->isUserResize() || carries(window)) continue;
         const QSizeF size = QRectF(window->frameGeometry()).size();
         if (std::abs(size.width() - drawn.frame.width()) < 1.5 && std::abs(size.height() - drawn.frame.height()) < 1.5) continue;

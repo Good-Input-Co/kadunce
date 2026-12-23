@@ -1026,7 +1026,8 @@ public:
     // beside a card on one of its sides, in a card's place (swap), or along
     // the Board's own edge. None over its own card, or off the Board.
     struct BoardAim {
-        enum class Kind { None, Beside, Swap, Edge, Stack, Alone };
+        // Whole: the display's top edge, which gives it the whole screen.
+        enum class Kind { None, Beside, Swap, Edge, Stack, Alone, Whole };
         Kind kind = Kind::None;
         Board::WindowId target = Board::NoWindow;
         Board::Side side = Board::Side::Right;
@@ -1043,6 +1044,10 @@ public:
     };
     [[nodiscard]] BoardAim boardAim(const QString &key, KWin::EffectWindow *carried, QPointF at,
                                     const BoardAim &previous, QSizeF need = {}) const;
+    // Over the Board, as its maximize button does, until another is used.
+    void boardFill(KWin::EffectWindow *window);
+    // Carried off the top edge again, one that fills the screen has its place back.
+    void boardUnfill(const QString &key, KWin::EffectWindow *window);
     static void boardAimLands(const BoardOnDisplay &board, const Board::Arrival &coming, BoardAim &aim);
     // Where every view is whole (DesktopStageBoardBooks.cpp).
     [[nodiscard]] static bool boardWholeViews();
