@@ -157,6 +157,22 @@ check "unplugged: every window is on the display left" is "$(probe windowFacts |
 kscreen-doctor output.Virtual-1.enable >/dev/null 2>&1; sleep 3
 check "plugged in again: every view as it was" is "$(views) $(widths)" "$stood"
 
+# 10. Three open, their pair's line moved, then one of the pair closed: the
+# other view never changes, and both left are whole on the screen.
+check "a pair, and one with a view to itself" is "$(views) $(widths)" "A/E,B|F [50,50,100]"
+use "$b"; read -r x y < <(at "$b" 0 .5)
+probe pointer $((x - 5)) "$y" >/dev/null; sleep .3
+probe contactButton true >/dev/null; sleep .2
+probe contactMotion $((x - mw / 20)) "$y" >/dev/null; sleep .2
+probe contactMotion $((x - mw / 10)) "$y" >/dev/null; sleep .4
+probe contactButton false >/dev/null; sleep 1
+check "the pair is uneven, the third as it was" jq -en --argjson w "$(widths)" '$w[0] < 45 and ($w[0] + $w[1] - 100 | fabs) <= 1 and $w[2] == 100'
+client closeCompanion B >/dev/null; sleep 1.2
+check "one closed: a whole view each" is "$(views) $(widths)" "A/E|F [100,100]"
+onscreen() { of "$1" "(.tier == \"live\") and .frame[0] >= $mx and .frame[0] + .frame[2] <= $((mx + mw)) and .frame[2] > $((mw * 9 / 10))"; }
+use "$a"; check "the one left of the pair is all on the screen" is "$(onscreen "$a")" true
+use "$f"; check "and so is the third" is "$(onscreen "$f")" true
+
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board books: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: the views of a Board are always whole'
