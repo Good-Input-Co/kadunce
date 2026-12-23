@@ -32,6 +32,7 @@ public:
     std::function<int(QPointF)> gutterSide;
     // A finger drawn in from there: how far it has gone, and then the side it
     // began at, how far it went and its speed, in pixels per millisecond.
+    std::function<bool()> follows;
     std::function<void(QPointF, double)> follow;
     std::function<void(int, double, double)> letTurn;
     // A window carried by its title bar onto the Board's map: the hand
@@ -156,7 +157,7 @@ public:
             m_gutterSpeed.add(double(m_gutterClock.elapsed()), event->pos.x(), event->pos.y());
             const QPointF gone = event->pos - m_gutterStart;
             if (m_gutterSide != 0 && !m_gutterDrawn && std::hypot(gone.x(), gone.y()) > 12.0) {
-                if (follow && -m_gutterSide * gone.x() > std::abs(gone.y())) m_gutterDrawn = true;
+                if (follows && follows() && -m_gutterSide * gone.x() > std::abs(gone.y())) m_gutterDrawn = true;
                 else m_gutterSide = 0;
             }
             if (m_gutterDrawn) follow(m_gutterStart, gone.x());

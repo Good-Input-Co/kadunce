@@ -257,8 +257,9 @@ void DesktopStageController::boardKeepTogether(const QList<BoardStands> &view)
 
 void DesktopStageController::boardUnplug(const QString &key)
 {
+    m_boardUnplugged.remove(key);
     const auto board = m_boards.constFind(key);
-    if (board == m_boards.cend() || !board->layout.books()) return;
+    if (!boardEverywhere() || board == m_boards.cend() || !board->layout.books()) return;
     // Its views stay together on the Board that takes its windows in.
     QList<QPointer<KWin::EffectWindow>> all;
     for (const Board::Slot &slot : board->layout.placed()) {
@@ -347,6 +348,7 @@ void DesktopStageController::boardFollow(KWin::EffectWindow *front, const QList<
 QJsonArray DesktopStageController::boardStacksSaved(const BoardOnDisplay &board, bool keeps) const
 {
     QJsonArray stacks;
+    if (!boardEverywhere()) return stacks;
     QSet<Board::WindowId> written;
     const auto write = [&stacks](const QList<BoardOnDisplay::KeptCard> &cards) {
         QJsonArray stack;

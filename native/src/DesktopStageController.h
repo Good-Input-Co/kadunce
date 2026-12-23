@@ -1102,6 +1102,7 @@ public:
     static void boardAimLands(const BoardOnDisplay &board, const Board::Arrival &coming, BoardAim &aim);
     // Where every view is whole (DesktopStageBoardBooks.cpp).
     [[nodiscard]] static bool boardWholeViews();
+    [[nodiscard]] bool boardEverywhere() const;
     [[nodiscard]] BoardAim boardAimBooks(const BoardOnDisplay &board, const Board::Arrival &coming, QPointF at,
                                          const BoardAim &previous) const;
     static bool boardAimLandsBooks(const BoardOnDisplay &board, const Board::Arrival &coming, BoardAim &aim);

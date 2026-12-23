@@ -78,9 +78,12 @@ public:
     // On for the display, by its name or by the lasting identity it was
     // switched on under. Never on the primary card display or a built-in panel.
     [[nodiscard]] bool isOn(const KWin::LogicalOutput *output) const;
-    // Whether a window opens beside what is in view there: as the display is
-    // sized, and by itself one taller than it is wide shares its height.
-    [[nodiscard]] bool opensBeside(const KWin::LogicalOutput *output) const;
+    // Every display, the built-in one too, may have a Board of whole views
+    // ([Board] AnyDisplay with WholeViews). What only that needs waits for it.
+    [[nodiscard]] bool everywhere() const;
+    // How a window opens there: as the display is sized, and with no choice
+    // made one taller than it is wide shares its height.
+    [[nodiscard]] Board::Books::Opens opensOn(const KWin::LogicalOutput *output) const;
     // Where the keys on screen begin, while they type into this window.
     [[nodiscard]] std::optional<double> keysTopFor(KWin::LogicalOutput *output, const KWin::EffectWindow *window) const;
     // Thrown out of Spread, it stays out of sight while its app closes.

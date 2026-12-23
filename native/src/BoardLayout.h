@@ -133,15 +133,15 @@ public:
         m_most = most;
         if (first) {
             m_books = Books(m_area.size(), m_gap, most);
-            m_books->setOpensBeside(m_opensBeside);
+            m_books->setOpens(m_opens);
             m_dealt = isEmpty();
         }
         if (!m_area.isEmpty()) measureBooks();
     }
-    void setOpensBeside(bool beside)
+    void setOpens(Books::Opens opens)
     {
-        m_opensBeside = beside;
-        if (m_books) m_books->setOpensBeside(beside);
+        m_opens = opens;
+        if (m_books) m_books->setOpens(opens);
     }
     [[nodiscard]] const Books *books() const { return m_books ? &*m_books : nullptr; }
     // The view a window is in, from the left.
@@ -1334,7 +1334,7 @@ private:
     int m_most = 2;
     // Whether the places there are have been dealt into views, and how wide
     // a view was where they were saved.
-    bool m_opensBeside = true;
+    Books::Opens m_opens = Books::Opens::AsFits;
     bool m_dealt = true;
     double m_savedView = 0.0;
     double m_booksGap = 0.0;

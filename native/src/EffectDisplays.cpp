@@ -1541,10 +1541,11 @@ void Effect::moveCardsToJoinedDisplay()
     int moved = 0;
     // Where both have a Board, the windows that stood on this one when it was
     // unplugged come back to it, and the other display keeps its own.
-    if (m_board && m_board->isOn(from) && m_board->isOn(to)) {
-        for (DesktopSession *session : sessions) {
+    const bool boards = m_board && m_board->isOn(from) && m_board->isOn(to);
+    for (DesktopSession *session : sessions) {
+        const auto home = session->layouts->boardTakeUnplugged(join->to);
+        if (boards) {
             SessionScope here(this, session, join->from);
-            const auto home = m_desktopStage->boardTakeUnplugged(join->to);
             QList<KWin::EffectWindow *> gone;
             for (const auto &window : home) {
                 if (!window || window->isDeleted() || gone.contains(window)) continue;
@@ -1552,7 +1553,7 @@ void Effect::moveCardsToJoinedDisplay()
                 (void)m_desktopStage->boardCallForward(window);
                 QList<KWin::EffectWindow *> with, others;
                 for (auto *member : m_desktopStage->boardBehind(window)) (home.contains(member) ? with : others).append(member);
-                if (!m_desktopStage->handoffPaneToOutput(window, to)) continue;
+                if (!m_desktopStage->handoffPaneToOutput(window, to) || m_desktopStage->boardHolding(window) == join->from) continue;
                 gone += with;
                 moved += 1 + int(with.size());
                 if (!others.isEmpty()) m_desktopStage->boardStays(window, others);
@@ -1560,8 +1561,13 @@ void Effect::moveCardsToJoinedDisplay()
                 rejoinStack(window, with);
             }
         }
+    }
+    if (boards) {
         qInfo() << "Kadunce" << Revision << "gave" << moved << "windows back to the Board on" << join->to;
-        if (moved > 0) Q_EMIT workspaceContextChanged();
+        if (moved > 0) {
+            observeCardOwnership();
+            Q_EMIT workspaceContextChanged();
+        }
         return;
     }
     for (DesktopSession *session : sessions) {

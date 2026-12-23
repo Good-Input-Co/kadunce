@@ -59,7 +59,7 @@ void BoardStage::turnEnds(int side, double by, double speed)
 bool BoardStage::riseBegins(QPointF at)
 {
     KWin::LogicalOutput *output = KWin::effects->screenAt(at.toPoint());
-    if (m_carry || !output || !m_effect->m_desktopStage) return false;
+    if (!everywhere() || m_carry || !output || !m_effect->m_desktopStage) return false;
     KWin::EffectWindow *window = m_effect->m_desktopStage->boardSpreadWindowAt(output->name(), at);
     if (!window || !m_drawn.contains(window)) return false;
     m_rises.removeIf([window](const Rise &rise) { return rise.window == window; });
@@ -136,7 +136,7 @@ double BoardStage::risenBy(const KWin::EffectWindow *window) const
 void BoardStage::coastFrom(QPointF at, double speed)
 {
     const KWin::LogicalOutput *output = KWin::effects->screenAt(at.toPoint());
-    if (!output || std::abs(speed) * 1000.0 < RowCoastRelease || travelDuration() <= 1) return;
+    if (!everywhere() || !output || std::abs(speed) * 1000.0 < RowCoastRelease || travelDuration() <= 1) return;
     m_coast = Coast{output->name(), speed * 1000.0};
     m_stirred.start();
     m_frames.start();
@@ -189,6 +189,7 @@ bool BoardStage::spreadStirs()
     }
     m_rises.removeIf([](const Rise &rise) {
         return !rise.window || rise.window->isDeleted()
+            || (rise.gone && rise.phase != Rise::Phase::Thrown)
             || (rise.phase == Rise::Phase::Returning && std::abs(rise.y) < 1.0 && std::abs(rise.speed) < 20.0);
     });
     for (const auto &window : std::as_const(asks))

@@ -115,7 +115,7 @@ void Effect::moveTableView(int workspace, int card, KWin::VirtualDesktop *destin
     const QPointer<KWin::EffectWindow> face = moved.windows.value(0);
     DesktopSession *from = source ? sessionFor(source) : nullptr;
     DesktopSession *into = destination && destination != source ? sessionFor(destination) : nullptr;
-    const bool alone = !face || !from || !into || (member >= 0 && moved.windows.size() > 1);
+    const bool alone = !m_board || !m_board->everywhere() || !face || !from || !into || (member >= 0 && moved.windows.size() > 1);
     const auto view = alone ? QList<DesktopStageController::BoardStands>() : from->layouts->boardViewOf(face);
     if (view.size() > 1) {
         into->layouts->boardKeepTogether(view);

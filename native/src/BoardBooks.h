@@ -70,9 +70,11 @@ public:
     }
 
     [[nodiscard]] int most() const { return m_most; }
-    // How a window opens: beside what is in view while there is room, or in a
-    // view of its own. Nothing already in place moves for it.
-    void setOpensBeside(bool beside) { m_opensBeside = beside; }
+    // How a window opens: beside what is in view while there is useful room,
+    // beside it down to an even share, or in a view of its own. Nothing
+    // already in place moves for it.
+    enum class Opens { AsFits, Beside, Alone };
+    void setOpens(Opens opens) { m_opens = opens; }
     [[nodiscard]] QSizeF view() const { return m_view; }
     [[nodiscard]] const QList<BookView> &views() const { return m_views; }
     [[nodiscard]] bool isAway(WindowId window) const { return m_away.contains(window); }
@@ -91,10 +93,10 @@ public:
     void setLeast(WindowId window, QSizeF least) { m_least.insert(window, least); }
     // What a book and a row need, as shares of the view. By hand a book goes
     // down to its apps' own least size; one that opens by itself is never
-    // smaller than is useful, or than an even share where that is less.
+    // smaller than is useful, or than an even share where it opens beside.
     [[nodiscard]] double needsWidth(const Book &book, bool byItself = false) const
     {
-        double need = byItself ? std::min(Useful.width(), m_view.width() / m_most) : LeastWidth;
+        double need = !byItself ? LeastWidth : m_opens == Opens::Beside ? std::min(Useful.width(), m_view.width() / m_most) : Useful.width();
         for (const Row &row : book.rows) need = std::max(need, m_least.value(row.window).width() + m_gap);
         return need / m_view.width();
     }
@@ -125,7 +127,7 @@ public:
         }
         here = std::clamp<qsizetype>(here, 0, m_views.size() - 1);
         BookList joined = m_views[here].books;
-        if (!m_opensBeside) {
+        if (m_opens == Opens::Alone) {
             // A view of its own.
         } else if (joined.size() < m_most) {
             joined.append(single(window));
@@ -449,7 +451,7 @@ public:
                 continue;
             }
             const qsizetype before = m_views.size();
-            BookList head = books.first(std::min<qsizetype>(m_opensBeside ? m_most : 1, books.size()));
+            BookList head = books.first(std::min<qsizetype>(m_opens == Opens::Alone ? 1 : m_most, books.size()));
             deal(head, m_views, true);
             qsizetype dealt = 0;
             for (qsizetype v = before; v < m_views.size(); ++v) dealt += m_views[v].books.size();
@@ -643,7 +645,7 @@ private:
     QSizeF m_view;
     double m_gap = 10.0;
     int m_most = 2;
-    bool m_opensBeside = true;
+    Opens m_opens = Opens::AsFits;
     QList<BookView> m_views;
     QHash<WindowId, QSizeF> m_least;
     QHash<WindowId, Away> m_away;

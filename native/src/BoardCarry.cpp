@@ -126,7 +126,7 @@ void BoardStage::carryAim()
     if (!m_carry || !m_effect->m_desktopStage) return;
     KWin::EffectWindow *as = carriedAs();
     // Over another display's Board, that one's places are what it can take.
-    if (KWin::LogicalOutput *there = m_carry->asked ? nullptr : KWin::effects->screenAt(m_carry->now.toPoint());
+    if (KWin::LogicalOutput *there = m_carry->asked || !everywhere() ? nullptr : KWin::effects->screenAt(m_carry->now.toPoint());
         there && there->name() != m_carry->output && isOn(there)) {
         m_carry->aim = {};
         m_carry->restsOn = Board::NoWindow;
@@ -274,7 +274,8 @@ bool BoardStage::visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, 
         aimRooms(QString(), {});
         return false;
     }
-    const bool here = m_visitor && m_visitor->window == window && m_visitor->output == output->name();
+    const bool here = m_visitor && m_visitor->window == window && m_visitor->output == output->name()
+        && !m_visitor->since.isValid();
     Visitor next{window, output->name(), {}, {}, here ? m_visitor->came : at};
     // Let go on a display it is too big for, it goes back where it was.
     if (m_effect->m_carryRuntime && !m_effect->m_desktopStage->boardCanHold(next.output, window))
@@ -398,6 +399,7 @@ void BoardStage::carryEnd(bool commit)
         KWin::LogicalOutput *there = KWin::effects->screenAt(carry->now.toPoint());
         const bool leaves = commit && there && there->name() != carry->output;
         if (leaves && !m_effect->m_desktopStage->boardCanHold(there->name(), carry->window)) {
+            m_visitor.reset();
             m_effect->m_desktopStage->boardPutBack(carry->output, carry->window, carry->offset, false);
             qInfo() << "Kadunce" << Revision << "Board puts" << applicationIdentity(carry->window) << "back where it was:"
                     << there->name() << "is too small for it";

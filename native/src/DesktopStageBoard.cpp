@@ -109,7 +109,7 @@ DesktopStageController::BoardOnDisplay &DesktopStageController::openBoard(const 
         board.kept = board.layout;
         const QJsonObject was = QJsonDocument::fromJson(text).object();
         board.kept->restore(was);
-        boardStacksRead(board, was.value(QStringLiteral("stacks")).toArray());
+        if (boardEverywhere()) boardStacksRead(board, was.value(QStringLiteral("stacks")).toArray());
         qInfo() << "Kadunce" << Revision << "Board on" << key << "remembers"
                 << board.kept->waitingPlaces().size() << "places for windows that come back";
         if (board.kept->isEmpty()) board.kept.reset();
@@ -528,7 +528,7 @@ void DesktopStageController::boardMeasure(Board::Layout &layout, KWin::LogicalOu
     // outermost too, is the one the cards have.
     const double gap = bentoPaneGap();
     layout.setGap(gap);
-    if (const BoardStage *stage = m_host->boardStage()) layout.setOpensBeside(stage->opensBeside(output));
+    if (const BoardStage *stage = m_host->boardStage()) layout.setOpens(stage->opensOn(output));
     if (layout.books()) layout.setBooks(Board::Books::measure(boardRect(output->geometry()).size(), gap));
     layout.setArea(boardRect(stageArea(output)).adjusted(-gap / 2.0, -gap / 2.0, gap / 2.0, gap / 2.0));
 }

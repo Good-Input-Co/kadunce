@@ -46,6 +46,7 @@ aim() { kad aimPlacement "$1" "$2"; }
 drop() { carry "$1"; aim "$2" "$3" >/dev/null; sleep .1; kad placeApplication "$app" "$1" "$2" "$3" "drop-$RANDOM"; sleep 1.2; }
 at() { of "$1" .drawn | jq -r --argjson x "$2" --argjson y "$3" '"\(.[0] + .[2] * $x | floor) \(.[1] + .[3] * $y | floor)"'; }
 kwriteconfig6 --file kaduncerc --group Board --key WholeViews true
+kwriteconfig6 --file kaduncerc --group Board --key AnyDisplay true
 for attempt in {1..40}; do
     if qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kadunce_unload_probe; then break; fi
     sleep .1

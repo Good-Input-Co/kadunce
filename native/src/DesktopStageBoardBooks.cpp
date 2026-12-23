@@ -17,6 +17,12 @@
 
 namespace Kadunce
 {
+bool DesktopStageController::boardEverywhere() const
+{
+    const BoardStage *stage = m_host->boardStage();
+    return stage && stage->everywhere();
+}
+
 bool DesktopStageController::boardWholeViews()
 {
     return KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(QStringLiteral("Board")).readEntry("WholeViews", false);
@@ -37,7 +43,7 @@ bool DesktopStageController::boardSendAway(BoardOnDisplay &board, const QString 
 {
     // A Stack goes whole and comes back as an arrival does.
     KWin::EffectWindow *window = board.windows.value(id);
-    if (!board.layout.books() || !board.layout.contains(id) || board.behind.contains(id) || !window || window->isDeleted()
+    if (!boardEverywhere() || !board.layout.books() || !board.layout.contains(id) || board.behind.contains(id) || !window || window->isDeleted()
         || window->isMinimized() || !window->screen() || outputKey(window->screen()) == key || !outputForKey(key)) return false;
     board.windows.remove(id);
     board.layout.putAway(id);
@@ -100,7 +106,7 @@ bool DesktopStageController::boardLand(Board::Layout &layout, Board::WindowId id
 bool DesktopStageController::boardCanHold(const QString &key, const KWin::EffectWindow *window) const
 {
     const auto board = m_boards.constFind(key);
-    return board == m_boards.cend() || !board->layout.books() || board->layout.books()->canHold(boardNeed(*board, window));
+    return !boardEverywhere() || board == m_boards.cend() || !board->layout.books() || board->layout.books()->canHold(boardNeed(*board, window));
 }
 
 DesktopStageController::BoardAim DesktopStageController::boardAimBooks(const BoardOnDisplay &board, const Board::Arrival &coming,
@@ -115,7 +121,7 @@ DesktopStageController::BoardAim DesktopStageController::boardAimBooks(const Boa
     if (!area.adjusted(-Margin, -Margin, Margin, Margin).contains(at)) return aim;
     const QPointF p(std::clamp(at.x(), area.left(), area.right()), std::clamp(at.y(), area.top(), area.bottom()));
     // An app too big for this display is not offered a place on it.
-    if (!layout.contains(coming.window) && !layout.books()->canHold(coming.minimum)) return aim;
+    if (boardEverywhere() && !layout.contains(coming.window) && !layout.books()->canHold(coming.minimum)) return aim;
     const bool spread = board.spread.has_value();
     // Whom an edge is an edge of: the outermost in view, or pulled back, of
     // the whole Board.

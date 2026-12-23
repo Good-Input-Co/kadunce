@@ -881,7 +881,7 @@ void Effect::focusToward(KeyDirection direction)
     targets.removeAll(from);
     // On a Board the neighbour is the one whose place is next, in view or
     // not: those out of view all wait at one spot off the display.
-    if (const QString board = m_desktopStage->boardHolding(from); !board.isEmpty()) {
+    if (const QString board = m_board && m_board->everywhere() ? m_desktopStage->boardHolding(from) : QString(); !board.isEmpty()) {
         const Board::Side side = direction == KeyDirection::Left ? Board::Side::Left
             : direction == KeyDirection::Right ? Board::Side::Right
             : direction == KeyDirection::Up ? Board::Side::Above : Board::Side::Below;

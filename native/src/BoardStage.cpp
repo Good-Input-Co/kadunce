@@ -119,6 +119,7 @@ BoardStage::BoardStage(Effect *effect)
         const int side = m_effect->m_desktopStage ? m_effect->m_desktopStage->boardGutterSide(at) : 0;
         return side != 0 && boardUnder(at) ? side : 0;
     };
+    m_input->follows = [this] { return everywhere(); };
     m_input->follow = [this](QPointF from, double by) { turnFollows(from, by); };
     m_input->letTurn = [this](int side, double by, double speed) { turnEnds(side, by, speed); };
     wireSpreadInput();
@@ -155,7 +156,7 @@ void BoardStage::watchKeys()
             if (m_effect->m_desktopStage) m_effect->m_desktopStage->boardSettle(name);
     });
     const auto moved = [this] {
-        if (!m_onNow.isEmpty()) m_keysRest.start();
+        if (everywhere() && !m_onNow.isEmpty()) m_keysRest.start();
     };
     const auto panel = [this, moved] {
         disconnect(m_keysFrame);
@@ -174,7 +175,7 @@ void BoardStage::watchKeys()
 
 std::optional<double> BoardStage::keysTopFor(KWin::LogicalOutput *output, const KWin::EffectWindow *window) const
 {
-    const auto top = m_effect->inputPanelTopForCardStage(output);
+    const auto top = everywhere() ? m_effect->inputPanelTopForCardStage(output) : std::nullopt;
     return top && m_effect->keyboardTypesIntoForCardStage(window) ? top : std::nullopt;
 }
 
@@ -216,12 +217,18 @@ QString BoardStage::refusal(const KWin::LogicalOutput *output) const
     return QString();
 }
 
-bool BoardStage::opensBeside(const KWin::LogicalOutput *output) const
+bool BoardStage::everywhere() const
 {
-    if (!output) return true;
+    return m_anyDisplay && DesktopStageController::boardWholeViews();
+}
+
+Board::Books::Opens BoardStage::opensOn(const KWin::LogicalOutput *output) const
+{
+    if (!output || !everywhere()) return Board::Books::Opens::AsFits;
     const auto size = output->geometry().size();
-    return m_effect->sizingFor(output) == DisplaySizing::Connected
+    const bool beside = m_effect->sizingFor(output) == DisplaySizing::Connected
         || (m_effect->chosenSizingFor(output).isEmpty() && size.height() > size.width());
+    return beside ? Board::Books::Opens::Beside : Board::Books::Opens::Alone;
 }
 
 bool BoardStage::isOn(const KWin::LogicalOutput *output) const

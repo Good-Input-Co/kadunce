@@ -18,6 +18,8 @@ rail() { board rail Virtual-1; }
 is() { rail | jq -e "$1"; }
 order() { board boardState | jq -c --argjson facts "$(kad workspaceContext | jq -c '[.applications[] | {key: .windowId, value: .title}] | from_entries')" '[.[] | select(.output == "Virtual-1")] | sort_by(.drawn[0]) | map($facts[.id])'; }
 saved() { grep -A3 '^\[BoardSaved\]' "${XDG_CONFIG_HOME}/kaduncerc" | grep -o '"title":"[^"]*"' | sort | tr '\n' ' '; }
+kwriteconfig6 --file kaduncerc --group Board --key WholeViews true
+kwriteconfig6 --file kaduncerc --group Board --key AnyDisplay true
 for attempt in {1..40}; do
     if qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kadunce_unload_probe; then break; fi
     sleep .1
