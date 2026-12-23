@@ -107,6 +107,19 @@ kad aimPlacement "$cx" $((my + 1)) >/dev/null
 kad placeApplication "$app" '' "$cx" $((my + 1)) drop-2 >/dev/null
 client titledCompanion 'New' 240 160; sleep 1.8
 check "one just started opens filling the screen" is "$(whole New) $(active New)" "true true"
+# One slow to answer the move between displays is not asked for its place
+# again meanwhile, which would take the whole screen from it.
+use 'Mon A'
+probe pointer $((mx - 400)) 400
+client titledCompanion 'Slow' 240 160; sleep 1
+[[ $(fact Slow .output) == '"Virtual-0"' ]] || probe sendCaptionToOutput Slow Virtual-0; sleep .8
+board carryApplication "$app" "$(idOf Slow)" >/dev/null
+kad aimPlacement "$cx" $((my + 1)) >/dev/null
+kill -STOP "$client_pid"
+kad placeApplication "$app" "$(idOf Slow)" "$cx" $((my + 1)) drop-3 >/dev/null; sleep 2
+kill -CONT "$client_pid"; sleep 1.5
+echo "slow $(fact Slow .)"
+check "one slow to answer fills it too, and stays" is "$(whole Slow) $(fact Slow .output)" 'true "Virtual-1"'
 check "none has two owners" test -z "$(kad ownershipViolations)"
 
 if ((failures)); then echo "FAIL: board top edge: $failures checks" >&2; exit 1; fi

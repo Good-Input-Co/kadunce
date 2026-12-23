@@ -1262,6 +1262,9 @@ void DesktopStageController::boardFill(KWin::EffectWindow *window)
         KWin::Window *client = guarded && !guarded->isDeleted() ? guarded->window() : nullptr;
         if (!client || boardHolding(guarded).isEmpty() || !client->isMaximizable()) return;
         qInfo() << "Kadunce" << Revision << "Board gives" << logNameOf(guarded) << "the whole screen: let go at the top edge";
+        // Known to fill it from now on: its place is not asked of it again
+        // while its application is still answering.
+        if (auto board = m_boards.find(boardHolding(guarded)); board != m_boards.end()) board->filled = guarded;
         client->maximize(KWin::MaximizeFull);
     });
 }
@@ -1283,7 +1286,7 @@ void DesktopStageController::boardFillChanged(KWin::EffectWindow *window)
         if (!board->windows.contains(id)) continue;
         const auto session = m_sessions.constFind(board.key());
         const bool fills = client->isRequestedFullScreen() || client->requestedMaximizeMode() == KWin::MaximizeFull;
-        if (session == m_sessions.cend() || session->applying || fills == (board->filled == window)) return;
+        if (session == m_sessions.cend() || session->applying || (!fills && board->filled != window)) return;
         qInfo() << "Kadunce" << Revision << "Board on" << board.key() << ":" << logNameOf(window)
                 << (fills ? "fills the screen over the Board" : "goes back to its place");
         board->filled = fills ? window : nullptr;
