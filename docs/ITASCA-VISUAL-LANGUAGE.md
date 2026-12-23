@@ -8,7 +8,7 @@ built from these pieces and never sets its own colour, corner or timing.
 § Kadunce geometry is Kadunce's local page. How each part behaves is set by
 its own interaction documents, not here.
 
-Every rule lives in one layer, and each layer answers one question:
+Every rule lives in one layer, and each answers one question:
 Principles (what it should feel like), Colour (which colours, what each
 means), Type, Space, Shape (what an outline says it does), Light and depth,
 States, Motion, Icons, and Parts (each part named as a pick from every layer).
@@ -30,8 +30,8 @@ States, Motion, Icons, and Parts (each part named as a pick from every layer).
 9. The weakest layer sets the style. Every rule must draw the same in the
    suite's own surfaces, KDE apps under the Shuffle style, GTK apps, Plasma's
    artwork, the web and Output: flat fills and hairlines. Effects only one
-   layer can draw (blurred glow, grain, banding gradients) are out; glass,
-   drawn only by the system for walls, is the one exception.
+   layer can draw (blurred glow, grain, banding gradients) are out, except
+   glass, which the system draws for walls.
 
 ## Colour
 
@@ -75,8 +75,7 @@ The highlight reads as text at 4.5:1, body text above 7:1, on every Look.
 
 ### Terminal palette
 
-For a terminal that wants the same look; nothing in the suite changes a
-terminal's colours. Each slot comes from a role above.
+For a terminal that wants the same look; nothing in the suite sets it.
 
 | Slot | Normal | Bright | Role |
 |---|---|---|---|
@@ -89,8 +88,8 @@ terminal's colours. Each slot comes from a role above.
 | Cyan | `#5ED8F0` | `#9BE8F7` | Cyan |
 | White | `#AFAFAF` | `#F8F8FF` | Secondary ink; Ghost White |
 
-The background is Piano and solid; text and cursor are Ghost White over Piano;
-a selection is the Selected wash under Ghost White.
+The background is solid Piano, text and cursor Ghost White, a selection the
+Selected wash.
 
 ## Type
 
@@ -205,7 +204,7 @@ Confirmation hold 700–900 ms.
 
 ## Icons
 
-Three families, each with one job, never mixed inside one control cluster.
+Three families, each with one job, never mixed in a cluster.
 
 - **The Shuffle window set** for window and card actions: the marks in
   Shuffle's `appearance/window-set/`, copied under the same `shuffle-*` names.
@@ -225,7 +224,7 @@ Spread button.
 
 ## Parts
 
-Each part is a pick from the layers, nothing of its own.
+Each part is a pick from the layers.
 
 | Part | Shape | Colour | Type | Size | Depth |
 |---|---|---|---|---|---|
@@ -238,6 +237,7 @@ Each part is a pick from the layers, nothing of its own.
 | List row | Paper | Subtle at rest, Selected when chosen | Main + supporting | Standard padding | Flat |
 | Card, sheet, window | Paper | Piano; app chrome on Chrome | Title 18–20 | Gutter 10 | Flat |
 | Pop-up, menu, alert | Note | Piano | Title 18–20 | Surface 24 | Flat |
+| Tooltip | Paper, always 8 px | Chrome, Quiet line | 12 DemiBold, detail Regular Secondary | 24 tall, 16 a further line, 8 at the sides | Flat |
 | Where a window will land | Paper | Glass, no ring | | | Glass |
 
 ## Kadunce geometry
