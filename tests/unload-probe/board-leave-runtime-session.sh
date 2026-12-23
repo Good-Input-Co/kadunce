@@ -71,7 +71,12 @@ kad setDisplaySizing Virtual-1 connected >/dev/null; sleep .6
 probe pointer $((mx + mw + mw / 2)) $((my + mh / 2)) >/dev/null
 for n in 1 2 3 4; do client titledCompanion Same 500 400; sleep 1; probe sendCaptionToOutput Same Virtual-1 >/dev/null; sleep .6; done
 probe keyHeld 31 1 125 42 >/dev/null; sleep 1.2
+# Those whose title bar other windows cover from end to end.
+hidden() { facts | jq -c '[.[] | select(.minimized | not)] as $all | [range($all | length) as $i | $all[$i] as $w
+    | select([range(1; 20)] | all(. as $n | ($w.x + $w.width * $n / 20) as $x | ($w.y + 15) as $y
+        | any($all[$i + 1:][]; $x >= .x and $x < .x + .width and $y >= .y and $y < .y + .height))) | [$w.caption, $w.x, $w.y]]'; }
 same() { board boardState | jq -c 'map(select(.output == "Virtual-1")) | {order: (map(select(.behind | not)) | sort_by(.drawn[0]) | map(.id)), stacks: (map(select(.behind or .stack > 1)) | map([.id, .behind]) | sort)}'; }
+places() { board rail Virtual-1 | jq -c '{columns, runs}'; }
 for turn in once twice; do
     had=$(same)
     effects unloadEffect kwin4_effect_kadunce; sleep 1.5
@@ -79,6 +84,17 @@ for turn in once twice; do
     echo "$turn: $had"
     check "off and on again, $turn: every window has its own place" is "$(same)" "$had"
 done
+# Every one brought forward meanwhile, as from a dock, and on again: they stand
+# as wide, and as many to a view, as they did.
+had=$(same) stood=$(places)
+effects unloadEffect kwin4_effect_kadunce; sleep 1.5
+check "off: every title bar shows" is "$(hidden)" "[]"
+check "and all are in reach" is "$(astray)" "[]"
+for id in $(probe windowFacts | jq -r '.[] | select(.class == "unload-client" and (.minimized | not)) | .id'); do use "$id"; done
+effects loadEffect kwin4_effect_kadunce; sleep 3
+check "used while off: every window has its own place" is "$(same)" "$had"
+check "and its own size" is "$(places)" "$stood"
+echo "places: $stood"
 check "one is a Stack" is "$(same | jq '.stacks | length')" 2
 # One minimized as they go off is back where it was when it is woken.
 order_() { same | jq -c .order; }

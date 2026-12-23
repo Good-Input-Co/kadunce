@@ -20,6 +20,7 @@ interface: co.goodinput.Kadunce
 | `placeApplication(applicationIds, windowId, x, y, requestToken)` | `true` when the request is accepted |
 | `cancelPlacement(requestToken)` | a waiting launch is dropped |
 | `noteLaunchOrigin(applicationIds, x, y, width, height)` | the icon launched from |
+| `openBeside(applicationIds)` | true; its next window opens beside the front card, where both fit |
 | signal `placementSettled(requestToken, windowId, placed)` | where the request ended |
 
 Points are global logical pixels. `applicationIds` names the application,

@@ -910,6 +910,11 @@ void Effect::noteLaunchOrigin(const QStringList &applicationIds, double x, doubl
         }
 }
 
+bool Effect::openBeside(const QStringList &applicationIds)
+{
+    return callerMayDrive() && m_board && m_board->openBeside(applicationIds);
+}
+
 QRectF Effect::takeLaunchOrigin(KWin::EffectWindow *window)
 {
     if (!m_launchOrigin || m_launchOrigin->asked.elapsed() > PlacementLaunchTimeoutMs

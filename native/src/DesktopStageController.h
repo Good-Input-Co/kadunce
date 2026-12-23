@@ -1214,6 +1214,14 @@ public:
     static void boardKeepHand(BoardOnDisplay &board);
     // Lays the windows minimized off it among the rest, for its Spread.
     void boardShelve(BoardOnDisplay &board, const QString &key);
+    // Which places of a card one in hand can take, and whether its Stack can.
+    struct BoardOffers {
+        QRectF card;
+        bool left = false, right = false, top = false, bottom = false, middle = false, stacks = false;
+    };
+    [[nodiscard]] BoardOffers boardOffers(const QString &key, KWin::EffectWindow *carried, Board::WindowId target, QSizeF need) const;
+    // How many books the row under a point has.
+    [[nodiscard]] int boardBooksAt(QPointF at) const;
     [[nodiscard]] BoardAim boardAimInHand(const BoardOnDisplay &board, const Board::Arrival &coming, QPointF at,
                                           const BoardAim &previous) const;
     // Parts the row for what `aim` names, or closes it; whether it is parted.

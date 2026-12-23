@@ -13,6 +13,9 @@
 #include <window.h>
 #include <workspace.h>
 
+#include <QMap>
+#include <QRegion>
+
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -85,6 +88,52 @@ QRectF standsWhole(QSizeF size, QSizeF least, const QRectF &room, int before)
     const QPointF middle(room.x() + (room.width() - size.width()) / 2.0, room.y() + (room.height() - size.height()) / 2.0);
     const QPointF by((before % StepsInARow + before / StepsInARow % StepsInARow) * StepPx, (before % StepsInARow) * StepPx);
     return within(room, QRectF(middle + by, size), least);
+}
+
+constexpr double JoinStep = 40.0;
+
+// Whether the windows above it hide its whole title bar.
+bool barCovered(const QRectF &room, const QRectF &frame, const QList<QRectF> &above)
+{
+    const QRect bar = QRectF(frame.left(), frame.top() + 4.0, frame.width(), 24.0).intersected(room).toAlignedRect();
+    QRegion left(bar);
+    for (const QRectF &other : above) left -= other.toAlignedRect();
+    int seen = 0;
+    for (const QRect &part : left) seen = std::max(seen, part.width());
+    return seen < std::min(80, bar.width() / 2);
+}
+
+// The windows that had no place in view stand beside the one in use, in steps,
+// each title bar in reach. Where that one leaves no room they stand in front
+// of it, and it comes last unless it fills the display.
+void joinInView(const QRectF &room, QList<KWin::Window *> windows, KWin::Window *front)
+{
+    constexpr double Useful = 0.3;
+    QRectF free = room;
+    if (front) {
+        const QRectF at = filling(front) ? room : QRectF(front->moveResizeGeometry()).intersected(room);
+        const QRectF beside[] = {QRectF(room.topLeft(), QPointF(at.left(), room.bottom())), QRectF(QPointF(at.right(), room.top()), room.bottomRight()),
+                                 QRectF(room.topLeft(), QPointF(room.right(), at.top())), QRectF(QPointF(room.left(), at.bottom()), room.bottomRight())};
+        double most = 0.0;
+        for (const QRectF &part : beside) {
+            if (part.width() < room.width() * Useful || part.height() < room.height() * Useful || part.width() * part.height() <= most) continue;
+            most = part.width() * part.height();
+            free = part;
+        }
+        if (most <= 0.0 && !filling(front)) windows.append(front);
+    }
+    // A step for the title bar of what stands there already.
+    const double all = double(windows.size());
+    const double step = std::min({JoinStep, free.width() * 0.4 / all, free.height() * 0.4 / all});
+    for (qsizetype i = 0; i < windows.size(); ++i) {
+        KWin::Window *window = windows.at(i);
+        const QPointF by(step * double(i + 1), step * double(i + 1));
+        const QSizeF most(free.width() - step * all, free.height() - step * all);
+        const QSizeF size = QRectF(window->moveResizeGeometry()).size().boundedTo(most).expandedTo(QSizeF(window->minSize()));
+        window->moveResize(KWin::RectF(fitted(room, QRectF(free.topLeft() + by, size), QSizeF(window->minSize()))));
+        KWin::workspace()->raiseWindow(window);
+    }
+    if (front && !filling(front)) KWin::workspace()->raiseWindow(front);
 }
 }
 
@@ -170,7 +219,7 @@ QList<KWin::Window *> LeftPlaces::takeCameFrom(const QString &uuid)
     return windows;
 }
 
-void LeftPlaces::correct(const QHash<KWin::Window *, QString> &homes)
+void LeftPlaces::correct(const QHash<KWin::Window *, QString> &homes, bool held)
 {
     // As the session ends each application keeps the place it had.
     if (KWin::effects->sessionState() != KWin::SessionState::Normal) return;
@@ -185,6 +234,13 @@ void LeftPlaces::correct(const QHash<KWin::Window *, QString> &homes)
     // None is left where no display shows it, mostly beyond the one it is on,
     // or larger than that: on another workspace it kept the place it had on
     // the Board there, and KWin brings only an edge of such a one into view.
+    // Those join the ones in view on their display.
+    struct Joining { QRectF room; QList<KWin::Window *> windows; };
+    QMap<std::pair<QString, KWin::VirtualDesktop *>, Joining> joining;
+    const auto desktopOf = [](const KWin::Window *window) {
+        const auto desktops = window->desktops();
+        return desktops.isEmpty() ? KWin::VirtualDesktopManager::self()->currentDesktop() : desktops.first();
+    };
     int outside = 0;
     for (KWin::Window *window : windows) {
         if (there.isEmpty() || !window || window->isDeleted() || !window->isNormalWindow()) continue;
@@ -193,17 +249,55 @@ void LeftPlaces::correct(const QHash<KWin::Window *, QString> &homes)
             const QRectF part = each.room.intersected(frame);
             return part.width() * part.height();
         };
-        const auto on = std::max_element(there.cbegin(), there.cend(), [&shows](const Display &one, const Display &other) { return shows(one) < shows(other); });
-        if (shows(*on) > 0.0) {
-            if (!filling(window) && (largerThan(on->room, frame) || !on->room.contains(frame.center())))
-                window->moveResize(KWin::RectF(fitted(on->room, frame, QSizeF(window->minSize()))));
+        auto on = std::max_element(there.cbegin(), there.cend(), [&shows](const Display &one, const Display &other) { return shows(one) < shows(other); });
+        const bool seen = shows(*on) > 0.0;
+        if (seen && (filling(window) || on->room.contains(frame.center()))) {
+            if (!filling(window) && largerThan(on->room, frame)) window->moveResize(KWin::RectF(fitted(on->room, frame, QSizeF(window->minSize()))));
             continue;
         }
-        // On the one KWin has it on, the nearest, not only the first there is.
-        const auto *output = window->moveResizeOutput();
-        const auto near = std::find_if(there.cbegin(), there.cend(), [output](const Display &each) { return output && each.uuid == output->uuid(); });
-        const QRectF room = near == there.cend() ? there.first().room : near->room;
-        window->moveResize(KWin::RectF(standsWhole(frame.size(), QSizeF(window->minSize()), room, outside++)));
+        if (!seen) {
+            // On the one KWin has it on, the nearest, not only the first there is.
+            const auto *output = window->moveResizeOutput();
+            const auto near = std::find_if(there.cbegin(), there.cend(), [output](const Display &each) { return output && each.uuid == output->uuid(); });
+            on = near == there.cend() ? there.cbegin() : near;
+        }
+        if (window->isMinimized() || filling(window)) {
+            window->moveResize(KWin::RectF(standsWhole(frame.size(), QSizeF(window->minSize()), on->room, outside++)));
+            continue;
+        }
+        Joining &group = joining[{on->uuid, desktopOf(window)}];
+        group.room = on->room;
+        group.windows.append(window);
+    }
+    // Let go by the Board, one behind the others has not been seen either.
+    if (held)
+        for (const Display &display : there)
+            for (KWin::VirtualDesktop *desktop : KWin::VirtualDesktopManager::self()->desktops()) joining[{display.uuid, desktop}].room = display.room;
+    for (auto group = joining.cbegin(); group != joining.cend(); ++group) {
+        QList<KWin::Window *> standing;
+        for (KWin::Window *window : windows)
+            if (window && !window->isDeleted() && window->isNormalWindow() && !window->isMinimized() && !group->windows.contains(window)
+                && desktopOf(window) == group.key().second
+                && group->room.contains(QRectF(window->moveResizeGeometry()).center())) standing.append(window);
+        // The one in use there keeps its place, over the rest.
+        KWin::Window *front = standing.isEmpty() ? nullptr : standing.last();
+        QList<KWin::Window *> joins = group->windows;
+        QList<QRectF> above;
+        const auto stay = standing;
+        for (auto at = stay.crbegin(); held && at != stay.crend(); ++at) {
+            const QRectF frame = (*at)->moveResizeGeometry();
+            if (*at != front && !filling(*at) && barCovered(group->room, frame, above)) {
+                joins.append(*at);
+                standing.removeOne(*at);
+            } else {
+                above.append(frame);
+            }
+        }
+        if (joins.isEmpty()) continue;
+        // Nor may those that join hide one lower down than where they start.
+        for (KWin::Window *window : std::as_const(standing))
+            if (held && window != front && !filling(window) && window->moveResizeGeometry().top() > group->room.top() + JoinStep - 24.0) joins.append(window);
+        joinInView(group->room, joins, front);
     }
     // One still answering to its last size is remembered where it was.
     for (KWin::Window *window : windows) {

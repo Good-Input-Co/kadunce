@@ -80,6 +80,7 @@ void BoardStage::startCarry(KWin::EffectWindow *window, QPointF at)
 {
     const auto found = m_drawn.constFind(window);
     m_carry = std::make_unique<BoardCarry>();
+    m_marks = {};
     m_carry->window = window;
     m_carry->output = found->output;
     m_carry->filled = m_effect->m_desktopStage->boardFills(window);
@@ -190,6 +191,7 @@ void BoardStage::carryAim()
     aimRooms(m_carry->output, m_carry->up || guest ? DesktopStageController::BoardAim{} : aim, m_carry->now);
     if (guest) (void)guestParts(m_carry->output, aim, m_carry->now);
     if (m_carry->up) carryParts();
+    markCard(m_carry->output, as, aim, m_carry->need);
     repaint(Repaint::Tick);
 }
 
@@ -438,12 +440,14 @@ bool BoardStage::visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, 
     if (!m_visitor || next.aim.kind != m_visitor->aim.kind || next.aim.target != m_visitor->aim.target || next.aim.side != m_visitor->aim.side)
         qInfo() << "Kadunce" << Revision << "Board on" << next.output << "names" << kindName(next.aim.kind) << int(next.aim.side)
                 << "for" << applicationIdentity(window) << "carried there, at" << at;
+    if (!here) m_marks = {};
     if (!m_visitorLight || !here) m_visitorLight = std::make_unique<NamedLight>();
     m_visitorLight->named(m_visitor ? m_visitor->aim : DesktopStageController::BoardAim{}, next.aim);
     if (m_visitorLight->stirs() && !m_frames.isActive()) m_frames.start();
     m_visitor = next;
     aimRooms(next.output, guest ? DesktopStageController::BoardAim{} : next.aim, at);
     if (guest) (void)guestParts(next.output, next.aim, at);
+    markCard(next.output, window, next.aim, {});
     return true;
 }
 
@@ -654,12 +658,10 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
     for (const QRectF &card : parts ? QList<QRectF>() : m_effect->m_desktopStage->boardCards(screen->name(), own ? carriedAs() : m_visitor->window.data()))
         if (aim.lands.isEmpty() && (aim.kind != Kind::Beside || card != aim.card)) fill(card, 0.03f, 0.35f);
     if (aim.kind == Kind::Swap || aim.kind == Kind::Stack) {
-        // Held on, the card fills from its foot until it would take the
-        // window into its Stack.
-        const double held = aim.kind == Kind::Stack ? 1.0 : own ? m_carry->held(int(paneStackDwell())) : 0.0;
-        fill(aim.card, 0.08f, 0.9f);
-        const double risen = aim.card.height() * held;
-        fill(QRectF(aim.card.left(), aim.card.bottom() - risen, aim.card.width(), risen), 0.17f, 0.f);
+        // The mark in its middle fills as the hand is held there (BoardMarks.cpp),
+        // and once it would take the window into its Stack all of it is lit.
+        if (aim.kind == Kind::Stack) fill(aim.card, 0.17f, 0.9f);
+        else fill(aim.card, 0.05f, 0.5f);
         return;
     }
     if (aim.kind == Kind::Alone && !parts) {

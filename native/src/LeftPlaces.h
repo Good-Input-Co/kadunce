@@ -34,7 +34,7 @@ public:
     LeftPlaces(QObject *parent, std::function<bool(KWin::Window *)> held);
     // `homes` names the display that windows on another one are to go back to
     // once it is plugged in again.
-    void correct(const QHash<KWin::Window *, QString> &homes);
+    void correct(const QHash<KWin::Window *, QString> &homes, bool held = true);
     // The windows that stood on that display when it was unplugged with no
     // Board holding them: Kadunce was not loaded, or their workspace not yet
     // entered. Asked once, as it is plugged in.

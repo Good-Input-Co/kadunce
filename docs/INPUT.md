@@ -80,11 +80,11 @@ shares it side by side.
 
 | Input | What happens |
 | --- | --- |
-| Drag a window by its title bar to the left or right edge of a card | It stands beside that card, sharing its view where both fit; at the top or bottom, one above the other. |
+| Drag a window by its title bar to the left or right edge of a card | It stands beside that card, sharing its view where both fit; at the top or bottom, one above the other. Marks on that card show each place it can take, and the one aimed at fills before the cards make way. |
 | Let it go over another card's middle | They trade places; held there first, they become a Stack. |
 | Hold it at the display's left or right edge | The view turns that way. |
 | Hold it at the top or bottom edge | It fills the screen; it returns to the Plasma desktop. |
-| `Meta`'s arrows, a swipe or wheel in the gap beside the cards, `Meta` and the wheel anywhere | The card or view beside, then the display beyond. In Spread too, `Meta`'s arrows choose a card. On a Board one notch is one book; a quick spin of three is two, of four or more three. |
+| `Meta`'s arrows, a swipe or wheel in the gap beside the cards, `Meta` and the wheel anywhere | The card or view beside, then the display beyond. In Spread too, `Meta`'s arrows choose a card. On a Board one notch is one book; a quick spin of three or more goes a quarter of the Board a notch, six to its end. |
 | `Meta+Shift+Left`, `Right` | The card trades places with the one there, or goes to that display; the same in Spread. |
 | `Meta+Shift+Up`, `Down` | It fills the screen, or gives it back. In Spread they rest. |
 | `Meta+Tab`, `Meta+Shift+Tab`, or a touchscreen's bottom swipe | Its Stack steps in place. |

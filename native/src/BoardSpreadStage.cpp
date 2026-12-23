@@ -248,6 +248,7 @@ void BoardStage::wireSpreadInput()
         if (m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardSlideSpread(displayAt(at), distance);
     };
     spread.turn = [this](QPointF at, int direction) { wheelTurns(at, direction); };
+    m_input->books = spread.books = [this](QPointF at) { return m_effect->m_desktopStage ? m_effect->m_desktopStage->boardBooksAt(at) : 0; };
     spread.zoom = [this, displayAt](QPointF at, double factor) {
         if (m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardZoomSpread(displayAt(at), factor, at);
     };

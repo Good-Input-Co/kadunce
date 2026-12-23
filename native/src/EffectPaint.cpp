@@ -1061,6 +1061,7 @@ bool Effect::paintOverScene(const KWin::RenderTarget &renderTarget, const KWin::
         m_detachShownOn = detachShown ? screen : nullptr;
     drawStackLadderOutline(renderTarget, viewport, deviceRegion, screen);
     if (m_placeMapDrawnOn != screen) drawPlaceMap(renderTarget, viewport, deviceRegion, screen);
+    if (m_board) m_board->drawMarks(renderTarget, viewport, deviceRegion, screen);
     // The hold ring reads above the card in hand, which covers the pane's middle.
     if (const auto centre = std::exchange(m_stackHoldCentre, std::nullopt))
         m_stackHoldLabel.render(renderTarget, viewport, *centre, stackHoldFilled());

@@ -74,6 +74,7 @@ std::optional<PlacementAimKind> BoardStage::aimAsked(QPointF at)
     if (m_carry && m_carry->output != output->name()) endAsked(false);
     if (!m_carry) {
         m_carry = std::make_unique<BoardCarry>();
+        m_marks = {};
         m_carry->asked = true;
         m_carry->running = m_asked.running && m_asked.window;
         m_carry->window = m_asked.window;
@@ -102,6 +103,24 @@ std::optional<PlacementAimKind> BoardStage::aimAsked(QPointF at)
     carryMove(at);
     return m_carry && m_carry->aim.kind != DesktopStageController::BoardAim::Kind::None ? PlacementAimKind::Place
                                                                                          : PlacementAimKind::None;
+}
+
+bool BoardStage::openBeside(const QStringList &applicationIds)
+{
+    m_beside.reset();
+    auto application = PendingLaunch::make(applicationIds, QStringLiteral("beside"));
+    const KWin::LogicalOutput *output = KWin::effects->activeScreen();
+    if (!application || !output || !isOn(output) || !m_effect->m_desktopStage) return false;
+    m_beside = Beside{std::move(*application), m_effect->m_desktopStage->boardSpreadSelected(output->name()), {}};
+    m_beside->since.start();
+    return true;
+}
+
+std::optional<BoardStage::Beside> BoardStage::takeBeside(const KWin::EffectWindow *window)
+{
+    if (!m_beside || m_beside->since.elapsed() > Effect::PlacementLaunchTimeoutMs
+        || !m_beside->application.matches(applicationIdentity(window))) return std::nullopt;
+    return std::exchange(m_beside, std::nullopt);
 }
 
 void BoardStage::endAsked(bool commit)

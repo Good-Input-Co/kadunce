@@ -264,19 +264,28 @@ QString DesktopStageController::boardRailState(const QString &key) const
         from = board->spread->toBoard(layout, area.topLeft()).x() - area.left();
         view = area.width() / board->spread->scale();
     }
-    QJsonArray columns, names, runs;
+    QJsonArray columns, names, books, runs;
+    const BoardStage *stage = m_host->boardStage();
     const auto all = layout.rects();
     for (Board::NodeId column : layout.columns()) {
         const QRectF place = all.value(column);
         columns.append(QJsonArray{std::round(place.left() - area.left()), std::round(place.width())});
         const auto front = board->windowOf(boardColumnWindow(*board, place));
-        names.append(m_host->boardStage() ? m_host->boardStage()->railName(front) : QString());
+        names.append(stage ? stage->railName(front) : QString());
+        // Every card of it, from the top.
+        QList<Board::Slot> held;
+        for (const Board::Slot &slot : layout.placed())
+            if (place.contains(slot.rect.center())) held.append(slot);
+        std::sort(held.begin(), held.end(), [](const Board::Slot &one, const Board::Slot &other) { return one.rect.top() < other.rect.top(); });
+        QJsonArray cards;
+        for (const Board::Slot &slot : std::as_const(held)) cards.append(stage ? stage->railName(board->windowOf(slot.window)) : QString());
+        books.append(cards);
     }
     // How many columns follow one another before the row starts anew: within
     // those the view turns by one.
     if (const Board::Books *books = layout.books())
         for (const Board::BookView &run : books->views()) runs.append(int(run.books.size()));
-    return QString::fromUtf8(QJsonDocument(QJsonObject{{QStringLiteral("columns"), columns}, {QStringLiteral("names"), names}, {QStringLiteral("runs"), runs},
+    return QString::fromUtf8(QJsonDocument(QJsonObject{{QStringLiteral("columns"), columns}, {QStringLiteral("names"), names}, {QStringLiteral("books"), books}, {QStringLiteral("runs"), runs},
         {QStringLiteral("width"), std::round(layout.bounds().width())}, {QStringLiteral("view"), std::round(view)},
         {QStringLiteral("offset"), std::round(from)}, {QStringLiteral("spread"), board->spread.has_value()},
         {QStringLiteral("paged"), board->paged}})

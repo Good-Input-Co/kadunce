@@ -111,6 +111,16 @@ bool DesktopStageController::boardCanHold(const QString &key, const KWin::Effect
     return !boardEverywhere() || board == m_boards.cend() || !board->layout.books() || board->layout.books()->canHold(boardNeed(*board, window));
 }
 
+int DesktopStageController::boardBooksAt(QPointF at) const
+{
+    const auto board = m_boards.constFind(boardKeyAt(at));
+    if (board == m_boards.cend() || !board->layout.books()) return 0;
+    // In Spread those minimized stand in the row too.
+    int books = board->spread ? int(board->sleepers.size()) : 0;
+    for (const auto &view : board->layout.books()->views()) books += int(view.books.size());
+    return books;
+}
+
 DesktopStageController::BoardAim DesktopStageController::boardAimBooks(const BoardOnDisplay &board, const Board::Arrival &coming,
                                                                        QPointF at, const BoardAim &previous) const
 {
@@ -268,5 +278,14 @@ void DesktopStageController::boardAimShows(const BoardOnDisplay &board, const Bo
             aim.steps.append({card, board.windows.value(slot.window), to});
         }
     }
+    // Over or under a card, that card stays under the hand, whatever the row
+    // closes up to once it is let go.
+    if (board.spread || (aim.side != Board::Side::Above && aim.side != Board::Side::Below)) return;
+    const QRectF area = after.area();
+    const double by = std::clamp(board.onScreen(board.layout.rectOf(board.layout.placeOf(aim.target))).left()
+                                     - then.toScreen(after.rectOf(after.placeOf(aim.target))).left(),
+                                 std::min(0.0, area.left() - aim.lands.left()), std::max(0.0, area.right() - aim.lands.right()));
+    aim.lands.translate(by, 0.0);
+    for (auto &step : aim.steps) step.to.translate(by, 0.0);
 }
 }

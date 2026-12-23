@@ -614,12 +614,19 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
             board->layout.makeRoomFor(id);
             continue;
         }
-        const Board::WindowId inUse = board->gathering && arrived != Board::NoWindow ? arrived
-            : board->gathering ? m_boardIds.value(active != window ? active : nullptr, Board::NoWindow) : boardBeside(*board, window);
         const Board::Arrival coming{id, minimum, boardAppOf(window), window->caption(), boardSelfOf(window)};
         if (boardBackBehind(*board, window, coming)) continue;
+        // Asked to open beside the card in front, it does where both fit.
+        const auto beside = m_boardAddresses.contains(window) ? std::nullopt : stage->takeBeside(window);
+        const Board::WindowId front = beside ? m_boardIds.value(beside->front, Board::NoWindow) : Board::NoWindow;
+        const Board::WindowId inUse = board->layout.contains(front) ? front : board->gathering && arrived != Board::NoWindow ? arrived
+            : board->gathering ? m_boardIds.value(active != window ? active : nullptr, Board::NoWindow) : boardBeside(*board, window);
         const std::optional<Board::Books> before = board->layout.books() ? std::optional(*board->layout.books()) : std::nullopt;
+        if (beside) board->layout.setOpens(Board::Books::Opens::Beside);
+        if (beside && board->kept) board->kept->setOpens(Board::Books::Opens::Beside);
         const bool reclaimed = boardPlace(*board, coming, inUse);
+        if (beside) board->layout.setOpens(stage->opensOn(output));
+        if (beside && board->kept) board->kept->setOpens(stage->opensOn(output));
         board->windows.insert(id, window);
         arrived = id;
         // Carried here by hand, it goes where the place map said.

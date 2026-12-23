@@ -240,7 +240,7 @@ public Q_SLOTS:
     Q_SCRIPTABLE bool placeApplication(const QStringList &applicationIds, const QString &windowId,
                                        double x, double y, const QString &requestToken);
     Q_SCRIPTABLE void cancelPlacement(const QString &requestToken);
-    Q_SCRIPTABLE void noteLaunchOrigin(const QStringList &applicationIds, double x, double y, double width, double height);
+    Q_SCRIPTABLE void noteLaunchOrigin(const QStringList &applicationIds, double x, double y, double width, double height); Q_SCRIPTABLE bool openBeside(const QStringList &applicationIds); // the next window of one of them opens beside the card in front
     // Workspace memory (docs/REQUESTS.md § Bringing apps back): the session
     // remembered at the last sign-out, bringing its apps back to their
     // places, and the sets of apps opened together after signing in.

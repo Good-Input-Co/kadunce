@@ -78,6 +78,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/DesktopStageBoard.cpp
         src/BoardStage.cpp
         src/BoardCarry.cpp
+        src/BoardMarks.cpp
         src/BoardAsleep.cpp
         src/BoardNotes.cpp
         src/BoardLadder.cpp

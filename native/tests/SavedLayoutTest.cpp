@@ -100,21 +100,22 @@ void boardsComeBack()
 void wheelSpins()
 {
     using namespace std::chrono_literals;
-    const auto spun = [](int notches, std::chrono::microseconds apart) {
+    const auto spun = [](int notches, std::chrono::microseconds apart, int all) {
         Kadunce::WheelSpin wheel;
         int books = 0;
-        for (int n = 0; n < notches; ++n) books += wheel.moves(1, 5s + n * apart);
+        for (int n = 0; n < notches; ++n) books += wheel.moves(1, 5s + n * apart, all);
         return books;
     };
-    const int quick[]{0, 1, 1, 2, 3, 3, 3, 3};
+    const int few[]{0, 1, 1, 2, 3, 4, 5, 5};
+    const int many[]{0, 1, 1, 5, 10, 15, 20, 20};
     for (int notches = 1; notches < 8; ++notches) {
-        require(spun(notches, 40ms) == quick[notches], "a quick spin moves the books its count says");
-        require(spun(notches, 0ms) == quick[notches], "as one turned all at once does");
-        require(spun(notches, 300ms) == notches, "notches turned apart move one each");
+        require(spun(notches, 40ms, 6) == few[notches] && spun(notches, 40ms, 21) == many[notches], "a quick spin goes by quarters of the Board");
+        require(spun(notches, 0ms, 6) == few[notches], "as one turned all at once does");
+        require(spun(notches, 300ms, 21) == notches, "notches turned apart move one each");
     }
     Kadunce::WheelSpin wheel;
-    for (int n = 0; n < 6; ++n) (void)wheel.moves(1, 5s + n * 30ms);
-    require(wheel.moves(-1, 5s + 200ms) && !wheel.moves(-1, 5s + 230ms), "turned the other way, it counts anew");
+    for (int n = 0; n < 6; ++n) (void)wheel.moves(1, 5s + n * 30ms, 6);
+    require(wheel.moves(-1, 5s + 200ms, 6) == 1 && wheel.moves(-1, 5s + 230ms, 6) == 0, "turned the other way, it counts anew");
 }
 } // namespace
 

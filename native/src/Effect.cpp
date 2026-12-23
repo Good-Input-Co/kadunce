@@ -1023,7 +1023,7 @@ Effect::~Effect()
         owning = owning || hasActiveDesktopStage();
         forEachDisplayStage([&](CardStageController &stage) { owning = owning || stage.isActive(); });
     });
-    owning ? release() : m_leftPlaces->correct(unpluggedHomes());
+    owning ? release() : m_leftPlaces->correct(unpluggedHomes(), false);
     returnDependentWindows();
     m_nativeEdgePolicy.reset();
     if (m_desktopPopupHeld) {

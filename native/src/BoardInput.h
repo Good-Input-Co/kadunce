@@ -28,6 +28,8 @@ public:
     std::function<bool(QPointF, int)> page;
     // The same for a notch of a mouse wheel, also while the Board still goes.
     std::function<void(QPointF, int)> notch;
+    // How many books the row there has.
+    std::function<int(QPointF)> books;
     // Whether a view still slides: a turn made meanwhile counts for nothing.
     std::function<bool()> sliding;
     // The outer gutter beside the first or last window on screen: -1 left,
@@ -114,7 +116,7 @@ public:
         m_swiped = event->source == KWin::PointerAxisSource::Finger;
         if (event->deltaV120 != 0 && !m_swiped) {
             for (int i = 0; i < notches; ++i)
-                if (notch && m_spin.moves(direction, event->timestamp)) notch(event->position, direction);
+                for (int on = m_spin.moves(direction, event->timestamp, books ? books(event->position) : 0); notch && on > 0; --on) notch(event->position, direction);
         } else if (page) (void)page(event->position, direction);
         return true;
     }

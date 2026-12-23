@@ -87,6 +87,17 @@ sleep .6
 t=$(idOf T) a=$(idOf A) b=$(idOf B) c=$(idOf C) d=$(idOf D); app=$(app "$a" .appId)
 check "four in a row" is "$(views)" "A,B,C,D"
 
+# Held low over the left book of the end of the row, which would close up
+# without the one in hand, that book keeps its place under it.
+stood=$(of "$c" '.seen[0] | round'); full=$(of "$c" '.drawn[3]')
+read -r x y < <(at "$c" .5 .85)
+carry_to "$d" "$x" "$y" .7 held
+check "held low over a book, that one gives half" test "$(jq -n "$(of "$c" '.seen[3]') < $full * .7")" = true
+check "and stays where it stood" is "$(of "$c" '.seen[0] | round')" "$stood"
+probe contactMotion $((mx + mw - 6)) "$cy" >/dev/null; sleep .1
+probe contactButton false >/dev/null; sleep 1.2
+check "let go at the edge it came from: four in a row" is "$(views)" "A,B,C,D"
+
 # 1. Let go soon at a side edge, it takes that side of the view.
 carry_to "$d" $((mx + 6)) "$cy" .15
 check "edge, let go soon: that side of the view" is "$(views) $(shown)" "A,B,D,C 2"

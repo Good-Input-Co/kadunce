@@ -9,24 +9,25 @@
 namespace Kadunce
 {
 // A mouse wheel moves a Board one book a notch. Notches one way, each quick
-// on the last, are one spin, and a spin moves the books its count says: a
-// second notch meant as one adds nothing, and however long, it never goes
-// further than the last count here.
+// on the last, are one spin: a second notch meant as one adds nothing, and
+// each after it goes a further quarter of the way across the whole Board, so
+// six reach its end however long it is.
 struct WheelSpin {
-    static constexpr std::array Books{1, 1, 2, 3};
+    static constexpr std::array Least{1, 1, 2, 3, 4, 5};
+    static constexpr std::array Quarters{0, 0, 1, 2, 3, 4};
     static constexpr std::chrono::milliseconds Within{200};
 
-    // One notch, +1 or -1: whether it moves on a book, told at once, without
-    // waiting for the spin to end.
-    bool moves(int direction, std::chrono::microseconds at)
+    // One notch, +1 or -1, over a Board of `books`: how many it moves on,
+    // told at once, without waiting for the spin to end.
+    int moves(int direction, std::chrono::microseconds at, int books)
     {
         const bool spinning = direction == m_direction && at >= m_at && at - m_at <= Within;
         const int before = spinning ? m_books : 0;
-        m_count = spinning ? std::min(m_count + 1, Books.size()) : 1;
-        m_books = Books[m_count - 1];
+        m_count = spinning ? std::min(m_count + 1, Least.size()) : 1;
+        m_books = std::max({before, Least[m_count - 1], (std::max(0, books - 1) * Quarters[m_count - 1] + 2) / 4});
         m_direction = direction;
         m_at = at;
-        return m_books > before;
+        return m_books - before;
     }
 
 private:

@@ -34,6 +34,8 @@ public:
     std::function<void(QPointF, double)> slide;
     // To the next book on that side.
     std::function<void(QPointF, int)> turn;
+    // How many books the row there has.
+    std::function<int(QPointF)> books;
     std::function<void(QPointF, double)> zoom;
     // Lifts the card under the hand; false over none.
     std::function<bool(QPointF)> lift;
@@ -100,7 +102,7 @@ public:
         m_notch += event->deltaV120;
         for (; std::abs(m_notch) >= 120; m_notch -= m_notch > 0 ? 120 : -120) {
             const int direction = m_notch > 0 ? 1 : -1;
-            if (m_spin.moves(direction, event->timestamp)) turn(event->position, direction);
+            for (int on = m_spin.moves(direction, event->timestamp, books ? books(event->position) : 0); on > 0; --on) turn(event->position, direction);
         }
         return true;
     }

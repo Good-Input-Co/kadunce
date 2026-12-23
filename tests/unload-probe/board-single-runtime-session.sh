@@ -86,6 +86,13 @@ for at in Virtual-1 Virtual-0; do
     check "$at, single chosen: the pair stays, on its Board" is "$(views) $(board board "$at")" "A$n|B$n,C$n true"
     use "$(idOf "A$n")"; open "D$n"
     check "$at, single: the next has a view of its own, right after" is "$(views)" "A$n|D$n|B$n,C$n"
+    # Asked for beside the card in front: in Spread, the middle one.
+    use "$(idOf "A$n")"; probe key 31 125 >/dev/null; sleep 1.2
+    check "$at, single: it can be asked for beside" is "$(kad openBeside "$(app "$(idOf "A$n")" .appId)")" true
+    open "E$n"
+    check "$at, and is" is "$(views)" "A$n,E$n|D$n|B$n,C$n"
+    use "$(idOf "D$n")"; open "F$n"
+    check "$at, once: the next is alone again" is "$(views)" "A$n,E$n|D$n|F$n|B$n,C$n"
 done
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board single: $failures checks failed" >&2; exit 1; fi

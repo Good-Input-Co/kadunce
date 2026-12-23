@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The mouse wheel on a long Board, in Spread and out of it, on both displays:
 # notches turned apart move one book each, and a quick spin moves the books
-# its count says, never more than three (WheelSpin.h). It stops at each end.
+# its count and the Board's length say (WheelSpin.h). It stops at each end.
 #
 # Needs the tablet fixture, for its two displays. Every check is reported, so
 # a failure does not hide the ones after it.
@@ -48,7 +48,8 @@ for on in Virtual-1 Virtual-0; do
     probe pointer $((mx + 2)) "$cy" >/dev/null; sleep .2
     back
     check "$on: a spin back ends at the first book" is "$(first)" 0
-    for spin in "1 1" "2 1" "3 2" "4 3" "5 3" "9 3"; do
+    # The last view shows the last two books, so ten is the end.
+    for spin in "1 1" "2 1" "3 3" "4 6" "5 8" "9 10"; do
         read -r notches books <<<"$spin"
         probe wheel "$notches" >/dev/null; sleep 1
         check "$on: $notches quick notches move $books" is "$(first)" "$books"
@@ -57,10 +58,10 @@ for on in Virtual-1 Virtual-0; do
     for i in 1 2 3 4 5; do probe wheel 1 >/dev/null; sleep .32; done; sleep .6
     check "$on: five apart move five" is "$(first)" 5
     probe wheel 4 >/dev/null; probe wheel -1 >/dev/null; sleep 1
-    check "$on: turned back in the middle of it, one back" is "$(first)" 7
+    check "$on: turned back in the middle of it, one back" is "$(first)" 9
     probe pointer "$cx" "$cy" >/dev/null; probe key 31 125 >/dev/null; sleep 1.2
     back; start=$(before)
-    for spin in "1 1" "2 1" "3 2" "4 3" "9 3"; do
+    for spin in "1 1" "2 1" "3 3" "4 6" "9 10"; do
         read -r notches books <<<"$spin"
         probe wheel "$notches" >/dev/null; sleep 1
         check "$on: in Spread, $notches quick notches move $books" is "$(($(before) - start))" "$books"
@@ -70,4 +71,4 @@ for on in Virtual-1 Virtual-0; do
 done
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board wheel: $failures checks failed" >&2; exit 1; fi
-echo 'PASS: a notch of the wheel moves a Board one book, and a quick spin up to three'
+echo 'PASS: a notch of the wheel moves a Board one book, and a long quick spin across it all'

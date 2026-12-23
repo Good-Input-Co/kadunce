@@ -20,7 +20,7 @@ constexpr int EdgeRestMs = 400;
 // How long a place stays the one named before it is lit, and how long the
 // light takes to come up. A window let go sooner lands there all the same.
 struct NamedLight {
-    static constexpr int WaitsMs = 250;
+    static constexpr int WaitsMs = 200;
     static constexpr int RisesMs = 120;
     QElapsedTimer since;
     void named(const DesktopStageController::BoardAim &was, const DesktopStageController::BoardAim &now)
@@ -32,6 +32,8 @@ struct NamedLight {
             && (was.kind == now.kind || (middle(was.kind) && middle(now.kind)));
         if (!same || !since.isValid()) since.start();
     }
+    // How far that wait has come, which is what the place's mark fills with.
+    [[nodiscard]] double waited() const { return since.isValid() ? std::clamp(double(since.elapsed()) / WaitsMs, 0.0, 1.0) : 0.0; }
     [[nodiscard]] float shows() const
     {
         return since.isValid() ? float(std::clamp(double(since.elapsed() - WaitsMs) / RisesMs, 0.0, 1.0)) : 0.0F;
@@ -41,7 +43,7 @@ struct NamedLight {
 // The cards make way for a place once the hand has rested on it, so nothing
 // stirs under a window carried past. One let go sooner lands there all the same.
 struct MakesWay {
-    static constexpr int WaitsMs = 250;
+    static constexpr int WaitsMs = 200;
     static constexpr double Still = 24.0;
     QTimer rest;
     QString output;

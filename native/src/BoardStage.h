@@ -88,6 +88,16 @@ public:
     [[nodiscard]] bool everywhere() const;
     // How a window opens there: as the display is sized, and with no choice
     // made one taller than it is wide shares its height.
+    // The next first window of one of these applications opens beside the card
+    // in front, in Spread the middle one, where both fit, though new ones open
+    // alone. Asked once, and not for long.
+    bool openBeside(const QStringList &applicationIds);
+    struct Beside {
+        PendingLaunch application;
+        QPointer<KWin::EffectWindow> front;
+        QElapsedTimer since;
+    };
+    [[nodiscard]] std::optional<Beside> takeBeside(const KWin::EffectWindow *window);
     [[nodiscard]] Board::Books::Opens opensOn(const KWin::LogicalOutput *output) const;
     // Where the keys on screen begin, while they type into this window.
     [[nodiscard]] std::optional<double> keysTopFor(KWin::LogicalOutput *output, const KWin::EffectWindow *window) const;
@@ -185,6 +195,9 @@ public:
     // The least size an application's window needs, told as one arrives.
     void noteNeed(const KWin::EffectWindow *window, QSizeF need);
     // Over the windows: the place map of a carry on `screen`.
+    // Over the window in hand, which would hide them.
+    void drawMarks(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                   const KWin::Region &deviceRegion, KWin::LogicalOutput *screen);
     void drawCarry(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                    const KWin::Region &deviceRegion, KWin::LogicalOutput *screen);
     // The session may be ending (SessionEndHold.h): windows closing now are
@@ -247,7 +260,7 @@ public Q_SLOTS:
     // in, out, back or alone, as the keys do.
     Q_SCRIPTABLE bool step(const QString &which);
     // The Board on a display as a rail shows it, in Board pixels: its columns
-    // ([left, width]) and the application each is of (names), its whole width, and the part in view (offset, view).
+    // ([left, width]) and the application each is of (names), and of each card in it from the top (books), its whole width, and the part in view (offset, view).
     // Empty where there is none, and while one window fills the screen. On a
     // display of cards it is their row, each entry a screen wide, and it `steps` from one to the next
     // rather than sliding (CardRail.cpp).
@@ -546,7 +559,19 @@ private:
     void makeRooms(const QString &output, const DesktopStageController::BoardAim &aim);
     // The row in Spread parts for a place the hand has rested on.
     bool partsAt(const QString &output, const DesktopStageController::BoardAim &aim, QPointF at);
+    std::optional<Beside> m_beside;
     std::unique_ptr<MakesWay> m_makesWay;
+    // The marks on the card under the hand (BoardMarks.cpp): which of its five
+    // places the one in hand can take, and since when they show.
+    struct Marks {
+        QString output;
+        Board::WindowId on = Board::NoWindow;
+        DesktopStageController::BoardAim::Kind kind = DesktopStageController::BoardAim::Kind::None;
+        DesktopStageController::BoardOffers offers;
+        QElapsedTimer since;
+    };
+    Marks m_marks;
+    void markCard(const QString &output, KWin::EffectWindow *carried, const DesktopStageController::BoardAim &aim, QSizeF need);
     // A window from elsewhere over a Board's Spread: the row parts for it as
     // for one lifted there, until it is gone from the hand or has landed.
     bool guestParts(const QString &output, const DesktopStageController::BoardAim &aim, QPointF at);
