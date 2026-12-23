@@ -34,6 +34,15 @@ QString shown(const Books &books)
     return views.join(QStringLiteral("  ||  "));
 }
 
+QList<WindowId> inOrder(const Books &books)
+{
+    QList<WindowId> out;
+    for (const BookView &view : books.views())
+        for (const Book &book : view.books)
+            for (const Row &row : book.rows) out.append(row.window);
+    return out;
+}
+
 // Whatever was done, every view is whole and nothing is lost or doubled.
 void whole(const Books &books, const QSet<WindowId> &present, const QStringList &log)
 {
@@ -46,11 +55,9 @@ void whole(const Books &books, const QSet<WindowId> &present, const QStringList 
     for (qsizetype v = 0; v < books.views().size(); ++v) {
         const BookList &view = books.views()[v].books;
         if (view.isEmpty()) fail("an empty view");
-        if (view.size() > books.most()) fail("more books than the view may hold");
-        double width = 0.0;
+        if (books.most() == 1 && view.size() > 1) fail("two books where a view holds one");
         for (qsizetype b = 0; b < view.size(); ++b) {
             const Book &book = view[b];
-            width += book.width;
             double height = 0.0;
             for (const Row &row : book.rows) {
                 found.insert(row.window);
@@ -61,10 +68,25 @@ void whole(const Books &books, const QSet<WindowId> &present, const QStringList 
             if (!near(height, 1.0)) fail("a book not filled");
             if (view.size() > 1 && book.width + 1e-5 < books.needsWidth(book)) fail("a book narrower than its apps allow");
             const auto [left, wide] = books.standing(v, b);
-            if (left < -1e-6 || left + wide > 1.0 + 1e-6) fail("a book past the edge");
+            if (view.size() <= books.most() && (left < -1e-6 || left + wide > 1.0 + 1e-6)) fail("a book past the edge");
         }
-        if (!near(width, 1.0)) fail("a view not filled");
     }
+    // Wherever the view can rest, whole books fill it, and one turn at a time
+    // reaches every one of them.
+    qsizetype turned = 0;
+    for (const Books::Rest &rest : books.rests()) {
+        const BookList &run = books.views()[rest.view].books;
+        const BookList shows = run.mid(rest.book, books.most());
+        double width = 0.0;
+        for (const Book &book : shows) width += book.width;
+        if (!near(width, 1.0)) fail("a view not filled");
+        turned += rest.book == 0 ? shows.size() : 1;
+        double left = books.leftOf(rest.view);
+        for (qsizetype b = 0; b < rest.book; ++b) left += run[b].width;
+        if (!near(left, rest.at)) fail("a view that rests beside its book");
+    }
+    for (const BookView &view : books.views()) turned -= view.books.size();
+    if (turned != 0) fail("a book no view shows");
     if (count != found.size()) fail("a window in two places");
     if (found != present) fail("a window lost");
 }
@@ -86,56 +108,81 @@ void cases()
     b.setLeast(2, {505, 122});
     b.setLeast(3, {480, 600});
     b.setLeast(4, {1300, 700});
-    b.open(1, 0);
-    check(b.views().size() == 1 && near(b.views()[0].books[0].width, 1.0), "one app fills the view");
-    b.open(2, 0);
-    check(b.views().size() == 1 && near(b.views()[0].books[1].width, 0.5), "the second takes the free book");
-    b.open(3, 0);
-    check(b.views().size() == 2 && b.find(3)->view == 1, "a full view is left alone");
-    b.open(5, 0);
-    check(b.find(5)->view == 1 && b.find(3)->view == 2, "a new view opens right after the one in use");
+    const auto width = [&b](qsizetype view, qsizetype book) { return b.views()[view].books[book].width; };
+    b.open(1, NoWindow);
+    check(b.views().size() == 1 && near(width(0, 0), 1.0), "one app fills the view");
+    b.open(2, 1);
+    check(b.views().size() == 1 && near(width(0, 1), 0.5), "the second takes the free book");
+    (void)b.dragBook(0, 0, 0.6);
+    b.open(3, 2);
+    check(b.views().size() == 1 && b.find(3)->book == 2 && near(width(0, 1), 0.4) && near(width(0, 2), 0.6), "the third has the width left beside the second");
+    check(b.rests().size() == 2 && near(b.rests()[1].at, 0.6), "and the view turns by one book to it");
+    check(near(b.dragBook(0, 1, 0.9), 0.9) && near(width(0, 0), 0.7) && near(width(0, 1), 0.3) && near(width(0, 2), 0.7),
+          "the second sized gives the first and the third what is left");
+    b.open(5, 2);
+    check(b.find(5)->book == 2 && b.find(3)->book == 3 && near(width(0, 2), 0.7) && near(width(0, 3), 0.3), "one opens right after another, and the widths go on");
+    check(near(b.dragBook(0, 0, 1.0), 1.0 - 515.0 / 2184.0), "a line stops at the least of any book along the run");
+    (void)b.dragBook(0, 0, 0.7);
     b.close(5);
+    check(near(width(0, 0), 0.7) && near(width(0, 1), 0.3) && near(width(0, 2), 0.7), "one closed, the run closes up");
+    b.close(3);
+    b.setLeast(3, {480, 600});
     (void)b.dragBook(0, 0, 0.6);
     b.minimize(2);
-    check(b.views()[0].books.size() == 1, "the other fills the view");
+    check(b.views()[0].books.size() == 1 && near(width(0, 0), 1.0), "the other fills the view");
     b.comeBack(2);
-    check(near(b.views()[0].books[0].width, 0.6) && b.find(2)->book == 1, "a minimized one comes back to its side and width");
+    check(near(width(0, 0), 0.6) && b.find(2)->book == 1, "a minimized one comes back to its side and width");
     b.minimize(1);
     b.minimize(2);
-    check(b.views().size() == 1, "a view all put away closes up");
+    check(b.views().isEmpty(), "a view all put away closes up");
     b.comeBack(1);
     b.comeBack(2);
-    check(b.find(1)->view == 0 && b.find(2)->view == 0 && b.find(1)->book == 0 && near(b.views()[0].books[0].width, 0.6), "a pair comes back a pair, whichever is first");
+    check(b.find(1)->view == 0 && b.find(2)->view == 0 && b.find(1)->book == 0 && near(width(0, 0), 0.6), "a pair comes back a pair, whichever is first");
     check(near(b.dragBook(0, 0, 0.505), 0.5), "a line settles where the two are even");
     check(near(b.dragBook(0, 0, 0.0), 610.0 / 2184.0), "a line stops at what the app needs");
-    check(b.even(0) && near(b.views()[0].books[0].width, 0.5) && !b.even(0), "a view is evened once");
-    check(b.shareAs({{1, {745.0, 1300.0}}, {2, {504.0, 1300.0}}}) && near(b.views()[0].books[0].width, 745.0 / 1249.0), "a pair that came together keeps its widths");
-    check(!b.shareAs({{1, {745.0, 1300.0}}}) && near(b.views()[0].books[0].width, 745.0 / 1249.0), "not without everyone in the view");
-    (void)b.even(0);
-    b.open(4, 1);
-    check(b.find(4)->view == 1 && near(b.views()[1].books[1].width, 2.0 / 3.0), "an app that needs more counts as two books");
+    check(b.even(0) && near(width(0, 0), 0.5) && !b.even(0), "a view is evened once");
+    check(b.shareAs({{1, {745.0, 1300.0}}, {2, {504.0, 1300.0}}}) && near(width(0, 0), 745.0 / 1249.0), "a pair that came together keeps its widths");
+    check(!b.shareAs({{1, {745.0, 1300.0}}}) && near(width(0, 0), 745.0 / 1249.0), "not without everyone in the view");
+    b.open(3, 2);
+    b.minimize(2);
+    check(b.find(3)->book == 1 && near(width(0, 0), 745.0 / 1249.0), "the middle one put away, its neighbours share a view");
+    b.comeBack(2);
+    check(b.find(2)->book == 1 && b.find(3)->book == 2 && near(width(0, 1), 504.0 / 1249.0), "and it comes back between them");
+    b.open(4, 3);
+    check(b.views().size() == 1 && near(width(0, 3), 1310.0 / 2184.0) && near(width(0, 2), 874.0 / 2184.0), "the rest make room for one that needs more than is left");
+    b.setLeast(5, {1000, 400});
+    b.open(5, 3);
+    check(b.views().size() == 2 && b.views()[0].books.size() == 4 && b.find(5)->view == 1, "one that cannot have its room there has a view of its own");
+    b.close(5);
+    check(b.views().size() == 1 && b.views()[0].books.size() == 4, "and where that is gone the run goes on");
+    check(b.setAlone(3, 2) && b.find(3)->view == 1 && b.views()[0].books.size() == 3, "a view of its own never leaves less than a view beside it");
+    b.close(4);
     check(b.setInBook(2, 1, true) && b.views()[0].books.size() == 1, "one above the other");
+    b.setLeast(4, {1300, 700});
     check(b.setInBook(3, 2, true) && b.views()[0].books[0].rows.size() == 3, "three high");
+    b.open(4, 3);
     check(!b.setInBook(4, 2, true), "not where one would not fit");
     check(b.setAtEdge(3, 1, false) && b.find(3)->view == 0 && b.find(3)->book == 0, "a side edge takes that side's book");
-    check(b.setAtEdge(4, 1, false) && b.find(4)->view == 0 && b.views()[0].books.size() == 1, "a full view gets a neighbour at its edge");
+    b.setLeast(7, {2100, 200});
+    b.open(7, 4);
+    check(b.setAtEdge(7, 3, false) && b.find(7)->view == 0 && b.views()[0].books.size() == 1, "one too wide to share has a view of its own at that edge");
     b.setLeast(6, {2600, 400});
-    b.open(6, 0);
+    b.open(6, 1);
     check(!b.setBeside(6, 1, true) && !b.setAlone(6, 1), "no place is offered to an app too big for the display");
 
     Books wide = on({3440, 1440});
-    wide.open(1, 0);
+    wide.open(1, NoWindow);
     check(near(wide.standing(0, 0).first, 1.0 / 6.0) && near(wide.standing(0, 0).second, 2.0 / 3.0), "one alone stands in the middle, two books wide");
-    wide.open(2, 0);
+    wide.open(2, 1);
     check(near(wide.standing(0, 1).second, 0.5), "two share all of a view of three");
-    wide.open(3, 0);
+    wide.open(3, 2);
     check(wide.views().size() == 1 && near(wide.standing(0, 2).second, 1.0 / 3.0), "three fill it");
     wide.resize({1270, 714}, 10.0, 2);
-    check(wide.views().size() == 2 && wide.views()[0].books.size() == 2, "a view of three is parted on a smaller display");
+    check(wide.views().size() == 1 && wide.rests().size() == 2 && near(wide.views()[0].books[2].width, 0.5), "on a smaller display they are two to a view, one at a time");
 
     Books tall = on({1440, 2560});
-    tall.open(1, 0);
-    tall.open(2, 0);
+    tall.open(1, NoWindow);
+    tall.open(2, 1);
     check(tall.views().size() == 1 && tall.views()[0].books[0].rows.size() == 2, "an upright display puts the second below");
 }
 
@@ -148,6 +195,7 @@ void anything(quint32 seed, int runs)
     const QList<QSizeF> known{{600, 400}, {505, 122}, {480, 600}, {170, 150}, {800, 600}, {1010, 600}};
     for (int run = 0; run < runs; ++run) {
         Books b = on(displays[below(displays.size())]);
+        b.setOpens(chance() < 0.7 ? Books::Opens::AsFits : chance() < 0.5 ? Books::Opens::Beside : Books::Opens::Alone);
         QSet<WindowId> present;
         QStringList log;
         for (WindowId id = 1; id <= 10; ++id)
@@ -173,9 +221,8 @@ void anything(quint32 seed, int runs)
             const WindowId id = on.isEmpty() ? any : on[below(on.size())];
             const WindowId other = on.isEmpty() ? any : on[below(on.size())];
             if (op < 0.3) {
-                const qsizetype here = b.views().isEmpty() ? 0 : below(b.views().size());
-                log.append(QStringLiteral("open %1 from %2").arg(any).arg(here));
-                b.open(any, here);
+                log.append(QStringLiteral("open %1 after %2").arg(any).arg(other));
+                b.open(any, other);
                 present.insert(any);
             } else if (on.isEmpty()) {
                 continue;
@@ -187,6 +234,8 @@ void anything(quint32 seed, int runs)
             } else if (op < 0.55) {
                 const qsizetype v = b.find(id)->view;
                 const QString was = shown(b);
+                const QList<WindowId> order = inOrder(b);
+                const qsizetype views = b.views().size();
                 QList<WindowId> all;
                 if (chance() < 0.5) {
                     for (const Book &book : b.views()[v].books)
@@ -204,11 +253,12 @@ void anything(quint32 seed, int runs)
                 if (chance() < 0.6) {
                     std::shuffle(all.begin(), all.end(), dice);
                     for (WindowId back : std::as_const(all)) {
-                        b.open(back, 0);
+                        b.open(back, NoWindow);
                         present.insert(back);
                         log.append(QStringLiteral("back %1").arg(back));
                     }
-                    if (shown(b) != was) {
+                    // Runs parted while an app needed more may be one again.
+                    if (shown(b) != was && (b.views().size() >= views || inOrder(b) != order)) {
                         std::cerr << "FAIL: put away and back, not as it was\n  " << was.toStdString() << "\n  " << shown(b).toStdString() << "\n  "
                                   << log.join(QStringLiteral(", ")).toStdString() << '\n';
                         std::exit(1);

@@ -5,6 +5,7 @@
 
 // Notes in Spread: the notes surface, its hand-over, and stuck notes drawn on
 // their cards.
+#include "BoardStage.h"
 #include "EffectInternal.h"
 
 namespace Kadunce
@@ -45,7 +46,7 @@ bool Effect::isSearchSurface(const KWin::EffectWindow *window)
 // stays over the Active card until the surface stands there (syncNotesHandover).
 bool Effect::notesSurfaceStepsAside(const KWin::EffectWindow *window) const
 {
-    return ((m_notesSpreadShown || m_notesHandover) && isNotesSurface(window)) || floatsAsideForSpread(window);
+    return ((m_notesSpreadShown || m_notesHandover || (m_board && m_board->notesAside())) && isNotesSurface(window)) || floatsAsideForSpread(window);
 }
 
 void Effect::syncNotesHandover(bool spreadClosed)
@@ -228,7 +229,7 @@ void Effect::syncNotesPause()
         m_notesPaused = false;
         return;
     }
-    const bool aside = m_notesSpreadShown || bool(m_carriedWindow);
+    const bool aside = m_notesSpreadShown || bool(m_carriedWindow) || (m_board && m_board->notesAside());
     if (m_notesPaused == aside) return;
     m_notesPaused = aside;
     m_stuckNotesWatcher->pause(m_notesPaused);
@@ -257,37 +258,10 @@ void Effect::paintStuckNotes(const KWin::RenderTarget &renderTarget, const KWin:
         const auto *entry = m_stuckNotes.entryFor(window->internalId());
         const auto target = m_cardLabelTargets.constFind(window);
         if (!entry || target == m_cardLabelTargets.cend()) continue;
-        // Worked out afresh every frame from where the card and its window
-        // are drawn this frame, so the notes ride the card through every
-        // motion. A held card is above the row, so no note of the row shows
-        // through it.
-        const auto marks = cardNoteMarks(*target, m_cardFaceRects.value(window), window->frameGeometry().size(),
-                                         *entry);
-        for (const auto &mark : marks) {
-            if (window != held && !heldRect.isEmpty() && mark.reach.intersects(heldRect)) continue;
-            if (mark.kind == CardNoteMark::Kind::Dot) {
-                m_noteStackRenderer.renderDot(renderTarget, viewport, mark.rect, entry->notes.first().colourHex,
-                                              mark.count);
-                drawn << mark.rect;
-                continue;
-            }
-            if (mark.kind == CardNoteMark::Kind::Stack) {
-                QStringList colours;
-                for (const int note : mark.sheetNotes) colours.append(entry->notes.at(note).colourHex);
-                m_noteStackRenderer.renderStack(renderTarget, viewport, mark.sheets, colours,
-                                                 entry->notes.at(mark.note).title, mark.count);
-                drawn << mark.sheets;
-                continue;
-            }
-            const auto &note = entry->notes.at(mark.note);
-            // The note in hand leaves a faint place behind; one standing in
-            // its place is faint while its notes are put away.
-            const bool lifted = carried && carried->id == note.id;
-            const bool putAway = !m_stuckNotes.shown(window->internalId());
-            m_noteStackRenderer.renderNote(renderTarget, viewport, mark.rect, note,
-                                           lifted ? 0.35 : putAway ? NoteGeometry::PutAwayOpacity : 1.0);
-            drawn << mark.rect;
-        }
+        // A held card is above the row, so no note of the row shows through it.
+        m_noteStackRenderer.renderCard(renderTarget, viewport,
+            {window->internalId(), *target, window->frameGeometry().size(), m_cardFaceRects.value(window)}, *entry,
+            carried ? carried->id : QString(), window != held ? heldRect : QRectF(), drawn);
     }
     if (carried) {
         if (auto *target = notesCardWindow(m_stuckNotes.dropTarget(notesCards()));

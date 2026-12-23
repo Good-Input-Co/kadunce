@@ -50,7 +50,7 @@ void BoardStage::turnEnds(int side, double by, double speed)
     if (!turn || !stage) return;
     const double inward = -side * by, quick = -side * speed;
     const bool turns = inward > 0.0 && activeSlideCommits(inward / turn->width, quick * 1000.0 / turn->width);
-    (void)stage->boardSlideTo(turn->output, turn->offset + (turns ? side * turn->width : 0.0), true);
+    (void)stage->boardSlideTo(turn->output, turns ? stage->boardOffsetBeside(turn->output, turn->offset, side) : turn->offset, true);
     if (!turns) return;
     stage->boardTurned(turn->output);
     noteRails();

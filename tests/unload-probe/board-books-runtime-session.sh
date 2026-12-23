@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# A Board whose views are always whole ([Board] WholeViews): a window opens
-# right after the view in use, a side edge pairs it with that view, the top
-# edge gives it a view of its own, the lines size a view inside itself, and
-# one minimized comes back to its side and its width.
+# A Board whose views are always whole ([Board] WholeViews): its books stand in
+# a row the view turns along by one, any two beside each other filling it. A
+# window opens right after the view in use, a side edge sets it beside that
+# view, the top edge gives it a view of its own, a line sizes the books all
+# along the row, and one minimized comes back to its side and its width.
 #
 # Needs the tablet fixture, whose second display can hold a Board. Every
 # check is reported, so a failure does not hide the ones after it.
@@ -26,21 +27,27 @@ idOf() { probe windowIdByCaption "$1"; }
 app() { kad workspaceContext | jq -r --arg id "$1" "first(.applications[] | select(.windowId == \$id)) | $2"; }
 of() { board boardState | jq -c --arg id "$1" "first(.[] | select(.id == \$id)) | $2"; }
 use() { probe activateWindowId "$1" >/dev/null; sleep .8; }
-# Every view from the left, "A,B|C/D": books apart by commas, and the windows
+# Every run from the left, "A,B,C|D/E": books apart by commas, and the windows
 # of one book, from the top, by strokes.
 views() {
     board boardState | jq -r --argjson rail "$(board rail Virtual-1)" --argjson x "$mx" \
         --argjson names "$(kad workspaceContext | jq -c '[.applications[] | {key: .windowId, value: .title}] | from_entries')" '
         [.[] | select(.output == "Virtual-1" and (.behind | not))
-            | {name: $names[.id], at: (.drawn[0] + .drawn[2] / 2 - $x + $rail.offset), left: (.drawn[0] | round), top: .drawn[1]}]
-        | group_by(.at / $rail.view | floor)
-        | map(group_by(.left) | map(sort_by(.top) | map(.name) | join("/")) | join(",")) | join("|")'
+            | {name: $names[.id], at: (.drawn[0] + .drawn[2] / 2 - $x + $rail.offset), top: .drawn[1]}] as $all
+        | [$rail.columns[] | . as $c | [$all[] | select(.at >= $c[0] and .at < $c[0] + $c[1])] | sort_by(.top) | map(.name) | join("/")] as $books
+        | [$rail.runs | foreach .[] as $n (0; . + $n; $books[. - $n:.] | join(","))] | join("|")'
 }
-# Which view is on the screen, counted from 0, and only ever a whole one.
-shown() { board rail Virtual-1 | jq '.offset / .view'; }
+# Where the view is, counted from 0: at every book of a run with others beside
+# it to fill the screen; null between two of those.
+shown() {
+    board rail Virtual-1 | jq '. as $r | [.runs | foreach .[] as $n (0; . + $n; [. - $n, .])]
+        | [.[] | $r.columns[.[0]:.[1]] as $run | if ($run | length) == 1 then $run[0][0] + $run[0][1] / 2 - $r.view / 2
+               else $run[][0] | select(. == $run[0][0] or . + $r.view <= $run[-1][0] + $run[-1][1] + 3) end]
+        | map((. - $r.offset | fabs) < 3) | index(true)'
+}
 # The widths of the books, as shares of the screen.
 widths() { board rail Virtual-1 | jq -c '.view as $v | [.columns[] | .[1] / $v * 100 | round]'; }
-whole() { board rail Virtual-1 | jq -e '.view as $v | (.width / $v | . - round | fabs < .002) and (.offset / $v | . - round | fabs < .002)'; }
+whole() { test "$(shown)" != null; }
 open() { client titledCompanion "$1" 240 160; sleep 1.2; }
 carry() { board carryApplication "$app" "$1" >/dev/null; }
 aim() { kad aimPlacement "$1" "$2"; }
@@ -62,88 +69,93 @@ board setBoard Virtual-1 true >/dev/null
 cx=$((mx + mw / 2)) cy=$((my + mh / 2))
 probe pointer "$cx" "$cy"
 
-# 1. The first fills the view, the second shares it, the third starts one.
+# 1. The first fills the view, the second shares it, and the view turns by one
+# to the third, which the second then shares it with.
 open A; a=$(idOf A); app=$(app "$a" .appId)
 check "alone, it fills the view" is "$(views) $(widths)" "A [100]"
 open B; b=$(idOf B)
 check "the second has the other half" is "$(views) $(widths)" "A,B [50,50]"
 open C; c=$(idOf C)
-check "the third opens a view" is "$(views) $(widths) $(shown)" "A,B|C [50,50,100] 1"
+check "the third stands beside the second" is "$(views) $(widths) $(shown)" "A,B,C [50,50,50] 1"
 open D; d=$(idOf D)
-check "the fourth fills that one up" is "$(views)" "A,B|C,D"
+check "the fourth beside the third" is "$(views) $(shown)" "A,B,C,D 2"
 use "$a"
-check "using one shows its view" is "$(shown)" 0
+check "using one shows it" is "$(shown)" 0
 open E; e=$(idOf E)
-check "from the first view, one opens right after it" is "$(views) $(shown)" "A,B|E|C,D 1"
+check "from the first view, one opens right after it" is "$(views) $(shown)" "A,B,E,C,D 1"
 check "in use" is "$(app "$e" .focused)" true
-check "every view is whole" whole
+check "the view is whole" whole
 
-# 2. Paging goes a view at a time, and stops at one.
+# 2. Paging goes a book at a time, and stops at one.
 board page Virtual-1 1 >/dev/null; sleep .9
-check "a page on is the next view" is "$(shown)" 2
+check "a page on is the next book" is "$(shown)" 2
 board page Virtual-1 -1 >/dev/null; sleep .9; board page Virtual-1 -1 >/dev/null; sleep .9
 check "two back is the first" is "$(shown)" 0
-board slideTo Virtual-1 $((mw * 7 / 10)) false >/dev/null; sleep .1
-board slideTo Virtual-1 $((mw * 7 / 10)) true >/dev/null; sleep .9
-check "let go between two, it rests on a whole one" is "$(shown)" 1
+board slideTo Virtual-1 $((mw * 4 / 10)) false >/dev/null; sleep .1
+board slideTo Virtual-1 $((mw * 4 / 10)) true >/dev/null; sleep .9
+check "let go between two, it rests on whole books" is "$(shown)" 1
 
-# 3. Drops: a side edge pairs with the view, the top edge gives a view.
+# 3. Drops: a side edge sets one beside the view, the top edge alone.
 use "$a"
-drop "$e" $((mx + mw - 4)) "$cy"
-check "a side edge of a full view gives a view beside it" is "$(views)" "A,B|E|C,D"
-use "$e"
-drop "$b" $((mx + 4)) "$cy"
-check "a side edge pairs it with the view" is "$(views)" "A|B,E|C,D"
-use "$b"
-drop "$b" "$cx" $((my + 1))
-check "the top edge gives it a view of its own" is "$(views) $(shown)" "A|E|B|C,D 2"
+drop "$c" $((mx + mw - 4)) "$cy"
+check "the right edge: after the view" is "$(views) $(shown)" "A,B,C,E,D 1"
+drop "$d" $((mx + 4)) "$cy"
+check "the left edge: before it" is "$(views) $(shown)" "A,D,B,C,E 1"
+drop "$d" "$cx" $((my + 1))
+check "the top edge gives it a view of its own" is "$(views) $(widths) $(shown)" "A,B|D|C,E [50,50,100,50,50] 1"
 use "$a"
 read -r x y < <(at "$a" .95 .5)
-drop "$b" "$x" "$y"
-check "a card's side: beside it" is "$(views) $(widths)" "A,B|E|C,D [50,50,100,50,50]"
+drop "$d" "$x" "$y"
+check "a card's side: beside it, and the rest go on as one" is "$(views) $(widths) $(shown)" "A,D,B,C,E [50,50,50,50,50] 0"
 read -r x y < <(at "$a" .5 .95)
 drop "$e" "$x" "$y"
-check "a card's foot: under it, in its book" is "$(views)" "A/E,B|C,D"
+check "a card's foot: under it, in its book" is "$(views)" "A/E,D,B,C"
 check "no room was left behind" whole
 
-# 4. Minimized, the view closes up; back, it has its side and its width.
-use "$c"; read -r x y < <(at "$c" 1 .5)
+# 4. One sized gives those on both sides of it the width that is left.
+# Minimized, the row closes up; back, it has its side and its width.
+use "$c"; read -r x y < <(at "$b" 1 .5)
+check "the last two are shown" is "$(shown)" 2
 probe pointer $((x + 5)) "$y" >/dev/null; sleep .3
 probe contactButton true >/dev/null; sleep .2
 probe contactMotion $((x - mw / 10)) "$y" >/dev/null; sleep .2
 probe contactMotion $((x - mw / 5)) "$y" >/dev/null; sleep .4
 probe contactButton false >/dev/null; sleep 1
 sized=$(widths)
-check "a line gives what one book loses to the other" jq -en --argjson w "$sized" '$w[2] < 45 and ($w[2] + $w[3] - 100 | fabs) <= 1'
-probe minimizeWindow "$c" true >/dev/null; sleep 1
-check "minimized: the other fills the view" is "$(views) $(widths)" "A/E,B|D [50,50,100]"
-probe minimizeWindow "$c" false >/dev/null; sleep 1.2
-check "back: its side and its width" is "$(views) $(widths)" "A/E,B|C,D $sized"
+check "a line gives what one book loses to the other, all along" jq -en --argjson w "$sized" '$w[2] < 45 and $w[0] == $w[2] and $w[1] == $w[3] and ($w[2] + $w[3] - 100 | fabs) <= 1'
+check "and the view stays on the two" is "$(shown)" 2
+probe minimizeWindow "$b" true >/dev/null; sleep 1
+check "minimized: those beside it share a view" is "$(views) $(widths)" "A/E,D,C $(jq -c '.[:3]' <<<"$sized")"
+check "whole" whole
+probe minimizeWindow "$b" false >/dev/null; sleep 1.2
+check "back: its side and its width" is "$(views) $(widths)" "A/E,D,B,C $sized"
 probe minimizeWindow "$c" true >/dev/null; sleep .8
-probe minimizeWindow "$d" true >/dev/null; sleep 1
-check "both minimized: their view is gone" is "$(views)" "A/E,B"
-probe minimizeWindow "$d" false >/dev/null; sleep 1.2
-check "one back: a view of its own" is "$(views)" "A/E,B|D"
+probe minimizeWindow "$b" true >/dev/null; sleep 1
+check "both minimized: the row closes up" is "$(views) $(shown)" "A/E,D 0"
 probe minimizeWindow "$c" false >/dev/null; sleep 1.2
-check "both back: as they were" is "$(views) $(widths)" "A/E,B|C,D $sized"
+check "one back: at the end" is "$(views)" "A/E,D,C"
+probe minimizeWindow "$b" false >/dev/null; sleep 1.2
+check "both back: as they were" is "$(views) $(widths)" "A/E,D,B,C $sized"
 
-# 5. Meta+B evens the view in use and moves nothing.
+# 5. Meta+B evens the row in use and moves nothing.
 use "$c"
 probe key 48 125 >/dev/null; sleep 1.2
-check "Meta+B evens the view" is "$(views) $(widths)" "A/E,B|C,D [50,50,50,50]"
+check "Meta+B evens the row" is "$(views) $(widths)" "A/E,D,B,C [50,50,50,50]"
 
-# 6. A window closed gives its room to the rest of its view.
+# 6. A window closed gives its room to those beside it.
 client closeCompanion D >/dev/null; sleep 1
-check "closed: the one left fills the view" is "$(views) $(widths)" "A/E,B|C [50,50,100]"
+check "closed: the row closes up" is "$(views) $(widths)" "A/E,B,C [50,50,50]"
+check "and the view is whole" whole
 client closeCompanion C >/dev/null; sleep 1
-check "the last of a view closed: the view goes" is "$(views) $(shown)" "A/E,B 0"
+check "the last closed: the two left are shown" is "$(views) $(shown)" "A/E,B 0"
 
-# 7. Switched off and on, the views are dealt again as they stood.
+# 7. Switched off and on, the row is dealt again as it stood.
 open F; f=$(idOf F)
 stood="$(views) $(widths)"
+check "three in a row" is "$stood" "A/E,B,F [50,50,50]"
 board setBoard Virtual-1 false >/dev/null; sleep 1.2
 board setBoard Virtual-1 true >/dev/null; sleep 2
-check "off and on: every view as it was" is "$(views) $(widths)" "$stood"
+check "off and on: every one as it was" is "$(views) $(widths)" "$stood"
 
 # 8. Spread shows it pulled back and gives it back whole.
 probe key 31 125 >/dev/null; sleep 1
@@ -151,28 +163,29 @@ probe key 1 0 >/dev/null; sleep 1
 check "out of Spread, a whole view" whole
 check "and nothing moved" is "$(views) $(widths)" "$stood"
 
-# 9. Its display taken away and given back, the views are as they were.
+# 9. Its display taken away and given back, they stand as they did.
 kscreen-doctor output.Virtual-1.disable >/dev/null 2>&1; sleep 2
 check "unplugged: every window is on the display left" is "$(probe windowFacts | jq '[.[] | select(.class == "unload-client")] | all(.output == "Virtual-0" and .onDisplay)')" true
 kscreen-doctor output.Virtual-1.enable >/dev/null 2>&1; sleep 3
-check "plugged in again: every view as it was" is "$(views) $(widths)" "$stood"
+check "plugged in again: every one as it was" is "$(views) $(widths)" "$stood"
 
-# 10. Three open, their pair's line moved, then one of the pair closed: the
-# other view never changes, and both left are whole on the screen.
-check "a pair, and one with a view to itself" is "$(views) $(widths)" "A/E,B|F [50,50,100]"
-use "$b"; read -r x y < <(at "$b" 0 .5)
+# 10. Three open, the middle one sized, then closed: both left are whole on
+# the screen, beside each other.
+use "$a"; read -r x y < <(at "$b" 0 .5)
+check "the first two are shown" is "$(shown)" 0
 probe pointer $((x - 5)) "$y" >/dev/null; sleep .3
 probe contactButton true >/dev/null; sleep .2
 probe contactMotion $((x - mw / 20)) "$y" >/dev/null; sleep .2
 probe contactMotion $((x - mw / 10)) "$y" >/dev/null; sleep .4
 probe contactButton false >/dev/null; sleep 1
-check "the pair is uneven, the third as it was" jq -en --argjson w "$(widths)" '$w[0] < 45 and ($w[0] + $w[1] - 100 | fabs) <= 1 and $w[2] == 100'
+check "the first and the third have what the second leaves" jq -en --argjson w "$(widths)" '$w[0] < 45 and ($w[0] + $w[1] - 100 | fabs) <= 1 and $w[2] == $w[0]'
+onscreen() { of "$1" "(.tier == \"live\") and .frame[0] >= $mx and .frame[0] + .frame[2] <= $((mx + mw)) and .frame[2] > $((mw * 3 / 10))"; }
+check "the first two are all on the screen" is "$(onscreen "$a") $(onscreen "$b")" "true true"
+board page Virtual-1 1 >/dev/null; sleep .9
+check "a turn on, the last two are" is "$(shown) $(onscreen "$b") $(onscreen "$f")" "1 true true"
 client closeCompanion B >/dev/null; sleep 1.2
-check "one closed: a whole view each" is "$(views) $(widths)" "A/E|F [100,100]"
-onscreen() { of "$1" "(.tier == \"live\") and .frame[0] >= $mx and .frame[0] + .frame[2] <= $((mx + mw)) and .frame[2] > $((mw * 9 / 10))"; }
-use "$a"; check "the one left of the pair is all on the screen" is "$(onscreen "$a")" true
-use "$f"; check "and so is the third" is "$(onscreen "$f")" true
+check "the middle one closed: the two share the view" is "$(views) $(shown) $(onscreen "$a") $(onscreen "$f")" "A/E,F 0 true true"
 
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board books: $failures checks failed" >&2; exit 1; fi
-echo 'PASS: the views of a Board are always whole'
+echo 'PASS: the view of a Board is always whole'

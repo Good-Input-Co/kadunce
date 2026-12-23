@@ -3,6 +3,7 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <array>
 #include <random>
 
 // A Board of whole views (BoardBooks.h) as the rest of Kadunce sees it: its
@@ -35,23 +36,30 @@ Layout board(QRectF area = BenQ, int most = 2)
 }
 QRectF at(const Layout &layout, WindowId id) { return layout.rectOf(layout.placeOf(id)); }
 
-// The tree holds together, and no place crosses the edge of a view.
+// The tree holds together, and wherever the view rests no place is cut.
 void whole(const Layout &layout)
 {
-    double area = 0.0;
     for (NodeId place : layout.places()) {
-        const QRectF r = layout.rectOf(place);
-        const double from = (r.left() - layout.area().left()) / layout.area().width();
-        const double to = (r.right() - layout.area().left()) / layout.area().width();
-        require(std::floor(from + 1e-6) == std::ceil(to - 1e-6) - 1.0, "a place is cut by the edge of a view");
-        area += r.width() * r.height();
         const Node *n = layout.node(place);
         require(n->parent == NoNode ? place == layout.root() : layout.node(n->parent) && layout.node(n->parent)->children.contains(place), "a place not in its nest");
     }
     if (layout.isEmpty()) return;
-    const double views = layout.books()->views().size();
-    require(near(layout.bounds().width(), views * layout.area().width()), "the Board is as wide as its views");
-    if (layout.books()->most() < 3) require(std::abs(area / (layout.bounds().width() * layout.area().height()) - 1.0) < 1e-4, "the views are filled");
+    const double display = layout.area().width() * layout.area().height();
+    View view;
+    for (double at : view.restingPlaces(layout)) {
+        view.setOffset(layout, at);
+        require(near(view.offset(), at), "a rest past the end");
+        double area = 0.0;
+        for (NodeId place : layout.places()) {
+            const QRectF r = view.toScreen(layout.rectOf(place));
+            if (r.right() <= layout.area().left() + 0.05 || r.left() >= layout.area().right() - 0.05) continue;
+            require(r.left() > layout.area().left() - 0.05 && r.right() < layout.area().right() + 0.05, "a place is cut by the edge of the view");
+            area += r.width() * r.height();
+        }
+        if (layout.books()->most() < 3) require(std::abs(area / display - 1.0) < 1e-4, "the view is filled");
+        for (const Divider &line : view.lines(layout))
+            if (line.axis == Axis::Across) require(line.at > view.shown(layout).left() + 1.0 && line.at < view.shown(layout).right() - 1.0, "a line at the edge is not one to take");
+    }
     require(layout.places().size() == layout.windows().size() + layout.waitingPlaces().size(), "every place is somebody's");
 }
 
@@ -65,31 +73,39 @@ void opening()
     require(near(at(b, 1).width(), 1092) && near(at(b, 2).left(), 1097), "two are halves");
     require(b.placeOf(1) == first, "a place keeps its id");
     (void)b.add(window(3), 2);
-    (void)b.add(window(4), 1);
+    (void)b.add(window(4), 2);
     whole(b);
-    require(b.viewOf(4) == 1 && b.viewOf(3) == 2, "a new view opens right after the one in use");
+    require(b.windows() == QList<WindowId>{1, 2, 4, 3}, "a new one opens right after the one named");
 
     View view;
-    require(view.reveal(b, 4) && near(view.offset(), 2184), "the view turns to it");
-    require(view.fullyShown(b, at(b, 4)), "and shows all of it");
-    require(view.next(b) && near(view.offset(), 4368) && !view.next(b), "a view at a time to the end");
+    require(view.reveal(b, 4) && near(view.offset(), 1092), "the view turns to it by one book");
+    require(view.fullyShown(b, at(b, 2)) && view.fullyShown(b, at(b, 4)), "and shows it whole beside its neighbour");
+    require(view.next(b) && near(view.offset(), 2184) && !view.next(b), "a book at a time to the end");
     require(view.previous(b) && view.previous(b) && near(view.offset(), 0) && !view.previous(b), "and back");
-    require(view.restingPlaces(b).size() == 3, "it rests on whole views alone");
+    require(view.restingPlaces(b).size() == 3, "it rests on whole books alone");
 }
 
 void lines()
 {
     Layout b = board();
     for (WindowId id = 1; id <= 4; ++id) (void)b.add(window(id), id - 1);
-    require(b.dividers().size() == 2, "no line between two views");
-    const Divider line = b.dividers().last();
-    require(near(line.at, 5 + 2184 + 1092), "the second view's line");
+    View view;
+    view.settle(b);
+    require(view.reveal(b, 3) && near(view.offset(), 1092), "the second and the third");
+    require(view.lines(b).size() == 1, "one line in the view, none at its edges");
+    const Divider line = view.lines(b).first();
+    require(near(line.at, 5 + 2184), "between the two");
     const double to = b.drag(line, line.at + 300);
-    require(near(to, line.at + 300) && near(at(b, 3).width(), 1392) && near(at(b, 4).width(), 792), "a line trades between two books");
-    require(near(at(b, 1).width(), 1092), "and leaves the other view alone");
-    require(near(b.drag(b.dividers().last(), line.at + 12), line.at), "it settles at the half");
+    require(near(to, line.at + 300) && near(at(b, 2).width(), 1392) && near(at(b, 3).width(), 792), "a line trades between two books");
+    require(near(at(b, 1).width(), 792) && near(at(b, 4).width(), 1392), "and those beside them take what is left");
+    view.settle(b);
+    require(near(view.offset(), 792) && view.fullyShown(b, at(b, 2)) && view.fullyShown(b, at(b, 3)), "the view stays on the two");
+    whole(b);
+    (void)b.drag(view.lines(b).first(), view.lines(b).first().at - 290);
+    require(near(at(b, 2).width(), 1092), "it settles at the half");
     (void)b.drag(b.dividers().first(), 900);
     require(b.even(1) && near(at(b, 1).width(), 1092), "evened");
+    for (WindowId id : {3, 4}) (void)b.remove(id);
     require(b.move(2, b.placeOf(1), Side::Below), "one below the other");
     whole(b);
     require(near(at(b, 1).height(), 688.5) && near(at(b, 2).width(), 2184), "sharing the book");
@@ -108,9 +124,10 @@ void returning()
     const double width = at(b, 1).width();
     b.putAway(1);
     whole(b);
-    require(near(at(b, 2).width(), 2184), "the other fills the view");
+    require(near(at(b, 2).left(), 5) && near(at(b, 2).width() + at(b, 3).width(), 2184), "the next two fill the view");
     b.putAway(2);
-    require(b.books()->views().size() == 1, "the view closes up");
+    whole(b);
+    require(b.books()->rests().size() == 1, "the run closes up");
     (void)b.add(window(2), 3);
     (void)b.add(window(1), 3);
     whole(b);
@@ -121,10 +138,10 @@ void drops()
 {
     Layout b = board();
     for (WindowId id = 1; id <= 4; ++id) (void)b.add(window(id), id - 1);
-    require(!b.offers(window(9), b.placeOf(1), Side::Left), "no third book in a view");
+    require(b.offers(window(9), b.placeOf(1), Side::Left) && !b.offers(window(9, QSizeF(1900, 300)), b.placeOf(1), Side::Left), "beside one, where the run has the room");
     require(b.offers(window(9), b.placeOf(1), Side::Above), "but above one, yes");
-    require(b.moveToEdge(4, 1, Side::Left) && b.viewOf(4) == 0 && b.viewOf(1) == 1, "a view of its own at a full one's edge");
-    require(b.moveToEdge(3, 4, Side::Right) && b.viewOf(3) == 0, "that side's book where there is room");
+    require(b.moveToEdge(4, 1, Side::Left) && b.windows() == QList<WindowId>{4, 1, 2, 3}, "at a full view's edge it is next to it");
+    require(b.moveToEdge(3, 4, Side::Right) && b.windows() == QList<WindowId>{4, 3, 1, 2}, "on either side");
     require(b.moveAlone(3, 4) && b.viewOf(3) == 1 && near(at(b, 3).width(), 2184), "a view of its own");
     require(b.swap(4, 2), "two trade places");
     whole(b);
@@ -158,7 +175,7 @@ void saved()
     dealt.restore(old.save());
     dealt.setArea(BenQ);
     whole(dealt);
-    require(dealt.books()->views().size() == 2 && dealt.waitingPlaces().size() == 4, "an uneven row is dealt into whole views");
+    require(dealt.books()->rests().size() == 3 && dealt.waitingPlaces().size() == 4, "an uneven row is dealt into whole views");
 }
 
 void staysPut()
@@ -167,21 +184,25 @@ void staysPut()
     View view;
     for (WindowId id = 1; id <= 6; ++id) (void)b.add(window(id), id - 1);
     view.settle(b);
-    require(view.reveal(b, 3) && near(view.offset(), 2184), "the second view");
+    require(view.reveal(b, 3) && near(view.offset(), 1092), "the second and the third");
     b.setArea(QRectF(0, 0, 2000, 1354));
     view.settle(b);
-    require(near(view.offset(), 2000), "a narrower display still shows that view, whole");
+    require(near(view.offset(), 1000), "a narrower display still shows those two, whole");
+    b.putAway(5);
+    (void)b.add(window(5));
+    view.settle(b);
+    require(near(view.offset(), 1000), "one gone and back elsewhere turns nothing");
     (void)b.remove(1);
     (void)b.remove(2);
     view.settle(b);
-    require(near(view.offset(), 0) && b.viewOf(3) == 0, "a view gone from before it leaves it on screen");
+    require(near(view.offset(), 0) && view.fullyShown(b, at(b, 3)), "those gone from before it leave it on screen");
     b.update(4, QString(), QSizeF(1900, 200));
     b.makeRoomFor(4);
     view.settle(b, 4);
-    require(b.viewOf(4) == 1 && near(view.offset(), 2000), "the one in use is followed to a view of its own");
+    require(b.viewOf(4) == 1 && near(view.offset(), 3000), "the one in use is followed to a view of its own");
     (void)b.remove(4);
     view.settle(b);
-    require(near(view.offset(), 2000), "a view gone shows the next");
+    require(near(view.offset(), 1000), "a view gone shows the next");
     view.setOffset(b, 700);
     view.settle(b);
     require(near(view.offset(), 700), "one being slid is left where it is");
@@ -217,7 +238,7 @@ void ultrawide()
     b.setBooks(2);
     b.setArea(BenQ);
     whole(b);
-    require(b.books()->views().size() == 2, "parted where the view holds two");
+    require(b.books()->rests().size() == 2, "two at a time where the view holds two");
 }
 
 void anything(quint32 seed)
@@ -242,6 +263,7 @@ void anything(quint32 seed)
                 again.setArea(b.area());
                 whole(again);
                 require(again.waitingPlaces().size() == b.places().size(), "every place is saved");
+                require(near(again.bounds().width(), b.bounds().width()), "and stands in the same run");
                 break;
             }
             }
@@ -249,6 +271,44 @@ void anything(quint32 seed)
         }
     }
 }
+}
+
+// What the rest part for under a card in the hand is what the Board is once
+// it is let go: taken out and set down is one move of the Board's own.
+void inHand(quint32 seed)
+{
+    std::mt19937 random(seed);
+    const auto pick = [&](int below) { return int(random() % quint32(below)); };
+    for (int round = 0; round < 400; ++round) {
+        Layout layout = board(BenQ, 1 + pick(3));
+        layout.setOpens(pick(2) ? Books::Opens::Alone : Books::Opens::AsFits);
+        const int count = 2 + pick(6);
+        for (int i = 1; i <= count; ++i)
+            (void)layout.add(window(i, QSizeF(200 + pick(700), 150 + pick(300))), WindowId(1 + pick(i)));
+        const WindowId held = 1 + pick(count), onto = 1 + pick(count);
+        if (held == onto) continue;
+        const Side side = std::array{Side::Left, Side::Right, Side::Above, Side::Below}[pick(4)];
+        const int kind = axisOf(side) == Axis::Across ? pick(3) : 0;
+        const auto land = [&](Layout &on) {
+            return kind == 0 ? on.moveBeside(held, onto, side) : kind == 1 ? on.moveToEdge(held, onto, side) : on.moveAlone(held, onto, side);
+        };
+        const QSizeF minimum = layout.node(layout.placeOf(held))->minimum;
+        Layout row = layout;
+        row.remove(held);
+        Layout parted = row;
+        const Books before = *row.books();
+        (void)parted.add(Arrival{held, minimum, QString(), QString()}, onto);
+        const bool shown = parted.landFrom(before, Arrival{held, minimum, QString(), QString()}, land);
+        const bool dropped = land(layout);
+        require(shown == dropped, "a place shown is one that can be had");
+        if (!shown) continue;
+        whole(layout);
+        for (int i = 1; i <= count; ++i) {
+            const QRectF a = at(parted, i), b = at(layout, i);
+            require(near(a.left(), b.left()) && near(a.width(), b.width()) && near(a.top(), b.top()) && near(a.height(), b.height()),
+                    "each stands where it was shown");
+        }
+    }
 }
 
 int main()
@@ -262,6 +322,7 @@ int main()
     lands();
     ultrawide();
     for (quint32 seed = 1; seed <= 3; ++seed) anything(seed);
+    for (quint32 seed = 1; seed <= 3; ++seed) inHand(seed);
     std::cout << "Board whole views checks passed\n";
     return 0;
 }

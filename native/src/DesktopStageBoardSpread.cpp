@@ -31,11 +31,16 @@ bool DesktopStageController::boardEmpty(const QString &key) const
 
 void DesktopStageController::boardPlaceAll(const QString &key, bool travel)
 {
-    const auto board = m_boards.constFind(key);
+    const auto held = m_boards.find(key);
     BoardStage *stage = m_host->boardStage();
-    if (board == m_boards.cend() || !stage) return;
+    if (held == m_boards.end() || !stage) return;
+    boardKeepHand(*held);
+    const Board::WindowId inHand = held->hand ? held->hand->id : Board::NoWindow;
+    const BoardOnDisplay lifted = held->hand ? boardAsShown(*held) : BoardOnDisplay{};
+    const BoardOnDisplay *board = held->hand ? &lifted : &*held;
     QList<BoardDrawn> drawn;
     for (const Board::Slot &slot : board->layout.placed()) {
+        if (slot.window == inHand) continue;
         BoardDrawn next;
         next.window = board->windows.value(slot.window);
         next.screen = board->onScreen(boardStanding(slot.rect, next.window));
@@ -130,6 +135,7 @@ bool DesktopStageController::boardCloseSpread(const QString &key, KWin::EffectWi
     auto board = m_boards.find(key);
     if (board == m_boards.end() || !board->spread) return false;
     board->spread.reset();
+    board->hand.reset();
     board->pulled = 1.0;
     if (boardFrontOf(chosen)) return boardCallForward(chosen);
     const Board::WindowId id = chosen ? m_boardIds.value(chosen, Board::NoWindow) : Board::NoWindow;
@@ -147,6 +153,14 @@ bool DesktopStageController::boardSlideSpread(const QString &key, double distanc
     auto board = m_boards.find(key);
     if (board == m_boards.end() || !board->spread || !board->spread->slide(board->layout, distance)) return false;
     boardPlaceAll(key, travel);
+    return true;
+}
+
+bool DesktopStageController::boardTurnSpread(const QString &key, int direction)
+{
+    auto board = m_boards.find(key);
+    if (board == m_boards.end() || !board->spread || !board->spread->turn(board->layout, direction)) return false;
+    boardPlaceAll(key, true);
     return true;
 }
 
@@ -203,7 +217,7 @@ QString DesktopStageController::boardRailState(const QString &key) const
         from = board->spread->toBoard(layout, area.topLeft()).x() - area.left();
         view = area.width() / board->spread->scale();
     }
-    QJsonArray columns, names;
+    QJsonArray columns, names, runs;
     const auto all = layout.rects();
     for (Board::NodeId column : layout.columns()) {
         const QRectF place = all.value(column);
@@ -211,7 +225,11 @@ QString DesktopStageController::boardRailState(const QString &key) const
         const auto front = board->windows.value(boardColumnWindow(*board, place));
         names.append(m_host->boardStage() ? m_host->boardStage()->railName(front) : QString());
     }
-    return QString::fromUtf8(QJsonDocument(QJsonObject{{QStringLiteral("columns"), columns}, {QStringLiteral("names"), names},
+    // How many columns follow one another before the row starts anew: within
+    // those the view turns by one.
+    if (const Board::Books *books = layout.books())
+        for (const Board::BookView &run : books->views()) runs.append(int(run.books.size()));
+    return QString::fromUtf8(QJsonDocument(QJsonObject{{QStringLiteral("columns"), columns}, {QStringLiteral("names"), names}, {QStringLiteral("runs"), runs},
         {QStringLiteral("width"), std::round(layout.bounds().width())}, {QStringLiteral("view"), std::round(view)},
         {QStringLiteral("offset"), std::round(from)}, {QStringLiteral("spread"), board->spread.has_value()},
         {QStringLiteral("paged"), board->paged}})
@@ -246,6 +264,7 @@ void DesktopStageController::boardPutBack(const QString &key, KWin::EffectWindow
     auto board = m_boards.find(key);
     auto session = m_sessions.find(key);
     if (board == m_boards.end() || session == m_sessions.end() || board->spread || board->filled) {
+        if (board != m_boards.end() && board->spread) board->spread->settle(board->layout);
         boardPlaceAll(key, true);
         return;
     }
@@ -264,6 +283,16 @@ void DesktopStageController::boardPutBack(const QString &key, KWin::EffectWindow
             qInfo() << "Kadunce" << Revision << "Board on" << key << "goes back to where the carry began, offset" << board->view.offset();
     }
     (void)applyBoard(session.value(), true, carried, false);
+}
+
+double DesktopStageController::boardOffsetBeside(const QString &key, double offset, int side) const
+{
+    const auto board = m_boards.constFind(key);
+    if (board == m_boards.cend()) return offset;
+    Board::View view = board->view;
+    view.setOffset(board->layout, offset);
+    (void)(side > 0 ? view.next(board->layout) : view.previous(board->layout));
+    return view.offset();
 }
 
 double DesktopStageController::boardOffset(const QString &key) const

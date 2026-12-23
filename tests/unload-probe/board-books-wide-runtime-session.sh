@@ -25,21 +25,27 @@ idOf() { probe windowIdByCaption "$1"; }
 app() { kad workspaceContext | jq -r --arg id "$1" "first(.applications[] | select(.windowId == \$id)) | $2"; }
 of() { board boardState | jq -c --arg id "$1" "first(.[] | select(.id == \$id)) | $2"; }
 use() { probe activateWindowId "$1" >/dev/null; sleep .8; }
-# Every view from the left, "A,B|C/D": books apart by commas, and the windows
+# Every run from the left, "A,B,C|D/E": books apart by commas, and the windows
 # of one book, from the top, by strokes.
 views() {
     board boardState | jq -r --argjson rail "$(board rail Virtual-1)" --argjson x "$mx" \
         --argjson names "$(kad workspaceContext | jq -c '[.applications[] | {key: .windowId, value: .title}] | from_entries')" '
         [.[] | select(.output == "Virtual-1" and (.behind | not))
-            | {name: $names[.id], at: (.drawn[0] + .drawn[2] / 2 - $x + $rail.offset), left: (.drawn[0] | round), top: .drawn[1]}]
-        | group_by(.at / $rail.view | floor)
-        | map(group_by(.left) | map(sort_by(.top) | map(.name) | join("/")) | join(",")) | join("|")'
+            | {name: $names[.id], at: (.drawn[0] + .drawn[2] / 2 - $x + $rail.offset), top: .drawn[1]}] as $all
+        | [$rail.columns[] | . as $c | [$all[] | select(.at >= $c[0] and .at < $c[0] + $c[1])] | sort_by(.top) | map(.name) | join("/")] as $books
+        | [$rail.runs | foreach .[] as $n (0; . + $n; $books[. - $n:.] | join(","))] | join("|")'
 }
-# Which view is on the screen, counted from 0, and only ever a whole one.
-shown() { board rail Virtual-1 | jq '.offset / .view'; }
+# Where the view is, counted from 0: at every book of a run with others beside
+# it to fill the screen; null between two of those.
+shown() {
+    board rail Virtual-1 | jq '. as $r | [.runs | foreach .[] as $n (0; . + $n; [. - $n, .])]
+        | [.[] | $r.columns[.[0]:.[1]] as $run | if ($run | length) == 1 then $run[0][0] + $run[0][1] / 2 - $r.view / 2
+               else $run[][0] | select(. == $run[0][0] or . + $r.view <= $run[-1][0] + $run[-1][1] + 3) end]
+        | map((. - $r.offset | fabs) < 3) | index(true)'
+}
 # The widths of the books, as shares of the screen.
 widths() { board rail Virtual-1 | jq -c '.view as $v | [.columns[] | .[1] / $v * 100 | round]'; }
-whole() { board rail Virtual-1 | jq -e '.view as $v | (.width / $v | . - round | fabs < .002) and (.offset / $v | . - round | fabs < .002)'; }
+whole() { test "$(shown)" != null; }
 open() { client titledCompanion "$1" 240 160; sleep 1.2; }
 carry() { board carryApplication "$app" "$1" >/dev/null; }
 aim() { kad aimPlacement "$1" "$2"; }
@@ -73,18 +79,18 @@ check "two share the view" is "$(views) $(widths)" "A,B [50,50]"
 open C; c=$(idOf C)
 check "three share it" is "$(views) $(widths)" "A,B,C [33,33,33]"
 open D; d=$(idOf D)
-check "the fourth opens a view" is "$(views) $(shown)" "A,B,C|D 1"
+check "the view turns by one to the fourth" is "$(views) $(widths) $(shown)" "A,B,C,D [33,33,33,33] 1"
 drop "$c" $((mx + mw - 4)) "$cy"
-check "a side edge joins the view that has room" is "$(views) $(widths)" "A,B|D,C [50,50,50,50]"
+check "a side edge sets it after the view" is "$(views) $(shown)" "A,B,D,C 1"
 use "$a"; read -r x y < <(at "$a" .95 .5)
 drop "$d" "$x" "$y"
-check "between two others" is "$(views) $(widths)" "A,D,B|C [33,33,33,67]"
+check "between two others" is "$(views) $(shown)" "A,D,B,C 0"
 probe minimizeWindow "$d" true >/dev/null; sleep 1
-check "minimized: the others share its room" is "$(views) $(widths)" "A,B|C [50,50,67]"
+check "minimized: the others are all shown" is "$(views) $(widths)" "A,B,C [33,33,33]"
 probe minimizeWindow "$d" false >/dev/null; sleep 1.2
-check "back between them" is "$(views) $(widths)" "A,D,B|C [33,33,33,67]"
+check "back between them" is "$(views) $(widths)" "A,D,B,C [33,33,33,33]"
 use "$b"; probe keyHeld 106 1 125 42 >/dev/null; sleep 1
-check "a key trades places with one alone in the next view" is "$(views)" "A,D,C|B"
+check "a key trades places with the next one along" is "$(views)" "A,D,C,B"
 check "every view is whole" whole
 
 # One from the other display let go onto a card makes a Stack there, and one

@@ -833,6 +833,8 @@ public:
     // began, when it is cancelled or that place is no longer whole in view.
     void boardPutBack(const QString &key, KWin::EffectWindow *carried, double offset, bool cancelled);
     [[nodiscard]] double boardOffset(const QString &key) const;
+    // Where the view rests next on that side of `offset`.
+    [[nodiscard]] double boardOffsetBeside(const QString &key, double offset, int side) const;
     // Where a window stands in a place: all of it, or its middle when the
     // window cannot be as large.
     [[nodiscard]] static QRectF boardStanding(const QRectF &place, const KWin::EffectWindow *window);
@@ -872,7 +874,7 @@ public:
     // top, where each stands, and the size of its place where it is to keep
     // it. Alone where a view is not whole.
     struct BoardStands { QPointer<KWin::EffectWindow> window; QRectF at; QSizeF size; };
-    [[nodiscard]] QList<BoardStands> boardViewOf(KWin::EffectWindow *window) const;
+    [[nodiscard]] QList<BoardStands> boardViewOf(KWin::EffectWindow *window, bool wholeRun = false) const;
     // The display whose Board keeps a saved place for this window, none where
     // two might: one it is on already comes first.
     [[nodiscard]] KWin::LogicalOutput *boardWaitingFor(KWin::EffectWindow *window) const;
@@ -910,6 +912,18 @@ public:
     bool boardCloseSpread(const QString &key, KWin::EffectWindow *chosen = nullptr);
     bool boardSlideSpread(const QString &key, double distance, bool travel = false);
     bool boardZoomSpread(const QString &key, double factor, QPointF about, bool travel = false);
+    // By one book, which stands in the middle then.
+    bool boardTurnSpread(const QString &key, int direction);
+    // A card lifted there (DesktopStageBoardHand.cpp): the row closes up
+    // behind it, parts for the place it names, slides as it leans to a side,
+    // and is drawn smaller, up to `out` of 1, as it is pulled down. That
+    // answers with how much smaller the row now is than when it was lifted.
+    bool boardTakeUp(const QString &key, KWin::EffectWindow *window, QPointF from);
+    [[nodiscard]] bool boardInHand(const QString &key) const;
+    [[nodiscard]] bool boardParted(const QString &key) const;
+    bool boardLean(const QString &key, double distance);
+    double boardPull(const QString &key, double out, QPointF about);
+    void boardLetGo(const QString &key, bool lands, QPointF at);
     bool boardStepSpread(const QString &key, Board::Side side);
     [[nodiscard]] KWin::EffectWindow *boardSpreadWindowAt(const QString &key, QPointF at, bool behindToo = false) const;
     // Over the rest, with the cards behind it in their order under it.
@@ -920,6 +934,24 @@ public:
     void boardPlaceAll(const QString &key, bool travel);
 
 private:
+    // A card lifted in Spread, and the rest of the Board without it.
+    struct BoardInHand {
+        Board::WindowId id = Board::NoWindow;
+        QList<Board::WindowId> of; // who stood on the Board as it was lifted
+        Board::Layout row;
+        // Parted for the card, and how far along the Board that is drawn so
+        // the gap opens under the hand.
+        std::optional<Board::Layout> parted;
+        double shift = 0.0;
+        // Where it was picked up, how the row stood then, and how far from
+        // the closed row the place it left is.
+        QPointF from;
+        double scale = 1.0;
+        double centre = 0.0;
+        double home = 0.0;
+        bool slid = false;
+        double out = 0.0;
+    };
     struct BoardOnDisplay {
         Board::Layout layout;
         // The screenful of the Board its display shows (BoardView.h).
@@ -935,6 +967,7 @@ private:
         }
         // Pulled back, while its display shows Spread, and how far.
         std::optional<Board::Spread> spread;
+        std::optional<BoardInHand> hand;
         double pulled = 1.0;
         // The window in use as Spread opened: focus handed back to it, by
         // Search closing, picks nothing. Nor does focus moving on by itself
@@ -1097,6 +1130,10 @@ public:
         struct Step { QRectF card; KWin::EffectWindow *window = nullptr; QRectF to; };
         QRectF lands;
         QList<Step> steps;
+        // Lifted in Spread: the Board with the card there, and how far along
+        // it is drawn (BoardInHand).
+        QSharedPointer<const Board::Layout> after;
+        double shift = 0.0;
     };
     // Whether that display could show the window at all.
     [[nodiscard]] bool boardCanHold(const QString &key, const KWin::EffectWindow *window) const;
@@ -1116,6 +1153,13 @@ public:
     [[nodiscard]] BoardAim boardAimBooks(const BoardOnDisplay &board, const Board::Arrival &coming, QPointF at,
                                          const BoardAim &previous) const;
     static bool boardAimLandsBooks(const BoardOnDisplay &board, const Board::Arrival &coming, BoardAim &aim);
+    [[nodiscard]] static BoardOnDisplay boardWithout(const BoardOnDisplay &board);
+    [[nodiscard]] static BoardOnDisplay boardAsShown(const BoardOnDisplay &board);
+    static void boardKeepHand(BoardOnDisplay &board);
+    [[nodiscard]] BoardAim boardAimInHand(const BoardOnDisplay &board, const Board::Arrival &coming, QPointF at,
+                                          const BoardAim &previous) const;
+    // Parts the row for what `aim` names, or closes it; whether it is parted.
+    bool boardPartFor(const QString &key, const BoardAim &aim);
     // Where in view the window, and each card there, would stand in `after`.
     static void boardAimShows(const BoardOnDisplay &board, const Board::Layout &after, Board::WindowId window, BoardAim &aim);
     static bool boardLand(Board::Layout &layout, Board::WindowId id, const BoardAim &aim);

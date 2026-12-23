@@ -144,19 +144,21 @@ public:
         if (m_books) m_books->setOpens(opens);
     }
     [[nodiscard]] const Books *books() const { return m_books ? &*m_books : nullptr; }
-    // The view a window is in, from the left.
+    // The run of books a window is in, from the left (BoardBooks.h).
     [[nodiscard]] qsizetype viewOf(WindowId window) const
     {
         const auto at = m_books ? m_books->find(window) : std::nullopt;
         return at ? at->view : -1;
     }
-    // Another window in the same view; none for one alone there.
+    // A window it shares a view with, the nearest: one in its book, else one
+    // in the book before, else after; none for one alone.
     [[nodiscard]] WindowId sharesView(WindowId window) const
     {
         const auto at = m_books ? m_books->find(window) : std::nullopt;
         if (!at) return NoWindow;
-        for (const Book &book : m_books->views().at(at->view).books)
-            for (const Row &row : book.rows)
+        const BookList &books = m_books->views().at(at->view).books;
+        for (const qsizetype book : {at->book, at->book - 1, at->book + 1})
+            for (const Row &row : book >= 0 && book < books.size() ? books[book].rows : QList<Row>())
                 if (row.window != window) return row.window;
         return NoWindow;
     }
@@ -176,12 +178,15 @@ public:
         if (m_books && !contains(window)) m_books->close(window);
     }
     // By hand: at a side edge of the view `anchor` is in, or in a view of its
-    // own just after that one.
+    // own just after that one, or before it.
     bool moveToEdge(WindowId window, WindowId anchor, Side side)
     {
         return m_books && contains(window) && axisOf(side) == Axis::Across && byHand(m_books->setAtEdge(window, anchor, comesAfter(side)));
     }
-    bool moveAlone(WindowId window, WindowId anchor) { return m_books && contains(window) && byHand(m_books->setAlone(window, anchor)); }
+    bool moveAlone(WindowId window, WindowId anchor, Side side = Side::Right)
+    {
+        return m_books && contains(window) && byHand(m_books->setAlone(window, anchor, comesAfter(side)));
+    }
     bool shareAs(const QHash<WindowId, QSizeF> &sizes) { return m_books && byHand(m_books->shareAs(sizes)); }
     // One that has only just come goes where it was let go. The rest stand as
     // they did in `before`, as if it had never been anywhere else.
@@ -279,8 +284,7 @@ public:
         const NodeId place = newPlace(arrival);
         if (m_books) {
             m_books->setLeast(arrival.window, arrival.minimum);
-            const auto near = m_books->find(inUse);
-            m_books->open(arrival.window, near ? near->view : m_books->views().size() - 1);
+            m_books->open(arrival.window, inUse);
             takeBooks();
             return placeOf(arrival.window);
         }
@@ -422,7 +426,7 @@ public:
             const auto [view, book] = bookAt(i);
             if (view < 0) continue;
             const auto [left, width] = m_books->standing(view, book);
-            layoutNode(all[i], QRectF(m_area.left() + (double(view) + left) * m_area.width(), m_area.top(), width * m_area.width(), m_area.height()), out);
+            layoutNode(all[i], QRectF(m_area.left() + (m_books->leftOf(view) + left) * m_area.width(), m_area.top(), width * m_area.width(), m_area.height()), out);
         }
         return out;
     }
@@ -653,14 +657,16 @@ public:
     }
     // Every divider held by a press at `point`: the nearest one, and where
     // lines between columns and rows meet, both ways.
-    [[nodiscard]] QList<Divider> dividersAt(QPointF point, double reach) const
+    [[nodiscard]] QList<Divider> dividersAt(QPointF point, double reach) const { return heldAt(dividers(), point, reach); }
+    [[nodiscard]] static QList<Divider> heldAt(const QList<Divider> &all, QPointF point, double reach)
     {
-        const auto first = dividerAt(point, reach);
-        if (!first) return {};
+        const auto near = [&](const Divider &line) { return line.line.adjusted(-reach, -reach, reach, reach).contains(point); };
+        const auto first = std::find_if(all.crbegin(), all.crend(), near);
+        if (first == all.crend()) return {};
         QList<Divider> held{*first};
-        for (const Divider &line : dividers()) {
+        for (const Divider &line : all) {
             const bool same = line.nest == first->nest && line.after == first->after;
-            if (same || !line.line.adjusted(-reach, -reach, reach, reach).contains(point)) continue;
+            if (same || !near(line)) continue;
             // Two rows' lines on either side of a column's move together only
             // where they stand level.
             const auto level = [&](const Divider &other) { return other.axis == line.axis && std::abs(other.at - line.at) > 1.5; };
@@ -696,7 +702,7 @@ public:
     // Gives every column of a Board half a screen, or what its apps need where
     // that is more, and one that stands alone all of it. Returns whether any
     // column changed; nothing inside a column does.
-    // With books, those of the view `inUse` is in share it evenly instead.
+    // With books, those of the run `inUse` is in share it evenly instead.
     bool even(WindowId inUse = NoWindow)
     {
         if (m_books) return byHand(m_books->even(viewOf(inUse)));
@@ -736,7 +742,11 @@ public:
         QJsonObject out;
         if (m_root != NoNode) out.insert(QStringLiteral("root"), saveNode(m_root));
         if (m_extent > 0.0) out.insert(QStringLiteral("extent"), m_extent);
-        if (m_books) out.insert(QStringLiteral("view"), m_area.width());
+        if (!m_books) return out;
+        out.insert(QStringLiteral("view"), m_area.width());
+        QJsonArray runs;
+        for (const BookView &run : m_books->views()) runs.append(int(run.books.size()));
+        out.insert(QStringLiteral("runs"), runs);
         return out;
     }
     // Rebuilds a saved Board with every place waiting for its window.
@@ -753,6 +763,8 @@ public:
         // Dealt into views once the display's size is known.
         m_books = Books(m_area.size(), m_gap, m_most);
         m_savedView = saved.value(QStringLiteral("view")).toDouble();
+        m_savedRuns.clear();
+        for (const QJsonValue run : saved.value(QStringLiteral("runs")).toArray()) m_savedRuns.append(run.toInt());
         m_dealt = m_root == NoNode;
         if (!m_area.isEmpty()) measureBooks();
     }
@@ -1209,7 +1221,7 @@ private:
         return true;
     }
     // The display's size is known, or another: a saved row is dealt into
-    // views, and a view that no longer fits is parted.
+    // runs, and a run that no longer fits is parted.
     void measureBooks()
     {
         m_booksGap = m_gap;
@@ -1236,10 +1248,10 @@ private:
             columns.append(book);
         }
         m_books->resize(m_area.size(), m_gap, m_most);
-        m_books->deal(columns);
+        m_books->deal(columns, m_savedRuns);
         takeBooks();
     }
-    // The view and the book in it of a column of the strip.
+    // The run and the book in it of a column of the strip.
     [[nodiscard]] QPair<qsizetype, qsizetype> bookAt(qsizetype column) const
     {
         for (qsizetype v = 0; v < m_books->views().size(); ++v) {
@@ -1260,7 +1272,7 @@ private:
             return position;
         double at = 0.0;
         if (nest.axis == Axis::Across) {
-            const double left = m_area.left() + double(view) * m_area.width();
+            const double left = m_area.left() + m_books->leftOf(view) * m_area.width();
             at = left + m_books->dragBook(view, book, (position - left) / m_area.width()) * m_area.width();
         } else {
             at = m_area.top() + m_books->dragRow(view, book, after, (position - m_area.top()) / m_area.height()) * m_area.height();
@@ -1292,7 +1304,7 @@ private:
         };
         QList<NodeId> columns;
         QList<double> widths;
-        const double views = std::max<qsizetype>(1, m_books->views().size());
+        const double views = std::max(1.0, m_books->leftOf(m_books->views().size()));
         for (const BookView &view : m_books->views()) {
             for (const Book &book : view.books) {
                 QList<NodeId> rows;
@@ -1321,7 +1333,7 @@ private:
             const Node top = old.value(was);
             m_root = nestOf(!top.isPlace && top.axis == Axis::Across ? was : NoNode, Axis::Across, columns, widths);
         }
-        m_extent = views > 1.0 ? views * m_area.width() : 0.0;
+        m_extent = views > 1.0 + 1e-6 ? views * m_area.width() : 0.0;
         for (const Node &n : old) {
             if (m_nodes.contains(n.id)) continue;
             NodeId to = m_root;
@@ -1338,6 +1350,7 @@ private:
     Books::Opens m_opens = Books::Opens::AsFits;
     bool m_dealt = true;
     double m_savedView = 0.0;
+    QList<qsizetype> m_savedRuns;
     double m_booksGap = 0.0;
 
     QRectF m_area;

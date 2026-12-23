@@ -154,6 +154,24 @@ int main()
         require(stackCardRect(Monitor, 0, 1) == Monitor, "a lone card is not moved");
         require(near(stackCardRect(Monitor, 0, 3, 0.0).width(), Monitor.width()), "nor any before Spread opens");
     }
+    // A wheel's notch turns it by one book, which stands in the middle, and
+    // back the same way; at an end it rests as far as the Board goes.
+    {
+        const Layout board = boardOf(9);
+        Spread spread;
+        spread.open(board, View());
+        while (spread.turn(board, -1)) { }
+        QList<double> rests{spread.centre()};
+        while (spread.turn(board, 1)) rests.append(spread.centre());
+        const auto all = board.rects();
+        for (qsizetype i = 1; i + 1 < rests.size(); ++i)
+            require(std::any_of(all.cbegin(), all.cend(), [&](const QRectF &r) { return near(r.center().x(), rests[i]); }), "a notch lands on a book");
+        require(rests.size() >= 5, "and passes none");
+        for (qsizetype i = rests.size() - 2; i >= 0; --i) {
+            require(spread.turn(board, -1), "a notch back");
+            require(near(spread.centre(), rests[i]), "to the one before");
+        }
+    }
     // An empty Board opens, holds nothing and answers every ask.
     {
         const Layout board(Monitor);

@@ -26,21 +26,27 @@ idOf() { probe windowIdByCaption "$1"; }
 app() { kad workspaceContext | jq -r --arg id "$1" "first(.applications[] | select(.windowId == \$id)) | $2"; }
 of() { board boardState | jq -c --arg id "$1" "first(.[] | select(.id == \$id)) | $2"; }
 use() { probe activateWindowId "$1" >/dev/null; sleep .8; }
-# Every view from the left, "A,B|C/D": books apart by commas, and the windows
+# Every run from the left, "A,B,C|D/E": books apart by commas, and the windows
 # of one book, from the top, by strokes.
 views() {
     board boardState | jq -r --argjson rail "$(board rail Virtual-0)" --argjson x "$mx" \
         --argjson names "$(kad workspaceContext | jq -c '[.applications[] | {key: .windowId, value: .title}] | from_entries')" '
         [.[] | select(.output == "Virtual-0" and (.behind | not))
-            | {name: $names[.id], at: (.drawn[0] + .drawn[2] / 2 - $x + $rail.offset), left: (.drawn[0] | round), top: .drawn[1]}]
-        | group_by(.at / $rail.view | floor)
-        | map(group_by(.left) | map(sort_by(.top) | map(.name) | join("/")) | join(",")) | join("|")'
+            | {name: $names[.id], at: (.drawn[0] + .drawn[2] / 2 - $x + $rail.offset), top: .drawn[1]}] as $all
+        | [$rail.columns[] | . as $c | [$all[] | select(.at >= $c[0] and .at < $c[0] + $c[1])] | sort_by(.top) | map(.name) | join("/")] as $books
+        | [$rail.runs | foreach .[] as $n (0; . + $n; $books[. - $n:.] | join(","))] | join("|")'
 }
-# Which view is on the screen, counted from 0, and only ever a whole one.
-shown() { board rail Virtual-0 | jq '.offset / .view'; }
+# Where the view is, counted from 0: at every book of a run with others beside
+# it to fill the screen; null between two of those.
+shown() {
+    board rail Virtual-0 | jq '. as $r | [.runs | foreach .[] as $n (0; . + $n; [. - $n, .])]
+        | [.[] | $r.columns[.[0]:.[1]] as $run | if ($run | length) == 1 then $run[0][0] + $run[0][1] / 2 - $r.view / 2
+               else $run[][0] | select(. == $run[0][0] or . + $r.view <= $run[-1][0] + $run[-1][1] + 3) end]
+        | map((. - $r.offset | fabs) < 3) | index(true)'
+}
 # The widths of the books, as shares of the screen.
 widths() { board rail Virtual-0 | jq -c '.view as $v | [.columns[] | .[1] / $v * 100 | round]'; }
-whole() { board rail Virtual-0 | jq -e '.view as $v | (.width / $v | . - round | fabs < .002) and (.offset / $v | . - round | fabs < .002)'; }
+whole() { test "$(shown)" != null; }
 open() { client titledCompanion "$1" 240 160; sleep 1.2; }
 carry() { board carryApplication "$app" "$1" >/dev/null; }
 aim() { kad aimPlacement "$1" "$2"; }
@@ -158,13 +164,13 @@ drop "$c" $((mx + mw - 4)) "$cy"
 check "alone in view, the right edge pairs it with the one before" is "$order $(views)" "A|C|B A,C|B"
 use "$b"
 drop "$b" $((mx + mw - 4)) "$cy"
-check "a full view beside it takes no third" is "$(views)" "A,C|B"
+check "and beside a full view, with the last of it" is "$(views) $(shown)" "A,C,B 1"
 use "$c"
 drop "$c" "$cx" $((my + 1))
-check "the top edge parts them" is "$(views)" "A|C|B"
-use "$a"
-drop "$a" $((mx + 3)) "$cy"
-check "the left edge, before the next one" is "$(views)" "A,C|B"
+check "the top edge parts them" is "$(views) $(shown)" "A,B|C 1"
+use "$b"
+drop "$b" $((mx + 3)) "$cy"
+check "the left edge, before the first of them" is "$(views) $(shown)" "B,A|C 0"
 check "whole after both" whole
 flick
 check "a quick swipe up on the line between two opens Spread" is "$(spread)" true

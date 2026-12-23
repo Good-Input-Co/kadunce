@@ -7,6 +7,7 @@
 #include "DesktopStageController.h"
 #include "PendingLaunch.h"
 #include "PlacementAim.h"
+#include "StuckNotes.h"
 
 #include <KConfigWatcher>
 #include <KSharedConfig>
@@ -201,6 +202,8 @@ public:
     bool finishSpread(bool open);
     [[nodiscard]] bool spreadOpenOn(const KWin::LogicalOutput *output) const;
     [[nodiscard]] bool spreadOpenAnywhere() const;
+    // Whether Gooseberry's own notes step aside: Spread draws them.
+    [[nodiscard]] bool notesAside() const;
     // The stage the keys act on: a Board display's open Spread before
     // `otherwise`, the display in use first.
     [[nodiscard]] QString spreadKeysStage(const QString &otherwise) const;
@@ -402,6 +405,10 @@ private:
     void carryAim();
     [[nodiscard]] QRectF carriedBox() const;
     [[nodiscard]] bool carryStirs() const;
+    // Over the rest of a Board pulled back (DesktopStageBoardHand.cpp).
+    void carryUp();
+    bool carryLeans();
+    void carryParts();
     [[nodiscard]] KWin::LogicalOutput *displayHere() const;
     void wireSpreadInput();
     // A finger drawn in from the outer gutter takes the Board with it, a
@@ -458,6 +465,13 @@ private:
     bool liftInSpread(QPointF at);
     void drawSpread(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                     const KWin::Region &deviceRegion, KWin::LogicalOutput *screen);
+    // Stuck notes on its cards (BoardNotes.cpp).
+    [[nodiscard]] QList<NotesCard> notesCards() const;
+    [[nodiscard]] KWin::EffectWindow *notesCardWindow(const QUuid &id) const;
+    void wireNotes();
+    void noteLetGo(QPointF at, bool still);
+    void drawNotes(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                   const KWin::Region &deviceRegion, KWin::LogicalOutput *screen);
     void drawName(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                   KWin::EffectWindow *window, const QRectF &box);
     struct Name {

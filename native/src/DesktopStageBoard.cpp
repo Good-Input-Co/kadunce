@@ -165,7 +165,12 @@ Board::WindowId DesktopStageController::boardBeside(const BoardOnDisplay &board,
                                      stage ? stage->usedBefore() : nullptr}) {
         if (!used || used == arrival) continue;
         const Board::WindowId id = m_boardIds.value(boardFrontOf(used) ? boardFrontOf(used) : used, Board::NoWindow);
-        if (inView(id)) return id;
+        if (!inView(id)) continue;
+        // Where every view is whole, right after the last one in it.
+        Board::WindowId after = id;
+        for (const Board::WindowId next : board.layout.windows())
+            if (board.layout.books() && inView(next) && board.layout.viewOf(next) == board.layout.viewOf(id)) after = next;
+        return after;
     }
     Board::WindowId last = Board::NoWindow;
     for (const Board::WindowId id : board.layout.windows())
@@ -357,7 +362,7 @@ bool DesktopStageController::boardBeginRail(const QString &key, QPointF position
     // The display shows the Board from the view's offset; a T-joint gives
     // the deeper nest's line (dividerAt looks at the deepest first).
     const QPointF onBoard = position + QPointF(board->view.offset(), 0.0);
-    const QList<Board::Divider> lines = board->layout.dividersAt(onBoard, BoardLineReach);
+    const QList<Board::Divider> lines = board->view.linesAt(board->layout, onBoard, BoardLineReach);
     if (lines.isEmpty()) return false;
     BoardRail rail{key, lines, {}, {}, board->layout.windows()};
     for (const Board::Divider &line : lines) {
@@ -406,10 +411,12 @@ QList<DesktopStageController::GrabRail> DesktopStageController::boardGrabRails(c
     const bool held = m_boardRail && m_boardRail->key == key;
     const Board::Layout &layout = held && m_boardRail->preview ? *m_boardRail->preview : board->layout;
     const QRectF display = boardRect(output->geometry());
-    const QList<Board::Divider> lines = layout.dividers();
+    Board::View view = board->view;
+    if (held) view.settle(layout);
+    const QList<Board::Divider> lines = view.lines(layout);
     QList<QRectF> places;
     for (const Board::WindowId id : layout.windows()) places.append(layout.rectOf(layout.placeOf(id)));
-    const auto shown = [&](const Board::Divider &line) { return line.line.translated(-board->view.offset(), 0.0); };
+    const auto shown = [&](const Board::Divider &line) { return line.line.translated(-view.offset(), 0.0); };
     for (const Board::Divider &line : lines) {
         const bool vertical = line.axis == Board::Axis::Across;
         const QRectF at = shown(line);
@@ -426,7 +433,7 @@ QList<DesktopStageController::GrabRail> DesktopStageController::boardGrabRails(c
                 || std::abs((vertical ? b.left() : b.top()) - line.at) > 1.5) continue;
             const double from = std::max({vertical ? a.top() : a.left(), vertical ? b.top() : b.left(), vertical ? line.line.top() : line.line.left()});
             const double to = std::min({vertical ? a.bottom() : a.right(), vertical ? b.bottom() : b.right(), vertical ? line.line.bottom() : line.line.right()});
-            const double left = std::max(from - board->view.offset(), display.left()), right = std::min(to - board->view.offset(), display.right());
+            const double left = std::max(from - view.offset(), display.left()), right = std::min(to - view.offset(), display.right());
             const QPointF centre = vertical ? QPointF(at.x(), (from + to) / 2.0) : QPointF((left + right) / 2.0, at.y());
             if ((vertical ? to - from : right - left) <= size.width() + size.height() || !display.contains(centre)) continue;
             pills.append({key, -1, vertical, QRectF(centre - QPointF(size.width(), size.height()) / 2.0, size), hit});
@@ -459,8 +466,12 @@ QList<QRectF> DesktopStageController::boardRailPreview() const
     KWin::LogicalOutput *output = board != m_boards.cend() ? outputForKey(m_boardRail->key) : nullptr;
     if (!output || board->spread || board->filled) return boxes;
     const QRectF display = boardRect(output->geometry());
-    for (const Board::Shown &shown : board->view.drawn(*m_boardRail->preview))
-        if (shown.screen.intersects(display)) boxes.append(shown.screen);
+    // The line moves those out of view with it, so the view moves to stay on
+    // the same books.
+    Board::View view = board->view;
+    view.settle(*m_boardRail->preview);
+    for (const Board::Shown &shown : view.drawn(*m_boardRail->preview))
+        if (shown.tier != Board::Tier::Parked && shown.screen.intersects(display)) boxes.append(shown.screen);
     return boxes;
 }
 
@@ -533,7 +544,7 @@ bool DesktopStageController::boardStandAt(KWin::LogicalOutput *output, const QLi
         // The last column on screen ends the view, with no line to move.
         if (right > area.right() - 1.0 || std::abs(to - right) <= .002 * area.width()) continue;
         const QPointF press(right + board->layout.gap() / 2.0, area.y() + (was.y + was.height / 2.0) * area.height());
-        QList<Board::Divider> lines = board->layout.dividersAt(press + QPointF(board->view.offset(), 0.0), BoardLineReach);
+        QList<Board::Divider> lines = board->view.linesAt(board->layout, press + QPointF(board->view.offset(), 0.0), BoardLineReach);
         lines.removeIf([](const Board::Divider &line) { return line.axis != Board::Axis::Across; });
         if (lines.isEmpty()) return false;
         m_boardRail = BoardRail{key, {lines.first()}, {lines.first().at}, {}, board->layout.windows()};
@@ -548,7 +559,7 @@ int DesktopStageController::boardLineAt(QPointF position) const
     const auto board = m_boards.constFind(boardKeyAt(position));
     if (board == m_boards.cend() || board->spread || board->filled) return 0;
     int held = 0;
-    for (const Board::Divider &line : board->layout.dividersAt(position + QPointF(board->view.offset(), 0.0), BoardLineReach))
+    for (const Board::Divider &line : board->view.linesAt(board->layout, position + QPointF(board->view.offset(), 0.0), BoardLineReach))
         held |= line.axis == Board::Axis::Across ? 1 : 2;
     return held;
 }
@@ -833,6 +844,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         KWin::workspace()->raiseWindow(wanted->window());
         focusShownWindow(wanted->window());
     }
+    if (boardInHand(key)) boardPlaceAll(key, true);
     return true;
 }
 
@@ -851,7 +863,7 @@ bool DesktopStageController::boardPage(QPointF at, int direction, bool asked)
     auto board = m_boards.find(key);
     auto session = m_sessions.find(key);
     if (board == m_boards.end()) return false;
-    if (board->spread) return boardSlideSpread(key, -direction * board->layout.area().width() * 0.6, true) || true;
+    if (board->spread) return boardTurnSpread(key, direction) || true;
     if (board->filled) {
         // The Board shows again first; the next turn pages it.
         board->filled.clear();
@@ -1042,6 +1054,7 @@ DesktopStageController::BoardAim DesktopStageController::boardAim(const QString 
     const Board::WindowId own = m_boardIds.value(carried, Board::NoWindow);
     const Board::Arrival coming{own != Board::NoWindow ? own : std::numeric_limits<Board::WindowId>::max(),
         carried ? boardNeed(*board, carried) : need, QString(), QString()};
+    if (board->hand && board->spread) return boardAimInHand(*board, coming, at, previous);
     if (board->layout.books()) return boardAimBooks(*board, coming, at, previous);
     // Measured where things are drawn, so a place in Spread is named by the
     // same bars, as wide under the hand, as one at its own size.

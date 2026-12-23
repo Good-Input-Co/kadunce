@@ -99,7 +99,7 @@ bool DesktopStageController::boardLand(Board::Layout &layout, Board::WindowId id
     switch (aim.kind) {
     case BoardAim::Kind::Beside: return layout.moveBeside(id, aim.target, aim.side);
     case BoardAim::Kind::Edge: return layout.moveToEdge(id, aim.target, aim.side);
-    case BoardAim::Kind::Alone: return layout.moveAlone(id, aim.target);
+    case BoardAim::Kind::Alone: return layout.moveAlone(id, aim.target, aim.side);
     default: return false;
     }
 }
@@ -164,9 +164,11 @@ DesktopStageController::BoardAim DesktopStageController::boardAimBooks(const Boa
         // of the one after; at the left the other way round. Only where the
         // two then share a view.
         for (const qsizetype beside : side == Board::Side::Right ? std::array{own - 1, own + 1} : std::array{own + 1, own - 1}) {
+            // The one next to it: the last of those before it, or the first of
+            // those after.
             Board::WindowId target = Board::NoWindow;
             for (const Board::Slot &slot : layout.placed())
-                if (slot.window != coming.window && layout.viewOf(slot.window) == beside) target = slot.window;
+                if (slot.window != coming.window && layout.viewOf(slot.window) == beside && (beside < own || target == Board::NoWindow)) target = slot.window;
             if (target == Board::NoWindow) continue;
             const BoardAim pair = edge(target, side);
             if (!pair.lands.isEmpty()) return pair;
@@ -231,15 +233,16 @@ DesktopStageController::BoardAim DesktopStageController::boardAimHome(const QStr
     (void)after.add({home->id, boardNeed(*board, window), QString(), QString()}, Board::NoWindow);
     for (const Board::Slot &slot : board->layout.placed()) {
         if (!board->view.fullyShown(board->layout, slot.rect) || after.viewOf(slot.window) != after.viewOf(home->id)) continue;
-        aim.target = slot.window;
-        aim.card = board->onScreen(slot.rect);
-        aim.side = after.rectOf(after.placeOf(home->id)).left() < after.rectOf(after.placeOf(slot.window)).left()
+        BoardAim beside;
+        beside.target = slot.window;
+        beside.card = board->onScreen(slot.rect);
+        beside.side = after.rectOf(after.placeOf(home->id)).left() < after.rectOf(after.placeOf(slot.window)).left()
             ? Board::Side::Left : Board::Side::Right;
-        break;
+        boardAimShows(*board, after, home->id, beside);
+        if (beside.lands.isEmpty()) continue;
+        beside.kind = BoardAim::Kind::Home;
+        return beside;
     }
-    if (aim.target == Board::NoWindow) return aim;
-    boardAimShows(*board, after, home->id, aim);
-    if (!aim.lands.isEmpty()) aim.kind = BoardAim::Kind::Home;
     return aim;
 }
 
@@ -247,11 +250,12 @@ void DesktopStageController::boardAimShows(const BoardOnDisplay &board, const Bo
 {
     Board::View then = board.view;
     then.settle(after, aim.target);
+    if (!board.spread) (void)then.reveal(after, window);
     const auto inView = [&](const Board::Layout &layout, Board::WindowId id) {
         return board.spread || (&layout == &after ? then : board.view).fullyShown(layout, layout.rectOf(layout.placeOf(id)));
     };
     const auto onScreen = [&](const QRectF &rect) { return board.spread ? board.onScreen(rect) : then.toScreen(rect); };
-    const bool sameRow = after.books()->views().size() == board.layout.books()->views().size();
+    const bool sameRow = std::abs(after.bounds().width() - board.layout.bounds().width()) < 1.0;
     if (board.spread ? !sameRow : !inView(after, window) || !inView(after, aim.target)) return;
     for (const Board::Slot &slot : after.placed()) {
         if (slot.window == window) {

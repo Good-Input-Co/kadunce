@@ -229,17 +229,23 @@ bool DesktopStageController::boardPullOut(KWin::EffectWindow *front)
     return boardShowFront(key, front, true);
 }
 
-QList<DesktopStageController::BoardStands> DesktopStageController::boardViewOf(KWin::EffectWindow *window) const
+QList<DesktopStageController::BoardStands> DesktopStageController::boardViewOf(KWin::EffectWindow *window, bool wholeRun) const
 {
     const auto board = m_boards.constFind(boardHolding(window));
     if (board == m_boards.cend()) return {};
     KWin::EffectWindow *front = boardFrontOf(window) ? boardFrontOf(window) : window;
     const qsizetype view = board->layout.viewOf(m_boardIds.value(front, Board::NoWindow));
     const double gap = board->layout.gap();
+    // Of a run that goes on past the view, those the view shows with it.
+    const bool past = view >= 0 && !wholeRun && board->layout.books()->views()[view].books.size() > board->layout.books()->most();
+    const auto with = [&](const Board::Slot &slot) {
+        return !past || (board->view.fullyShown(board->layout, board->layout.rectOf(board->layout.placeOf(m_boardIds.value(front))))
+                         && board->view.fullyShown(board->layout, slot.rect));
+    };
     QList<BoardStands> together;
     for (const Board::Slot &slot : board->layout.placed()) {
         const QPointer<KWin::EffectWindow> here = board->windows.value(slot.window);
-        if (here && (here == front || (view >= 0 && board->layout.viewOf(slot.window) == view))) together.append({here, slot.rect, slot.rect.size() + QSizeF(gap, gap)});
+        if (here && (here == front || (view >= 0 && board->layout.viewOf(slot.window) == view && with(slot)))) together.append({here, slot.rect, slot.rect.size() + QSizeF(gap, gap)});
     }
     std::sort(together.begin(), together.end(), [](const BoardStands &a, const BoardStands &b) {
         return std::abs(a.at.x() - b.at.x()) > 1.0 ? a.at.x() < b.at.x() : a.at.y() < b.at.y(); });
@@ -266,7 +272,7 @@ void DesktopStageController::boardUnplug(const QString &key)
     for (const Board::Slot &slot : board->layout.placed()) {
         const QPointer<KWin::EffectWindow> window = board->windows.value(slot.window);
         if (!window || all.contains(window)) continue;
-        QList<BoardStands> view = boardViewOf(window);
+        QList<BoardStands> view = boardViewOf(window, true);
         // On a display of another size they share it as it shares.
         for (BoardStands &one : view) one.size = {};
         boardKeepTogether(view);

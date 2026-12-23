@@ -124,7 +124,12 @@ void BoardStage::noteSpread()
     if (now == m_spreadTold) return;
     m_spreadTold = now;
     // The panels show and leave with Spread; told once the change is made.
-    QTimer::singleShot(0, m_effect, [effect = m_effect] { Q_EMIT effect->workspaceContextChanged(); });
+    QTimer::singleShot(0, m_effect, [effect = m_effect, opened = !now.isEmpty()] {
+        Q_EMIT effect->workspaceContextChanged();
+        if (!opened) effect->m_stuckNotes.cancel();
+        else if (effect->m_stuckNotesWatcher) effect->m_stuckNotesWatcher->refresh();
+        effect->syncNotesPause();
+    });
 }
 
 bool BoardStage::toggleSpread()
@@ -233,6 +238,10 @@ void BoardStage::wireSpreadInput()
     spread.slide = [this, displayAt](QPointF at, double distance) {
         if (m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardSlideSpread(displayAt(at), distance);
     };
+    spread.turn = [this, displayAt](QPointF at, int direction) {
+        coastStops();
+        if (m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardTurnSpread(displayAt(at), direction);
+    };
     spread.zoom = [this, displayAt](QPointF at, double factor) {
         if (m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardZoomSpread(displayAt(at), factor, at);
     };
@@ -242,6 +251,25 @@ void BoardStage::wireSpreadInput()
     spread.coast = [this](QPointF at, double speed) { coastFrom(at, speed); };
     spread.halt = [this] { return coastStops(); };
     spread.lift = [this](QPointF at) { return liftInSpread(at); };
+    spread.stackAt = [this, displayAt](QPointF at) {
+        const auto *stage = m_effect->m_desktopStage;
+        KWin::EffectWindow *front = stage ? stage->boardSpreadWindowAt(displayAt(at), at) : nullptr;
+        const KWin::LogicalOutput *output = KWin::effects->screenAt(at.toPoint());
+        const auto drawn = m_drawn.constFind(front);
+        if (!everywhere() || !front || !output || drawn == m_drawn.cend() || stage->boardBehind(front).isEmpty()) return false;
+        // The one in the middle: a stroke on any other slides the Board.
+        const QRectF card = drawnNow(*drawn);
+        const double middle = QRectF(output->geometry()).center().x();
+        return card.left() <= middle && card.right() >= middle;
+    };
+    spread.flip = [this, displayAt](QPointF at, int steps) {
+        QTimer::singleShot(0, this, [this, at, steps, name = displayAt(at)] {
+            auto *stage = m_effect->m_desktopStage;
+            for (int each = 0; stage && stage->boardSpread(name) && each < std::abs(steps); ++each)
+                if (KWin::EffectWindow *front = stage->boardSpreadWindowAt(name, at)) (void)stage->boardStepStack(front, steps > 0 ? 1 : -1);
+        });
+    };
+    wireNotes();
     // On the next turn, never inside the input filter's own callback.
     spread.tap = [this, displayAt](QPointF at) {
         QTimer::singleShot(0, this, [this, at, name = displayAt(at)] {
@@ -330,6 +358,7 @@ void BoardStage::drawSpread(const KWin::RenderTarget &renderTarget, const KWin::
         m_effect->fillDestinationParts(renderTarget, viewport, partsOf(edge), box, 0.28f, 0.f, QVector3D(0.055f, 0.055f, 0.07f), corner);
         m_effect->fillDestinationParts(renderTarget, viewport, partsOf(edge), box, 0.f, 0.5f, QVector3D(0.97f, 0.97f, 1.f), corner);
     }
+    drawNotes(renderTarget, viewport, deviceRegion, screen);
     // The card the keys stand on, once they have been used.
     if (!spread.byKeys || m_carry) return;
     const auto found = m_drawn.constFind(m_effect->m_desktopStage->boardSpreadSelected(screen->name()));

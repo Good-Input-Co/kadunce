@@ -17,11 +17,14 @@ namespace Kadunce::Board
 using WindowId = quint64;
 inline constexpr WindowId NoWindow = 0;
 
-// How a Board is shared out when every view of it is whole. A Board is a row
-// of views, each as wide as its display; a view holds books side by side that
-// always add up to it; a book holds one window, or several one above another.
-// The display's size says how many books a view may hold. Nothing here knows
-// where a view is drawn: BoardLayout.h makes places of it.
+// How a Board is shared out when every view of it is whole. A Board is made of
+// runs of books side by side, each run apart from the next. Its display shows
+// `most` books of a run at once and turns by one book: the first and second,
+// then the second and third. Whichever it shows always add up to the display,
+// so the widths along a run repeat: with two in view, sizing one gives the
+// books on both its sides the width that is left. A run of fewer fills one
+// view. A book holds one window, or several one above another. Nothing here
+// knows where a view is drawn: BoardLayout.h makes places of it.
 struct Row {
     WindowId window = NoWindow;
     double height = 1.0; // its share of the book
@@ -31,17 +34,29 @@ struct Book {
     QList<Row> rows;
 };
 using BookList = QList<Book>;
+struct BookHome;
+// One run.
 struct BookView {
     BookList books;
-    // What the view was before any of it was minimized, while nothing else in
-    // it has changed. Those put away hold the same one.
-    QSharedPointer<const BookList> home;
+    // What the run was before any of it was minimized, while nothing else in
+    // it has changed. Those put away hold the same one, and so do the runs it
+    // had to be parted into meanwhile.
+    QSharedPointer<const BookHome> home;
+    // Asked for as a view of its own: nothing is joined to it unasked.
+    bool own = false;
+    // It went on from the run before it, until something was set between.
+    bool cut = false;
+};
+struct BookHome {
+    BookList books;
+    bool own = false;
+    bool cut = false;
 };
 
 class Books
 {
 public:
-    // Where a window stands: its view, its book there, its row in that.
+    // Where a window stands: its run, its book there, its row in that.
     struct At {
         qsizetype view = 0;
         qsizetype book = 0;
@@ -75,6 +90,7 @@ public:
     // already in place moves for it.
     enum class Opens { AsFits, Beside, Alone };
     void setOpens(Opens opens) { m_opens = opens; }
+    [[nodiscard]] Opens opens() const { return m_opens; }
     [[nodiscard]] QSizeF view() const { return m_view; }
     [[nodiscard]] const QList<BookView> &views() const { return m_views; }
     [[nodiscard]] bool isAway(WindowId window) const { return m_away.contains(window); }
@@ -87,6 +103,37 @@ public:
                     if (books[b].rows[r].window == window) return At{v, b, r};
         }
         return std::nullopt;
+    }
+
+    // Where a display may rest: at a book of a run, with as many beside it as
+    // a view holds. Across, in views.
+    struct Rest {
+        double at = 0.0;
+        qsizetype view = 0;
+        qsizetype book = 0;
+    };
+    [[nodiscard]] QList<Rest> rests() const
+    {
+        QList<Rest> out;
+        double from = 0.0;
+        for (qsizetype v = 0; v < m_views.size(); ++v) {
+            const BookList &books = m_views[v].books;
+            double at = from;
+            for (qsizetype b = 0; b < books.size(); ++b) {
+                if (b == 0 || b + m_most <= books.size()) out.append(Rest{at, v, b});
+                at += books[b].width;
+            }
+            from = at;
+        }
+        return out;
+    }
+    // Where a run begins, and with the count of them, how long the Board is.
+    [[nodiscard]] double leftOf(qsizetype view) const
+    {
+        double left = 0.0;
+        for (qsizetype v = 0; v < view; ++v)
+            for (const Book &book : m_views[v].books) left += book.width;
+        return left;
     }
 
     // The least size a window's app asks for.
@@ -112,9 +159,9 @@ public:
         return least.width() <= m_view.width() + 0.5 && least.height() <= m_view.height() + 0.5;
     }
 
-    // A window opens while `here` is in view: it joins that view while there
-    // is room, else it gets a view of its own right after.
-    void open(WindowId window, qsizetype here)
+    // A window opens right after `beside`, or at the end: it joins that run
+    // while there is room, else it gets a view of its own.
+    void open(WindowId window, WindowId beside)
     {
         if (find(window)) return;
         if (m_away.contains(window)) {
@@ -122,32 +169,36 @@ public:
             return;
         }
         if (m_views.isEmpty()) {
-            insertView(0, window);
+            insertView(0, window, m_opens == Opens::Alone);
             return;
         }
-        here = std::clamp<qsizetype>(here, 0, m_views.size() - 1);
-        BookList joined = m_views[here].books;
+        const At here = find(beside).value_or(At{m_views.size() - 1, m_views.last().books.size() - 1, 0});
         if (m_opens == Opens::Alone) {
-            // A view of its own.
-        } else if (joined.size() < m_most) {
-            joined.append(single(window));
+            placeAlone(window, here, true, true);
+            return;
+        }
+        BookList joined = m_views[here.view].books;
+        if (joined.size() < m_most) {
+            joined.insert(here.book + 1, single(window));
             if (shape(joined, true)) {
-                m_views[here] = {joined, {}};
+                m_views[here.view] = changed(here.view, joined);
                 return;
             }
         } else if (m_most == 1 && joined.first().rows.size() == 1) {
             joined.first().rows.append(Row{window, 0.0});
             if (share(joined.first(), true)) {
-                m_views[here] = {joined, {}};
+                m_views[here.view] = changed(here.view, joined);
                 return;
             }
+        } else if (insertBook(window, here.view, here.book + 1)) {
+            return;
         }
-        insertView(here + 1, window);
+        placeAlone(window, here, true, false);
     }
-    // A window leaves for good, and the rest of its view share its room.
+    // A window leaves for good, and the rest of its run close up.
     void close(WindowId window)
     {
-        take(window);
+        takeAndMend(window);
         m_away.remove(window);
         m_least.remove(window);
     }
@@ -167,81 +218,55 @@ public:
     {
         const auto at = find(window);
         if (!at) return;
-        const BookView &view = m_views[at->view];
-        const auto kept = view.home && homeHolds(view) ? view.home : QSharedPointer<const BookList>::create(view.books);
-        const bool last = view.books.size() == 1 && view.books.first().rows.size() == 1;
-        take(window);
-        m_away.insert(window, Away{kept, at->view});
-        if (!last) m_views[at->view].home = kept;
+        BookView &view = m_views[at->view];
+        if (!view.home || !homeHolds(view.home))
+            view.home = QSharedPointer<const BookHome>::create(BookHome{view.books, view.own, view.cut});
+        const auto home = view.home;
+        qsizetype first = at->view;
+        for (qsizetype v = 0; v < first; ++v)
+            if (m_views[v].home == home) first = v;
+        m_away.insert(window, Away{home, first});
+        rebuild(home, window, false, first);
     }
     void comeBack(WindowId window)
     {
         if (!m_away.contains(window)) return;
         const Away away = m_away.take(window);
-        const BookList &was = *away.home;
+        const BookList &was = away.home->books;
         qsizetype its = 0;
         while (its < was.size() && rowOf(was[its], window) < 0) ++its;
-        if (its == was.size()) {
-            insertView(away.view, window);
-            return;
-        }
-        for (BookView &view : m_views) {
-            if (view.home != away.home) continue;
-            QSet<WindowId> here{window};
-            for (const Book &book : view.books)
-                for (const Row &row : book.rows) here.insert(row.window);
-            BookList back;
-            bool everyone = true;
-            for (const Book &book : was) {
-                Book some{book.width, {}};
-                for (const Row &row : book.rows)
-                    if (here.contains(row.window)) some.rows.append(row);
-                if (some.rows.size() < book.rows.size()) everyone = false;
-                if (some.rows.isEmpty()) continue;
-                if (some.rows.size() < book.rows.size()) (void)share(some);
-                back.append(some);
-            }
-            const bool whole = back.size() == was.size() && back.size() <= m_most && holds(back);
-            if (settleRows(back) && (whole || shape(back))) {
-                view.books = back;
-                if (everyone) view.home.reset();
-                return;
-            }
-            break;
-        }
-        // Something else changed there since. Beside whoever of them is left.
+        const bool kept = std::any_of(m_views.cbegin(), m_views.cend(), [&](const BookView &view) { return view.home == away.home; });
+        // Beside whoever of them is nearest, where something else changed
+        // there since.
         std::optional<At> mate;
         qsizetype theirs = 0;
-        for (qsizetype b = 0; b < was.size() && !mate; ++b) {
-            for (const Row &row : was[b].rows) {
-                if (row.window == window) continue;
-                mate = find(row.window);
-                theirs = b;
-                if (mate) break;
+        for (qsizetype far = 0; far < was.size() && !mate && !kept; ++far) {
+            for (const qsizetype b : {its - far, its + far}) {
+                if (b < 0 || b >= was.size() || mate) continue;
+                for (const Row &row : was[b].rows) {
+                    if (row.window == window) continue;
+                    mate = find(row.window);
+                    theirs = b;
+                    if (mate) break;
+                }
             }
         }
         if (!mate) {
-            const qsizetype at = std::clamp<qsizetype>(away.view, 0, m_views.size());
-            insertView(at, window);
-            m_views[at].home = away.home;
+            rebuild(away.home, window, true, away.view);
             return;
         }
-        if (theirs != its && m_views[mate->view].books.size() < m_most) {
-            BookList joined = m_views[mate->view].books;
-            joined.insert(mate->book + (its > theirs ? 1 : 0), single(window));
-            if (shape(joined)) {
-                m_views[mate->view] = {joined, {}};
-                return;
+        if (theirs == its) {
+            for (const Row &row : was[its].rows) {
+                const auto near = row.window == window ? std::nullopt : find(row.window);
+                if (!near) continue;
+                const bool below = rowOf(was[its], window) > rowOf(was[its], row.window);
+                if (joinRows(window, *near, below)) return;
+                break;
             }
+        } else if (insertBook(window, mate->view, mate->book + (its > theirs ? 1 : 0))) {
+            return;
         }
-        for (const Row &row : was[its].rows) {
-            const auto near = row.window == window ? std::nullopt : find(row.window);
-            if (!near) continue;
-            const bool below = rowOf(was[its], window) > rowOf(was[its], row.window);
-            if (joinRows(window, *near, below)) return;
-            break;
-        }
-        insertView(mate->view + 1, window);
+        placeAlone(window, *mate, true, false);
     }
 
     // What follows is by hand. Each answers false, changing nothing, where an
@@ -253,14 +278,7 @@ public:
         if (window == target) return false;
         const Books before = *this;
         forget(window);
-        if (const auto at = find(target)) {
-            BookList joined = m_views[at->view].books;
-            joined.insert(at->book + (after ? 1 : 0), single(window));
-            if (canHold(window) && shape(joined)) {
-                m_views[at->view] = {joined, {}};
-                return true;
-            }
-        }
+        if (const auto at = find(target); at && canHold(window) && insertBook(window, at->view, at->book + (after ? 1 : 0))) return true;
         *this = before;
         return false;
     }
@@ -274,8 +292,8 @@ public:
         *this = before;
         return false;
     }
-    // At a side edge of the view `anchor` is in: that side's book while there
-    // is room, else a view of its own on that side.
+    // At a side edge of the view `anchor` ends: beside it while there is room,
+    // else a view of its own on that side.
     bool setAtEdge(WindowId window, WindowId anchor, bool after)
     {
         const Books before = *this;
@@ -285,14 +303,11 @@ public:
             *this = before;
             return false;
         }
-        BookList joined = m_views[at->view].books;
-        joined.insert(after ? joined.size() : 0, single(window));
-        if (shape(joined)) m_views[at->view] = {joined, {}};
-        else insertView(at->view + (after ? 1 : 0), window);
+        if (!insertBook(window, at->view, at->book + (after ? 1 : 0))) placeAlone(window, *at, after, true);
         return true;
     }
-    // A view of its own, just after the one `anchor` is in.
-    bool setAlone(WindowId window, WindowId anchor)
+    // A view of its own, after the one `anchor` is in, or before it.
+    bool setAlone(WindowId window, WindowId anchor, bool after = true)
     {
         const Books before = *this;
         forget(window);
@@ -301,7 +316,7 @@ public:
             *this = before;
             return false;
         }
-        insertView(at->view + 1, window);
+        placeAlone(window, *at, after, true);
         return true;
     }
     bool swap(WindowId a, WindowId b)
@@ -322,18 +337,23 @@ public:
     }
 
     // The line right of a book, or below a row, goes to `to`, a share of the
-    // view; it takes from the one beside it only, stops at what either needs,
-    // and settles where the two are even once it comes within `pull` of that.
+    // view; it takes from the one beside it, and settles where the two are
+    // even once it comes within `pull` of that. A line between books moves
+    // every one like it along the run, and stops at what any of them needs.
     double dragBook(qsizetype view, qsizetype line, double to, double pull = Pull)
     {
         BookList &books = m_views[view].books;
         double left = 0.0;
         for (qsizetype i = 0; i < line; ++i) left += books[i].width;
-        const double both = books[line].width + books[line + 1].width;
-        to = lineAt(left, both, needsWidth(books[line]), needsWidth(books[line + 1]), books[line].width,
-                    to, pull / m_view.width());
-        books[line].width = to - left;
-        books[line + 1].width = both - books[line].width;
+        const double has = books[line].width;
+        const double both = has + books[line + 1].width;
+        const QList<double> needs = needsAlong(books);
+        const qsizetype first = line % m_most, second = (line + 1) % m_most;
+        to = lineAt(left, both, needs[first], needs[second], has, to, pull / m_view.width());
+        for (qsizetype i = 0; i < books.size(); ++i) {
+            if (i % m_most == first) books[i].width = to - left;
+            else if (i % m_most == second) books[i].width = both - (to - left);
+        }
         m_views[view].home.reset();
         return to;
     }
@@ -350,7 +370,7 @@ public:
         m_views[view].home.reset();
         return to;
     }
-    // Shares a view, and each of its books, evenly again.
+    // Shares a run, and each of its books, evenly again.
     bool even(qsizetype view)
     {
         if (view < 0 || view >= m_views.size()) return false;
@@ -358,10 +378,10 @@ public:
         for (Book &book : books) (void)share(book);
         (void)shape(books);
         if (same(books, m_views[view].books)) return false;
-        m_views[view] = {books, {}};
+        m_views[view] = changed(view, books);
         return true;
     }
-    // A view of the same windows is shared as it was where they came from,
+    // A run of the same windows is shared as it was where they came from,
     // by the size each had there; by need where that gives one too little.
     bool shareAs(const QHash<WindowId, QSizeF> &sizes)
     {
@@ -381,33 +401,37 @@ public:
             for (Row &row : book.rows) row.height /= down;
             book.width = sizes.value(book.rows.first().window).width();
             if (book.width <= 0.0) return false;
-            across += book.width;
+            if (&book - books.constData() < m_most) across += book.width;
         }
         if (count != sizes.size()) return false;
         for (Book &book : books) book.width /= across;
         if (!settle(books)) return false;
-        m_views[at->view] = {books, {}};
+        m_views[at->view] = changed(at->view, books);
         return true;
     }
-    // An app asks for more than its place gives: its view makes room, or it
+    // An app asks for more than its place gives: its run makes room, or it
     // gets a view of its own where the others could not keep theirs.
     void makeRoomFor(WindowId window)
     {
         const auto at = find(window);
         if (!at) return;
         BookList books = m_views[at->view].books;
-        if (stands(books[at->book]) && holds(books)) return;
+        if (stands(books[at->book]) && valid(books)) return;
         if (settle(books)) {
-            m_views[at->view] = {books, {}};
+            m_views[at->view] = changed(at->view, books);
         } else if (books.size() > 1 || books.first().rows.size() > 1) {
+            WindowId beside = NoWindow;
+            for (const qsizetype b : {at->book, at->book - 1, at->book + 1})
+                for (const Row &row : b >= 0 && b < books.size() ? books[b].rows : QList<Row>())
+                    if (beside == NoWindow && row.window != window) beside = row.window;
             take(window);
-            insertView(at->view + 1, window);
+            placeAlone(window, *find(beside), true, false);
         }
     }
 
     // An app alone on a display that holds three books or more stands in the
     // middle, two books wide or as wide as it needs.
-    // This is where a book is drawn in its view: its left and width, as shares.
+    // This is where a book is drawn in its run: its left and width, in views.
     [[nodiscard]] QPair<double, double> standing(qsizetype view, qsizetype book) const
     {
         const BookList &books = m_views[view].books;
@@ -420,10 +444,11 @@ public:
         return {left, books[book].width};
     }
 
-    // The display changed size. A view is parted, from the left, only where
-    // it no longer fits, and no two are joined.
+    // The display changed size. A run is parted, from the left, only where it
+    // no longer fits, and no two are joined.
     void resize(QSizeF view, double gap, int most)
     {
+        const bool counts = m_most != std::max(1, most);
         m_view = view;
         m_gap = gap;
         m_most = std::max(1, most);
@@ -437,17 +462,20 @@ public:
                 }
                 for (const Row &row : std::as_const(book.rows)) rest.append(Book{book.width, {Row{row.window, 1.0}}});
             }
-            if (rest.size() == was.books.size() && rest.size() <= m_most && holds(rest)) {
-                out.append(BookView{rest, was.home});
+            if (rest.size() == was.books.size() && (rest.size() == 1 || m_most > 1) && valid(rest)) {
+                BookView same = was;
+                same.books = rest;
+                out.append(same);
                 continue;
             }
-            deal(rest, out);
+            out.append(part(rest, counts ? QList<double>() : pattern(rest), was.own, was.cut));
         }
         m_views = out;
     }
-    // Columns saved at any width are dealt into views from the left: together
-    // where they filled one, else as many as fit.
-    void deal(const BookList &columns)
+    // Columns saved at any width are dealt into runs from the left: `runs` of
+    // them where that is known, else together where they filled a view, and
+    // where windows open side by side, with all after them that fit.
+    void deal(const BookList &columns, const QList<qsizetype> &runs = {})
     {
         BookList books;
         for (const Book &column : columns) {
@@ -462,28 +490,36 @@ public:
             }
         }
         m_views.clear();
+        qsizetype known = 0;
+        for (const qsizetype count : runs) known += count > 0 ? count : books.size() + 1;
+        if (known == books.size()) {
+            for (const qsizetype count : runs) {
+                BookList run = books.first(count);
+                books = books.sliced(count);
+                double view = 0.0;
+                for (qsizetype i = 0; i < std::min<qsizetype>(m_most, count); ++i) view += run[i].width;
+                for (Book &book : run) book.width /= view;
+                m_views.append(part(run, pattern(run), false, false));
+            }
+            return;
+        }
         while (!books.isEmpty()) {
-            qsizetype count = 0;
+            qsizetype filled = 0;
             double sum = 0.0;
             for (qsizetype n = 1; n <= std::min<qsizetype>(m_most, books.size()); ++n) {
                 sum += books[n - 1].width;
-                if (std::abs(sum - 1.0) < 0.01) count = n;
+                if (std::abs(sum - 1.0) < 0.01) filled = n;
             }
-            BookList view = books.first(count);
+            qsizetype count = filled > 0 ? filled : m_opens == Opens::Alone ? 1 : std::min<qsizetype>(m_most, books.size());
+            if (count == m_most && m_opens != Opens::Alone)
+                while (count < books.size() && books[count].width < 0.99) ++count;
+            BookList run = books.first(count);
             double total = 0.0;
-            for (const Book &book : std::as_const(view)) total += book.width;
-            for (Book &book : view) book.width /= total;
-            if (count > 0 && holds(view)) {
-                m_views.append(BookView{view, {}});
-                books = books.sliced(count);
-                continue;
-            }
-            const qsizetype before = m_views.size();
-            BookList head = books.first(std::min<qsizetype>(m_opens == Opens::Alone ? 1 : m_most, books.size()));
-            deal(head, m_views, true);
-            qsizetype dealt = 0;
-            for (qsizetype v = before; v < m_views.size(); ++v) dealt += m_views[v].books.size();
-            books = books.sliced(dealt);
+            for (qsizetype i = 0; i < filled; ++i) total += run[i].width;
+            for (qsizetype i = 0; i < filled; ++i) run[i].width /= total;
+            const BookView dealt = part(run, pattern(run), false, false).first();
+            m_views.append(dealt);
+            books = books.sliced(dealt.books.size());
         }
     }
 
@@ -497,7 +533,7 @@ private:
     static constexpr double Slack = 1e-6;
 
     struct Away {
-        QSharedPointer<const BookList> home;
+        QSharedPointer<const BookHome> home;
         qsizetype view = 0;
     };
 
@@ -519,38 +555,106 @@ private:
         return true;
     }
 
-    // The books of a view share it evenly. Where an app needs more, its book
-    // counts as two: two thirds and a third, or a half and two quarters.
+    // What the books along a run need, for each that a view holds: those that
+    // many apart are as wide as one another.
+    [[nodiscard]] QList<double> needsAlong(const BookList &books, bool byItself = false) const
+    {
+        QList<double> needs(std::min<qsizetype>(m_most, books.size()), 0.0);
+        for (qsizetype i = 0; i < books.size(); ++i) needs[i % m_most] = std::max(needs[i % m_most], needsWidth(books[i], byItself));
+        return needs;
+    }
+    // The widths a run repeats, where it fills a view.
+    [[nodiscard]] QList<double> pattern(const BookList &books) const
+    {
+        QList<double> widths;
+        double sum = 0.0;
+        for (qsizetype i = 0; i < std::min<qsizetype>(m_most, books.size()); ++i) {
+            widths.append(books[i].width);
+            sum += books[i].width;
+        }
+        return widths.size() == m_most && std::abs(sum - 1.0) < 1e-3 ? widths : QList<double>();
+    }
+    // These widths, less where there is some to spare and more where it is
+    // needed.
+    static bool spread(QList<double> &widths, const QList<double> &needs)
+    {
+        double sum = 0.0, spare = 0.0, needed = 0.0;
+        for (qsizetype i = 0; i < needs.size(); ++i) {
+            needed += needs[i];
+            widths[i] = std::max(widths[i], needs[i]);
+            sum += widths[i];
+            spare += widths[i] - needs[i];
+        }
+        if (needed > 1.0 + Slack) return false;
+        for (qsizetype i = 0; i < needs.size() && spare > 0.0; ++i) widths[i] -= (sum - 1.0) * (widths[i] - needs[i]) / spare;
+        return true;
+    }
+    // The books in view share it evenly. Where an app needs more, its book
+    // counts as two: two thirds and a third, or a half and two quarters; and
+    // where that is not enough, it has what it needs.
     bool shape(BookList &books, bool byItself = false) const
     {
-        const qsizetype count = books.size();
-        if (count == 1) {
+        if (books.size() == 1) {
             books.first().width = 1.0;
             return true;
         }
-        if (count > m_most) return false;
-        QList<double> needs;
+        const QList<double> needs = needsAlong(books, byItself);
+        const qsizetype count = needs.size();
         QList<qsizetype> order;
-        for (qsizetype i = 0; i < count; ++i) {
-            needs.append(needsWidth(books[i], byItself));
-            order.append(i);
-        }
+        for (qsizetype i = 0; i < count; ++i) order.append(i);
         std::stable_sort(order.begin(), order.end(), [&](qsizetype a, qsizetype b) { return needs[a] > needs[b]; });
-        for (qsizetype wide = 0; wide < count; ++wide) {
+        QList<double> widths(count, 1.0 / count);
+        for (qsizetype wide = 0;; ++wide) {
+            if (wide == count) {
+                widths.fill(1.0 / count);
+                if (!spread(widths, needs)) return false;
+                break;
+            }
             bool fit = true;
-            for (qsizetype i = 0; i < count && fit; ++i)
-                fit = (i < wide ? 2.0 : 1.0) / (count + wide) + Slack >= needs[order[i]];
-            if (!fit) continue;
-            for (qsizetype i = 0; i < count; ++i) books[order[i]].width = (i < wide ? 2.0 : 1.0) / (count + wide);
+            for (qsizetype i = 0; i < count; ++i) {
+                widths[order[i]] = (i < wide ? 2.0 : 1.0) / (count + wide);
+                fit = fit && widths[order[i]] + Slack >= needs[order[i]];
+            }
+            if (fit) break;
+        }
+        for (qsizetype i = 0; i < books.size(); ++i) books[i].width = widths[i % count];
+        return true;
+    }
+    // Whether any books in view together fill it, each with what it needs.
+    [[nodiscard]] bool valid(const BookList &books) const
+    {
+        if (books.size() == 1) return std::abs(books.first().width - 1.0) < Slack;
+        double sum = 0.0;
+        for (qsizetype i = 0; i < books.size(); ++i) {
+            if (books[i].width + Slack < needsWidth(books[i])) return false;
+            if (i < m_most) sum += books[i].width;
+            else if (std::abs(books[i].width - books[i - m_most].width) > Slack) return false;
+        }
+        return std::abs(sum - 1.0) < 1e-4;
+    }
+    // Makes a run of them: as they are, else by the widths it had, else evenly.
+    bool arrange(BookList &books, QList<double> widths) const
+    {
+        if (valid(books)) return true;
+        if (books.size() >= m_most && m_most > 1 && widths.size() == m_most && spread(widths, needsAlong(books))) {
+            for (qsizetype i = 0; i < books.size(); ++i) books[i].width = widths[i % m_most];
             return true;
         }
-        return false;
+        return shape(books);
     }
-    [[nodiscard]] bool holds(const BookList &books) const
+    // Into runs from the left, each as long as fits.
+    [[nodiscard]] QList<BookView> part(BookList books, QList<double> widths, bool own, bool cut) const
     {
-        return books.size() == 1 || std::all_of(books.cbegin(), books.cend(), [this](const Book &book) {
-            return book.width + Slack >= needsWidth(book);
-        });
+        QList<BookView> out;
+        while (!books.isEmpty()) {
+            qsizetype count = m_most == 1 ? 1 : books.size();
+            BookList run = books.first(count);
+            while (!arrange(run, widths)) run = books.first(--count);
+            out.append(BookView{run, {}, own && out.isEmpty(), out.isEmpty() ? cut : true});
+            books = books.sliced(count);
+            widths = pattern(books);
+        }
+        return out;
     }
     // Windows one above another share their book evenly, one that needs more
     // given what it needs. A book holds as many as fit, and always one.
@@ -598,18 +702,57 @@ private:
         return std::all_of(books.begin(), books.end(), [this](Book &book) { return stands(book) || share(book); });
     }
     // Keeps what stands, and shares again what does not.
-    bool settle(BookList &books) const { return settleRows(books) && (holds(books) || shape(books)); }
-
-    // While everyone the view was made of is here, or put away from here.
-    [[nodiscard]] bool homeHolds(const BookView &view) const
+    bool settle(BookList &books) const
     {
-        for (const Book &book : *view.home) {
+        return settleRows(books) && arrange(books, books.size() > m_most ? pattern(books) : QList<double>());
+    }
+
+    // While everyone the run was made of is here, or put away from here.
+    [[nodiscard]] bool homeHolds(const QSharedPointer<const BookHome> &home) const
+    {
+        for (const Book &book : home->books) {
             for (const Row &row : book.rows) {
-                const bool here = std::any_of(view.books.cbegin(), view.books.cend(), [&](const Book &b) { return rowOf(b, row.window) >= 0; });
-                if (!here && m_away.value(row.window).home != view.home) return false;
+                const auto at = find(row.window);
+                if (at ? m_views[at->view].home != home : m_away.value(row.window).home != home) return false;
             }
         }
         return true;
+    }
+    // Makes a run again of those of it who are here, with `window` or without.
+    void rebuild(const QSharedPointer<const BookHome> &home, WindowId window, bool with, qsizetype at)
+    {
+        QSet<WindowId> here;
+        qsizetype to = -1;
+        for (qsizetype v = 0; v < m_views.size();) {
+            if (m_views[v].home != home) {
+                ++v;
+                continue;
+            }
+            for (const Book &book : std::as_const(m_views[v].books))
+                for (const Row &row : book.rows) here.insert(row.window);
+            if (to < 0) to = v;
+            m_views.removeAt(v);
+        }
+        if (with) here.insert(window);
+        else here.remove(window);
+        BookList some;
+        bool everyone = true;
+        for (Book book : home->books) {
+            const qsizetype all = book.rows.size();
+            book.rows.removeIf([&](const Row &row) { return !here.contains(row.window); });
+            everyone = everyone && book.rows.size() == all;
+            if (book.rows.isEmpty()) continue;
+            if (book.rows.size() == all ? stands(book) || share(book) : share(book)) {
+                some.append(book);
+                continue;
+            }
+            for (const Row &row : std::as_const(book.rows)) some.append(Book{book.width, {Row{row.window, 1.0}}});
+        }
+        QList<BookView> runs = part(some, pattern(home->books), home->own, home->cut);
+        for (BookView &run : runs)
+            if (!everyone || runs.size() > 1) run.home = home;
+        to = std::clamp<qsizetype>(to < 0 ? at : to, 0, m_views.size());
+        for (qsizetype i = 0; i < runs.size(); ++i) m_views.insert(to + i, runs[i]);
     }
     static double lineAt(double from, double both, double least, double other, double has, double to, double pull)
     {
@@ -618,14 +761,63 @@ private:
         return std::clamp(to, from + std::min(least, has), from + both - std::min(other, both - has));
     }
 
-    void insertView(qsizetype at, WindowId window)
+    void insertView(qsizetype at, WindowId window, bool own)
     {
-        m_views.insert(std::clamp<qsizetype>(at, 0, m_views.size()), BookView{{single(window)}, {}});
+        m_views.insert(std::clamp<qsizetype>(at, 0, m_views.size()), BookView{{single(window)}, {}, own, false});
+    }
+    // A run whose books are now these.
+    [[nodiscard]] BookView changed(qsizetype view, const BookList &books) const
+    {
+        return BookView{books, {}, m_views[view].own && books.size() == 1, m_views[view].cut};
+    }
+    // A book of its own in a run, whose widths go on as they were.
+    bool insertBook(WindowId window, qsizetype view, qsizetype at)
+    {
+        if (m_most == 1) return false;
+        BookList joined = m_views[view].books;
+        const QList<double> widths = pattern(joined);
+        joined.insert(at, single(window));
+        if (!arrange(joined, widths)) return false;
+        m_views[view] = changed(view, joined);
+        return true;
+    }
+    // A view of its own on that side of the view `beside` is in. A run is
+    // parted for it only where a whole view of it is left on either side.
+    void placeAlone(WindowId window, At beside, bool after, bool own)
+    {
+        const BookList books = m_views[beside.view].books;
+        const qsizetype count = books.size();
+        const qsizetype from = after ? std::max<qsizetype>(beside.book + 1, m_most) : std::min<qsizetype>(beside.book, count - m_most);
+        if (from < m_most || count - from < m_most) {
+            insertView(beside.view + (after ? 1 : 0), window, own);
+            return;
+        }
+        m_views[beside.view] = changed(beside.view, books.first(from));
+        m_views.insert(beside.view + 1, BookView{books.sliced(from), {}, false, true});
+        insertView(beside.view + 1, window, own);
+    }
+    // Two runs something was set between go on as one once it is gone.
+    void mend(qsizetype view)
+    {
+        if (view <= 0 || view >= m_views.size() || !m_views[view].cut || m_views[view].own || m_views[view - 1].own || m_most == 1) return;
+        BookList joined = m_views[view - 1].books;
+        const QList<double> widths = pattern(joined);
+        joined.append(m_views[view].books);
+        if (!arrange(joined, widths)) return;
+        m_views[view - 1] = changed(view - 1, joined);
+        m_views.removeAt(view);
+    }
+    void takeAndMend(WindowId window)
+    {
+        const auto at = find(window);
+        const bool last = at && m_views[at->view].books.size() == 1 && m_views[at->view].books.first().rows.size() == 1;
+        take(window);
+        if (last) mend(at->view);
     }
     // Out of its place, and of what waits for it: it is about to have another.
     void forget(WindowId window)
     {
-        take(window);
+        takeAndMend(window);
         m_away.remove(window);
     }
     void take(WindowId window)
@@ -635,6 +827,7 @@ private:
         BookView &view = m_views[at->view];
         view.home.reset();
         Book &book = view.books[at->book];
+        const QList<double> widths = pattern(view.books);
         book.rows.removeAt(at->row);
         if (!book.rows.isEmpty()) {
             (void)share(book);
@@ -643,31 +836,20 @@ private:
         view.books.removeAt(at->book);
         if (view.books.isEmpty()) {
             m_views.removeAt(at->view);
-        } else if (!shape(view.books)) {
-            double sum = 0.0;
-            for (const Book &b : std::as_const(view.books)) sum += b.width;
-            for (Book &b : view.books) b.width /= sum;
+            return;
         }
+        // Those before it stay as they are, and those after it close up.
+        const QList<BookView> runs = part(view.books, widths, view.own, view.cut);
+        m_views[at->view] = runs.first();
+        for (qsizetype i = 1; i < runs.size(); ++i) m_views.insert(at->view + i, runs[i]);
     }
     bool joinRows(WindowId window, At at, bool below)
     {
         BookList joined = m_views[at.view].books;
         joined[at.book].rows.insert(at.row + (below ? 1 : 0), Row{window, 0.0});
-        if (!share(joined[at.book]) || !(holds(joined) || shape(joined))) return false;
-        m_views[at.view] = {joined, {}};
+        if (!share(joined[at.book]) || !settle(joined)) return false;
+        m_views[at.view] = changed(at.view, joined);
         return true;
-    }
-    // Into views from the left, as many as fit in each; once only, if asked.
-    void deal(BookList books, QList<BookView> &out, bool once = false) const
-    {
-        while (!books.isEmpty()) {
-            qsizetype count = std::min<qsizetype>(m_most, books.size());
-            BookList view = books.first(count);
-            while (!shape(view)) view = books.first(--count);
-            out.append(BookView{view, {}});
-            books = books.sliced(count);
-            if (once) return;
-        }
     }
 
     QSizeF m_view;

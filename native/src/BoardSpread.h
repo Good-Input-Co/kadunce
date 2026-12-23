@@ -95,6 +95,45 @@ public:
         return std::abs(m_centre - was) > 0.01;
     }
 
+    // Slides to the next book on that side: each stands at the display's
+    // middle in turn, or as near it as the Board's ends let it.
+    bool turn(const Layout &layout, int direction)
+    {
+        const double was = m_centre;
+        double best = was;
+        const auto all = layout.rects();
+        for (NodeId column : layout.columns()) {
+            Spread there = *this;
+            there.m_centre = all.value(column).center().x();
+            there.settle(layout);
+            const double at = there.m_centre;
+            if ((at - was) * direction > 0.5 && (best == was || std::abs(at - was) < std::abs(best - was))) best = at;
+        }
+        m_centre = best;
+        return best != was;
+    }
+
+    // While a card is in the hand the rest are a row of their own (see
+    // BoardHand), which may stand with either end at the display's middle.
+    [[nodiscard]] Spread shifted(double along) const
+    {
+        Spread other = *this;
+        other.m_centre += along;
+        return other;
+    }
+    [[nodiscard]] double centre() const { return m_centre; }
+    void stand(const QRectF &row, double centre)
+    {
+        m_centre = row.isEmpty() ? centre : std::clamp(centre, row.left(), row.right());
+    }
+    // To that scale, what lies under `about` staying under it.
+    void zoomTo(const Layout &layout, double scale, QPointF about)
+    {
+        const double held = toBoard(layout, about).x();
+        m_scale = std::clamp(scale, Farthest, Closest);
+        m_centre = held - (about.x() - layout.area().center().x()) / m_scale;
+    }
+
     // Slides just far enough to show a window's whole place.
     bool reveal(const Layout &layout, WindowId window)
     {

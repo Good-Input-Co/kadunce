@@ -15,7 +15,8 @@ namespace Kadunce::Board
 // Which part of a Board its display shows. A Board wider than its display is
 // seen one screenful at a time, and the view moves along it; the windows never
 // move for it. The view only ever rests where it shows whole columns, or at the
-// Board's start or end. Where every view is whole (BoardBooks.h), only on one.
+// Board's start or end. Where every view is whole (BoardBooks.h), it turns by one
+// book, and only ever rests on books that fill it.
 class View
 {
 public:
@@ -135,19 +136,47 @@ public:
     }
 
     // After the Board changed: the view keeps within it. Where every view is
-    // whole, it stays with the windows it showed, wherever they are now, and
-    // with `inUse` where that is one of them; once they are all gone, on the
-    // view now in their place.
+    // whole, it stays with the windows it showed, wherever they are now: with
+    // `inUse` where that is one of them, and with the most of the rest; once
+    // they are all gone, on what is now in their place.
     void settle(const Layout &layout, WindowId inUse = NoWindow)
     {
-        if (layout.books() && !m_here.isEmpty()) {
-            qsizetype view = m_here.contains(inUse) ? layout.viewOf(inUse) : -1;
-            for (qsizetype i = 0; view < 0 && i < m_here.size(); ++i) view = layout.viewOf(m_here[i]);
-            if (view < 0) view = m_at;
-            m_offset = double(view) * layout.area().width();
+        if (const Books *books = layout.books(); books && !m_here.isEmpty()) {
+            const QList<Books::Rest> rests = books->rests();
+            const double width = layout.area().width();
+            qsizetype best = -1, most = 0;
+            for (qsizetype i = 0; i < rests.size(); ++i) {
+                qsizetype held = 0;
+                for (WindowId window : shownAt(*books, rests[i]))
+                    if (m_here.contains(window)) held += window == inUse ? m_here.size() + 1 : 1;
+                const auto away = [&](qsizetype rest) { return std::abs(rests[rest].at * width - m_offset); };
+                if (held < most || held == 0 || (held == most && away(best) <= away(i))) continue;
+                best = i;
+                most = held;
+            }
+            if (best < 0) best = std::clamp<qsizetype>(m_at, 0, std::max<qsizetype>(0, rests.size() - 1));
+            m_offset = rests.isEmpty() ? 0.0 : rests[best].at * width;
         }
         m_offset = clamped(layout, m_offset);
         note(layout);
+    }
+
+    // The lines a hand can take: where every view is whole, only those inside
+    // the one on the display. The last book's is where the view turns.
+    [[nodiscard]] QList<Divider> lines(const Layout &layout) const
+    {
+        QList<Divider> all = layout.dividers();
+        if (!layout.books()) return all;
+        const QRectF s = shown(layout);
+        all.removeIf([&](const Divider &line) {
+            return line.axis == Axis::Across ? line.at <= s.left() + 1.0 || line.at >= s.right() - 1.0
+                                             : line.line.right() <= s.left() + 1.0 || line.line.left() >= s.right() - 1.0;
+        });
+        return all;
+    }
+    [[nodiscard]] QList<Divider> linesAt(const Layout &layout, QPointF onBoard, double reach) const
+    {
+        return Layout::heldAt(lines(layout), onBoard, reach);
     }
 
     // After its columns changed width: the nearest place a column begins at.
@@ -166,12 +195,12 @@ public:
     {
         const auto all = layout.rects();
         const double left = layout.area().left();
-        QList<double> out{0.0, furthest(layout)};
         if (const Books *books = layout.books()) {
-            for (qsizetype view = 1; view + 1 < books->views().size(); ++view) out.append(double(view) * layout.area().width());
-            std::sort(out.begin(), out.end());
-            return out;
+            QList<double> rests;
+            for (const Books::Rest &rest : books->rests()) rests.append(clamped(layout, rest.at * layout.area().width()));
+            return rests.isEmpty() ? QList<double>{0.0} : rests;
         }
+        QList<double> out{0.0, furthest(layout)};
         for (NodeId column : layout.columns()) out.append(all.value(column).left() - left);
         for (double &at : out) at = clamped(layout, at);
         std::sort(out.begin(), out.end());
@@ -191,16 +220,27 @@ private:
         return std::clamp(offset, 0.0, furthest(layout));
     }
 
+    [[nodiscard]] static QList<WindowId> shownAt(const Books &books, const Books::Rest &rest)
+    {
+        QList<WindowId> out;
+        for (const Book &book : books.views()[rest.view].books.mid(rest.book, books.most()))
+            for (const Row &row : book.rows) out.append(row.window);
+        return out;
+    }
     // Whom the whole view on the display holds: nobody while it is slid.
     void note(const Layout &layout)
     {
         m_here.clear();
+        const Books *books = layout.books();
         const double width = layout.area().width();
-        if (!layout.books() || width <= 0.0) return;
-        m_at = qsizetype(std::round(m_offset / width));
-        if (std::abs(double(m_at) * width - m_offset) > Slack || m_at >= layout.books()->views().size()) return;
-        for (const Book &book : layout.books()->views()[m_at].books)
-            for (const Row &row : book.rows) m_here.append(row.window);
+        if (!books || width <= 0.0) return;
+        const QList<Books::Rest> rests = books->rests();
+        for (qsizetype i = 0; i < rests.size(); ++i) {
+            if (std::abs(rests[i].at * width - m_offset) > Slack) continue;
+            m_at = i;
+            m_here = shownAt(*books, rests[i]);
+            return;
+        }
     }
 
     double m_offset = 0.0;

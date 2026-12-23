@@ -17,8 +17,9 @@
 namespace Kadunce
 {
 // The hand on a Board display's Spread. A click or tap opens the card under
-// it, or leaves Spread beside them; a wheel or a touchpad's scroll slides the
-// Board, and with Ctrl, as a pinch does, zooms it about the pointer. A card
+// it, or leaves Spread beside them; a wheel turns the Board a book at a time and a
+// touchpad's scroll slides it, and with Ctrl, as a pinch does, either zooms it
+// about the pointer. A card
 // dragged by the pointer, or held by a finger, is lifted onto the place map;
 // dragging the room between them slides. A finger's stroke up or down takes the
 // card with it, and one let go while sliding lets the Board slide on. Fed by BoardInput, which holds the
@@ -30,6 +31,8 @@ public:
     std::function<bool(QPointF)> takes;
     std::function<void(QPointF)> tap;
     std::function<void(QPointF, double)> slide;
+    // To the next book on that side.
+    std::function<void(QPointF, int)> turn;
     std::function<void(QPointF, double)> zoom;
     // Lifts the card under the hand; false over none.
     std::function<bool(QPointF)> lift;
@@ -38,6 +41,17 @@ public:
     std::function<bool(QPointF)> rise;
     std::function<void(double)> risen;
     std::function<void(double)> letRise;
+    // A slow stroke sideways on the Stack in the middle: whether it is one, and
+    // how many of its cards to bring forward, back when negative.
+    std::function<bool(QPointF)> stackAt;
+    std::function<void(QPointF, int)> flip;
+    // A press on a stuck note is the note's until it lifts: held it is
+    // carried, and let go it tells whether it stood still.
+    std::function<bool(QPointF)> notePress;
+    std::function<void()> noteHold;
+    std::function<void(QPointF)> noteMove;
+    std::function<void(QPointF, bool)> noteLet;
+    std::function<void()> noteCancel;
     // Let go sliding at a speed; a touch stops it, true when it was fast.
     std::function<void(QPointF, double)> coast;
     std::function<bool()> halt;
@@ -49,6 +63,10 @@ public:
         m_hold.setSingleShot(true);
         m_hold.setInterval(HoldMs);
         QObject::connect(&m_hold, &QTimer::timeout, &m_hold, [this] {
+            if (m_note) {
+                if (!m_note->moved) noteHold();
+                return;
+            }
             if (m_touch && !m_second && !m_travelled && lift(m_touch->start)) m_touch.reset();
         });
     }
@@ -56,13 +74,20 @@ public:
     bool axis(const KWin::PointerAxisEvent *event)
     {
         if (!takes || !takes(event->position)) return false;
-        // A notch slides about half a card; a touchpad slides with the fingers.
+        // A notch turns one book; a touchpad slides with the fingers.
         const bool wheel = event->deltaV120 != 0;
         if (event->modifiers & Qt::ControlModifier) {
             zoom(event->position, std::exp(wheel ? -event->deltaV120 / 120.0 * 0.225 : -event->delta * 0.006));
             return true;
         }
-        slide(event->position, wheel ? -event->deltaV120 / 120.0 * 180.0 : -event->delta * 1.5);
+        if (!wheel) {
+            slide(event->position, -event->delta * 1.5);
+            return true;
+        }
+        // A fine wheel sends a notch in parts.
+        if (m_notch * event->deltaV120 < 0) m_notch = 0;
+        m_notch += event->deltaV120;
+        for (; std::abs(m_notch) >= 120; m_notch -= m_notch > 0 ? 120 : -120) turn(event->position, m_notch > 0 ? 1 : -1);
         return true;
     }
     bool button(const KWin::PointerButtonEvent *event)
@@ -70,6 +95,10 @@ public:
         if (event->state == KWin::PointerButtonState::Released) {
             if (!m_held.testFlag(event->button)) return false;
             m_held.setFlag(event->button, false);
+            if (event->button == Qt::LeftButton && m_note && m_note->id < 0) {
+                letNote(event->position);
+                return true;
+            }
             if (event->button != Qt::LeftButton || !m_press) return true;
             const QPointF at = *m_press;
             m_press.reset();
@@ -78,6 +107,7 @@ public:
         }
         if (!takes || !takes(event->position)) return false;
         m_held.setFlag(event->button, true);
+        if (event->button == Qt::LeftButton && takeNote(-1, event->position)) return true;
         if (event->button == Qt::LeftButton) {
             m_press = m_last = event->position;
             m_sliding = false;
@@ -86,6 +116,7 @@ public:
     }
     bool motion(QPointF at)
     {
+        if (m_note && m_note->id < 0) return moveNote(at);
         if (!m_press) return false;
         if (!m_sliding) {
             if (length(at - *m_press) < DragStart) return true;
@@ -113,10 +144,13 @@ public:
             m_hold.stop();
             return true;
         }
+        if (m_note) return true;
         if (m_touch || !takes || !takes(at)) return m_touch.has_value();
+        if (takeNote(id, at)) return true;
         m_touch = Finger{id, at, at};
         m_travelled = halt();
         m_rising = false;
+        m_flips.reset();
         m_speed.clear();
         m_clock.start();
         m_speed.add(0.0, at.x(), at.y());
@@ -125,6 +159,7 @@ public:
     }
     bool moved(qint32 id, QPointF at)
     {
+        if (m_note && m_note->id == id) return moveNote(at);
         Finger *finger = m_touch && m_touch->id == id ? &*m_touch : m_second && m_second->id == id ? &*m_second : nullptr;
         if (!finger) return false;
         if (m_second) {
@@ -146,7 +181,21 @@ public:
         if (!m_travelled && length(at - finger->start) < TouchStart) return true;
         m_hold.stop();
         const QPointF gone = at - finger->start;
-        if (!m_travelled && lockStroke(gone.x(), gone.y(), false, 0.0) == StrokeAxis::Lift && rise(finger->start)) {
+        if (m_flips) {
+            finger->now = at;
+            const int steps = scrubSteps(gone.x());
+            if (const int more = steps - std::exchange(*m_flips, steps)) flip(finger->start, more);
+            return true;
+        }
+        const StrokeAxis stroke = m_travelled ? StrokeAxis::Row
+            : lockStroke(gone.x(), gone.y(), stackAt(finger->start), m_speed.speed().x);
+        if (stroke == StrokeAxis::Scrub) {
+            m_travelled = true;
+            finger->now = at;
+            m_flips = 0;
+            return true;
+        }
+        if (stroke == StrokeAxis::Lift && rise(finger->start)) {
             m_travelled = m_rising = true;
             finger->now = at;
             risen(gone.y());
@@ -159,6 +208,10 @@ public:
     }
     bool up(qint32 id)
     {
+        if (m_note && m_note->id == id) {
+            letNote(m_note->now);
+            return true;
+        }
         if (m_second && m_second->id == id) {
             m_second.reset();
             return true;
@@ -170,13 +223,15 @@ public:
         m_second.reset();
         if (std::exchange(m_rising, false)) letRise(m_speed.speed().y);
         else if (!m_travelled) tap(at);
-        else if (!m_touch) coast(at, m_speed.speed().x);
+        else if (!m_touch && !std::exchange(m_flips, std::nullopt)) coast(at, m_speed.speed().x);
         return true;
     }
     void cancel()
     {
         m_hold.stop();
         if (std::exchange(m_rising, false)) letRise(0.0);
+        if (std::exchange(m_note, std::nullopt)) noteCancel();
+        m_flips.reset();
         m_touch.reset();
         m_second.reset();
     }
@@ -210,8 +265,36 @@ private:
         QPointF start;
         QPointF now;
     };
+    struct Note {
+        qint32 id; // the finger, or -1 for the pointer
+        QPointF start;
+        QPointF now;
+        bool moved = false;
+    };
+    bool takeNote(qint32 id, QPointF at)
+    {
+        if (!notePress || !notePress(at)) return false;
+        m_note = Note{id, at, at};
+        m_hold.start();
+        return true;
+    }
+    bool moveNote(QPointF at)
+    {
+        m_note->now = at;
+        // Moved further than a tap before the hold came, the press is spent.
+        if (length(at - m_note->start) > TouchStart) m_note->moved = true;
+        noteMove(at);
+        return true;
+    }
+    void letNote(QPointF at)
+    {
+        const Note note = *std::exchange(m_note, std::nullopt);
+        m_hold.stop();
+        noteLet(at, !note.moved && length(at - note.start) <= TouchStart);
+    }
     static double length(QPointF p) { return std::hypot(p.x(), p.y()); }
 
+    int m_notch = 0;
     std::optional<QPointF> m_press;
     QPointF m_last;
     bool m_sliding = false;
@@ -222,6 +305,9 @@ private:
     bool m_travelled = false;
     // It has a card with it, up or down.
     bool m_rising = false;
+    // Bringing a Stack's cards forward, and how many it has.
+    std::optional<int> m_flips;
+    std::optional<Note> m_note;
     StrokeVelocity m_speed;
     QElapsedTimer m_clock;
     QTimer m_hold;

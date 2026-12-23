@@ -478,7 +478,10 @@ void BoardStage::place(const QList<BoardDrawn> &drawn, bool travel)
     for (const BoardDrawn &next : drawn) {
         auto found = m_drawn.find(next.window.data());
         if (found == m_drawn.end()) continue;
-        found->from = travel ? placedNow(*found) : next.screen;
+        // Moved on while still on its way, it goes on from as far along.
+        const bool goesOn = !travel && m_carry && m_carry->up && travelling(*found);
+        if (goesOn) found->from = QRectF(found->from.topLeft() + next.screen.topLeft() - found->to.topLeft(), found->from.size());
+        else found->from = travel ? placedNow(*found) : next.screen;
         found->to = next.screen;
         found->spread = next.spread;
         found->peeks = next.peeks;
@@ -589,7 +592,8 @@ void BoardStage::tick()
 {
     m_rooms.removeIf([](const Room &room) { return !room.card || (!room.wanted && room.given() <= 0.0); });
     const bool stirs = spreadStirs();
-    const bool moving = carryStirs() || stirs || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.given() != (room.wanted ? 1.0 : 0.0); })
+    const bool leans = carryLeans();
+    const bool moving = carryStirs() || leans || stirs || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.given() != (room.wanted ? 1.0 : 0.0); })
         || std::any_of(m_drawn.cbegin(), m_drawn.cend(), [this](const Drawn &d) { return travelling(d); });
     repaint(Repaint::Tick);
     if (!moving) m_frames.stop();

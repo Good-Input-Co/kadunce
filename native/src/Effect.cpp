@@ -1374,7 +1374,7 @@ void Effect::handleWindowAdded(KWin::EffectWindow *window)
     // Gooseberry's notes coming back over the Active card as Spread closes are
     // already on screen as Spread's picture of them, so no opening animation
     // of the desktop's plays on them.
-    if ((m_notesSpreadShown || m_notesHandover) && isNotesSurface(window))
+    if ((m_notesSpreadShown || m_notesHandover || (m_board && m_board->notesAside())) && isNotesSurface(window))
         window->setData(KWin::WindowAddedGrabRole, QVariant::fromValue(static_cast<void *>(this)));
     endCarryFor(window, "opened");
     // A window just opened, from the dock or anywhere, appears in its pane.
@@ -1503,7 +1503,7 @@ void Effect::handleWindowClosed(KWin::EffectWindow *window)
         awaitSessionGoingOn();
     }
     // Nor does a closing one fade where it stood once Spread draws the notes.
-    if ((m_notesSpreadShown || m_notesHandover) && isNotesSurface(window))
+    if ((m_notesSpreadShown || m_notesHandover || (m_board && m_board->notesAside())) && isNotesSurface(window))
         window->setData(KWin::WindowClosedGrabRole, QVariant::fromValue(static_cast<void *>(this)));
     if (m_dependents.contains(window)) {
         m_dependents.removeAll(window);

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #pragma once
 
+#include "CarryRow.h"
 #include "DesktopStageController.h"
 
 #include <QElapsedTimer>
@@ -44,6 +45,16 @@ struct BoardCarry {
     }
     // Lifted in Spread, by any part of its card.
     bool fromSpread = false;
+    // Carried on from there, over the rest closed up: where it leans the row
+    // from, since when, and what it names, which the row parts for once it
+    // has named it a moment.
+    bool up = false;
+    CarryLean lean;
+    QElapsedTimer leant;
+    bool sliding = false;
+    QTimer part;
+    // How much smaller the row is drawn than as it was lifted.
+    double drawn = 1.0;
     // An application another program carries, as the dock does (BoardPlacement.cpp):
     // its window, where it has one, stays where it is until it is let go.
     bool asked = false;

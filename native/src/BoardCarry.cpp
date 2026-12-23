@@ -105,7 +105,14 @@ void BoardStage::carryMove(QPointF at)
         && QLineF(m_carry->now, at).length() > 200.0)
         m_carry->contact = at;
     m_carry->now = at;
-    carryAim();
+    if (m_carry->fromSpread) {
+        carryUp();
+        carryAim();
+        repaint(Repaint::Tick);
+        if (m_carry->up) return;
+    } else {
+        carryAim();
+    }
     // Rested near the display's left or right edge, the view pages that way.
     int direction = 0;
     if (KWin::LogicalOutput *output = KWin::effects->screenAt(at.toPoint()); output && output->name() == m_carry->output) {
@@ -132,6 +139,7 @@ void BoardStage::carryAim()
         m_carry->aim = {};
         m_carry->restsOn = Board::NoWindow;
         m_carry->rest.stop();
+        if (m_carry->up) carryParts();
         (void)visit(m_carry->window, there, m_carry->now);
         repaint(Repaint::Tick);
         return;
@@ -164,8 +172,85 @@ void BoardStage::carryAim()
         qInfo() << "Kadunce" << Revision << "Board carry of" << (m_carry->asked ? m_carry->name : applicationIdentity(m_carry->window))
                 << "names" << kindName(aim.kind) << int(aim.side) << "at" << m_carry->now;
     m_carry->aim = aim;
-    aimRooms(m_carry->output, aim);
+    aimRooms(m_carry->output, m_carry->up ? DesktopStageController::BoardAim{} : aim);
+    if (m_carry->up) carryParts();
     repaint(Repaint::Tick);
+}
+
+void BoardStage::carryUp()
+{
+    // Carried on, not only picked up, a card lifted in Spread leaves the row.
+    // Pulled down it takes the row further out with it, as far as the hand
+    // goes; pushed back up it brings it back.
+    constexpr double Starts = 36.0;
+    constexpr double Whole = 200.0;
+    constexpr double Shortest = 70.0;
+    auto *stage = m_effect->m_desktopStage;
+    const KWin::LogicalOutput *output = KWin::effects->findScreen(m_carry->output);
+    if (!stage || !output) return;
+    const QRectF area(output->geometry());
+    if (m_carry->up && !stage->boardInHand(m_carry->output)) {
+        // Spread closed under it: from here it is carried over the Board.
+        m_carry->up = m_carry->sliding = false;
+        m_carry->drawn = 1.0;
+        m_carry->part.stop();
+    }
+    if (!m_carry->up) {
+        if (QLineF(m_carry->contact, m_carry->now).length() < CarryMoveDistance
+            || !stage->boardTakeUp(m_carry->output, m_carry->window, m_carry->contact)) return;
+        m_carry->up = true;
+        m_carry->edge.stop();
+        m_carry->lean = carryLeanStart(m_carry->contact.x(), area.left(), area.width());
+        m_carry->leant.start();
+        m_carry->part.setSingleShot(true);
+        m_carry->part.setInterval(CarryGapDwell);
+        connect(&m_carry->part, &QTimer::timeout, this, [this] {
+            if (m_carry && m_carry->up && !m_carry->sliding && m_effect->m_desktopStage)
+                (void)m_effect->m_desktopStage->boardPartFor(m_carry->output, m_carry->aim);
+            repaint(Repaint::Tick);
+        });
+    }
+    if (!area.contains(m_carry->now)) return;
+    m_carry->lean = carryLeanFollow(m_carry->lean, m_carry->now.x(), area.left(), area.width());
+    // Picked up low, the hand has less way to go, and the row all of its.
+    const double way = std::clamp(area.bottom() - m_carry->contact.y() - Starts - Shortest, Shortest, Whole);
+    const double t = std::clamp((m_carry->now.y() - m_carry->contact.y() - Starts) / way, 0.0, 1.0);
+    m_carry->drawn = stage->boardPull(m_carry->output, t * t * (3.0 - 2.0 * t), m_carry->now);
+    // Started again it would wait again, and a hand that keeps moving would
+    // never have the row slide under it.
+    if (!m_frames.isActive()) m_frames.start();
+}
+
+void BoardStage::carryParts()
+{
+    auto *stage = m_effect->m_desktopStage;
+    // It closes at once, and opens for a place named a moment.
+    if (m_carry->sliding || !m_carry->aim.after) {
+        m_carry->part.stop();
+        (void)stage->boardPartFor(m_carry->output, {});
+    } else if (stage->boardParted(m_carry->output)) {
+        m_carry->part.stop();
+        (void)stage->boardPartFor(m_carry->output, m_carry->aim);
+    } else if (!m_carry->part.isActive()) {
+        m_carry->part.start();
+    }
+}
+
+bool BoardStage::carryLeans()
+{
+    if (!m_carry || !m_carry->up || !m_effect->m_desktopStage) return false;
+    const double seconds = std::clamp(double(m_carry->leant.restart()) / 1000.0, 0.0, 0.05);
+    const KWin::LogicalOutput *output = KWin::effects->screenAt(m_carry->now.toPoint());
+    if (!output || output->name() != m_carry->output) return false;
+    const QRectF area(output->geometry());
+    const double speed = carrySlideSpeed(m_carry->now.x(), m_carry->lean, area.left(), area.width(), 1.0);
+    const bool moved = speed != 0.0 && m_effect->m_desktopStage->boardLean(m_carry->output, speed * seconds);
+    const bool slides = moved && std::abs(speed) > CarrySlideShown;
+    if (moved || slides != m_carry->sliding) {
+        m_carry->sliding = slides;
+        carryAim();
+    }
+    return speed != 0.0 && (moved || seconds == 0.0);
 }
 
 // The gap two cards made of one would keep between them.
@@ -241,8 +326,10 @@ std::optional<BoardStage::InRoom> BoardStage::inRoom(const KWin::EffectWindow *w
 
 QRectF BoardStage::carriedBox() const
 {
-    // Leaning into the Stack it would join, it shrinks about the hand.
-    const QRectF box = m_carry->lifted.translated(m_carry->now - m_carry->contact);
+    // Leaning into the Stack it would join, it shrinks about the hand; so it
+    // does with a row it pulls further out.
+    QRectF box = m_carry->lifted.translated(m_carry->now - m_carry->contact);
+    if (m_carry->up) box = QRectF(m_carry->now + (box.topLeft() - m_carry->now) * m_carry->drawn, box.size() * m_carry->drawn);
     if (m_carry->aim.kind != DesktopStageController::BoardAim::Kind::Stack) return box;
     constexpr double Shrunk = 0.8;
     constexpr double LeansWithinMs = 150.0;
@@ -388,6 +475,16 @@ void BoardStage::carryEnd(bool commit)
     m_input->carryOver();
     carry->edge.stop();
     carry->rest.stop();
+    carry->part.stop();
+    const bool wasUp = carry->up && m_effect->m_desktopStage && m_effect->m_desktopStage->boardInHand(carry->output);
+    if (wasUp) {
+        // Let go before the row had parted, or while it slid, it lands there
+        // all the same.
+        using Kind = DesktopStageController::BoardAim::Kind;
+        const bool lands = commit && carry->aim.kind != Kind::None && carry->aim.kind != Kind::Home;
+        if (lands) (void)m_effect->m_desktopStage->boardPartFor(carry->output, carry->aim);
+        m_effect->m_desktopStage->boardLetGo(carry->output, lands, carry->now);
+    }
     // Where it goes from here is the person's word, for a pulled-out tab too.
     m_landed = carry->window;
     if (carry->window && !carry->window->isDeleted() && m_effect->m_desktopStage) {
@@ -444,6 +541,9 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
 {
     drawSpread(renderTarget, viewport, deviceRegion, screen);
     if (!screen || !m_effect->m_desktopStage) return;
+    // Over a row that parts, the gap itself says where it goes.
+    const bool parts = m_carry && m_carry->up && screen->name() == m_carry->output;
+    if (parts && m_carry->aim.after && !m_effect->m_desktopStage->boardParted(m_carry->output)) return;
     // A window from another display gone from the hand asks for no room.
     if (!m_carry && (!m_visitor || !m_visitor->window || m_visitor->window != m_effect->m_carriedWindow)
         && std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.wanted; })) aimRooms(QString(), {});
@@ -469,7 +569,7 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
     // its neighbour makes for it.
     const auto &aim = own ? m_carry->aim : m_visitor->aim;
     using Kind = DesktopStageController::BoardAim::Kind;
-    for (const QRectF &card : m_effect->m_desktopStage->boardCards(screen->name(), own ? carriedAs() : m_visitor->window.data()))
+    for (const QRectF &card : parts ? QList<QRectF>() : m_effect->m_desktopStage->boardCards(screen->name(), own ? carriedAs() : m_visitor->window.data()))
         if (aim.lands.isEmpty() && (aim.kind != Kind::Beside || card != aim.card)) fill(card, 0.03f, 0.35f);
     if (aim.kind == Kind::Swap || aim.kind == Kind::Stack) {
         // Held on, the card fills from its foot until it would take the
@@ -480,7 +580,7 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
         fill(QRectF(aim.card.left(), aim.card.bottom() - risen, aim.card.width(), risen), 0.17f, 0.f);
         return;
     }
-    if (aim.kind == Kind::Alone) {
+    if (aim.kind == Kind::Alone && !parts) {
         fill(aim.named, 0.17f, 0.9f);
         return;
     }
@@ -492,7 +592,7 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
         fill(aim.named, 0.17f, 0.9f);
         return;
     }
-    if (aim.kind != Kind::Beside && aim.kind != Kind::Edge && aim.kind != Kind::Home) return;
+    if (aim.kind != Kind::Beside && aim.kind != Kind::Edge && aim.kind != Kind::Home && aim.kind != Kind::Alone) return;
     const QRectF f = aim.card;
     QRectF place = f;
     switch (aim.side) {
