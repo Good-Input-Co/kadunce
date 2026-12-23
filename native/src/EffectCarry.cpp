@@ -803,7 +803,7 @@ void Effect::updateNativeCarryDestination(QPointF contact)
         side = sideChoiceOn(target, *edge == CarryEdge::Right, contact.y(), previousDestination
                 && previousDestination->destinationOutput() == target
                 ? previousDestination->sidePlacement() : std::nullopt);
-    if (side && local && !desktopWindow && !connectedOutputForDesktopStage(target) && (bento || m_carryPartner)) { side->large = true; side->share = soloPairShare(target); } // §5: a pair's own split, else halves
+    if (side && local && !desktopWindow && !connectedOutputForDesktopStage(target) && (bento || m_carryPartner) && m_board && m_board->switchedOn()) { side->large = true; side->share = soloPairShare(target); } // §5: a pair's own split, else halves
     // §11, Connected: the contact names a place, over, beside or under.
     if (side) side->connected = connectedOutputForDesktopStage(target);
     // A wheel turned at the edge names its width too, until the hand moves to

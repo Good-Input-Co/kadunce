@@ -105,7 +105,7 @@ std::optional<CarryEdge> Effect::aimActiveCarryMap(KWin::LogicalOutput *target, 
 {
     KWin::EffectWindow *carried = m_carriedWindow;
     KWin::EffectWindow *partner = nullptr;
-    if (carried && target && isTabletOutput(target) && !connectedForCardStage() && m_cardStage->isActive()
+    if (m_board && m_board->switchedOn() && carried && target && isTabletOutput(target) && !connectedForCardStage() && m_cardStage->isActive()
         && m_cardStage->activeCardIdentity() == carried && !m_desktopStage->hasSessionOnOutput(target->name())) {
         // One card for the whole carry, and the one either side pairs with:
         // what shows under the hand is what the drop names.

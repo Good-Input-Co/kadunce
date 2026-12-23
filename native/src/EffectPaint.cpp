@@ -489,7 +489,7 @@ std::optional<QRectF> Effect::heldDestinationOn(KWin::LogicalOutput *screen)
     // A window or card rested where it would join a Stack shows that Stack outlined; no box is drawn.
     if (!m_destinationShader || !screen || m_carryStackOnto || !(m_carriedWindow || grabStageKey())) return std::nullopt;
     // Between Spread's cards the glass stands where the row has parted.
-    if (!preview) return !m_carriedWindow && screen == tabletOutput() ? m_cardStage->carryGapBox(screen) : std::nullopt;
+    if (!preview) return !m_carriedWindow && m_board && m_board->switchedOn() && screen == tabletOutput() ? m_cardStage->carryGapBox(screen) : std::nullopt;
     if (cardEntry == screen || (cardExit && cardExit == screen)
         || (reservation && !cardEntry && reservation->showsPlacementOutline()
             && reservation->destinationOutput() == screen

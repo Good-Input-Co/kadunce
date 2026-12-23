@@ -5,6 +5,7 @@
 // count the pair as one step. kaduncerc [Spread] PairsAsOne=false brings back
 // each pane as a card of its own.
 
+#include "BoardStage.h"
 #include "CardStageController.h"
 #include "CardStageInternal.h"
 #include "SpreadPairs.h"
@@ -26,7 +27,7 @@ bool CardStageController::pairsAsOne() const
     if (said >= 0 && m_cardGrabActive) return said == 1;
     const KSharedConfigPtr config = KSharedConfig::openConfig(QStringLiteral("kaduncerc"));
     config->reparseConfiguration();
-    const bool on = config->group(QStringLiteral("Spread")).readEntry("PairsAsOne", true);
+    const bool on = config->group(QStringLiteral("Spread")).readEntry("PairsAsOne", BoardStage::anySwitchedOn(*config));
     if (said != int(on)) {
         said = int(on);
         qInfo() << "Kadunce" << Revision << "Spread shows a Single pair as" << (on ? "one entry" : "two cards")
@@ -45,6 +46,12 @@ void CardStageController::partJoinedCards(const QList<int> &keep)
         });
         if (!kept) (void)m_workspace.unjoin(id);
     }
+}
+
+void CardStageController::settleSpreadPair()
+{
+    if (pairsAsOne()) joinSpreadPair();
+    else partJoinedCards({});
 }
 
 void CardStageController::joinSpreadPair()
