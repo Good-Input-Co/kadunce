@@ -83,6 +83,10 @@ swipe 4 20
 check "up and down pages as before, one page a step" is "$(live)" "$second"
 swipe -4 -20
 check "and back" is "$(live)" "$first"
+swipe 200 30
+check "a long swipe pages once, as a short one does" is "$(live)" "$second"
+swipe -200 -30
+check "and once back" is "$(live)" "$first"
 swipe 20 0 0
 check "a sideways swipe with no key is the app's" is "$(live)" "$first"
 # Meta let go after a turn is not Meta tapped by itself, which opens Search.

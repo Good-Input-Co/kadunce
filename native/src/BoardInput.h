@@ -70,17 +70,32 @@ public:
         const Qt::KeyboardModifiers held = event->modifiers & (Qt::MetaModifier | Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier);
         if (held != Qt::MetaModifier) {
             m_turned = {};
+            m_swiped = false;
             return false;
         }
         if (!onBoard || !onBoard(event->position)) return false;
         // A notch is 120; a touchpad's fine steps add up to one. A swipe is
         // never quite straight, so each way adds up by itself and the first
         // to reach a step starts both again: one step never pages twice.
+        // Two fingers on a touchpad turn one page, however far they go, until
+        // they lift: a step of nothing and then a pause, since one way can
+        // stand still for a moment while the other moves on.
+        if (event->source == KWin::PointerAxisSource::Finger) {
+            const auto since = event->timestamp - m_swipedAt;
+            if ((m_swipeStill && since > std::chrono::milliseconds(40)) || since > std::chrono::seconds(1)) {
+                m_swiped = false;
+                m_turned = {};
+            }
+            m_swipedAt = event->timestamp;
+            m_swipeStill = event->delta == 0.0;
+            if (m_swiped || m_swipeStill) return true;
+        }
         double &turned = event->orientation == Qt::Horizontal ? m_turned.rx() : m_turned.ry();
         turned += event->deltaV120 != 0 ? event->deltaV120 / 120.0 : event->delta / 15.0;
         if (std::abs(turned) < 1.0) return true;
         const int direction = turned > 0.0 ? 1 : -1;
         m_turned = {};
+        m_swiped = event->source == KWin::PointerAxisSource::Finger;
         if (page) (void)page(event->position, direction);
         return true;
     }
@@ -225,6 +240,9 @@ private:
     bool m_touch = false;
     bool m_escapeTaken = false;
     QPointF m_turned;
+    bool m_swiped = false;
+    bool m_swipeStill = false;
+    std::chrono::microseconds m_swipedAt{0};
     bool m_gutterButton = false;
     qint32 m_gutterTouch = -1;
     int m_gutterSide = 0;
