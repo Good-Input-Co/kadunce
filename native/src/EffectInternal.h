@@ -8,6 +8,7 @@
 // files needs. Not for the stages.
 #include "Effect.h"
 #include "BoardStage.h"
+#include "WindowMenu.h"
 #include "EffectShared.h"
 #include "LeftPlaces.h"
 #include "LogName.h"

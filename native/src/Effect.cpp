@@ -822,7 +822,7 @@ Effect::Effect()
         qWarning() << "Kadunce" << Revision
                    << "could not publish the workspace context interface";
     }
-    m_board = std::make_unique<BoardStage>(this);
+    m_board = std::make_unique<BoardStage>(this); m_windowMenu = std::make_unique<WindowMenu>(this);
     // Before any window of this sign-in arrives, so the first one opened by
     // hand starts the gathering of apps opened together.
     startWorkspaceMemory();
@@ -1006,7 +1006,7 @@ Effect::~Effect()
     }
     QDBusConnection::sessionBus().unregisterObject(
         QStringLiteral("/Kadunce"));
-    m_board.reset();
+    m_windowMenu.reset(), m_board.reset();
     if (m_overviewHeld) {
         // Overview comes back as Kadunce stops, unless the person turned it
         // off. It loads after this effect has gone.

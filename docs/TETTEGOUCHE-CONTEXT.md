@@ -267,13 +267,11 @@ steps it there (`INPUT.md` § Stacks): the Active card's Stack by as many
 places along its ring as the card stands from the front, forward or back,
 and a pane's Stack by calling the card to the pane. The card then has the
 keys. It answers `true` for a card already in front, and `false` for a window
-in no Stack shown in place. Stepping back to the card that was in front
-undoes it, since the ring keeps its order.
+in no Stack shown in place. Stepping back undoes it.
 
 `takeOutOfStack` takes the card in front out of its Stack, as
-`Meta+Shift+S` does: the Active card stands alone and the Stack waits
-beside it, and a pane's card takes a pane of its own beside the Stack, which
-shows its next card. It answers `false` for a window that is not a Stack's
+`Meta+Shift+S` does: it stands alone, in a pane of its own if it was in one,
+beside the Stack. It answers `false` for a window that is not a Stack's
 front.
 
 A Stack's cards, in ring order, are the cards of `applications` sharing its
@@ -292,9 +290,8 @@ clearTopEdgeClaim(key)
 ```
 
 The strip is in that display's own logical coordinates. A contact that starts
-in it goes to the surface however it moves, and never to Table. A caller holds its
-strips under keys of its own; a new claim under the same key replaces the old,
-and every strip a caller holds goes when it leaves the bus. Kadunce refuses a
+in it goes to the surface however it moves, and never to Table. A new claim under a
+caller's own key replaces the old, and all go when it leaves the bus. Kadunce refuses a
 claim with no key, display or area.
 
 ## Context-line claims
@@ -309,27 +306,49 @@ clearContextLineClaim(key)
 
 While a claim on a display holds, Kadunce draws no words there: no names or
 Stack places under Spread's cards, no note for a refused gesture, no
-`return to desktop` on the outline of a card leaving at the bottom edge, and
-sleeping cards stand in Spread at full strength rather than dimmed. The
-outlines, ladders and previews stay, since a hand is aimed at them. With any
+`return to desktop` on a card leaving at the bottom edge, and sleeping cards
+stand in Spread at full strength. Outlines, ladders and previews stay. With any
 claim held, the zones switched with Meta+Shift+B are not sent to Plasma's
-popup. Everything left undrawn is in the workspace context instead
-(`cardStage.spreadEntry` and `notice`), and each change to it, the entry
-chosen as Spread moves, its Stack place as a card is reordered, a notice
-beginning or ending, sends `workspaceContextChanged` once. A notice lasts as
-long as the note it replaces would have, about two and a half seconds.
+popup. What is left undrawn is in the workspace context
+(`cardStage.spreadEntry` and `notice`), claimed or not, and each change to it
+sends `workspaceContextChanged` once. A notice lasts about two and a half
+seconds.
 
-Claims are kept as top-edge claims are: under the caller's own keys, a new
-claim under the same key replacing the old, all of a caller's going when it
-leaves the bus. Kadunce refuses a claim with no key or display. With no claim,
-Kadunce draws the words itself, and the context carries the same fields.
+Claims are kept as top-edge claims are. Kadunce refuses one with no key or
+display.
+
+## Window menu
+
+A shell can draw the menu of a window's title bar itself, on an object of its
+own:
+
+```text
+path:      /Kadunce/WindowMenu
+interface: co.goodinput.Kadunce.WindowMenu
+claim() -> bool
+release()
+perform(windowId, action, argument) -> bool
+signal wanted(window)
+```
+
+One caller holds the claim until it leaves the bus. Meanwhile KWin's menu never
+shows: each way it opens (a right-click on the title bar, the application's icon
+there, an application asking, `Alt+F3`) sends `wanted`, as does
+a finger held on a title bar and lifted without moving. Spread and Table send
+nothing. The claimant's next popup gets the keys.
+
+`window` is JSON: `windowId`, `application`, `title`; `x`, `y` for the menu's
+corner, `opened` (`pointer`, `hold`, `icon`, `keys`) and `sincePress` in
+milliseconds; `output` and `area`; `card`, false for a loose window;
+`displays` and `workspaces` it can go to; what it can do (`canMaximize`) and is
+(`maximized`). `src/WindowMenu.cpp` lists them and what `perform` takes.
 
 ## Typing in Spread
 
 While Spread is shown and nothing else has the keys, a key that types text
 without `Ctrl`, `Alt` or `Meta` held is Kadunce's (`INPUT.md` § Spread). Kadunce
 sends its text to Tettegouche, which opens Search in Spread as its own key
-opens it, ready to type, with that text in the field:
+opens it, with that text in the field:
 
 ```text
 service:   io.github.carlsonjm.Tettegouche
@@ -339,10 +358,9 @@ method:    typeToSearch(text)
 
 Until Search's surface has the keys, for at most a second and a half after the
 last text sent, Kadunce sends what follows the same way, in order, so nothing
-typed reaches the card behind Spread. Kadunce watches for the service and never
-starts it: while Tettegouche is absent, Spread takes no typing. A Tettegouche
-without `typeToSearch` answers with an error, and Kadunce then calls its
-`toggleToType`, which opens Search without the text.
+typed reaches the card behind Spread. Kadunce never starts the service: while
+Tettegouche is absent, Spread takes no typing. On a Tettegouche without
+`typeToSearch` Kadunce calls `toggleToType`, which opens Search without the text.
 
 ## Input counts
 

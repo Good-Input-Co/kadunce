@@ -707,7 +707,7 @@ private:
     void moveTableCard(int workspace, int card, KWin::VirtualDesktop *destination, int member = -1), moveTableView(int workspace, int card, KWin::VirtualDesktop *destination, int member);
     // TABLE.md: stacking, a Stack's card out, rest and aim timers, landing.
     bool stackTableCard(const TableAction &action), takeTableCardOut(int workspace, int card, int member);
-    void connectTableTimers(), restTable(), aimTable(), sendCardToWorkspace(int step);
+    void connectTableTimers(), restTable(), aimTable(), sendCardToWorkspace(int step, KWin::VirtualDesktop *to = nullptr);
     void landTableCard(KWin::VirtualDesktop *destination, KWin::EffectWindow *face);
     QTimer m_tableRest, m_tableAim;
     int m_tableRestFor = -1;
@@ -1485,7 +1485,7 @@ private:
     int m_scopeDepth = 0;
     QString m_inUseKey;
     DesktopStageController *m_desktopStage = nullptr;
-    BoardStage *boardStage() const override { return m_board.get(); } std::unique_ptr<BoardStage> m_board; friend class BoardStage;
+    BoardStage *boardStage() const override { return m_board.get(); } std::unique_ptr<BoardStage> m_board; friend class BoardStage; std::unique_ptr<class WindowMenu> m_windowMenu; friend class WindowMenu;
     CardStageController *m_cardStage = nullptr;
     KWin::LogicalOutput *m_paintingOutput = nullptr;
     std::unique_ptr<AreaPaint> m_areaPaint;

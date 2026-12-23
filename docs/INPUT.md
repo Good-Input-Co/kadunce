@@ -90,6 +90,7 @@ shares it side by side.
 | `Meta+Tab`, `Meta+Shift+Tab`, or a touchscreen's bottom swipe | Its Stack steps in place. |
 | `Meta+Shift+S`, `U`, `PgDown`, `PgUp` | As in Spread (§ Stacks). |
 | Hold a title bar, then drag up or turn the wheel | Its Stack's title bars show; its card goes in where let go. |
+| Right-click a title bar, tap its icon, hold it and let go, or `Alt+F3` | The window's menu: the shell's own where one draws it, else KWin's, which holding doesn't open. |
 | Drag the line between two cards, or `Meta+[`, `Meta+]` | Both resize, down to what each app needs. |
 | On a monitor, drag a lone card's edge or corner | It resizes, pausing at halves, thirds and quarters. |
 | Drop it at a side, or `Meta+Shift+arrows` | That half; near a corner, that quarter. |

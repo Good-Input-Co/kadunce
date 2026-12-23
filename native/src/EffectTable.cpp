@@ -1271,7 +1271,7 @@ void Effect::moveTableCard(int workspace, int card, KWin::VirtualDesktop *destin
     landTableCard(destination, moved.windows.value(0));
 }
 
-void Effect::sendCardToWorkspace(int step)
+void Effect::sendCardToWorkspace(int step, KWin::VirtualDesktop *to)
 {
     // INPUT.md: Meta, Control and Shift with an arrow send the card in use to the
     // workspace beside with its Stack, which is stacked again there as a
@@ -1292,8 +1292,8 @@ void Effect::sendCardToWorkspace(int step)
         return;
     }
     const auto desktops = KWin::effects->desktops();
-    const int there = desktops.indexOf(KWin::effects->currentDesktop()) + step;
-    if (there < 0 || there >= desktops.size() || there - step < 0) {
+    const int here = desktops.indexOf(KWin::effects->currentDesktop()), there = to ? int(desktops.indexOf(to)) : here + step;
+    if (there < 0 || there >= desktops.size() || here < 0) {
         qInfo() << "Kadunce" << Revision << "keeps" << logNameOf(card) << "here; no workspace lies that way";
         return;
     }
@@ -1313,7 +1313,7 @@ void Effect::sendCardToWorkspace(int step)
     if (deck.size() > 1) m_pendingDecks[destination->id()].append(deck);
     // Moment 2: the card in front stays drawn here a moment, sliding out by
     // the side its workspace lies on while what it leaves closes over it.
-    sendAway(card, step, nullptr);
+    sendAway(card, there - here, nullptr);
     // From the back, so none behind steps into its front's place on the way.
     for (auto window = deck.crbegin(); window != deck.crend(); ++window)
         if (*window && !(*window)->isDeleted()) KWin::effects->windowToDesktops(*window, {destination});

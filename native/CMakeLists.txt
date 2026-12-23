@@ -98,6 +98,8 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/DesktopStageBoardStacks.cpp
         src/DesktopStageBoardBooks.cpp
         src/BoardStage.h
+        src/WindowMenu.cpp
+        src/WindowMenu.h
         src/WorkspaceInputRouter.cpp
         src/WorkspaceInputRouter.h
         src/TouchEdge.h
@@ -169,6 +171,9 @@ qt_add_resources(kwin4_effect_kadunce "kadunce_table"
 target_compile_definitions(kwin4_effect_kadunce PRIVATE
     KADUNCE_BUILT_KWIN="${KWin_VERSION}"
     KADUNCE_REVISION="${PROJECT_VERSION}")
+
+# Stand-ins for headers that KWin's own include and does not install.
+target_include_directories(kwin4_effect_kadunce PRIVATE src/kwin-missing)
 
 target_link_libraries(kwin4_effect_kadunce
     PRIVATE KDecoration3::KDecoration
