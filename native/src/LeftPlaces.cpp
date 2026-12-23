@@ -125,12 +125,23 @@ void joinInView(const QRectF &room, QList<KWin::Window *> windows, KWin::Window 
     // A step for the title bar of what stands there already.
     const double all = double(windows.size());
     const double step = std::min({JoinStep, free.width() * 0.4 / all, free.height() * 0.4 / all});
+    // One out of sight takes no new size until it is shown: until then it is
+    // to stand whole at the size it has too.
+    const auto keeps = [&room](const KWin::Window *window) {
+        const bool shown = !window->isMinimized() && window->isOnCurrentDesktop();
+        return shown ? QSizeF() : QRectF(window->frameGeometry()).size().boundedTo(room.size());
+    };
     for (qsizetype i = 0; i < windows.size(); ++i) {
         KWin::Window *window = windows.at(i);
-        const QPointF by(step * double(i + 1), step * double(i + 1));
+        const QSizeF kept = keeps(window);
+        const double own = kept.isValid() ? std::min({step, (room.width() - kept.width()) / all, (room.height() - kept.height()) / all}) : step;
+        const QPointF by(own * double(i + 1), own * double(i + 1));
         const QSizeF most(free.width() - step * all, free.height() - step * all);
         const QSizeF size = QRectF(window->moveResizeGeometry()).size().boundedTo(most).expandedTo(QSizeF(window->minSize()));
-        window->moveResize(KWin::RectF(fitted(room, QRectF(free.topLeft() + by, size), QSizeF(window->minSize()))));
+        QRectF frame = fitted(room, QRectF(free.topLeft() + by, size), QSizeF(window->minSize()));
+        if (kept.isValid())
+            frame.moveTopLeft(fitted(room, QRectF(frame.topLeft(), frame.size().expandedTo(kept)), QSizeF()).topLeft());
+        window->moveResize(KWin::RectF(frame));
         KWin::workspace()->raiseWindow(window);
     }
     if (front && !filling(front)) KWin::workspace()->raiseWindow(front);
