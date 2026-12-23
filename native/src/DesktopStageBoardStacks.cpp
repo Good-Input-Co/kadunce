@@ -255,6 +255,23 @@ void DesktopStageController::boardKeepTogether(const QList<BoardStands> &view)
     if (view.size() > 1) m_boardTogether.append(view);
 }
 
+void DesktopStageController::boardUnplug(const QString &key)
+{
+    const auto board = m_boards.constFind(key);
+    if (board == m_boards.cend() || !board->layout.books()) return;
+    // Its views stay together on the Board that takes its windows in.
+    QList<QPointer<KWin::EffectWindow>> all;
+    for (const Board::Slot &slot : board->layout.placed()) {
+        const QPointer<KWin::EffectWindow> window = board->windows.value(slot.window);
+        if (!window || all.contains(window)) continue;
+        const QList<BoardStands> view = boardViewOf(window);
+        boardKeepTogether(view);
+        for (const BoardStands &one : view) all.append(one.window);
+    }
+    qInfo() << "Kadunce" << Revision << "Board on" << key << "is unplugged with" << all.size() << "windows in place";
+    m_boardUnplugged.insert(key, all);
+}
+
 void DesktopStageController::boardStandTogether(BoardOnDisplay &board, KWin::EffectWindow *window, Board::WindowId id)
 {
     for (qsizetype each = 0; each < m_boardTogether.size(); ++each) {

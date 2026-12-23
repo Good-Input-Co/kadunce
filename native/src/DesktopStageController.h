@@ -869,6 +869,9 @@ public:
     [[nodiscard]] QList<BoardStands> boardViewOf(KWin::EffectWindow *window) const;
     // They come here from another workspace, and stand together again.
     void boardKeepTogether(const QList<BoardStands> &view);
+    // The windows a Board showed when its display was unplugged, from the
+    // left; asked for as it is plugged in again, and then forgotten.
+    [[nodiscard]] QList<QPointer<KWin::EffectWindow>> boardTakeUnplugged(const QString &key) { return m_boardUnplugged.take(key); }
     [[nodiscard]] KWin::EffectWindow *boardNeighbour(const KWin::EffectWindow *window, Board::Side side) const;
     // Whether a window shares its place or its view, and it leaving them for
     // a view of its own just after.
@@ -1028,6 +1031,8 @@ private:
     QHash<const KWin::EffectWindow *, BoardFollow> m_boardFollows;
     QList<QPointer<KWin::EffectWindow>> m_boardLeaving;
     QList<QList<BoardStands>> m_boardTogether;
+    QHash<QString, QList<QPointer<KWin::EffectWindow>>> m_boardUnplugged;
+    void boardUnplug(const QString &key);
     void boardStandTogether(BoardOnDisplay &board, KWin::EffectWindow *window, Board::WindowId id);
     // Those that never went are given back a place.
     void boardLeaversStay(const QList<QPointer<KWin::EffectWindow>> &leavers);

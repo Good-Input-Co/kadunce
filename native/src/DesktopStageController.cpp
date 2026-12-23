@@ -720,6 +720,7 @@ void DesktopStageController::handleScreenRemoved(KWin::LogicalOutput *output)
     if (!m_retiredOutputs.contains(output)) m_retiredOutputs.append(output);
     const QString key = outputKey(output);
     if (m_sessions.contains(key)) {
+        boardUnplug(key);
         restoreSession(key, true);
     }
 }

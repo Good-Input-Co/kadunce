@@ -135,6 +135,9 @@ scenes=(
     board-top-runtime tablet
     board-off-runtime tablet
     board-any-runtime tablet
+    board-table-runtime tablet
+    board-home-runtime tablet
+    board-unplug-runtime tablet
     board-sent-runtime tablet
     board-books-runtime tablet
     board-books-wide-runtime tablet

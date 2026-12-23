@@ -5,6 +5,7 @@
 
 // Every display's stages: the desktop and display a card stage belongs to,
 // the card book, cards moving between displays, and displays coming and going.
+#include "BoardStage.h"
 #include "EffectInternal.h"
 #include "SizesItself.h"
 #include <QFile>
@@ -1538,6 +1539,18 @@ void Effect::moveCardsToJoinedDisplay()
     std::vector<DesktopSession *> sessions;
     for (const auto &entry : m_sessions) sessions.push_back(entry.second.get());
     int moved = 0;
+    // Where both have a Board, the windows that stood on this one when it was
+    // unplugged come back to it, and the other display keeps its own.
+    if (m_board && m_board->isOn(from) && m_board->isOn(to)) {
+        for (DesktopSession *session : sessions) {
+            SessionScope here(this, session, join->from);
+            for (const auto &window : m_desktopStage->boardTakeUnplugged(join->to))
+                if (window && !window->isDeleted() && m_desktopStage->handoffPaneToOutput(window, to)) ++moved;
+        }
+        qInfo() << "Kadunce" << Revision << "gave" << moved << "windows back to the Board on" << join->to;
+        if (moved > 0) Q_EMIT workspaceContextChanged();
+        return;
+    }
     for (DesktopSession *session : sessions) {
         const auto found = session->displays.find(join->from);
         if (found == session->displays.end()) continue;
