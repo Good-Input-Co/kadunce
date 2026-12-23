@@ -38,6 +38,7 @@ namespace Kadunce
 {
 class BoardInput;
 struct BoardCarry;
+struct NamedLight;
 class Effect;
 
 // The camera's steps: one level in, one level out, back to the view before,
@@ -268,6 +269,7 @@ private:
         QString output;
         // Its title bar was taken since: let go elsewhere, it comes back.
         bool taken = false;
+        QPointF letGo;
     };
     QList<Loose> m_loose;
     [[nodiscard]] bool staysLoose(KWin::EffectWindow *window);
@@ -279,6 +281,7 @@ private:
     void showLadder(bool still);
     void foldLadder();
     [[nodiscard]] bool ladderShown() const;
+    [[nodiscard]] bool ladderHolds() const;
     [[nodiscard]] bool ladderFollows(QPointF at);
     [[nodiscard]] bool ladderTurns(double turned);
     [[nodiscard]] bool ladderLetGo(bool commit);
@@ -292,6 +295,7 @@ private:
         QPointF came; // where the hand came onto the display
     };
     std::optional<Visitor> m_visitor;
+    std::unique_ptr<NamedLight> m_visitorLight;
     // What a requester carries, and where it was let go until its window is there.
     struct Asked {
         std::optional<PendingLaunch> application;
@@ -351,7 +355,7 @@ private:
         // The row it stands in made its place another shape with a card in
         // the hand: its picture fills the place at the row's scale, cut or
         // with the card's own backing, until its client has drawn the shape.
-        bool reshaped = false;
+        QElapsedTimer reshaped;
     };
     // Drawn as KWin has it: it fills the screen, or is being resized.
     [[nodiscard]] static bool asItIs(const Drawn &drawn);
@@ -468,6 +472,8 @@ private:
     struct Coast {
         QString output;
         double speed = 0.0;
+        // What it loses a second, to stand still where the Board rests.
+        double slowing = 0.0;
     };
     [[nodiscard]] bool riseBegins(QPointF at);
     void riseMoves(double travel);

@@ -14,6 +14,27 @@ namespace Kadunce
 {
 // How long the hand rests at a display's edge before the view pages.
 constexpr int EdgeRestMs = 400;
+// How long a place stays the one named before it is lit, and how long the
+// light takes to come up. A window let go sooner lands there all the same.
+struct NamedLight {
+    static constexpr int WaitsMs = 250;
+    static constexpr int RisesMs = 120;
+    QElapsedTimer since;
+    void named(const DesktopStageController::BoardAim &was, const DesktopStageController::BoardAim &now)
+    {
+        using Kind = DesktopStageController::BoardAim::Kind;
+        // Rested on till it would join the Stack, it is the same card's middle.
+        const auto middle = [](Kind kind) { return kind == Kind::Swap || kind == Kind::Stack; };
+        const bool same = was.target == now.target && was.side == now.side
+            && (was.kind == now.kind || (middle(was.kind) && middle(now.kind)));
+        if (!same || !since.isValid()) since.start();
+    }
+    [[nodiscard]] float shows() const
+    {
+        return since.isValid() ? float(std::clamp(double(since.elapsed() - WaitsMs) / RisesMs, 0.0, 1.0)) : 0.0F;
+    }
+    [[nodiscard]] bool stirs() const { return since.isValid() && since.elapsed() <= WaitsMs + RisesMs + 50; }
+};
 // A Board window carried by its title bar onto the Board's place map
 // (BoardCarry.cpp): KWin's own move is ended at once, the window follows the
 // hand, and the card under it shows its five places. Letting go does it.
@@ -27,6 +48,7 @@ struct BoardCarry {
     // Where it was drawn when taken up; it follows the hand from there.
     QRectF lifted;
     DesktopStageController::BoardAim aim;
+    NamedLight light;
     // It filled the screen when taken up. KWin's own move can end that before
     // it is itself ended, so Escape gives it back.
     bool filled = false;

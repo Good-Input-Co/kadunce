@@ -52,7 +52,8 @@ public:
     std::function<void(QPointF)> noteMove;
     std::function<void(QPointF, bool)> noteLet;
     std::function<void()> noteCancel;
-    // Let go sliding at a speed; a touch stops it, true when it was fast.
+    // Let go sliding at a speed, it slides on and comes to rest; a touch stops
+    // it, true when it was fast.
     std::function<void(QPointF, double)> coast;
     std::function<bool()> halt;
     // Where the pointer is, for a touchpad pinch, which names no place.
@@ -62,6 +63,9 @@ public:
     {
         m_hold.setSingleShot(true);
         m_hold.setInterval(HoldMs);
+        m_pad.setSingleShot(true);
+        m_pad.setInterval(PadStillMs);
+        QObject::connect(&m_pad, &QTimer::timeout, &m_pad, [this] { padRests(0.0); });
         QObject::connect(&m_hold, &QTimer::timeout, &m_hold, [this] {
             if (m_note) {
                 if (!m_note->moved) noteHold();
@@ -78,12 +82,16 @@ public:
         const bool wheel = event->deltaV120 != 0;
         if (event->modifiers & Qt::ControlModifier) {
             zoom(event->position, std::exp(wheel ? -event->deltaV120 / 120.0 * 0.225 : -event->delta * 0.006));
+            m_padAt = event->position;
+            m_padSpeed.clear();
+            m_pad.start();
             return true;
         }
         if (!wheel) {
-            slide(event->position, -event->delta * 1.5);
+            padSlides(event->position, -event->delta * 1.5);
             return true;
         }
+        m_pad.stop();
         // A fine wheel sends a notch in parts.
         if (m_notch * event->deltaV120 < 0) m_notch = 0;
         m_notch += event->deltaV120;
@@ -103,11 +111,13 @@ public:
             const QPointF at = *m_press;
             m_press.reset();
             if (!m_sliding) tap(at);
+            else coast(event->position, 0.0);
             return true;
         }
         if (!takes || !takes(event->position)) return false;
         m_held.setFlag(event->button, true);
         if (event->button == Qt::LeftButton && takeNote(-1, event->position)) return true;
+        m_pad.stop();
         if (event->button == Qt::LeftButton) {
             m_press = m_last = event->position;
             m_sliding = false;
@@ -144,6 +154,7 @@ public:
             m_hold.stop();
             return true;
         }
+        m_pad.stop();
         if (m_note) return true;
         if (m_touch || !takes || !takes(at)) return m_touch.has_value();
         if (takeNote(id, at)) return true;
@@ -232,6 +243,7 @@ public:
         if (std::exchange(m_rising, false)) letRise(0.0);
         if (std::exchange(m_note, std::nullopt)) noteCancel();
         m_flips.reset();
+        if (m_touch && m_travelled) coast(m_touch->start, 0.0);
         m_touch.reset();
         m_second.reset();
     }
@@ -239,6 +251,7 @@ public:
     bool pinchBegin()
     {
         if (!takes || !takes(pointer())) return false;
+        m_pad.stop();
         m_pinched = 1.0;
         return true;
     }
@@ -252,6 +265,7 @@ public:
     bool pinchEnd()
     {
         const bool mine = m_pinched > 0.0;
+        if (mine) coast(pointer(), 0.0);
         m_pinched = 0.0;
         return mine;
     }
@@ -260,6 +274,7 @@ private:
     static constexpr double DragStart = 8.0;
     static constexpr double TouchStart = 14.0;
     static constexpr int HoldMs = 350;
+    static constexpr int PadStillMs = 250;
     struct Finger {
         qint32 id;
         QPointF start;
@@ -271,6 +286,33 @@ private:
         QPointF now;
         bool moved = false;
     };
+    // A touchpad's scroll says it is over by going nowhere, or says nothing.
+    void padSlides(QPointF at, double by)
+    {
+        if (by == 0.0) {
+            if (!m_pad.isActive()) return;
+            // Held still before it ended, it has no speed left.
+            m_padSpeed.add(double(m_padClock.elapsed()), m_padGone, 0.0);
+            padRests(m_padSpeed.speed().x);
+            return;
+        }
+        if (!m_pad.isActive()) {
+            (void)halt();
+            m_padSpeed.clear();
+            m_padClock.start();
+            m_padGone = 0.0;
+        }
+        m_padAt = at;
+        m_padGone += by;
+        m_padSpeed.add(double(m_padClock.elapsed()), m_padGone, 0.0);
+        m_pad.start();
+        slide(at, by);
+    }
+    void padRests(double speed)
+    {
+        m_pad.stop();
+        coast(m_padAt, speed);
+    }
     bool takeNote(qint32 id, QPointF at)
     {
         if (!notePress || !notePress(at)) return false;
@@ -311,6 +353,12 @@ private:
     StrokeVelocity m_speed;
     QElapsedTimer m_clock;
     QTimer m_hold;
+    // A touchpad's scroll while it goes on: where, how far, and how fast.
+    QTimer m_pad;
+    QPointF m_padAt;
+    double m_padGone = 0.0;
+    StrokeVelocity m_padSpeed;
+    QElapsedTimer m_padClock;
     // A touchpad pinch's scale so far; none under way at 0.
     double m_pinched = 0.0;
 };

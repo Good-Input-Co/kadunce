@@ -902,17 +902,21 @@ public:
     // The display whose Board holds a window, empty when none does.
     [[nodiscard]] QString boardHolding(const KWin::EffectWindow *window) const;
     [[nodiscard]] bool boardHoldsActive() const;
+    // The size it had before the Board, for one given back to the desktop.
+    [[nodiscard]] QSizeF boardSizeBefore(const KWin::EffectWindow *window) const;
     // A Board display's Spread is its Board pulled back (BoardSpread.h,
     // DesktopStageBoardSpread.cpp). `pulled` is how far: a gesture opens it
     // part way, and only a whole one stays.
-    // The size it had before the Board, for one given back to the desktop.
-    [[nodiscard]] QSizeF boardSizeBefore(const KWin::EffectWindow *window) const;
     [[nodiscard]] const Board::Spread *boardSpread(const QString &key) const;
     bool boardOpenSpread(const QString &key, double pulled = 1.0);
     // Closes onto `chosen`, brought on screen and into use, or back to the
     // screenful the display showed before.
     bool boardCloseSpread(const QString &key, KWin::EffectWindow *chosen = nullptr);
+    // One that travels comes to rest, a whole view in the middle.
     bool boardSlideSpread(const QString &key, double distance, bool travel = false);
+    // How far that is from here, going `ahead` further first; 0 at
+    // rest, with a card in the hand, or where no view is whole.
+    [[nodiscard]] double boardToRest(const QString &key, double ahead) const;
     bool boardZoomSpread(const QString &key, double factor, QPointF about, bool travel = false);
     // By one book, which stands in the middle then.
     bool boardTurnSpread(const QString &key, int direction);

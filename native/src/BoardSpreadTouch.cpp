@@ -30,6 +30,10 @@ namespace
 // after it was asked before what it draws counts as a question of its own.
 constexpr int CloseWaitMs = 2000;
 constexpr int QuestionWaitMs = 400;
+// A Board that would take less than this to coast to its rest, or more, glides
+// there instead, in seconds.
+constexpr double CoastShortest = 0.15;
+constexpr double CoastLongest = 1.0;
 }
 
 void BoardStage::turnFollows(QPointF from, double by)
@@ -136,8 +140,22 @@ double BoardStage::risenBy(const KWin::EffectWindow *window) const
 void BoardStage::coastFrom(QPointF at, double speed)
 {
     const KWin::LogicalOutput *output = KWin::effects->screenAt(at.toPoint());
-    if (!everywhere() || !output || std::abs(speed) * 1000.0 < RowCoastRelease || travelDuration() <= 1) return;
-    m_coast = Coast{output->name(), speed * 1000.0};
+    auto *stage = m_effect->m_desktopStage;
+    if (!output || !stage) return;
+    speed *= 1000.0;
+    const bool slow = !everywhere() || std::abs(speed) < RowCoastRelease || travelDuration() <= 1;
+    const double glide = slow ? 0.0 : speed * std::abs(speed) / (2.0 * RowFriction);
+    const double left = stage->boardToRest(output->name(), glide);
+    double slowing = RowFriction;
+    if (slow || left != 0.0) {
+        const double seconds = slow ? 0.0 : 2.0 * left / speed;
+        if (seconds < CoastShortest || seconds > CoastLongest) {
+            (void)stage->boardSlideSpread(output->name(), left, true);
+            return;
+        }
+        slowing = speed * speed / (2.0 * std::abs(left));
+    }
+    m_coast = Coast{output->name(), speed, slowing};
     m_stirred.start();
     m_frames.start();
 }
@@ -156,10 +174,13 @@ bool BoardStage::spreadStirs()
     if (!m_stirred.isValid()) m_stirred.start();
     if (m_coast) {
         const double was = m_coast->speed;
-        m_coast->speed = was > 0.0 ? std::max(0.0, was - RowFriction * seconds) : std::min(0.0, was + RowFriction * seconds);
+        m_coast->speed = was > 0.0 ? std::max(0.0, was - m_coast->slowing * seconds) : std::min(0.0, was + m_coast->slowing * seconds);
         // At the Board's end, or slowed to nothing, it rests.
-        if (!m_effect->m_desktopStage || (seconds > 0.0 && !m_effect->m_desktopStage->boardSlideSpread(m_coast->output, was * seconds))
+        const QString on = m_coast->output;
+        if (!m_effect->m_desktopStage || (seconds > 0.0 && !m_effect->m_desktopStage->boardSlideSpread(m_coast->output, (was + m_coast->speed) / 2.0 * seconds))
             || m_coast->speed == 0.0) m_coast.reset();
+        if (!m_coast && m_effect->m_desktopStage)
+            (void)m_effect->m_desktopStage->boardSlideSpread(on, m_effect->m_desktopStage->boardToRest(on, 0.0), true);
     }
     const bool still = travelDuration() <= 1;
     QList<QPointer<KWin::EffectWindow>> asks;

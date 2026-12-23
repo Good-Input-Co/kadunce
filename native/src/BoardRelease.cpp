@@ -16,6 +16,8 @@
 
 #include <core/output.h>
 #include <effect/effecthandler.h>
+#include <input.h>
+#include <touch_input.h>
 #include <window.h>
 
 namespace Kadunce
@@ -47,7 +49,7 @@ bool BoardStage::staysLoose(KWin::EffectWindow *window)
         return false;
     }
     auto loose = std::find_if(m_loose.begin(), m_loose.end(), [&](const Loose &one) { return one.window == window; });
-    if (!std::exchange(loose->taken, false) || atBottom(window->window()->moveResizeOutput(), KWin::effects->cursorPos())) return true;
+    if (!std::exchange(loose->taken, false) || atBottom(window->window()->moveResizeOutput(), loose->letGo)) return true;
     m_loose.erase(loose);
     return false;
 }
@@ -55,9 +57,15 @@ bool BoardStage::staysLoose(KWin::EffectWindow *window)
 void BoardStage::looseTaken(KWin::EffectWindow *window)
 {
     if (!isLoose(window)) return;
+    const auto *touch = KWin::input() ? KWin::input()->touch() : nullptr;
+    const bool touched = touch && touch->touchPointCount() > 0;
     for (Loose &loose : m_loose)
         if (loose.window == window) loose.taken = true;
-    connect(window, &KWin::EffectWindow::windowFinishUserMovedResized, this, [this] { gatherSoon(); }, Qt::SingleShotConnection);
+    connect(window, &KWin::EffectWindow::windowFinishUserMovedResized, this, [this, touched](KWin::EffectWindow *moved) {
+        for (Loose &loose : m_loose)
+            if (loose.window == moved) loose.letGo = touched && KWin::input()->touch() ? KWin::input()->touch()->position() : KWin::effects->cursorPos();
+        gatherSoon();
+    }, Qt::SingleShotConnection);
 }
 
 QRectF BoardStage::looseBox(const KWin::EffectWindow *window, KWin::LogicalOutput *output, QPointF at) const
@@ -79,9 +87,12 @@ bool BoardStage::aimsAtDesktop()
     if (!m_carry->window || !atBottom(output, m_carry->now)) return false;
     m_carry->restsOn = Board::NoWindow;
     m_carry->rest.stop();
-    m_carry->aim = {};
-    m_carry->aim.kind = DesktopStageController::BoardAim::Kind::Desktop;
-    m_carry->aim.named = looseBox(m_carry->window, output, m_carry->now);
+    DesktopStageController::BoardAim aim;
+    aim.kind = DesktopStageController::BoardAim::Kind::Desktop;
+    aim.named = looseBox(m_carry->window, output, m_carry->now);
+    m_carry->light.named(m_carry->aim, aim);
+    m_carry->aim = aim;
+    if (!m_frames.isActive()) m_frames.start();
     aimRooms(m_carry->output, {});
     repaint(Repaint::Tick);
     return true;
@@ -89,7 +100,8 @@ bool BoardStage::aimsAtDesktop()
 
 std::optional<QRectF> BoardStage::desktopAimOn(const KWin::LogicalOutput *output) const
 {
-    if (!m_carry || !output || output->name() != m_carry->output || m_carry->aim.kind != DesktopStageController::BoardAim::Kind::Desktop) return std::nullopt;
+    if (!m_carry || !output || output->name() != m_carry->output || m_carry->aim.kind != DesktopStageController::BoardAim::Kind::Desktop
+        || m_carry->light.shows() <= 0.0F) return std::nullopt;
     return m_carry->aim.named;
 }
 
@@ -103,11 +115,13 @@ bool BoardStage::giveToDesktop(KWin::EffectWindow *window, std::optional<QPointF
     const QRectF area = m_effect->nativeLandingAreaForOutput(output);
     const QRectF box = looseBox(window, output, at.value_or(area.center()));
     Effect::SessionScope scope(m_effect, m_effect->m_scopedSession, m_effect->stageKeyOf(window));
+    m_loose.removeIf([&](const Loose &loose) { return !loose.window || loose.window == window; });
     m_loose.append({window, key});
     (void)layouts->boardCloseSpread(key);
     layouts->releaseWindow(window);
     if (!guarded || guarded->isDeleted() || !guarded->window()) return true;
     KWin::Window *client = guarded->window();
+    if (client->isFullScreen()) client->setFullScreen(false);
     if (client->maximizeMode() != KWin::MaximizeRestore) client->maximize(KWin::MaximizeRestore);
     // By the keys it keeps the place it had before the Board, where it fits.
     const QRectF own(client->moveResizeGeometry());

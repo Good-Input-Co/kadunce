@@ -481,7 +481,8 @@ void BoardStage::place(const QList<BoardDrawn> &drawn, bool travel)
         auto found = m_drawn.find(next.window.data());
         if (found == m_drawn.end()) continue;
         // Moved on while still on its way, it goes on from as far along.
-        const bool goesOn = !travel && m_carry && m_carry->up && travelling(*found);
+        const bool slides = next.spread && found->spread && next.screen.size() == found->to.size();
+        const bool goesOn = !travel && ((m_carry && m_carry->up) || slides) && travelling(*found);
         if (goesOn) found->from = QRectF(found->from.topLeft() + next.screen.topLeft() - found->to.topLeft(), found->from.size());
         else found->from = travel ? placedNow(*found) : next.screen;
         found->to = next.screen;
@@ -704,7 +705,7 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     const auto found = m_drawn.find(window);
     if (found == m_drawn.end() || !window->window()) return std::nullopt;
     // Its Stack shown under a held title bar is drawn as a pane's is.
-    if (m_effect->m_stackScrub.active() && (window == m_effect->m_stackScrubPane || m_effect->m_stackScrubShown.contains(window))) return std::nullopt;
+    if (m_effect->m_stackScrub.active() && m_effect->m_stackScrubPane && !m_effect->m_stackScrubPane->isDeleted() && (window == m_effect->m_stackScrubPane || m_effect->m_stackScrubShown.contains(window))) return std::nullopt;
     // A Board window is drawn on its own display only.
     // In hand it is drawn wherever the hand is.
     if (m_effect->m_paintingOutput && m_effect->m_paintingOutput->name() != found->output && !carries(window)) return true;
@@ -735,15 +736,18 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     // So does a card in Spread whose window has not drawn its place's shape.
     const bool otherShape = found->spread && std::abs(sx - sy) > 0.03 * std::max(sx, sy);
     const auto *row = otherShape && !carried && !roomed && m_effect->m_desktopStage ? m_effect->m_desktopStage->boardSpread(found->output) : nullptr;
-    found->reshaped = row && (found->reshaped || m_effect->m_desktopStage->boardInHand(found->output));
-    if (!found->reshaped && (found->tier == Board::Tier::Picture || otherShape)) {
+    // One that keeps its own shape after all is shown whole again.
+    constexpr qint64 RedrawsWithinMs = 1500;
+    if (row && m_effect->m_desktopStage->boardInHand(found->output)) found->reshaped.start();
+    const bool reshaped = row && found->reshaped.isValid() && found->reshaped.elapsed() < RedrawsWithinMs;
+    if (!reshaped && (found->tier == Board::Tier::Picture || otherShape)) {
         sx = sy = std::min(sx, sy);
         box = QRectF(box.center() - QPointF(frame.width() * sx, frame.height() * sy) / 2.0,
                      QSizeF(frame.width() * sx, frame.height() * sy));
     }
     const bool cropped = !carried && !roomed && found->cropped && found->tier == Board::Tier::Live && !found->spread;
-    if (cropped || found->reshaped) {
-        sx = sy = found->reshaped ? row->scale() : 1.0;
+    if (cropped || reshaped) {
+        sx = sy = reshaped ? row->scale() : 1.0;
         // Room its client has not drawn into yet is the card backing's.
         if (m_effect->m_destinationShader && (frame.width() * sx < box.width() - 0.5 || frame.height() * sy < box.height() - 0.5))
             paintCardBacking(m_effect->m_destinationShader.get(), renderTarget, viewport,
@@ -757,7 +761,7 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     data.setXTranslation(data.xTranslation() + box.x() - frame.x());
     data.setYTranslation(data.yTranslation() + box.y() - frame.y());
     KWin::Region clip = deviceRegion;
-    const auto seen = room ? std::optional<QRectF>(room->seen) : cropped || found->reshaped ? std::optional<QRectF>(box) : std::nullopt;
+    const auto seen = room ? std::optional<QRectF>(room->seen) : cropped || reshaped ? std::optional<QRectF>(box) : std::nullopt;
     if (seen) {
         clip &= KWin::Region(viewport.mapToDeviceCoordinatesAligned(KWin::RectF(*seen)));
         m_effect->m_fanApertureWindow = window;
@@ -900,6 +904,7 @@ QString BoardStage::boardState() const
             {QStringLiteral("drawn"), QJsonArray{now.x(), now.y(), now.width(), now.height()}},
             {QStringLiteral("seen"), QJsonArray{seen.x(), seen.y(), seen.width(), seen.height()}},
             {QStringLiteral("frame"), QJsonArray{frame.x(), frame.y(), frame.width(), frame.height()}},
+            {QStringLiteral("lit"), carries(drawn.window) && m_carry->light.shows() > 0.0F},
             {QStringLiteral("active"), KWin::effects->activeWindow() == drawn.window}});
     }
     return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));

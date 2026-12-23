@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace Kadunce::Board
 {
@@ -80,6 +81,7 @@ public:
         if (!(factor > 0.0)) return false;
         const QPointF held = toBoard(layout, about);
         const double was = m_scale;
+        m_rests = false;
         m_scale = std::clamp(m_scale * factor, std::max(whole(layout), Farthest), Closest);
         m_centre = held.x() - (about.x() - layout.area().center().x()) / m_scale;
         settle(layout);
@@ -91,26 +93,47 @@ public:
     {
         const double was = m_centre;
         m_centre -= distance / m_scale;
+        m_rests = false;
         settle(layout);
         return std::abs(m_centre - was) > 0.01;
     }
 
-    // Slides to the next book on that side: each stands at the display's
-    // middle in turn, or as near it as the Board's ends let it.
+    // Slides to the next resting place on that side: a view turned by one
+    // book, or a column, each standing at the display's middle in turn.
     bool turn(const Layout &layout, int direction)
     {
         const double was = m_centre;
         double best = was;
-        const auto all = layout.rects();
-        for (NodeId column : layout.columns()) {
-            Spread there = *this;
-            there.m_centre = all.value(column).center().x();
-            there.settle(layout);
-            const double at = there.m_centre;
+        for (double at : middles(layout)) {
             if ((at - was) * direction > 0.5 && (best == was || std::abs(at - was) < std::abs(best - was))) best = at;
         }
         m_centre = best;
+        m_rests = true;
         return best != was;
+    }
+
+    // Where every view is whole, it comes to rest with one of them in the
+    // middle, so the same edge of its neighbours shows at each side.
+    void rest(const Layout &layout)
+    {
+        settle(layout);
+        m_centre -= toRest(layout, 0.0) / m_scale;
+        m_rests = true;
+    }
+    // After the Board changed: it stays at rest, or keeps to the Board while
+    // it is on its way.
+    void follow(const Layout &layout) { m_rests ? rest(layout) : settle(layout); }
+    // How far it has to slide on screen to rest, from going `ahead` further:
+    // on that side of here, unless nothing is left there.
+    [[nodiscard]] double toRest(const Layout &layout, double ahead) const
+    {
+        if (!layout.books()) return 0.0;
+        const double aim = m_centre - ahead / m_scale;
+        std::optional<double> best;
+        const auto onward = [&](double at) { return ahead != 0.0 && (at - m_centre) * ahead < -0.5; };
+        for (double at : middles(layout))
+            if (!best || (onward(at) != onward(*best) ? onward(at) : std::abs(at - aim) < std::abs(*best - aim))) best = at;
+        return best ? (m_centre - *best) * m_scale : 0.0;
     }
 
     // While a card is in the hand the rest are a row of their own (see
@@ -134,13 +157,26 @@ public:
         m_centre = held - (about.x() - layout.area().center().x()) / m_scale;
     }
 
-    // Slides just far enough to show a window's whole place.
+    // Slides just far enough to show a window's whole place, or to the
+    // nearest whole view that holds it.
     bool reveal(const Layout &layout, WindowId window)
     {
         const NodeId place = layout.placeOf(window);
         if (place == NoNode) return false;
-        const QRectF drawn = toScreen(layout, layout.rectOf(place));
         const QRectF area = layout.area();
+        if (layout.books()) {
+            const double was = m_centre, card = layout.rectOf(place).center().x();
+            std::optional<double> best;
+            for (double at : View().restingPlaces(layout)) {
+                const double middle = area.center().x() + at;
+                if (std::abs(card - middle) < area.width() / 2.0 && (!best || std::abs(middle - was) < std::abs(*best - was))) best = middle;
+            }
+            m_centre = best.value_or(was);
+            m_rests = true;
+            settle(layout);
+            return std::abs(m_centre - was) > 0.01;
+        }
+        const QRectF drawn = toScreen(layout, layout.rectOf(place));
         const double edge = margin(layout);
         if (drawn.left() < area.left() + edge) return slide(layout, area.left() + edge - drawn.left());
         if (drawn.right() > area.right() - edge) return slide(layout, area.right() - edge - drawn.right());
@@ -181,18 +217,46 @@ public:
             return;
         }
         const double half = (area.width() / 2.0 - margin(layout)) / m_scale;
-        const double first = board.left() + half;
-        const double last = board.right() - half;
+        double first = board.left() + half;
+        double last = board.right() - half;
+        if (layout.books() && first < last) {
+            // The first view and the last stand in the middle too, the side
+            // past them empty; far out, the Board's ends keep to the display's.
+            const double out = std::max(whole(layout), Farthest);
+            const double in = std::clamp((m_scale - out) / (std::max(Near, out * 1.2) - out), 0.0, 1.0);
+            first += (board.left() + area.width() / 2.0 - first) * in;
+            last += (board.right() - area.width() / 2.0 - last) * in;
+        }
         m_centre = first >= last ? board.center().x() : std::clamp(m_centre, first, last);
     }
 
 private:
+    // Every place along the Board it may rest with at the display's middle.
+    [[nodiscard]] QList<double> middles(const Layout &layout) const
+    {
+        QList<double> out;
+        if (layout.books()) {
+            for (double at : View().restingPlaces(layout)) out.append(layout.area().center().x() + at);
+        } else {
+            const auto all = layout.rects();
+            for (NodeId column : layout.columns()) out.append(all.value(column).center().x());
+        }
+        for (double &at : out) {
+            Spread there = *this;
+            there.m_centre = at;
+            there.settle(layout);
+            at = there.m_centre;
+        }
+        return out;
+    }
     // Kept clear at each end, so the last card never meets the display's edge.
     [[nodiscard]] static double margin(const Layout &layout) { return layout.area().width() * 0.03; }
 
     double m_scale = 1.0;
     // The place along the Board drawn at the display's middle.
     double m_centre = 0.0;
+    // Neither slid nor zoomed since it last came to rest.
+    bool m_rests = true;
 };
 
 // A Stack in Spread is one card stepped back inside its place: its front card

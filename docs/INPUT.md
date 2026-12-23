@@ -1,8 +1,7 @@
 # Input
 
-Every gesture and key Kadunce handles, and what happens. Anything else goes to the application. A refused gesture
-springs back with a note why. `CARD-LIFECYCLE.md` says what each
-result does to a window.
+Every gesture and key Kadunce handles. All else goes to applications. A refused gesture
+springs back with a note why. `CARD-LIFECYCLE.md` says what each does.
 
 | Task | Touch | Keyboard |
 | --- | --- | --- |

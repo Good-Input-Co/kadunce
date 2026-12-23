@@ -151,9 +151,19 @@ bool DesktopStageController::boardCloseSpread(const QString &key, KWin::EffectWi
 bool DesktopStageController::boardSlideSpread(const QString &key, double distance, bool travel)
 {
     auto board = m_boards.find(key);
-    if (board == m_boards.end() || !board->spread || !board->spread->slide(board->layout, distance)) return false;
+    if (board == m_boards.end() || !board->spread) return false;
+    const double was = board->spread->centre();
+    (void)board->spread->slide(board->layout, distance);
+    if (travel && !board->hand) board->spread->rest(board->layout);
+    if (std::abs(board->spread->centre() - was) <= 0.01) return false;
     boardPlaceAll(key, travel);
     return true;
+}
+
+double DesktopStageController::boardToRest(const QString &key, double ahead) const
+{
+    const auto board = m_boards.constFind(key);
+    return board == m_boards.cend() || !board->spread || board->hand ? 0.0 : board->spread->toRest(board->layout, ahead);
 }
 
 bool DesktopStageController::boardTurnSpread(const QString &key, int direction)
@@ -168,6 +178,7 @@ bool DesktopStageController::boardZoomSpread(const QString &key, double factor, 
 {
     auto board = m_boards.find(key);
     if (board == m_boards.end() || !board->spread || !board->spread->zoom(board->layout, factor, about)) return false;
+    if (travel && !board->hand) board->spread->rest(board->layout);
     boardPlaceAll(key, travel);
     return true;
 }
@@ -264,7 +275,7 @@ void DesktopStageController::boardPutBack(const QString &key, KWin::EffectWindow
     auto board = m_boards.find(key);
     auto session = m_sessions.find(key);
     if (board == m_boards.end() || session == m_sessions.end() || board->spread || board->filled) {
-        if (board != m_boards.end() && board->spread) board->spread->settle(board->layout);
+        if (board != m_boards.end() && board->spread) board->spread->follow(board->layout);
         boardPlaceAll(key, true);
         return;
     }

@@ -92,6 +92,17 @@ for on in Virtual-0 Virtual-1; do
     lift
     check "let go there, nothing changed" is "$(others '')" "$was"
 
+    # Passed over, no place is lit; rested on one, it is.
+    lit() { board boardState | jq --arg id "$two" 'first(.[] | select(.id == $id)) | .lit'; }
+    press "$x" "$y"; move "$x" $((y - 30)); seen=
+    for step in 1 2 3 4 5 6 7 8; do move $((cx + (step % 4 - 2) * mw / 12)) $((y - 40)); sleep .05; seen+=$(lit); done
+    # In the middle, where the row does not lean.
+    move "$cx" $((y - 40))
+    check "crossing the cards lights nothing" is "$seen" falsefalsefalsefalsefalsefalsefalsefalse
+    sleep .8
+    check "rested, its place is lit" is "$(lit)" true
+    probe key 1 0 >/dev/null; sleep .8; lift
+
     # Leaned to the right, the row slides under it, and stops at its end.
     press "$x" "$y"; move "$x" $((y - 30)); sleep .1; move $((mx + mw - 60)) "$cy"; sleep .15
     first=$(others "$two" | jq '.[0][0]'); sleep .25; second=$(others "$two" | jq '.[0][0]')
@@ -136,7 +147,8 @@ for on in Virtual-0 Virtual-1; do
         probe wheel 1 >/dev/null; sleep .6
         echo "$on: notch $name: $(others '' | jq -c --argjson c "$cx" 'map((.[0] + .[1]) / 2 - $c | round)')"
     done
-    check "two notches on, a book stands in the middle" test_ "$(others '' | jq --argjson c "$cx" 'any((.[0] + .[1]) / 2 - $c | fabs < 2)')"
+    # One book alone there, or two with the middle between them.
+    check "two notches on, a whole view stands in the middle" test_ "$(others '' | jq --argjson c "$cx" '(map((.[0] + .[1]) / 2) + ([.[:-1], .[1:]] | transpose | map((.[0][1] + .[1][0]) / 2))) | any(. - $c | fabs < 2)')"
     lefts=$(others '' | jq -c 'map(.[0] | round)')
     probe wheel 1 >/dev/null; sleep .6; probe wheel -1 >/dev/null; sleep .6
     check "and one on and one back is where it was" is "$(others '' | jq -c 'map(.[0] | round)')" "$lefts"
@@ -152,7 +164,11 @@ use "$one"; probe pointer "$cx" "$cy" >/dev/null
 probe key 31 125 >/dev/null; sleep 1
 read -r x y < <(at "$one"); read -r tx ty < <(at "$three")
 press "$x" "$y"; move "$x" $((y - 24)); sleep .4
-read -r tx ty < <(at "$three"); tx=$((tx > cx + 80 ? cx + 80 : tx))
+# Leaned to its side, the row brings that card to the middle.
+move $((cx + mw / 4)) "$cy"
+for _ in {1..60}; do read -r tx ty < <(at "$three"); ((tx <= cx + 40)) && break; sleep .05; done
+move "$cx" "$cy"; sleep .2
+read -r tx ty < <(at "$three")
 move "$tx" "$cy"; sleep 2; lift
 fronts() { board boardState | jq -r --arg on "$on" '.[] | select(.output == $on and .stack > 1 and (.behind | not)) | .id'; }
 check "rested on another's middle, a Stack" is "$(fronts)" "$one"

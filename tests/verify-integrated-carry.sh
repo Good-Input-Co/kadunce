@@ -137,6 +137,7 @@ scenes=(
     board-any-runtime tablet
     board-hand-runtime tablet
     board-notes-runtime tablet
+    board-edges-runtime tablet
     board-release-runtime tablet
     board-table-runtime tablet
     board-home-runtime tablet

@@ -103,6 +103,10 @@ for on in Virtual-0 Virtual-1; do
     probe contactMotion $((x + 60)) $((y + 30)) >/dev/null; sleep .2
     check "drawn aside, it is carried" is "$(ladder)" -1
     probe key 1 0 >/dev/null; sleep .8; probe contactButton false >/dev/null; sleep .8
+    hold
+    probe contactMotion "$x" $((y + 40)) >/dev/null; sleep .2
+    check "and so it is drawn straight down" is "$(ladder)" -1
+    probe key 1 0 >/dev/null; sleep .8; probe contactButton false >/dev/null; sleep .8
 done
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board release: $failures checks failed" >&2; exit 1; fi

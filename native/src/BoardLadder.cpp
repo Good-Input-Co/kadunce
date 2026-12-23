@@ -61,6 +61,13 @@ bool BoardStage::ladderShown() const
     return m_carry && (m_carry->ladder == BoardCarry::Ladder::Still || m_carry->ladder == BoardCarry::Ladder::Moves);
 }
 
+bool BoardStage::ladderHolds() const
+{
+    // A card closed meanwhile leaves nothing to order.
+    return m_carry->window && !m_carry->window->isDeleted()
+        && int(m_effect->m_desktopStage->boardBehind(m_carry->window).size()) + 1 == m_effect->m_stackScrub.size;
+}
+
 bool BoardStage::ladderFollows(QPointF at)
 {
     if (!m_carry || m_carry->ladder == BoardCarry::Ladder::None) return false;
@@ -71,13 +78,13 @@ bool BoardStage::ladderFollows(QPointF at)
         }
         return false;
     }
-    // A card closed mid-hold leaves nothing to order.
-    if (!m_carry->window || int(m_effect->m_desktopStage->boardBehind(m_carry->window).size()) + 1 != m_effect->m_stackScrub.size) {
+    if (!ladderHolds()) {
         foldLadder();
         return false;
     }
     // At the screen's edge the pointer stops; the hand's own travel counts on.
-    const QPointF gone(at.x() - m_carry->ladderFrom.x(), std::min(at.y() - m_carry->ladderFrom.y(), m_carry->travel.y()));
+    const double down = at.y() - m_carry->ladderFrom.y();
+    const QPointF gone(at.x() - m_carry->ladderFrom.x(), down > 0.0 ? down : std::min(down, m_carry->travel.y()));
     if (m_carry->ladder == BoardCarry::Ladder::Still) {
         switch (stackScrubStart(gone.x(), gone.y(), StackScrubHoldMs)) {
         case StackScrubStart::Undecided: return true;
@@ -95,6 +102,10 @@ bool BoardStage::ladderTurns(double turned)
 {
     if (!m_carry || m_carry->ladder == BoardCarry::Ladder::None) return false;
     if (!ladderShown()) showLadder(false);
+    if (!ladderHolds()) {
+        foldLadder();
+        return true;
+    }
     m_carry->ladder = BoardCarry::Ladder::Moves;
     m_carry->turned -= turned;
     const int notches = int(m_carry->turned);
@@ -115,7 +126,7 @@ bool BoardStage::ladderLetGo(bool commit)
 {
     if (!ladderShown()) return false;
     const QPointer<KWin::EffectWindow> pane = m_carry->window;
-    const int place = m_effect->m_stackScrub.place;
+    const int place = ladderHolds() ? m_effect->m_stackScrub.place : 0;
     foldLadder();
     // The card never left its place.
     m_carry->now = m_carry->contact;

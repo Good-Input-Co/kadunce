@@ -172,6 +172,60 @@ int main()
             require(near(spread.centre(), rests[i]), "to the one before");
         }
     }
+    // Where every view is whole, whichever is in the middle stands at the same
+    // place and size, full or shared, at an end or not, and the same edge of
+    // its neighbours shows at each side.
+    {
+        // Views alone and runs of books side by side.
+        Layout board(QRectF(0, 0, 1280, 800));
+        board.setBooks(2);
+        const auto add = [&](int id, int after) { return board.add(Arrival{WindowId(id), QSizeF(300, 200), QString(), QString()}, WindowId(after)); };
+        for (int id = 1; id <= 5; ++id) (void)add(id, id - 1);
+        require(board.moveAlone(4, 3, Side::Right), "one alone");
+        const QList<double> places = View().restingPlaces(board);
+        require(places.size() >= 4, "several views");
+        const double middle = 640.0, edge = 640.0 - 1280.0 * Spread::Near / 2.0;
+        QList<double> rests;
+        for (double place : places) {
+            View view;
+            view.setOffset(board, place);
+            Spread spread;
+            spread.open(board, view);
+            require(near(spread.scale(), Spread::Near), "at one size");
+            const QRectF shown = spread.toScreen(board, view.shown(board));
+            require(near(shown.center().x(), middle) && near(shown.left(), edge), "in the middle, an edge at each side");
+            rests.append(spread.centre());
+            // Slid a little and let go, it is back.
+            Spread slid = spread;
+            (void)slid.slide(board, 40);
+            slid.rest(board);
+            require(near(slid.centre(), rests.last()), "a little: back again");
+        }
+        Spread spread;
+        spread.open(board, View());
+        for (qsizetype i = 1; i < rests.size(); ++i) {
+            // A flick goes on to the next, however weak.
+            require(near(spread.toRest(board, -5), (rests[i - 1] - rests[i]) * spread.scale()), "a flick goes on");
+            require(spread.turn(board, 1) && near(spread.centre(), rests[i]), "a notch lands on the next");
+        }
+        require(!spread.turn(board, 1) && near(spread.toRest(board, -300), 0.0), "and stops at the last");
+        for (qsizetype i = rests.size() - 2; i >= 0; --i) require(spread.turn(board, -1) && near(spread.centre(), rests[i]), "and back");
+        (void)spread.slide(board, 1e6);
+        require(near(spread.centre(), rests.first()), "it slides no further than the first view");
+        // The keys bring the whole view that holds a card.
+        for (WindowId id : board.windows()) {
+            (void)spread.reveal(board, id);
+            require(std::any_of(rests.cbegin(), rests.cend(), [&](double at) { return near(at, spread.centre()); }), "a view in the middle");
+            const QRectF card = spread.toScreen(board, board.rectOf(board.placeOf(id)));
+            require(card.left() >= edge - 1.0 && card.right() <= 1280.0 - edge + 1.0, "and the card in it");
+        }
+        // As far out as it goes, its ends keep to the display's.
+        for (int i = 0; i < 40; ++i) (void)spread.zoom(board, 0.9, QPointF(900, 400));
+        (void)spread.slide(board, 1e6);
+        require(leftmost(board, spread) > 0.0 && leftmost(board, spread) < 60.0, "far out, its start at the edge");
+        (void)spread.slide(board, -1e6);
+        require(rightmost(board, spread) < 1280.0 && rightmost(board, spread) > 1220.0, "and its end");
+    }
     // An empty Board opens, holds nothing and answers every ask.
     {
         const Layout board(Monitor);

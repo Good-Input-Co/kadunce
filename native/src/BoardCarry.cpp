@@ -176,7 +176,9 @@ void BoardStage::carryAim()
     if (aim.kind != m_carry->aim.kind || aim.target != m_carry->aim.target || aim.side != m_carry->aim.side)
         qInfo() << "Kadunce" << Revision << "Board carry of" << (m_carry->asked ? m_carry->name : applicationIdentity(m_carry->window))
                 << "names" << kindName(aim.kind) << int(aim.side) << "at" << m_carry->now;
+    m_carry->light.named(m_carry->aim, aim);
     m_carry->aim = aim;
+    if (m_carry->light.stirs() && !m_frames.isActive()) m_frames.start();
     aimRooms(m_carry->output, m_carry->up ? DesktopStageController::BoardAim{} : aim);
     if (m_carry->up) carryParts();
     repaint(Repaint::Tick);
@@ -345,6 +347,8 @@ QRectF BoardStage::carriedBox() const
 
 bool BoardStage::carryStirs() const
 {
+    if (m_carry && m_carry->light.stirs()) return true;
+    if (m_visitor && m_visitorLight && !m_visitor->since.isValid() && m_visitorLight->stirs()) return true;
     return m_carry && m_carry->restsOn != Board::NoWindow && m_carry->rested.elapsed() < paneStackDwell() + 200;
 }
 
@@ -390,6 +394,9 @@ bool BoardStage::visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, 
     if (!m_visitor || next.aim.kind != m_visitor->aim.kind || next.aim.target != m_visitor->aim.target || next.aim.side != m_visitor->aim.side)
         qInfo() << "Kadunce" << Revision << "Board on" << next.output << "names" << kindName(next.aim.kind) << int(next.aim.side)
                 << "for" << applicationIdentity(window) << "carried there, at" << at;
+    if (!m_visitorLight || !here) m_visitorLight = std::make_unique<NamedLight>();
+    m_visitorLight->named(m_visitor ? m_visitor->aim : DesktopStageController::BoardAim{}, next.aim);
+    if (m_visitorLight->stirs() && !m_frames.isActive()) m_frames.start();
     m_visitor = next;
     aimRooms(next.output, next.aim);
     return true;
@@ -573,9 +580,12 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
     };
     const QColor accent = QGuiApplication::palette().color(QPalette::Highlight);
     const QVector3D ink(float(accent.redF()), float(accent.greenF()), float(accent.blueF()));
+    // Not yet for a place the hand only passes.
+    const float lit = own ? m_carry->light.shows() : m_visitorLight ? m_visitorLight->shows() : 1.0F;
+    if (lit <= 0.0F) return;
     const auto fill = [&](const QRectF &box, float surface, float ring) {
         if (box.width() > 0 && box.height() > 0)
-            m_effect->fillDestinationParts(renderTarget, viewport, partsOf(box), box, surface, ring, ink);
+            m_effect->fillDestinationParts(renderTarget, viewport, partsOf(box), box, surface * lit, ring * lit, ink);
     };
     // Each card faintly; the place the window would take strong, in the room
     // its neighbour makes for it.

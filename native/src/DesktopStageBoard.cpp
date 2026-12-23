@@ -277,7 +277,7 @@ bool DesktopStageController::boardRemoved(const QString &key, KWin::EffectWindow
     KWin::EffectWindow *next = id != Board::NoWindow && !boardSendAway(*board, key, id) ? boardTakeOut(*board, id) : nullptr;
     m_boardIds.remove(window);
     board->lost.start();
-    if (board->spread) board->spread->settle(board->layout);
+    if (board->spread && !board->hand) board->spread->follow(board->layout);
     if (BoardStage *stage = m_host->boardStage()) stage->forget(window);
     qInfo() << "Kadunce" << Revision << "Board on" << key << "gives back the place of" << logNameOf(window);
     saveBoard(key);
@@ -680,7 +680,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
     KWin::EffectWindow *used = KWin::effects->activeWindow();
     if (KWin::EffectWindow *front = used ? boardFrontOf(used) : nullptr) used = front;
     board->view.settle(board->layout, m_boardIds.value(used, Board::NoWindow));
-    if (board->spread) board->spread->settle(board->layout);
+    if (board->spread && !board->hand) board->spread->follow(board->layout);
     if (arrived != Board::NoWindow && board->view.reveal(board->layout, arrived))
         qInfo() << "Kadunce" << Revision << "Board on" << key << "pages to its arrival at offset" << board->view.offset();
     if (geometryNow) {
@@ -1239,6 +1239,7 @@ bool DesktopStageController::boardDrop(const QString &key, KWin::EffectWindow *c
         // Rearranged in Spread, the Board stays pulled back.
         board->spread->selected = *id;
         board->spread->settle(layout);
+        if (layout.books()) (void)board->spread->reveal(layout, *id);
         return applyBoard(session.value(), false, nullptr);
     }
     (void)board->view.reveal(layout, *id);
