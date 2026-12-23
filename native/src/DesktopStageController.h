@@ -863,6 +863,12 @@ public:
     bool boardCallForward(KWin::EffectWindow *window);
     bool boardPullOut(KWin::EffectWindow *front);
     // The window whose place on its Board is next to this one's on that side.
+    // Those in one view with `window`, itself included, from the left and the
+    // top, and where each stands. Alone where a view is not whole.
+    struct BoardStands { QPointer<KWin::EffectWindow> window; QRectF at; };
+    [[nodiscard]] QList<BoardStands> boardViewOf(KWin::EffectWindow *window) const;
+    // They come here from another workspace, and stand together again.
+    void boardKeepTogether(const QList<BoardStands> &view);
     [[nodiscard]] KWin::EffectWindow *boardNeighbour(const KWin::EffectWindow *window, Board::Side side) const;
     // Whether a window shares its place or its view, and it leaving them for
     // a view of its own just after.
@@ -984,6 +990,11 @@ private:
     // Minimized off a Board of whole views, which knows it by its id there.
     struct BoardAway { QPointer<KWin::EffectWindow> window; Board::WindowId id = Board::NoWindow; QString key; };
     QHash<const KWin::EffectWindow *, BoardAway> m_boardAway;
+    // The place a window left on each display it went from, its own there if
+    // it comes back.
+    QHash<std::pair<const KWin::EffectWindow *, QString>, BoardAway> m_boardHomes;
+    [[nodiscard]] bool boardSendAway(BoardOnDisplay &board, const QString &key, Board::WindowId id);
+    void boardComeHome(const BoardOnDisplay &board, const QString &key, KWin::EffectWindow *window);
     // The window an arrival opens beside.
     [[nodiscard]] Board::WindowId boardBeside(const BoardOnDisplay &board, const KWin::EffectWindow *arrival) const;
     // Adds an arrival to a Board, in its saved place where one waits for it;
@@ -1016,6 +1027,8 @@ private:
     };
     QHash<const KWin::EffectWindow *, BoardFollow> m_boardFollows;
     QList<QPointer<KWin::EffectWindow>> m_boardLeaving;
+    QList<QList<BoardStands>> m_boardTogether;
+    void boardStandTogether(BoardOnDisplay &board, KWin::EffectWindow *window, Board::WindowId id);
     // Those that never went are given back a place.
     void boardLeaversStay(const QList<QPointer<KWin::EffectWindow>> &leavers);
     QList<QList<QPointer<KWin::EffectWindow>>> m_boardStacksLeft;

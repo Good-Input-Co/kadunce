@@ -266,7 +266,7 @@ bool DesktopStageController::boardRemoved(const QString &key, KWin::EffectWindow
     const Board::WindowId id = m_boardIds.value(window, Board::NoWindow);
     BoardStage *drawnBy = m_host->boardStage();
     const bool wasUsed = KWin::effects->activeWindow() == window || (drawnBy && drawnBy->lastUsed() == window);
-    KWin::EffectWindow *next = id != Board::NoWindow ? boardTakeOut(*board, id) : nullptr;
+    KWin::EffectWindow *next = id != Board::NoWindow && !boardSendAway(*board, key, id) ? boardTakeOut(*board, id) : nullptr;
     m_boardIds.remove(window);
     board->lost.start();
     if (board->spread) board->spread->settle(board->layout);
@@ -554,6 +554,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
     // Windows the session holds that the Board has no place for arrive, the
     // place of the window in use split for them; places whose windows left go.
     for (const auto &window : std::as_const(session.windows)) {
+        boardComeHome(*board, key, window);
         const Board::WindowId id = boardId(window);
         // One that left another Board has come; one still held here is leaving.
         if (!board->windows.contains(id)) m_boardLeaving.removeAll(window);
@@ -594,6 +595,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
                     landing->kind == BoardAim::Kind::Beside ? landing->side : Board::Side::Right);
         }
         else boardBackInFront(*board, window, id, reclaimed);
+        if (!landing) boardStandTogether(*board, window, id);
         if (reclaimed || !board->opened.isValid()) {
             board->opened.start();
             if (board->kept || !board->stacksKept.isEmpty()) stage->forgetPlacesIn(BoardKeepsPlacesMs + 100);
@@ -606,7 +608,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
     for (const Board::WindowId id : held) {
         const auto window = board->windows.value(id);
         if (window && session.windows.contains(window)) continue;
-        (void)boardTakeOut(*board, id);
+        if (!boardSendAway(*board, key, id)) (void)boardTakeOut(*board, id);
         // One handed to another display is drawn there, not here, and one
         // another Board has already taken is that Board's.
         if (window && boardHolding(window).isEmpty()) {

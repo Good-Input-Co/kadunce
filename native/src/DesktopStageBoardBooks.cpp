@@ -33,6 +33,29 @@ bool DesktopStageController::boardPutAway(BoardOnDisplay &board, const QString &
     return true;
 }
 
+bool DesktopStageController::boardSendAway(BoardOnDisplay &board, const QString &key, Board::WindowId id)
+{
+    // A Stack goes whole and comes back as an arrival does.
+    KWin::EffectWindow *window = board.windows.value(id);
+    if (!board.layout.books() || !board.layout.contains(id) || board.behind.contains(id) || !window || window->isDeleted()
+        || window->isMinimized() || !window->screen() || outputKey(window->screen()) == key || !outputForKey(key)) return false;
+    board.windows.remove(id);
+    board.layout.putAway(id);
+    m_boardHomes.insert({window, key}, BoardAway{window, id, key});
+    qInfo() << "Kadunce" << Revision << "Board on" << key << "keeps the side and width of" << logNameOf(window)
+            << "gone to" << outputKey(window->screen());
+    return true;
+}
+
+void DesktopStageController::boardComeHome(const BoardOnDisplay &board, const QString &key, KWin::EffectWindow *window)
+{
+    const auto home = m_boardHomes.constFind({window, key});
+    if (home == m_boardHomes.cend() || home->window != window
+        || board.windows.contains(m_boardIds.value(window, Board::NoWindow))) return;
+    m_boardIds.insert(window, home->id);
+    m_boardHomes.erase(home);
+}
+
 void DesktopStageController::boardNeedGrew(KWin::EffectWindow *window)
 {
     const KWin::Window *client = window && !window->isDeleted() ? window->window() : nullptr;
@@ -51,7 +74,7 @@ void DesktopStageController::boardNeedGrew(KWin::EffectWindow *window)
 
 void DesktopStageController::boardForgetAway()
 {
-    m_boardAway.removeIf([this](const auto &entry) {
+    const auto closed = [this](const auto &entry) {
         const BoardAway &away = entry.value();
         if (away.window && !away.window->isDeleted()) return false;
         if (auto board = m_boards.find(away.key); board != m_boards.end()) {
@@ -59,7 +82,9 @@ void DesktopStageController::boardForgetAway()
             if (board->kept) board->kept->forgetAway(away.id);
         }
         return true;
-    });
+    };
+    m_boardAway.removeIf(closed);
+    m_boardHomes.removeIf(closed);
 }
 
 bool DesktopStageController::boardLand(Board::Layout &layout, Board::WindowId id, const BoardAim &aim)

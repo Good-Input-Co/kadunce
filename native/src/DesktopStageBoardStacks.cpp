@@ -229,6 +229,62 @@ bool DesktopStageController::boardPullOut(KWin::EffectWindow *front)
     return boardShowFront(key, front, true);
 }
 
+QList<DesktopStageController::BoardStands> DesktopStageController::boardViewOf(KWin::EffectWindow *window) const
+{
+    const auto board = m_boards.constFind(boardHolding(window));
+    if (board == m_boards.cend()) return {};
+    KWin::EffectWindow *front = boardFrontOf(window) ? boardFrontOf(window) : window;
+    const qsizetype view = board->layout.viewOf(m_boardIds.value(front, Board::NoWindow));
+    QList<BoardStands> together;
+    for (const Board::Slot &slot : board->layout.placed()) {
+        const QPointer<KWin::EffectWindow> here = board->windows.value(slot.window);
+        if (here && (here == front || (view >= 0 && board->layout.viewOf(slot.window) == view))) together.append({here, slot.rect});
+    }
+    std::sort(together.begin(), together.end(), [](const BoardStands &a, const BoardStands &b) {
+        return std::abs(a.at.x() - b.at.x()) > 1.0 ? a.at.x() < b.at.x() : a.at.y() < b.at.y(); });
+    return together;
+}
+
+void DesktopStageController::boardKeepTogether(const QList<BoardStands> &view)
+{
+    // Each stands with whom it was sent with last.
+    m_boardTogether.removeIf([&view](const auto &kept) {
+        return std::any_of(kept.cbegin(), kept.cend(), [&view](const BoardStands &one) {
+            return !one.window || std::any_of(view.cbegin(), view.cend(), [&one](const BoardStands &other) { return other.window == one.window; }); });
+    });
+    if (view.size() > 1) m_boardTogether.append(view);
+}
+
+void DesktopStageController::boardStandTogether(BoardOnDisplay &board, KWin::EffectWindow *window, Board::WindowId id)
+{
+    for (qsizetype each = 0; each < m_boardTogether.size(); ++each) {
+        const QList<BoardStands> view = m_boardTogether.at(each);
+        const auto mine = std::find_if(view.cbegin(), view.cend(), [window](const BoardStands &one) { return one.window == window; });
+        if (mine == view.cend()) continue;
+        // Beside the nearest of them that is here, on the side it was.
+        const BoardStands *mate = nullptr;
+        qsizetype away = view.size();
+        bool everyone = true;
+        for (auto one = view.cbegin(); one != view.cend(); ++one) {
+            const bool here = one->window && board.layout.contains(m_boardIds.value(one->window, Board::NoWindow));
+            everyone = everyone && (here || !one->window);
+            if (one == mine || !here || std::abs(one - mine) >= away) continue;
+            away = std::abs(one - mine);
+            mate = &*one;
+        }
+        if (mate) {
+            const bool column = std::abs(mate->at.x() - mine->at.x()) <= 1.0;
+            const Board::Side side = column ? (mine->at.y() < mate->at.y() ? Board::Side::Above : Board::Side::Below)
+                                            : (mine->at.x() < mate->at.x() ? Board::Side::Left : Board::Side::Right);
+            const bool set = board.layout.moveBeside(id, m_boardIds.value(mate->window, Board::NoWindow), side);
+            qInfo() << "Kadunce" << Revision << "Board" << (set ? "stands" : "could not stand") << logNameOf(window)
+                    << "beside" << logNameOf(mate->window) << "again: they came together";
+        }
+        if (everyone) m_boardTogether.removeAt(each);
+        return;
+    }
+}
+
 KWin::EffectWindow *DesktopStageController::boardNeighbour(const KWin::EffectWindow *window, Board::Side side) const
 {
     const auto board = m_boards.constFind(boardHolding(window));

@@ -184,7 +184,7 @@ bool BoardStage::spreadStirs()
             qInfo() << "Kadunce" << Revision << "Board card came back:" << logNameOf(rise.window)
                     << (question ? "it asked a question" : "it did not close");
             if (question) asks.append(rise.window);
-            rise = Rise{rise.window, found == m_drawn.cend() ? 0.0 : -placedNow(*found).bottom(), 0.0, false, Rise::Phase::Returning};
+            rise = Rise{rise.window, found == m_drawn.cend() ? 0.0 : -placedNow(*found).bottom(), 0.0, false, Rise::Phase::Returning, false, {}, {}};
         }
     }
     m_rises.removeIf([](const Rise &rise) {
