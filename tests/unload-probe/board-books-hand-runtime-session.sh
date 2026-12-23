@@ -130,10 +130,11 @@ read -r x y < <(at "$b" .5 .5); read -r tx ty < <(at "$d" .95 .5)
 probe pointer "$x" "$y" >/dev/null; sleep .2
 probe contactButton true >/dev/null; sleep .8
 probe contactMotion $((x + 30)) $((y + 10)) >/dev/null; sleep .15
-probe contactMotion $(((x + tx) / 2)) "$ty" >/dev/null; sleep .8
-# The row has closed up behind it: the inner side of the last card.
-read -r tx ty < <(at "$d" .75 .5)
-probe contactMotion "$tx" "$ty" >/dev/null; sleep .4
+probe contactMotion $(((x + tx) / 2)) "$ty" >/dev/null; sleep 2.5
+# The row has slid along to its end: the outer side of the last card.
+read -r tx ty < <(at "$d" .84 .5)
+# Let go at once: that near the left side, the row slides for a hand that stays.
+probe contactMotion "$tx" "$ty" >/dev/null; sleep .1
 probe contactButton false >/dev/null; sleep 1
 probe key 1 0 >/dev/null; sleep 1.2
 echo "after Spread: $(views)"

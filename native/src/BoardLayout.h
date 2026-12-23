@@ -176,11 +176,18 @@ public:
         m_books->minimize(window);
         takeBooks();
     }
-    // On a copy that Spread shows: one put away, among the rest (BoardBooks.h).
+    // A view of its own there, unasked; and on a copy that Spread shows, those
+    // put away among the rest (BoardBooks.h).
     void lay(WindowId window, qsizetype at, double width)
     {
         if (!m_books || contains(window)) return;
         m_books->lay(window, at, width);
+        takeBooks();
+    }
+    void layAsleep(const QList<Books::Sleeper> &sleepers)
+    {
+        if (!m_books || sleepers.isEmpty()) return;
+        m_books->layAsleep(sleepers);
         takeBooks();
     }
     // One put away will not be back.

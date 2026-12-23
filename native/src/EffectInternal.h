@@ -9,6 +9,7 @@
 #include "Effect.h"
 #include "BoardStage.h"
 #include "EffectShared.h"
+#include "LeftPlaces.h"
 #include "LogName.h"
 #include "MotionTime.h"
 #include <QScopeGuard>

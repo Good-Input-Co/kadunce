@@ -957,6 +957,27 @@ void Effect::toggleOwnedPresentation(bool growToActive)
     observeCardOwnership();
 }
 
+// The display each window unplugged from it is to go back to.
+QHash<KWin::Window *, QString> Effect::unpluggedHomes() const
+{
+    QHash<KWin::Window *, QString> homes;
+    for (const auto &entry : m_sessions) {
+        const auto &unplugged = entry.second->layouts->boardUnplugged();
+        for (auto display = unplugged.cbegin(); display != unplugged.cend(); ++display)
+            for (const auto &window : display.value())
+                if (window && window->window()) homes.insert(window->window(), display.key());
+    }
+    return homes;
+}
+
+bool Effect::onABoard(KWin::Window *window) const
+{
+    // Held by one now, or waiting for the display it had one on.
+    return unpluggedHomes().contains(window)
+        || std::any_of(m_sessions.cbegin(), m_sessions.cend(), [window](const auto &entry) {
+               return !entry.second->layouts->boardHolding(window->effectWindow()).isEmpty(); });
+}
+
 void Effect::release()
 {
     // Windows given back here may come back from minimized; that is no pick.
@@ -966,6 +987,7 @@ void Effect::release()
     m_letGoOnDisplay.clear();
     qInfo() << "Kadunce" << Revision << "lets every window go";
     if (m_carryRuntime) m_carryRuntime->cancel();
+    const QHash<KWin::Window *, QString> homes = unpluggedHomes();
     // §13 returns every managed window, whichever desktop holds it.
     bool hadBento = false;
     bool hadCards = false;
@@ -994,7 +1016,7 @@ void Effect::release()
     // As the session ends each application keeps the size it had.
     if (KWin::effects->sessionState() == KWin::SessionState::Normal) {
         stepApart();
-        if (m_displaysChanged.isValid()) forgetLeftPlaces();
+        if (m_leftPlaces) m_leftPlaces->correct(homes);
     }
     m_paintingOutput = nullptr;
     if (!hadCards && hadBento) {

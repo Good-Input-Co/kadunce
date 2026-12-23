@@ -299,17 +299,27 @@ void anything(quint32 seed, int runs)
                 b.resize(to - QSizeF(10.0, 86.0), 10.0, Books::measure(to));
             }
             whole(b, present, log);
-            // Each put away stands in Spread at the end of a run, never inside.
-            for (const auto one : present) {
-                if (!b.isAway(one)) continue;
-                const qsizetype at = b.returnsAt(one);
-                Books shown = b;
-                shown.lay(one, at, 0.4);
-                const auto found = shown.find(one);
-                if (at < 0 || at > b.views().size() || !found || found->view != at || shown.views().size() != b.views().size() + 1) {
-                    std::cerr << "put away, it is shown nowhere\n";
-                    std::exit(1);
-                }
+            // In Spread each put away stands among the rest, and those as
+            // they do without it.
+            QList<Books::Sleeper> sleepers;
+            for (const auto one : present)
+                if (b.isAway(one)) sleepers.append(Books::Sleeper{one});
+            Books shown = b;
+            shown.layAsleep(sleepers);
+            QList<WindowId> stood, stand;
+            for (const auto &[books, list] : {std::pair(&b, &stood), std::pair(&shown, &stand)})
+                for (const BookView &view : books->views())
+                    for (const Book &book : view.books)
+                        for (const Row &row : book.rows)
+                            if (!book.asleep) list->append(row.window);
+            const bool all = std::all_of(sleepers.cbegin(), sleepers.cend(), [&](const auto &one) { return shown.find(one.window).has_value(); });
+            const bool sized = std::all_of(stood.cbegin(), stood.cend(), [&](WindowId one) {
+                const auto was = b.find(one), now = shown.find(one);
+                return now && near(b.standing(was->view, was->book).second, shown.standing(now->view, now->book).second);
+            });
+            if (stood != stand || !all || !sized) {
+                std::cerr << "put away, it is not shown among the rest\n";
+                std::exit(1);
             }
         }
     }
@@ -373,11 +383,59 @@ void awayThenWider()
     check(inOrder(b) == QList<WindowId>{1, 2, 3}, "the one put away before returns to its side");
 }
 
+// Minimized, one stands in Spread where it was and as wide, and the rest are
+// as they are without it.
+void asleep()
+{
+    const auto lays = [](Books b, const QList<Books::Sleeper> &sleepers) {
+        for (const Books::Sleeper &one : sleepers) b.minimize(one.window);
+        b.layAsleep(sleepers);
+        return shown(b).remove(QStringLiteral("*1.000"));
+    };
+    const auto is = [](const QString &was, const char *want, const char *what) {
+        if (was == QLatin1String(want)) return;
+        std::cerr << was.toStdString() << '\n';
+        check(false, what);
+    };
+    Books three({2174, 1377}, 10, 2);
+    for (WindowId one : {1, 2, 3}) three.open(one, one - 1);
+    check(three.views().size() == 1, "three are one row");
+    is(lays(three, {{2}}), "0.500:1 | 0.500:2 | 0.500:3", "asleep in the middle");
+    is(lays(three, {{1}}), "0.500:1 | 0.500:2 | 0.500:3", "asleep first");
+    is(lays(three, {{3}}), "0.500:1 | 0.500:2 | 0.500:3", "asleep last");
+    is(lays(three, {{2}, {3}}), "1.000:1 | 0.500:2 | 0.500:3", "two asleep side by side");
+    is(lays(three, {{3}, {2}, {1}}), "0.500:1 | 0.500:2 | 0.500:3", "all three asleep");
+    Books pair({2174, 1377}, 10, 2);
+    pair.open(1, NoWindow);
+    pair.open(2, 1);
+    is(lays(pair, {{2}}), "1.000:1 | 0.500:2", "one of two asleep");
+    is(lays(pair, {{1}}), "0.500:1 | 1.000:2", "the other asleep");
+    Books at = pair;
+    at.minimize(2);
+    at.layAsleep({{2}});
+    check(at.rests().size() == 2 && near(at.rests()[1].at, 0.75), "each stands in the middle in turn");
+    check(pair.setInBook(2, 1, true), "one above the other");
+    is(lays(pair, {{2}}), "1.000:1 | 1.000:2", "asleep from below another");
+    is(lays(pair, {{1}}), "1.000:1 | 1.000:2", "asleep from above another");
+    Books apart({1260, 700}, 10, 2);
+    apart.setOpens(Books::Opens::Alone);
+    for (WindowId one : {1, 2, 3}) apart.open(one, one - 1);
+    is(lays(apart, {{2}}), "1.000:1  ||  1.000:2  ||  1.000:3", "asleep in a view of its own");
+    Books wide({3420, 1377}, 10, 3);
+    wide.open(1, NoWindow);
+    wide.open(2, 1);
+    is(lays(wide, {{2}}), "0.667:1 | 0.500:2", "beside one in the middle of a wide display");
+    // Out of a Stack, beside who is left of it.
+    three.layAsleep({{9, 2}});
+    is(shown(three).remove(QStringLiteral("*1.000")), "0.500:1 | 0.500:2 | 0.500:9 | 0.500:3", "asleep out of a Stack");
+}
+
 int main(int argc, char **argv)
 {
     measures();
     cases();
     arrivals();
+    asleep();
     awayThenWider();
     anything(argc > 1 ? quint32(std::atoi(argv[1])) : 1, argc > 2 ? std::atoi(argv[2]) : 400);
     std::cout << "Board books checks passed\n";

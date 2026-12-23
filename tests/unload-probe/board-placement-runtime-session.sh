@@ -165,7 +165,7 @@ was=$(board boardState | jq -c '[.[] | {id, drawn}]')
 client terminalTextCompanion org.kde.spectacle; sleep 1.3
 check "screenshot: nothing moved, nor paged" is "$(board boardState | jq -c '[.[] | {id, drawn}]')" "$was"
 check "screenshot: over the Board" is "$(probe windowFacts | jq -r 'first(.[] | select(.caption == "Keyboard terminal probe")) | "\(.output) \(.hidden)"')" "Virtual-1 false"
-check "screenshot: at its own size" is "$(probe windowGeometry "$(idOf 'Keyboard terminal probe')" | jq -c '.width')" 560
+check "screenshot: at its own size" is "$(probe windowGeometry "$(idOf 'Keyboard terminal probe')" | jq -c '.width >= 560 and .width <= 568')" true # its title bar may have sides
 
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board placement: $failures checks failed" >&2; exit 1; fi

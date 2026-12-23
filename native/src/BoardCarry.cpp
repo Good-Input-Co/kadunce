@@ -237,10 +237,9 @@ void BoardStage::carryParts()
 
 bool BoardStage::partsAt(const QString &output, const DesktopStageController::BoardAim &aim, QPointF at)
 {
-    // It closes as the hand moves on, and opens for a place it rests on.
     if (!aim.after && m_makesWay->row) m_makesWay->stop();
     const bool made = aim.after && m_makesWay->rests(output, aim, at, true);
-    return m_effect->m_desktopStage->boardPartFor(output, made ? aim : DesktopStageController::BoardAim{});
+    return m_effect->m_desktopStage->boardPartFor(output, made ? aim : DesktopStageController::BoardAim{}, at);
 }
 
 bool BoardStage::carryLeans()
@@ -251,6 +250,12 @@ bool BoardStage::carryLeans()
     if (!output || output->name() != m_carry->output) return false;
     const QRectF area(output->geometry());
     const double speed = carrySlideSpeed(m_carry->now.x(), m_carry->lean, area.left(), area.width(), 1.0);
+    // A card thrown at one near the side lands on it where it was seen: the
+    // row slides for a hand that stays there.
+    constexpr int StaysMs = 200;
+    if (speed == 0.0) m_carry->leans.invalidate();
+    else if (!m_carry->leans.isValid()) m_carry->leans.start();
+    if (speed != 0.0 && m_carry->leans.elapsed() < StaysMs) return true;
     const bool moved = speed != 0.0 && m_effect->m_desktopStage->boardLean(m_carry->output, speed * seconds);
     const bool slides = moved && std::abs(speed) > CarrySlideShown;
     if (moved || slides != m_carry->sliding) {
@@ -612,7 +617,8 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
     // Over a row that parts, the gap itself says where it goes.
     const bool hosts = m_effect->m_desktopStage->boardHosts(screen->name());
     const bool parts = hosts || (m_carry && m_carry->up && screen->name() == m_carry->output);
-    if (parts && (hosts ? m_guestAim : m_carry->aim).after && !m_effect->m_desktopStage->boardParted(screen->name())) return;
+    const auto &named = hosts ? m_guestAim : m_carry ? m_carry->aim : DesktopStageController::BoardAim{};
+    if (parts && named.after && !named.lands.isEmpty() && !m_effect->m_desktopStage->boardParted(screen->name())) return;
     // A window from another display gone from the hand asks for no room.
     if (!m_carry && (!m_visitor || !m_visitor->window || m_visitor->window != m_effect->m_carriedWindow)
         && std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.wanted; })) aimRooms(QString(), {});

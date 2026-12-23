@@ -19,22 +19,40 @@ QJsonArray DesktopStageController::boardAsleepSaved(const BoardOnDisplay &board,
     const BoardStage *stage = m_host->boardStage();
     const KWin::LogicalOutput *output = outputForKey(key);
     if (!books || !stage || !output) return saved;
-    QList<std::pair<qsizetype, QJsonObject>> asleep;
+    QList<std::pair<KWin::EffectWindow *, Board::WindowId>> asleep;
+    Board::Layout shown = board.layout;
+    QList<Board::Books::Sleeper> sleepers;
     for (KWin::EffectWindow *window : stage->asleepOn(output)) {
         const auto away = m_boardAway.constFind(window);
         if (away == m_boardAway.cend() || away->window != window || !books->isAway(away->id)) continue;
-        // The run on each side of the place it left, by a window of it.
-        const qsizetype at = books->returnsAt(away->id);
-        const auto standing = [&](qsizetype run) {
-            for (auto one = board.windows.cbegin(); run >= 0 && one != board.windows.cend(); ++one)
-                if (board.layout.viewOf(one.key()) == run) return boardSelfOf(one.value());
-            return QString();
-        };
-        asleep.append({books->rankAway(away->id), QJsonObject{{QStringLiteral("self"), boardSelfOf(window)},
-            {QStringLiteral("after"), standing(at - 1)}, {QStringLiteral("before"), standing(at)}}});
+        asleep.append({window, away->id});
+        sleepers.append(Board::Books::Sleeper{away->id});
     }
-    std::stable_sort(asleep.begin(), asleep.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
-    for (const auto &one : std::as_const(asleep)) saved.append(one.second);
+    std::stable_sort(asleep.begin(), asleep.end(), [&](const auto &a, const auto &b) { return books->rankAway(a.second) < books->rankAway(b.second); });
+    shown.layAsleep(sleepers);
+    const QList<Board::BookView> &runs = shown.books()->views();
+    for (const auto &[window, id] : std::as_const(asleep)) {
+        const auto at = shown.books()->find(id);
+        if (!at) continue;
+        // The nearest on each side of it, and which of them it shares a run with.
+        QJsonObject one{{QStringLiteral("self"), boardSelfOf(window)}};
+        for (const int way : {-1, 1}) {
+            const QString side = way < 0 ? QStringLiteral("after") : QStringLiteral("before");
+            Board::WindowId near = Board::NoWindow;
+            for (qsizetype v = at->view, b = at->book + way; v >= 0 && v < runs.size() && near == Board::NoWindow;) {
+                if (b < 0 || b >= runs[v].books.size()) {
+                    v += way;
+                    b = way > 0 || v < 0 ? 0 : runs[v].books.size() - 1;
+                    continue;
+                }
+                if (!runs[v].books[b].asleep) near = runs[v].books[b].rows.first().window;
+                if (near != Board::NoWindow && v == at->view && !one.contains(QStringLiteral("with"))) one.insert(QStringLiteral("with"), side);
+                b += way;
+            }
+            one.insert(side, near == Board::NoWindow ? QString() : boardSelfOf(board.windows.value(near)));
+        }
+        saved.append(one);
+    }
     return saved;
 }
 
@@ -51,21 +69,34 @@ void DesktopStageController::boardAsleepRead(BoardOnDisplay &board, const QStrin
         const auto window = std::find_if(asleep.cbegin(), asleep.cend(), [&](const auto *one) { return boardSelfOf(one) == self; });
         // Woken or closed meanwhile, or known by a place it has left since.
         if (window == asleep.cend() || m_boardIds.contains(*window) || board.layout.books()->isAway(m_boardAway.value(*window).id)) continue;
-        const auto runOf = [&](const char *side) -> qsizetype {
-            const QString mark = was.value(QLatin1String(side)).toString();
+        const auto nearOf = [&](const QString &side) {
+            const QString mark = was.value(side).toString();
             for (auto one = board.windows.cbegin(); !mark.isEmpty() && one != board.windows.cend(); ++one)
-                if (boardSelfOf(one.value()) == mark) return board.layout.viewOf(one.key());
-            return -1;
+                if (boardSelfOf(one.value()) == mark) return one.key();
+            return Board::NoWindow;
         };
-        const qsizetype after = runOf("after"), before = runOf("before");
+        const qsizetype after = board.layout.viewOf(nearOf(QStringLiteral("after")));
+        const qsizetype before = board.layout.viewOf(nearOf(QStringLiteral("before")));
         if (after < 0 && before < 0) {
             waiting.append(value);
             continue;
         }
         // It stands there a moment, and is put away as if minimized now.
         const Board::WindowId id = m_nextBoardWindow++;
-        board.layout.lay(id, after >= 0 ? after + 1 : before, 1.0);
-        board.layout.putAway(id);
+        // Beside one it shared a view with, unless that would change the rest.
+        const QString with = was.value(QStringLiteral("with")).toString();
+        const Board::WindowId mate = with.isEmpty() ? Board::NoWindow : nearOf(with);
+        Board::Layout shared = board.layout;
+        shared.lay(id, after >= 0 ? after + 1 : before, 1.0);
+        Board::Layout apart = shared;
+        if (mate != Board::NoWindow) (void)shared.moveBeside(id, mate, with == QLatin1String("after") ? Board::Side::Right : Board::Side::Left);
+        shared.putAway(id);
+        apart.putAway(id);
+        const auto stands = [&](Board::WindowId one) {
+            return shared.rectOf(shared.placeOf(one)) == board.layout.rectOf(board.layout.placeOf(one));
+        };
+        const QList<Board::WindowId> all = board.layout.windows();
+        board.layout = std::all_of(all.cbegin(), all.cend(), stands) ? shared : apart;
         m_boardAway.insert(*window, BoardAway{*window, id, key});
         qInfo() << "Kadunce" << Revision << "Board on" << key << "knows the place" << logNameOf(*window) << "is minimized from";
     }
@@ -76,39 +107,30 @@ void DesktopStageController::boardShelve(BoardOnDisplay &board, const QString &k
 {
     board.shelf.reset();
     board.asleep.clear();
+    board.sleepers.clear();
     boardAsleepRead(board, key);
     const KWin::LogicalOutput *output = outputForKey(key);
     const BoardStage *stage = m_host->boardStage();
     const Board::Books *books = board.layout.books();
     if (!board.spread || !books || !output || !stage) return;
-    struct Sleeper {
-        Board::WindowId id = Board::NoWindow;
-        qsizetype at = 0;
-        qsizetype rank = 0;
-    };
-    QList<Sleeper> sleepers;
     const QSizeF view = board.layout.area().size();
     for (KWin::EffectWindow *window : stage->asleepOn(output)) {
         if (m_boardIds.contains(window) || view.isEmpty()) continue;
         // It is known here by the id it comes back with.
         BoardAway &away = m_boardAway[window];
         if (away.window != window || away.id == Board::NoWindow) away = BoardAway{window, m_nextBoardWindow++, key};
-        Sleeper one{away.id, books->returnsAt(away.id)};
-        one.rank = books->rankAway(away.id);
+        Board::Books::Sleeper one{away.id};
         if (const auto address = m_boardAddresses.constFind(window); address != m_boardAddresses.cend()) {
             // Out of a Stack, beside whoever is left of it.
             KWin::EffectWindow *mate = board.windows.value(address->beside);
             KWin::EffectWindow *front = mate ? boardFrontOf(mate) : nullptr;
-            if (const qsizetype run = board.layout.viewOf(m_boardIds.value(front ? front : mate, Board::NoWindow)); run >= 0) one.at = run + 1;
+            one.beside = m_boardIds.value(front ? front : mate, Board::NoWindow);
         }
-        board.asleep.insert(one.id, window);
-        sleepers.append(one);
+        board.asleep.insert(one.window, window);
+        board.sleepers.append(one);
     }
-    if (sleepers.isEmpty()) return;
-    std::stable_sort(sleepers.begin(), sleepers.end(), [](const Sleeper &a, const Sleeper &b) { return std::pair(a.at, a.rank) < std::pair(b.at, b.rank); });
+    if (board.sleepers.isEmpty()) return;
     board.shelf = board.layout;
-    // From the last, so that each finds the runs before it where they were.
-    // A view each, as any other, so the row's edges stay where they are.
-    for (auto one = sleepers.crbegin(); one != sleepers.crend(); ++one) board.shelf->lay(one->id, one->at, 1.0);
+    board.shelf->layAsleep(board.sleepers);
 }
 }

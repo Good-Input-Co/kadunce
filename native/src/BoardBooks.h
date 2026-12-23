@@ -32,6 +32,8 @@ struct Row {
 struct Book {
     double width = 1.0; // its share of the view
     QList<Row> rows;
+    // Put away, and laid among the rest only to be seen in Spread.
+    bool asleep = false;
 };
 using BookList = QList<Book>;
 struct BookHome;
@@ -46,9 +48,6 @@ struct BookView {
     bool own = false;
     // It went on from the run before it, until something was set between.
     bool cut = false;
-    // One window put away, laid among the rest only to be seen in Spread, as
-    // wide as it is.
-    bool asleep = false;
 };
 struct BookHome {
     BookList books;
@@ -122,6 +121,21 @@ public:
         for (qsizetype v = 0; v < m_views.size(); ++v) {
             const BookList &books = m_views[v].books;
             double at = from;
+            if (std::any_of(books.cbegin(), books.cend(), [](const Book &book) { return book.asleep; })) {
+                // With one asleep among them no two views are alike: as many
+                // from each book on as a view holds stand in its middle.
+                qsizetype shown = 0;
+                for (qsizetype b = 0; b < books.size(); ++b) {
+                    double width = books[b].width;
+                    qsizetype end = b + 1;
+                    while (end < books.size() && end - b < m_most && width + books[end].width <= 1.0 + 1e-3) width += books[end++].width;
+                    if (end > shown) out.append(Rest{at + (width - 1.0) / 2.0, v, b});
+                    shown = std::max(shown, end);
+                    at += books[b].width;
+                }
+                from = at;
+                continue;
+            }
             for (qsizetype b = 0; b < books.size(); ++b) {
                 if (b == 0 || b + m_most <= books.size()) out.append(Rest{at, v, b});
                 at += books[b].width;
@@ -279,23 +293,7 @@ public:
         placeAlone(window, *mate, true, false);
     }
 
-    // Where one put away stands among the runs while Spread shows it: where it
-    // would come back, right after the run of those it was beside, or before
-    // it where it was the first of them; at the end where it has no place.
-    [[nodiscard]] qsizetype returnsAt(WindowId window) const
-    {
-        if (!m_away.contains(window)) return m_views.size();
-        Books then = *this;
-        then.comeBack(window);
-        const auto at = then.find(window);
-        if (!at) return m_views.size();
-        const BookList &books = then.m_views[at->view].books;
-        for (const Book &book : books)
-            for (const Row &row : book.rows)
-                if (const auto mate = row.window == window ? std::nullopt : find(row.window))
-                    return mate->view + (at->book == 0 && books.first().rows.size() == 1 ? 0 : 1);
-        return std::min(at->view, m_views.size());
-    }
+    // How long ago it was put away, among the others that are.
     [[nodiscard]] qsizetype rankAway(WindowId window) const
     {
         const auto away = m_away.constFind(window);
@@ -303,7 +301,66 @@ public:
     }
     void lay(WindowId window, qsizetype at, double width)
     {
-        m_views.insert(std::clamp<qsizetype>(at, 0, m_views.size()), BookView{{Book{width, {Row{window, 1.0}}}}, {}, true, false, true});
+        m_views.insert(std::clamp<qsizetype>(at, 0, m_views.size()), BookView{{Book{width, {Row{window, 1.0}}}}, {}, true, false});
+    }
+    // For Spread, on a copy: those put away, each in its place in the row and
+    // as wide as it would be there, while the rest stand as they do. One out
+    // of a Stack is known by the window it sleeps `beside`.
+    struct Sleeper {
+        WindowId window = NoWindow;
+        WindowId beside = NoWindow;
+    };
+    void layAsleep(QList<Sleeper> sleepers)
+    {
+        std::stable_sort(sleepers.begin(), sleepers.end(), [this](const Sleeper &a, const Sleeper &b) { return rankAway(a.window) < rankAway(b.window); });
+        Books then = *this;
+        QSet<WindowId> asleep;
+        for (const Sleeper &one : std::as_const(sleepers)) {
+            if (find(one.window) || asleep.contains(one.window)) continue;
+            asleep.insert(one.window);
+            if (!find(one.beside)) then.comeBack(one.window);
+        }
+        for (const Sleeper &one : std::as_const(sleepers)) {
+            if (then.find(one.window)) continue;
+            if (const auto mate = then.find(one.beside)) {
+                const double width = then.standing(mate->view, mate->book).second;
+                then.m_views[mate->view].books.insert(mate->book + 1, Book{width, {Row{one.window, 1.0}}});
+            } else {
+                then.lay(one.window, then.m_views.size(), 1.0);
+            }
+        }
+        WindowId before = NoWindow; // the last that has its place
+        for (qsizetype v = 0; v < then.m_views.size(); ++v) {
+            const BookList &books = then.m_views[v].books;
+            const auto awake = [&](const Row &row) { return !asleep.contains(row.window); };
+            WindowId near = NoWindow; // and the last of this run
+            for (qsizetype b = 0; b < books.size(); ++b) {
+                const QList<Row> &rows = books[b].rows;
+                const bool whole = std::none_of(rows.cbegin(), rows.cend(), awake);
+                for (qsizetype r = 0; r < rows.size(); ++r) {
+                    if (awake(rows[r])) {
+                        near = before = rows[r].window;
+                        continue;
+                    }
+                    WindowId ahead = NoWindow;
+                    for (qsizetype next = b; next < books.size() && ahead == NoWindow; ++next)
+                        for (const Row &row : books[next].rows)
+                            if (ahead == NoWindow && awake(row)) ahead = row.window;
+                    Book one{then.standing(v, b).second, whole ? rows : QList<Row>{Row{rows[r].window, 1.0}}, true};
+                    if (const auto at = find(near != NoWindow ? near : ahead)) {
+                        const double stands = standing(at->view, at->book).second;
+                        BookList &run = m_views[at->view].books;
+                        run[at->book].width = stands;
+                        run.insert(at->book + (near != NoWindow ? 1 : 0), one);
+                    } else {
+                        const auto last = find(before);
+                        m_views.insert(last ? last->view + 1 : 0, BookView{{one}, {}, true, false});
+                    }
+                    near = before = one.rows.last().window;
+                    if (whole) break;
+                }
+            }
+        }
     }
 
     // What follows is by hand. Each answers false, changing nothing, where an
@@ -480,7 +537,7 @@ public:
     [[nodiscard]] QPair<double, double> standing(qsizetype view, qsizetype book) const
     {
         const BookList &books = m_views[view].books;
-        if (books.size() == 1 && m_most > 2 && !m_views[view].asleep) {
+        if (books.size() == 1 && m_most > 2 && !books.first().asleep) {
             const double width = std::min(1.0, std::max(2.0 / m_most, needsWidth(books.first())));
             return {(1.0 - width) / 2.0, width};
         }

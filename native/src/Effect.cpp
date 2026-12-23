@@ -500,6 +500,7 @@ Effect::Effect()
     connect(KWin::effects, &KWin::EffectsHandler::sessionStateChanged,
             this, &Effect::handleSessionStateChanged);
     watchSessionEnd();
+    m_leftPlaces = new LeftPlaces(this, [this](KWin::Window *window) { return onABoard(window); });
     connect(KWin::effects, &KWin::EffectsHandler::screenRemoved,
             this, &Effect::handleScreenRemoved);
     connect(KWin::effects, &KWin::EffectsHandler::screenAdded, this,
@@ -1022,7 +1023,7 @@ Effect::~Effect()
         owning = owning || hasActiveDesktopStage();
         forEachDisplayStage([&](CardStageController &stage) { owning = owning || stage.isActive(); });
     });
-    if (owning) release();
+    owning ? release() : m_leftPlaces->correct(unpluggedHomes());
     returnDependentWindows();
     m_nativeEdgePolicy.reset();
     if (m_desktopPopupHeld) {

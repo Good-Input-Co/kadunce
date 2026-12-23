@@ -146,6 +146,7 @@ scenes=(
     board-keys-runtime tablet
     board-arrive-runtime tablet
     board-day-runtime tablet
+    board-reach-runtime tablet
     board-update-runtime tablet
     board-leave-runtime tablet
     board-release-runtime tablet

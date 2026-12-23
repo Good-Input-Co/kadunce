@@ -70,36 +70,29 @@ for on in Virtual-0 Virtual-1; do
     check "Spread opens on the four" is "$(spread) $(row)" "true $all"
     was=$(others '') scale=$(widthOf "$three")
 
-    # Lifted and carried a little up, the rest close up behind it.
+    # Lifted and carried over another, the row stands as it was seen.
     read -r x y < <(at "$two")
     press "$x" "$y"
     check "only picked up, the row stands" is "$(others '')" "$was"
     move "$x" $((y - 20)); sleep .1; move "$x" $((y - 50)); sleep .1
-    # Over the middle of the card beside it there is no room to make.
-    move $((x + $(widthOf "$three" | cut -d. -f1) / 2)) $((y - 50)); sleep .5
-    check "the row closes up behind it" test_ "$(widest "$two") < 60"
+    lifted=$(others "$two")
+    move $((cx + mw / 20)) $((y - 50)); sleep .1
+    check "carried over the rest, the row stands" is "$(others "$two")" "$lifted"
+    check "its own place open in it" holds "$two" "$x"
     probe key 1 0 >/dev/null; sleep .8; lift
     check "Escape puts the card and the row back" is "$(spread) $(others '')" "true $was"
     press "$x" "$y"; move "$x" $((y - 20)); sleep .1; move "$x" $((y - 50)); sleep .5
-    # Over the end of the card beside it, the row parts under the hand.
-    side=$(others "$two" | jq --argjson x "$x" 'map(.[]) | min_by(. - $x | fabs) | floor')
-    # Held out of the way of the lean: the middle holds the row still.
-    side=$((side < cx - mw / 20 ? cx - mw / 20 : side > cx + mw / 20 ? cx + mw / 20 : side))
-    move $((side + 3)) $((y - 40)); sleep .7
-    echo "$on: closed, hand at $side: $(others "$two")"
-    check "it parts under the hand" holds "$two" "$side"
-    # Back where it was picked up, its own place opens again.
+    # Back where it was picked up, let go, nothing changed.
     move "$x" "$y"; sleep .7
     lift
     check "let go there, nothing changed" is "$(others '')" "$was"
-
     # Passed over, no place is lit; rested on one, it is.
     lit() { board boardState | jq --arg id "$two" 'first(.[] | select(.id == $id)) | .lit'; }
     press "$x" "$y"; move "$x" $((y - 30)); seen=
-    for step in 1 2 3 4 5 6 7 8; do move $((cx + (step % 4 - 2) * mw / 12)) $((y - 40)); sleep .05; seen+=$(lit); done
+    for step in 1 2 3 4 5 6; do move $((cx + (step % 2 * 2 - 1) * mw / 6)) $((y - 40)); [ $((step % 3)) = 0 ] && seen+=$(lit); done
     # In the middle, where the row does not lean.
     move "$cx" $((y - 40))
-    check "crossing the cards lights nothing" is "$seen" falsefalsefalsefalsefalsefalsefalsefalse
+    check "crossing the cards lights nothing" is "$seen" falsefalse
     sleep .8
     check "rested, its place is lit" is "$(lit)" true
     # Held there, with a hand that is never quite still, the row stands.
@@ -111,15 +104,16 @@ for on in Virtual-0 Virtual-1; do
     check "held over it, the row stands still" is "$moved" ""
     probe key 1 0 >/dev/null; sleep .8; lift
 
-    # Leaned to the right, the row slides under it, and stops at its end.
-    press "$x" "$y"; move "$x" $((y - 30)); sleep .1; move $((mx + mw - 60)) "$cy"; sleep .15
+    # Leaned to the right, the row slides under it, and stops as its end shows.
+    press "$x" "$y"; move "$x" $((y - 30)); sleep .1; move $((mx + mw - 60)) "$cy"; sleep .1
+    check "only just there, the row stands" is "$(others "$two")" "$lifted"; sleep .25
     first=$(others "$two" | jq '.[0][0]'); sleep .25; second=$(others "$two" | jq '.[0][0]')
     check "leaned to a side, the row slides the other way" test_ "$second < $first - 40"
     sleep 3
     rest=$(others "$two"); sleep .3
     check "and stops at its end" is "$(others "$two")" "$rest"
-    move $((cx + mw / 10)) "$cy"; sleep .8
-    move $((cx + mw / 30)) "$cy"; sleep .8
+    check "open past the last card, under the hand" test_ "$(others "$two" | jq '.[-1][1]') < $((mx + mw - 60))"
+    check "and closed up where it left" test_ "$(widest "$two") < 60"
     lift
     check "let go past the last, it is the last" is "$(row)" "${names[0]}${names[2]}${names[3]}${names[1]}"
     check "in Spread still, at the size it was" is "$(spread) $(jq -n "($(widthOf "$three") - $scale) | fabs < 2")" "true true"

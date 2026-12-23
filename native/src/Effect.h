@@ -1919,7 +1919,7 @@ private:
     bool m_dependentSyncQueued = false;
     bool m_cardDisplaySettleQueued = false;
     bool m_cardDisplayMoved = false;
-    QElapsedTimer m_displaysChanged;
+    QElapsedTimer m_displaysChanged; class LeftPlaces *m_leftPlaces = nullptr; [[nodiscard]] QHash<KWin::Window *, QString> unpluggedHomes() const; [[nodiscard]] bool onABoard(KWin::Window *window) const;
     int m_cardDisplaySettleRounds = 0;
     struct DisplayJoin {
         QString from;

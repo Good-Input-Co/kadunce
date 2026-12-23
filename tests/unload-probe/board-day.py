@@ -211,6 +211,8 @@ def faults():
             if d[0] + d[2] <= x + 12 or d[0] >= x + sw - 12: continue
             seen.append(w)
             if w["fills"]: continue
+            # Whatever shows is whole: a view rests on books, never across one.
+            if d[0] < x - 3 or d[0] + d[2] > x + sw + 3: out.append(f"{on}: {fs[w['id']]['caption']} is cut by the edge at {d}")
             if max(abs(a - b) for a, b in zip(d, f)) > 2: out.append(f"{fs[w['id']]['caption']} drawn {d} but stands {f}")
         for i, a in enumerate(seen):
             for b in seen[i + 1:]:

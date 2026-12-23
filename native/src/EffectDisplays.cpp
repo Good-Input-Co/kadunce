@@ -1553,8 +1553,11 @@ void Effect::moveCardsToJoinedDisplay()
     // Where both have a Board, the windows that stood on this one when it was
     // unplugged come back to it, and the other display keeps its own.
     const bool boards = m_board && m_board->everywhere() && m_board->isOn(from) && m_board->isOn(to);
+    const auto before = m_leftPlaces ? m_leftPlaces->takeCameFrom(to->uuid()) : QList<KWin::Window *>{};
     for (DesktopSession *session : sessions) {
-        const auto home = session->layouts->boardTakeUnplugged(join->to);
+        auto home = session->layouts->boardTakeUnplugged(join->to);
+        for (KWin::Window *window : before)
+            if (window->effectWindow() && !home.contains(window->effectWindow()) && session->layouts->boardHolding(window->effectWindow()) == join->from) home.append(window->effectWindow());
         if (boards) {
             SessionScope here(this, session, join->from);
             QList<KWin::EffectWindow *> gone;

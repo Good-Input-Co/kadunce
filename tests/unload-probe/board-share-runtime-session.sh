@@ -53,22 +53,38 @@ for on in Virtual-1 Virtual-0; do
     probe key 31 125 >/dev/null; sleep 1.2
     check "$on: three books" is "$(books)" "$A,$B,$C"
 
-    # As a hand does, it goes for the low or the high part of the card where it
-    # sees it, and follows as the row makes way.
-    chase() { local to; for i in 1 2 3 4 5 6; do read -r tx ty < <(at "$1" .5 "$2"); to=${to:-$ty}; move "$tx" "$to"; sleep .07; done; }
-    for part in "$c .9 $A,$C/$B" "$c .1 $A,$B/$C" "$a .9 $A/$B,$C" "$a .1 $B/$A,$C"; do
+    # As a hand does, it goes for the part of a card where it sees it, and
+    # rests there while the row makes way.
+    go() { local tx ty; read -r tx ty < <(at "$1" "$2" "$3"); for i in 1 2 3 4; do move $((x + (tx - x) * i / 4)) $((y + (ty - y) * i / 4)); sleep .03; done; }
+    # The middle one out of a book again, to where it was.
+    out() { read -r x y < <(at "$b" .5 .5); press "$x" "$y"; go "$a" .9 .5; sleep .5; lift; check "$on: and beside each other again" is "$(books)" "$A,$B,$C"; }
+    for part in "$c .85 $A,$C/$B" "$c .12 $A,$B/$C" "$a .85 $A/$B,$C" "$a .12 $B/$A,$C"; do
         read -r onto high want <<<"$part"
         read -r x y < <(at "$b" .5 .4); press "$x" "$y"
-        move "$x" $((y - 20)); sleep .1; move "$x" $((y - 50)); sleep .3
-        full=$(of "$onto" '.drawn[3]'); chase "$onto" "$high"
-        sleep .5
+        full=$(of "$onto" '.drawn[3]'); go "$onto" .5 "$high"; sleep .6
         check "$on: $want: rested, the card gives half" test "$(jq -n "$(of "$onto" '.drawn[3]') < $full * .7")" = true
         lift
         check "$on: $want: they share a book" is "$(books)" "$want"
-        # And out of it again, to where it was.
-        read -r x y < <(at "$b" .5 .5); press "$x" "$y"; move "$x" $((y - 20)); sleep .1; move "$x" $((y - 40)); sleep .2
-        for i in 1 2 3 4 5; do read -r tx ty < <(at "$a" 1.02 .5); move "$tx" "$ty"; sleep .07; done; sleep .5; lift
-        check "$on: and beside each other again" is "$(books)" "$A,$B,$C"
+        out
+    done
+    # Held low over one, then over its middle as it now stands, the two
+    # stay as they are under the hand till they are a Stack.
+    read -r x y < <(at "$b" .5 .4); press "$x" "$y"; go "$c" .5 .85; sleep .6
+    half=$(of "$c" '.drawn[3]'); read -r tx ty < <(at "$c" .5 .5); move "$tx" "$ty"; sleep .5
+    check "$on: over the middle of one that gave half, it stays so" is "$(of "$c" '.drawn[3]')" "$half"
+    sleep .8; lift
+    check "$on: and the two are a Stack" is "$(of "$b" .stack) $(books)" "2 $A,$B"
+    probe key 1 0 >/dev/null; sleep .8; probe keyHeld 22 1 125 42 >/dev/null; sleep 1; probe activateWindowId "$b" >/dev/null; sleep .6
+    probe key 31 125 >/dev/null; sleep 1.2
+    if [[ $(books) != "$A,$B,$C" ]]; then read -r x y < <(at "$b" .5 .5); press "$x" "$y"; go "$a" .9 .5; sleep .5; lift; fi
+    check "$on: and each on its own again" is "$(books)" "$A,$B,$C"
+    # Thrown at the low or the high part of a card where it stood as the hand
+    # set off, it lands on that one.
+    for part in "$c .85 $A,$C/$B" "$c .12 $A,$B/$C" "$a .85 $A/$B,$C" "$a .12 $B/$A,$C"; do
+        read -r onto high want <<<"$part"
+        read -r x y < <(at "$b" .5 .4); press "$x" "$y"; go "$onto" .5 "$high"; lift
+        check "$on: thrown there, $want" is "$(books)" "$want"
+        out
     done
     # Passed over, the row stands; let go before it has made way, it lands
     # there all the same.

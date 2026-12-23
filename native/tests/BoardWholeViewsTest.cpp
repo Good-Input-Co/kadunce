@@ -311,9 +311,27 @@ void inHand(quint32 seed)
     }
 }
 
+// A window that joins the view before its own may still be whole on the
+// display, next to one now cut. The view goes on to where it stands.
+void joinsBefore()
+{
+    Layout b = board();
+    for (WindowId id = 1; id <= 4; ++id) (void)b.add(window(id), id - 1);
+    (void)b.moveAlone(3, 2);
+    (void)b.moveAlone(4, 3);
+    (void)b.drag(b.dividers().first(), 700);
+    View view;
+    (void)view.reveal(b, 3);
+    require(b.moveToEdge(3, 2, Side::Right) && b.viewOf(3) == 0, "it joins the two before it");
+    (void)view.reveal(b, 3);
+    require(view.fullyShown(b, at(b, 2)) && view.fullyShown(b, at(b, 3)), "the view holds it and its neighbour whole");
+    whole(b);
+}
+
 int main()
 {
     opening();
+    joinsBefore();
     lines();
     returning();
     drops();

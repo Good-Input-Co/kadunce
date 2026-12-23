@@ -423,6 +423,15 @@ public Q_SLOTS:
         }
         return QString::fromUtf8(QJsonDocument(list).toJson(QJsonDocument::Compact));
     }
+    // The displays there are, whether or not Kadunce runs.
+    QString displays() {
+        QJsonObject all;
+        for (auto *o : KWin::workspace()->outputs()) {
+            const auto g = o->geometry();
+            all.insert(o->name(), QJsonArray{g.x(), g.y(), g.width(), g.height()});
+        }
+        return QString::fromUtf8(QJsonDocument(all).toJson(QJsonDocument::Compact));
+    }
     // The order KWin draws windows in, which an elevated window leaves.
     QString drawOrder() {
         QJsonArray list;

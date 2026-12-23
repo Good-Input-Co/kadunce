@@ -103,7 +103,14 @@ BoardStage::BoardStage(Effect *effect)
         MakesWay &way = *m_makesWay;
         way.made = true;
         if (!way.row) makeRooms(way.output, way.aim);
-        else if (m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardPartFor(way.output, way.aim);
+        else if (m_carry && m_carry->up && way.output == m_carry->output) {
+            // As the row is now, and then over the place that opened in it.
+            carryAim();
+            carryAim();
+        } else if (m_effect->m_desktopStage) {
+            (void)m_effect->m_desktopStage->boardPartFor(way.output, way.aim, way.at);
+            if (m_carry && m_carry->up) carryAim();
+        }
         repaint(Repaint::Tick);
     });
     m_frames.setInterval(16);

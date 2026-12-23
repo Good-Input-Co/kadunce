@@ -158,7 +158,7 @@ check "and stands there" is "$(adrift)" "[]"
 client closeCompanion 'Recalls' >/dev/null; sleep .8
 client rememberingCompanion 'Refuses' 700 900 99 >/dev/null; sleep 2.6
 refuses=$(idOf 'Refuses')
-check "one that keeps its size keeps it" is "$(facts 'Refuses' .width)" 700
+check "one that keeps its size keeps it" is "$(facts 'Refuses' '.width >= 700 and .width <= 708')" true # its title bar may have sides
 check "inside its place" is "$(jq -n --argjson f "$(facts 'Refuses' '[.x, .y, .width, .height]')" --argjson d "$(of "$refuses" .drawn)" \
     '$f[0] >= $d[0] - 2 and $f[1] >= $d[1] - 2 and $f[0] + $f[2] <= $d[0] + $d[2] + 2 and $f[1] + $f[3] <= $d[1] + $d[3] + 2')" true
 client closeCompanion 'Refuses' >/dev/null; sleep .8

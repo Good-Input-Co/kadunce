@@ -73,17 +73,20 @@ key 31 125
 check "Spread is open" is "$(spread) $(row)" "true ABCD"
 closed=$(cards)
 carry ''
-# Places are told from the row closed up, which stands while it parts.
-read -r x y < <(at "$b" .94 .5); read -r inside _ < <(at "$b" .5 .5)
+# Places are told from the row as it is drawn, parted or not.
+read -r x y < <(at "$b" .94 .5)
 check "from the dock: a side is a place" is "$(aim "$x" "$y")" place; sleep .9
 check "and the row parts there" parted "$x"
+read -r inside _ < <(at "$b" .5 .5)
 aim "$inside" "$y" >/dev/null; sleep .9
-check "over a card's middle it closes" is "$(cards)" "$closed"
+check "over a card's middle it closes" jq -en "$(cards | jq '[.[1:], .[:-1]] | transpose | map(.[0][0] - .[1][1]) | max') < 60"
+check "that card still under the hand" jq -en "$(of "$b" '.drawn[0]') < $inside and $(of "$b" '.drawn[0] + .drawn[2]') > $inside"
+read -r x y < <(at "$b" .94 .5)
 aim "$x" "$y" >/dev/null; sleep .9
 check "and parts again" parted "$x"
 kad clearPlacementAim >/dev/null; sleep .9
 check "carried no more, it closes" is "$(cards)" "$closed"
-carry ''
+carry ''; read -r x y < <(at "$b" .94 .5)
 aim "$x" "$y" >/dev/null; sleep .9
 kad placeApplication "$app" '' "$x" "$y" "drop-$RANDOM" >/dev/null
 client titledCompanion N 240 160; sleep 1.6

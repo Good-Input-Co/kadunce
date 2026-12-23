@@ -171,6 +171,7 @@ public:
 class DesktopStageController final
 {
 public:
+    struct BoardAim;
     explicit DesktopStageController(DesktopStageHost *host);
     [[nodiscard]] std::optional<PreparedCarrySource> prepareNativeCarrySource(KWin::EffectWindow *window) const;
     [[nodiscard]] bool nativeCarrySourceValid(const PreparedCarrySource &source) const;
@@ -896,6 +897,7 @@ public:
     void boardKeepTogether(const QList<BoardStands> &view);
     // The windows a Board showed when its display was unplugged, from the
     // left; asked for as it is plugged in again, and then forgotten.
+    [[nodiscard]] const QHash<QString, QList<QPointer<KWin::EffectWindow>>> &boardUnplugged() const { return m_boardUnplugged; }
     [[nodiscard]] QList<QPointer<KWin::EffectWindow>> boardTakeUnplugged(const QString &key) { return m_boardUnplugged.take(key); }
     // The window whose place on its Board is next to this one's on that side.
     [[nodiscard]] KWin::EffectWindow *boardNeighbour(const KWin::EffectWindow *window, Board::Side side) const;
@@ -934,8 +936,9 @@ public:
     bool boardZoomSpread(const QString &key, double factor, QPointF about, bool travel = false);
     // By one book, which stands in the middle then.
     bool boardTurnSpread(const QString &key, int direction);
-    // A card lifted there (DesktopStageBoardHand.cpp): the row closes up
-    // behind it, parts for the place it names, slides as it leans to a side,
+    // A card lifted there (DesktopStageBoardHand.cpp): the row stands as it
+    // did until the hand rests over a place, closes up behind the card as it
+    // parts for that one, slides as it leans to a side,
     // and is drawn smaller, up to `out` of 1, as it is pulled down. That
     // answers with how much smaller the row now is than when it was lifted.
     bool boardTakeUp(const QString &key, KWin::EffectWindow *window, QPointF from);
@@ -964,13 +967,15 @@ private:
         Board::WindowId id = Board::NoWindow;
         bool guest = false; // it comes from elsewhere, and left no place here
         QList<Board::WindowId> of; // who stood on the Board as it was lifted
+        // The row as it is drawn, the card's place in it left open: the one it
+        // was lifted from, until the hand rests over another.
         Board::Layout row;
-        // Parted for the card, and how far along the Board that is drawn so
-        // the gap opens under the hand.
-        std::optional<Board::Layout> parted;
-        double shift = 0.0;
-        // Where it was picked up, how the row stood then, and how far from
-        // the closed row the place it left is.
+        QSharedPointer<const BoardAim> open;
+        // The hand rests at that place, and how far along the Board the row
+        // is drawn so that it is under the hand.
+        bool parted = false;
+        double along = 0.0;
+        // Where it was picked up, and how the row and the card stood then.
         QPointF from;
         double scale = 1.0;
         double centre = 0.0;
@@ -1002,6 +1007,7 @@ private:
         // standing among the rest, and who those are; none while there are none.
         std::optional<Board::Layout> shelf;
         QHash<Board::WindowId, QPointer<KWin::EffectWindow>> asleep;
+        QList<Board::Books::Sleeper> sleepers;
         [[nodiscard]] const Board::Layout &row() const { return spread && shelf ? *shelf : layout; }
         [[nodiscard]] KWin::EffectWindow *windowOf(Board::WindowId id) const
         {
@@ -1204,7 +1210,6 @@ public:
     [[nodiscard]] BoardAim boardAimBooks(const BoardOnDisplay &board, const Board::Arrival &coming, QPointF at,
                                          const BoardAim &previous) const;
     static bool boardAimLandsBooks(const BoardOnDisplay &board, const Board::Arrival &coming, BoardAim &aim);
-    [[nodiscard]] static BoardOnDisplay boardWithout(const BoardOnDisplay &board);
     [[nodiscard]] static BoardOnDisplay boardAsShown(const BoardOnDisplay &board);
     static void boardKeepHand(BoardOnDisplay &board);
     // Lays the windows minimized off it among the rest, for its Spread.
@@ -1212,7 +1217,7 @@ public:
     [[nodiscard]] BoardAim boardAimInHand(const BoardOnDisplay &board, const Board::Arrival &coming, QPointF at,
                                           const BoardAim &previous) const;
     // Parts the row for what `aim` names, or closes it; whether it is parted.
-    bool boardPartFor(const QString &key, const BoardAim &aim);
+    bool boardPartFor(const QString &key, const BoardAim &aim, std::optional<QPointF> hand = {});
     // Where in view the window, and each card there, would stand in `after`.
     static void boardAimShows(const BoardOnDisplay &board, const Board::Layout &after, Board::WindowId window, BoardAim &aim);
     static bool boardLand(Board::Layout &layout, Board::WindowId id, const BoardAim &aim);

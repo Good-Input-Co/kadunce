@@ -69,10 +69,12 @@ for on in Virtual-0 Virtual-1; do
     all=$(IFS=; echo "${names[*]}")
 
     # Minimized, it has no place on the Board, and one in Spread.
+    use "$three"; key 31 125; wide=$(widthOf "$three") own=$(widthOf "$two"); key 1
     use "$three"; sleeps "$two"
     check "the Board closes up over it" is "$(columns) $(drawn "$two")" "3 false"
     use "$three"; key 31 125
     check "Spread shows it where it was" is "$(spread) $(row) $(asleep "$two")" "true $all true true"
+    check "as wide as it was, and so are the rest" test_ "($(widthOf "$two") - $own | fabs < 2) and ($(widthOf "$three") - $wide | fabs < 2)"
     check "and no two cards lie over each other" test_ "$(others '' | jq '[.[1:], .[:-1]] | transpose | all(.[0][0] >= .[1][1] - 1)')"
     check "with the one in use in the middle" test_ "($(middle "$three") - $cx) | fabs < 60"
     key 1

@@ -56,8 +56,7 @@ struct MakesWay {
     {
         const bool same = (made || rest.isActive()) && row == parts && output == on && aim.kind == next.kind
             && aim.target == next.target && aim.side == next.side;
-        // Its own place in the row is only given back.
-        made = (made && same) || (parts && next.kind == DesktopStageController::BoardAim::Kind::Home);
+        made = made && same;
         const bool waits = !made && (!same || std::hypot(hand.x() - at.x(), hand.y() - at.y()) > Still);
         output = on;
         aim = next;
@@ -120,6 +119,8 @@ struct BoardCarry {
     bool up = false;
     CarryLean lean;
     QElapsedTimer leant;
+    // Since when it is there without a break.
+    QElapsedTimer leans;
     bool sliding = false;
     // How much smaller the row is drawn than as it was lifted.
     double drawn = 1.0;

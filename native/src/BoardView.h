@@ -52,7 +52,9 @@ public:
     {
         if (fullyShown(layout, onBoard)) {
             note(layout);
-            return false;
+            // Whole on the display, but the view cuts another book since the
+            // books changed: it goes on to where it may rest.
+            if (!layout.books() || !m_here.isEmpty()) return false;
         }
         const double width = layout.area().width();
         const double left = layout.area().left();

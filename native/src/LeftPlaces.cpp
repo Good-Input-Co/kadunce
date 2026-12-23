@@ -7,11 +7,11 @@
 #include "Effect.h"
 #include "EffectInternal.h"
 
-#include <options.h>
+#include <core/output.h>
+#include <placementtracker.h>
+#include <virtualdesktops.h>
 #include <window.h>
 #include <workspace.h>
-
-#include <QPointer>
 
 #include <algorithm>
 #include <cmath>
@@ -24,6 +24,68 @@ namespace
 constexpr double StepPx = 32.0;
 // As many as step before the next begins at the spot again, a little aside.
 constexpr int StepsInARow = 8;
+constexpr QSizeF LeastPx(320.0, 240.0);
+
+// What KWin's PlacementTracker remembers has no other way in. Naming a private
+// member is allowed where a template is instantiated, and nowhere else.
+template<auto Tracker>
+struct ReachWorkspace {
+    friend KWin::PlacementTracker *trackerOf(KWin::Workspace &workspace) { return (workspace.*Tracker).get(); }
+};
+KWin::PlacementTracker *trackerOf(KWin::Workspace &workspace);
+template struct ReachWorkspace<&KWin::Workspace::m_placementTracker>;
+
+template<auto Places, auto Key>
+struct ReachTracker {
+    friend auto &placesOf(KWin::PlacementTracker &tracker) { return tracker.*Places; }
+    friend const QString &keyOf(const KWin::PlacementTracker &tracker) { return tracker.*Key; }
+};
+auto &placesOf(KWin::PlacementTracker &tracker);
+const QString &keyOf(const KWin::PlacementTracker &tracker);
+template struct ReachTracker<&KWin::PlacementTracker::m_data, &KWin::PlacementTracker::m_currentKey>;
+
+// One reaching past the room gets smaller, so its buttons stay on the
+// display; one that can't get so small stands further back instead.
+QRectF within(const QRectF &room, QRectF at, QSizeF least)
+{
+    least = least.expandedTo(LeastPx);
+    if (at.right() > room.right()) at.setWidth(std::max(least.width(), room.right() - at.left()));
+    if (at.bottom() > room.bottom()) at.setHeight(std::max(least.height(), room.bottom() - at.top()));
+    at.moveLeft(std::max(room.left(), std::min(at.left(), room.right() - at.width())));
+    at.moveTop(std::max(room.top(), std::min(at.top(), room.bottom() - at.height())));
+    return at;
+}
+
+bool largerThan(const QRectF &room, const QRectF &frame)
+{
+    return frame.width() > room.width() + 1.0 || frame.height() > room.height() + 1.0;
+}
+
+// No larger than the room, and in it.
+QRectF fitted(const QRectF &room, QRectF frame, QSizeF least)
+{
+    frame.setSize(frame.size().boundedTo(room.size()).expandedTo(least.expandedTo(LeastPx)));
+    frame.moveLeft(std::max(room.left(), std::min(frame.left(), room.right() - frame.width())));
+    frame.moveTop(std::max(room.top(), std::min(frame.top(), room.bottom() - frame.height())));
+    return frame;
+}
+
+// One that fills its display, or a part of it, is KWin's to size.
+bool filling(const KWin::Window *window)
+{
+    return window->requestedMaximizeMode() != KWin::MaximizeRestore || window->isRequestedFullScreen()
+        || window->requestedQuickTileMode() != KWin::QuickTileFlag::None;
+}
+
+// In the middle of the room, no larger than it, each further window a step
+// lower and further right.
+QRectF standsWhole(QSizeF size, QSizeF least, const QRectF &room, int before)
+{
+    size = size.boundedTo(room.size());
+    const QPointF middle(room.x() + (room.width() - size.width()) / 2.0, room.y() + (room.height() - size.height()) / 2.0);
+    const QPointF by((before % StepsInARow + before / StepsInARow % StepsInARow) * StepPx, (before % StepsInARow) * StepPx);
+    return within(room, QRectF(middle + by, size), least);
+}
 }
 
 void stepApart()
@@ -39,9 +101,7 @@ void stepApart()
     // From the lowest up: each further one stands lower and further right.
     const auto windows = KWin::workspace()->stackingOrder();
     for (KWin::Window *window : windows) {
-        if (!window || window->isDeleted() || !window->isNormalWindow() || window->isInteractiveMove()
-            || window->isRequestedFullScreen() || window->requestedMaximizeMode() != KWin::MaximizeRestore
-            || window->requestedQuickTileMode() != KWin::QuickTileFlag::None) continue;
+        if (!window || window->isDeleted() || !window->isNormalWindow() || window->isInteractiveMove() || filling(window)) continue;
         const QRectF frame = window->moveResizeGeometry();
         const auto same = std::find_if(spots.begin(), spots.end(), [&](const auto &spot) {
             const QPointF at = QRectF(spot.first->moveResizeGeometry()).topLeft();
@@ -53,30 +113,149 @@ void stepApart()
         const int at = ++same->second;
         const QPointF by((at % StepsInARow + at / StepsInARow) * StepPx, (at % StepsInARow) * StepPx);
         const QRectF room = KWin::workspace()->clientArea(KWin::PlacementArea, window);
-        QRectF next = frame.translated(by);
-        // One as large as the display gets smaller, so its buttons stay on it.
-        const QSizeF least = QSizeF(window->minSize()).expandedTo(QSizeF(320.0, 240.0));
-        if (next.right() > room.right()) next.setWidth(std::max(least.width(), room.right() - next.left()));
-        if (next.bottom() > room.bottom()) next.setHeight(std::max(least.height(), room.bottom() - next.top()));
-        window->moveResize(KWin::RectF(next));
+        window->moveResize(KWin::RectF(within(room, frame.translated(by), QSizeF(window->minSize()))));
         ++stepped;
     }
     if (stepped > 0) qInfo() << "Kadunce" << Revision << "steps" << stepped << "windows apart from the spot of others";
 }
 
-void forgetLeftPlaces()
+LeftPlaces::LeftPlaces(QObject *parent, std::function<bool(KWin::Window *)> held)
+    : QObject(parent)
+    , m_held(std::move(held))
 {
-    int kept = 0;
-    const auto windows = KWin::workspace()->windows();
-    QList<QPointer<KWin::Window>> all(windows.cbegin(), windows.cend());
-    for (const QPointer<KWin::Window> &window : std::as_const(all)) {
-        if (!window || window->isDeleted() || !window->isNormalWindow() || window->isInteractiveMove() || window->isInteractiveResize()) continue;
-        const auto count = window->interactiveMoveResizeCount();
-        // Taken by a hand and let go in the same moment, where it stands.
-        window->performMousePressCommand(KWin::Options::MouseUnrestrictedMove, window->frameGeometry().center());
-        if (window && window->isInteractiveMove()) window->endInteractiveMoveResize();
-        if (window && window->interactiveMoveResizeCount() == count) ++kept;
+    // Said before the panels' room is worked out; it is read once that is done.
+    connect(KWin::workspace(), &KWin::Workspace::aboutToRearrange, this, &LeftPlaces::look, Qt::QueuedConnection);
+    connect(KWin::workspace(), &KWin::Workspace::outputsChanged, this, &LeftPlaces::look);
+    look();
+    // Each window's place with displays that are not there now.
+    KWin::PlacementTracker &tracker = *trackerOf(*KWin::workspace());
+    const QList<Display> displays = m_sets.value(keyOf(tracker));
+    for (const auto &set : std::as_const(placesOf(tracker))) {
+        for (auto place = set.cbegin(); place != set.cend(); ++place) {
+            const QString uuid = place->outputUuid;
+            if (std::none_of(displays.cbegin(), displays.cend(), [&uuid](const Display &each) { return each.uuid == uuid; })
+                && !m_cameFrom[uuid].contains(place.key())) m_cameFrom[uuid].append(place.key());
+        }
     }
-    qInfo() << "Kadunce" << Revision << "has KWin forget the places of" << all.size() << "windows with other displays;" << kept << "keep theirs";
+}
+
+void LeftPlaces::look()
+{
+    if (!KWin::workspace()) return;
+    QList<Display> displays;
+    for (KWin::LogicalOutput *output : KWin::workspace()->outputs())
+        displays.append({output->uuid(), output->name(), QRectF(KWin::workspace()->clientArea(KWin::MaximizeArea, output))});
+    KWin::PlacementTracker &tracker = *trackerOf(*KWin::workspace());
+    const QString now = keyOf(tracker), before = std::exchange(m_seen, now);
+    m_sets.insert(now, displays);
+    if (before.isEmpty() || before == now) return;
+    const QList<Display> had = m_sets.value(before);
+    for (const Display &gone : had) {
+        if (std::any_of(displays.cbegin(), displays.cend(), [&gone](const Display &each) { return each.uuid == gone.uuid; })) continue;
+        auto &from = m_cameFrom[gone.uuid];
+        from.clear();
+        const auto &places = placesOf(tracker);
+        const auto set = places.constFind(before);
+        if (set == places.cend()) continue;
+        for (auto place = set->cbegin(); place != set->cend(); ++place)
+            if (place->outputUuid == gone.uuid && !m_held(place.key())) from.append(place.key());
+    }
+}
+
+QList<KWin::Window *> LeftPlaces::takeCameFrom(const QString &uuid)
+{
+    QList<KWin::Window *> windows;
+    for (const auto &window : m_cameFrom.take(uuid))
+        if (window && !window->isDeleted()) windows.append(window);
+    return windows;
+}
+
+void LeftPlaces::correct(const QHash<KWin::Window *, QString> &homes)
+{
+    // As the session ends each application keeps the place it had.
+    if (KWin::effects->sessionState() != KWin::SessionState::Normal) return;
+    look();
+    KWin::PlacementTracker &tracker = *trackerOf(*KWin::workspace());
+    auto &sets = placesOf(tracker);
+    const QString now = keyOf(tracker);
+    auto &here = sets[now];
+    // In stacking order, so that the title bar of each stays in reach.
+    const auto windows = KWin::workspace()->stackingOrder();
+    const QList<Display> there = m_sets.value(now);
+    // None is left where no display shows it, or larger than the one it is on:
+    // on another workspace it kept the place it had on the Board there.
+    int outside = 0;
+    for (KWin::Window *window : windows) {
+        if (there.isEmpty() || !window || window->isDeleted() || !window->isNormalWindow()) continue;
+        const QRectF frame = window->moveResizeGeometry();
+        const auto shows = [&frame](const Display &each) {
+            const QRectF part = each.room.intersected(frame);
+            return part.width() * part.height();
+        };
+        const auto on = std::max_element(there.cbegin(), there.cend(), [&shows](const Display &one, const Display &other) { return shows(one) < shows(other); });
+        if (shows(*on) > 0.0) {
+            if (!filling(window) && largerThan(on->room, frame))
+                window->moveResize(KWin::RectF(fitted(on->room, frame, QSizeF(window->minSize()))));
+            continue;
+        }
+        window->moveResize(KWin::RectF(standsWhole(frame.size(), QSizeF(window->minSize()), there.first().room, outside++)));
+    }
+    // One still answering to its last size is remembered where it was.
+    for (KWin::Window *window : windows) {
+        const auto place = here.find(window);
+        if (place == here.end()) continue;
+        place->geometry = window->moveResizeGeometry();
+        if (const auto *output = window->moveResizeOutput()) place->outputUuid = output->uuid();
+    }
+    const auto connected = [&there](const QString &uuid) {
+        return std::any_of(there.cbegin(), there.cend(), [&uuid](const Display &each) { return each.uuid == uuid; });
+    };
+    int stood = 0, forgotten = 0;
+    for (auto set = sets.begin(); set != sets.end(); ++set) {
+        // One had only without Kadunce holds nothing it kept out of sight.
+        if (set.key() == now || !m_sets.contains(set.key())) continue;
+        const QList<Display> displays = m_sets.value(set.key());
+        const auto named = [&displays](const QString &uuid) {
+            return std::find_if(displays.cbegin(), displays.cend(), [&uuid](const Display &each) { return each.uuid == uuid; });
+        };
+        QHash<QString, int> onSpot;
+        for (KWin::Window *window : windows) {
+            const auto is = here.constFind(window);
+            const bool fills = filling(window);
+            // One in view on a display not there now goes back as KWin has it
+            // where Kadunce has not held it since, or where it fills that.
+            const auto was = set->find(window);
+            if (const auto on = was == set->end() ? displays.cend() : named(was->outputUuid); (!homes.contains(window) || fills) && on != displays.cend()
+                && on->room.contains(QRectF(was->geometry).center()) && !connected(on->uuid)) {
+                const bool filled = was->fullscreen || was->maximize != KWin::MaximizeRestore || was->quickTile != KWin::QuickTileFlag::None;
+                if (!filled && largerThan(on->room, QRectF(was->geometry)))
+                    was->geometry = KWin::RectF(fitted(on->room, QRectF(was->geometry), QSizeF(window->minSize())));
+                continue;
+            }
+            // Where nothing is known KWin moves it only off a display that has gone.
+            const bool had = set->remove(window);
+            if (is == here.cend()) continue;
+            auto to = named(is->outputUuid);
+            const auto home = std::find_if(displays.cbegin(), displays.cend(), [&](const Display &each) {
+                return each.name == homes.value(window) || m_cameFrom.value(each.uuid).contains(window); });
+            if (home != displays.cend()) to = home;
+            else if (to != displays.cend()) to = displays.cend();
+            else to = displays.cbegin();
+            // One that fills its display does so on any, as KWin has it.
+            if (to == displays.cend() || !window->isNormalWindow() || fills) {
+                forgotten += had ? 1 : 0;
+                continue;
+            }
+            const auto desktops = window->desktops();
+            int &before = onSpot[to->uuid + (desktops.isEmpty() ? QString() : desktops.first()->id())];
+            auto place = *is;
+            place.outputUuid = to->uuid;
+            place.geometry = KWin::RectF(standsWhole(QRectF(place.geometry).size(), QSizeF(window->minSize()), to->room, before++));
+            set->insert(window, place);
+            ++stood;
+        }
+    }
+    qInfo() << "Kadunce" << Revision << "corrects the places KWin remembers for" << sets.size() - 1 << "other sets of displays:" << stood
+            << "stand whole there," << forgotten << "forgotten";
 }
 }

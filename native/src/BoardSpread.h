@@ -161,9 +161,12 @@ public:
         return other;
     }
     [[nodiscard]] double centre() const { return m_centre; }
-    void stand(const QRectF &row, double centre)
+    // As far as shows that end of it, and no further than it already stood.
+    void lean(const Layout &layout, const QRectF &row, double by)
     {
-        m_centre = row.isEmpty() ? centre : std::clamp(centre, row.left(), row.right());
+        const double half = (layout.area().width() / 2.0 - margin(layout)) / m_scale;
+        m_centre = by > 0.0 ? std::max(m_centre, std::min(m_centre + by, row.right() - half))
+                            : std::min(m_centre, std::max(m_centre + by, row.left() + half));
     }
     // To that scale, what lies under `about` staying under it.
     void zoomTo(const Layout &layout, double scale, QPointF about)
@@ -183,8 +186,7 @@ public:
         if (layout.books()) {
             const double was = m_centre, card = layout.rectOf(place).center().x();
             std::optional<double> best;
-            for (double at : View().restingPlaces(layout)) {
-                const double middle = area.center().x() + at;
+            for (const double middle : bookMiddles(layout)) {
                 if (std::abs(card - middle) < area.width() / 2.0 && (!best || std::abs(middle - was) < std::abs(*best - was))) best = middle;
             }
             m_centre = best.value_or(was);
@@ -240,8 +242,9 @@ public:
             // past them empty; far out, the Board's ends keep to the display's.
             const double out = std::max(whole(layout), Farthest);
             const double in = std::clamp((m_scale - out) / (std::max(Near, out * 1.2) - out), 0.0, 1.0);
-            first += (board.left() + area.width() / 2.0 - first) * in;
-            last += (board.right() - area.width() / 2.0 - last) * in;
+            const QList<double> rests = bookMiddles(layout);
+            first += ((rests.isEmpty() ? board.left() + area.width() / 2.0 : rests.first()) - first) * in;
+            last += ((rests.isEmpty() ? board.right() - area.width() / 2.0 : rests.last()) - last) * in;
         }
         m_centre = first >= last ? board.center().x() : std::clamp(m_centre, first, last);
     }
@@ -255,12 +258,18 @@ private:
         settle(layout);
         return std::abs(m_centre - was) > 0.01;
     }
+    [[nodiscard]] static QList<double> bookMiddles(const Layout &layout)
+    {
+        QList<double> out;
+        for (const Books::Rest &rest : layout.books()->rests()) out.append(layout.area().center().x() + rest.at * layout.area().width());
+        return out;
+    }
     // Every place along the Board it may rest with at the display's middle.
     [[nodiscard]] QList<double> middles(const Layout &layout) const
     {
         QList<double> out;
         if (layout.books()) {
-            for (double at : View().restingPlaces(layout)) out.append(layout.area().center().x() + at);
+            out = bookMiddles(layout);
         } else {
             const auto all = layout.rects();
             for (NodeId column : layout.columns()) out.append(all.value(column).center().x());
