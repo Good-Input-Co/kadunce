@@ -864,7 +864,6 @@ public:
     bool boardPullOut(KWin::EffectWindow *front);
     // Whether a Board shows there, so a press on a line is its line's.
     [[nodiscard]] bool boardHoldsRailAt(QPointF position);
-    // The window whose place on its Board is next to this one's on that side.
     // Those in one view with `window`, itself included, from the left and the
     // top, where each stands, and the size of its place where it is to keep
     // it. Alone where a view is not whole.
@@ -878,6 +877,7 @@ public:
     // The windows a Board showed when its display was unplugged, from the
     // left; asked for as it is plugged in again, and then forgotten.
     [[nodiscard]] QList<QPointer<KWin::EffectWindow>> boardTakeUnplugged(const QString &key) { return m_boardUnplugged.take(key); }
+    // The window whose place on its Board is next to this one's on that side.
     [[nodiscard]] KWin::EffectWindow *boardNeighbour(const KWin::EffectWindow *window, Board::Side side) const;
     // Whether a window shares its place or its view, and it leaving them for
     // a view of its own just after.

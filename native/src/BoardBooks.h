@@ -362,7 +362,7 @@ public:
         return true;
     }
     // A view of the same windows is shared as it was where they came from,
-    // by the size each had there; evenly where that gives one too little.
+    // by the size each had there; by need where that gives one too little.
     bool shareAs(const QHash<WindowId, QSizeF> &sizes)
     {
         const auto at = sizes.isEmpty() ? std::nullopt : find(sizes.cbegin().key());

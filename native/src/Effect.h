@@ -496,8 +496,8 @@ private:
     void layoutLeftForOtherDisplayForDesktopStage(KWin::LogicalOutput *output) override;
     // §5: a card a pane became for an arrival takes its place again once the arrival has left the layout.
     void displacedCardMayReturnForDesktopStage(KWin::EffectWindow *card, KWin::LogicalOutput *output) override;
-    // On the card display a divider is Bento's only while Bento is what the
-    // display presents; the cards it hides behind the layout do not take it.
+    // On the card display a divider is taken only while Bento or a Board is
+    // what it presents; the cards hidden behind either do not take it.
     bool beginRailFromInput(QPointF p) override {
         return !m_carriedWindow && !m_cardStage->cardGrabActive()
             && !(isTabletPoint(p) && m_cardStage->isActive() && !m_cardStage->presentsBento() && !m_desktopStage->boardHoldsRailAt(p))
