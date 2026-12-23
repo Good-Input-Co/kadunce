@@ -156,8 +156,11 @@ void Effect::finishBezelSpreadFromInput(double rise, double speed, bool cancelle
     } else if (speed >= BezelFlickSpeed) {
         // A flick opens as surely as a pull past halfway, even one that lifts
         // before the row has begun to form.
-        if (gesture.mode == Mode::Idle) gesture.mode = beginSpreadGesture();
-        if (gesture.mode == Mode::Follow) {
+        // On a Board it is the Board's Spread that has followed the finger.
+        SessionScope scope(this, m_currentSession, gesture.key);
+        const bool board = gesture.mode == Mode::Idle && m_board && m_board->followSpread(1.0);
+        if (gesture.mode == Mode::Idle && !board) gesture.mode = beginSpreadGesture();
+        if (board || gesture.mode == Mode::Follow) {
             gesture.progress = 1.0;
         } else if (gesture.mode == Mode::Commit) {
             gesture.mode = Mode::Opened;

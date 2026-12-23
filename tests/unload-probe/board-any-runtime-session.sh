@@ -61,7 +61,7 @@ trap 'kill "$client_pid" 2>/dev/null || true' EXIT
 sleep 1
 # The test's own window stays out of it.
 probe minimizeWindow "$(probe windowFacts | jq -r 'first(.[] | select(.class == "unload-client")) | .id')" true >/dev/null; sleep .6
-board setBoard Virtual-0 true >/dev/null
+check "the flags just written are read" is "$(board setBoard Virtual-0 true)" on
 cx=$((mx + mw / 2)) cy=$((my + mh / 2))
 probe pointer "$cx" "$cy"
 
@@ -123,6 +123,12 @@ check "a swipe up from the bottom opens Spread" is "$(spread)" true
 read -r x y < <(middle "$b"); probe down 5 "$x" "$y" >/dev/null; sleep .05; probe up 5 >/dev/null; sleep 1
 check "a tap opens the card" is "$(spread) $(app "$b" .focused)" "false true"
 check "whole" whole
+# A flick, let go before Spread is halfway.
+flick() { probe down 4 $cx $((my + mh - 1)) >/dev/null; for d in 60 120 180; do probe motion 4 $cx $((my + mh - d)) >/dev/null; done; probe up 4 >/dev/null; sleep 1.2; }
+flick
+check "a quick swipe up opens Spread" is "$(spread)" true
+probe key 1 0 >/dev/null; sleep 1
+check "and Escape closes it" is "$(spread)" false
 # A finger drawn in from the outer gutter turns the view, or goes back.
 swipe() {
     local x=$1 dx=$2 step
@@ -145,11 +151,37 @@ swipe $((mx + 3)) 500 .2
 check "before the first there is none" is "$(shown)" 0
 check "whole after it" whole
 
+# The only one in view, let go at a side edge: beside its neighbour.
+order=$(views)
+use "$c"
+drop "$c" $((mx + mw - 4)) "$cy"
+check "alone in view, the right edge pairs it with the one before" is "$order $(views)" "A|C|B A,C|B"
+use "$b"
+drop "$b" $((mx + mw - 4)) "$cy"
+check "a full view beside it takes no third" is "$(views)" "A,C|B"
+drop "$c" "$cx" $((my - 4))
+use "$a"
+drop "$a" $((mx + 3)) "$cy"
+check "the left edge, before the next one" is "$(views)" "A,C|B"
+check "whole after both" whole
+
 # 4. Closed one by one, the desktop is left.
 for name in A B C; do client closeCompanion "$name" >/dev/null; sleep .9; done
 check "nothing is left" is "$(board boardState | jq length)" 0
 open D
 check "and one opens again" is "$(views)" D
+
+# 5. What is typed in Spread never reaches the window behind it, with no
+# Search running to take it.
+client pairTextCompanion >/dev/null; sleep 1.2
+probe key 30 0 >/dev/null; sleep .4
+check "typed into its field" is "$(client fieldText 'Keyboard pair')" a
+probe key 31 125 >/dev/null; sleep 1.2
+probe key 48 0 >/dev/null; probe key 57 0 >/dev/null; sleep .4
+check "behind Spread, nothing" is "$(spread) $(client fieldText 'Keyboard pair')" "true a"
+probe key 1 0 >/dev/null; sleep 1
+probe key 46 0 >/dev/null; sleep .4
+check "and typed again after it" is "$(client fieldText 'Keyboard pair')" ac
 
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board any: $failures checks failed" >&2; exit 1; fi

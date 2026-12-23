@@ -14,6 +14,7 @@
 #include <KSharedConfig>
 
 #include <QTimer>
+#include <array>
 
 namespace Kadunce
 {
@@ -134,7 +135,9 @@ DesktopStageController::BoardAim DesktopStageController::boardAimBooks(const Boa
         if (first == Board::NoWindow) first = slot.window;
         last = slot.window;
     }
-    if (first == Board::NoWindow) return aim;
+    // The only one in view: a side edge pairs it with the view beside its own.
+    const bool lone = first == Board::NoWindow;
+    if (lone && (!boardEverywhere() || spread || !layout.contains(coming.window))) return aim;
     const double left = spread ? whole.left() : area.left() + Band;
     const double right = spread ? whole.right() : area.right() - Band;
     const bool above = !spread && at.y() < area.top();
@@ -148,11 +151,27 @@ DesktopStageController::BoardAim DesktopStageController::boardAimBooks(const Boa
         const auto place = layout.books()->find(target);
         for (const Board::Slot &slot : layout.placed())
             if (place && layout.viewOf(slot.window) == place->view) found.card |= board.onScreen(slot.rect);
-        found.card = found.card.intersected(area);
+        found.card = lone ? area : found.card.intersected(area);
         found.named = side == Board::Side::Left ? QRectF(found.card.left(), found.card.top(), Band, found.card.height())
                                                 : QRectF(found.card.right() - Band, found.card.top(), Band, found.card.height());
         return boardAimLandsBooks(board, coming, found) ? found : BoardAim{};
     };
+    if (lone) {
+        if (above || (p.x() >= left && p.x() <= right)) return aim;
+        const Board::Side side = p.x() < left ? Board::Side::Left : Board::Side::Right;
+        const qsizetype own = layout.viewOf(coming.window);
+        // The one it was already beside on that side first, then the other,
+        // and only where the two share a view.
+        for (const qsizetype beside : side == Board::Side::Right ? std::array{own - 1, own + 1} : std::array{own + 1, own - 1}) {
+            Board::WindowId target = Board::NoWindow;
+            for (const Board::Slot &slot : layout.placed())
+                if (slot.window != coming.window && layout.viewOf(slot.window) == beside) target = slot.window;
+            if (target == Board::NoWindow) continue;
+            const BoardAim pair = edge(target, side);
+            if (!pair.lands.isEmpty()) return pair;
+        }
+        return aim;
+    }
     if (above) {
         aim.kind = BoardAim::Kind::Alone;
         aim.side = Board::Side::Right;

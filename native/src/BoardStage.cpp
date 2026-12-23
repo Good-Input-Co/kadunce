@@ -300,12 +300,12 @@ QString BoardStage::setBoard(const QString &outputName, bool on)
 {
     KWin::LogicalOutput *output = KWin::effects->findScreen(outputName);
     if (output && output->name() != outputName) output = nullptr;
-    if (on) {
-        m_anyDisplay = KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(BoardGroup).readEntry("AnyDisplay", m_anyDisplay);
-        if (const QString refused = refusal(output); !refused.isEmpty()) return refused;
-    }
     const KSharedConfigPtr config = KSharedConfig::openConfig(QStringLiteral("kaduncerc"));
     config->reparseConfiguration();
+    if (on) {
+        m_anyDisplay = config->group(BoardGroup).readEntry("AnyDisplay", m_anyDisplay);
+        if (const QString refused = refusal(output); !refused.isEmpty()) return refused;
+    }
     KConfigGroup group = config->group(BoardGroup);
     KConfigGroup displays = config->group(BoardDisplaysGroup);
     if (on) {
