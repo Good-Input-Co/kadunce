@@ -724,6 +724,10 @@ public Q_SLOTS:
             if (down != 0) scrollAxis(KWin::input()->pointer(), KWin::PointerAxis::Vertical, down / 10.0, 0, KWin::PointerAxisSource::Finger, now());
             KWin::input()->pointer()->processFrame();
         }
+        // The fingers lift.
+        for (const auto axis : {KWin::PointerAxis::Horizontal, KWin::PointerAxis::Vertical})
+            scrollAxis(KWin::input()->pointer(), axis, 0.0, 0, KWin::PointerAxisSource::Finger, now());
+        KWin::input()->pointer()->processFrame();
         if (modifier > 0) keyboard->processKey(modifier, KWin::KeyboardKeyState::Released, now());
     }
     // Mouse wheel notches, down for a positive count.
