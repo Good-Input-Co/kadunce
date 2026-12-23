@@ -91,7 +91,7 @@ KWin::EffectWindow *DesktopStageController::boardTakeOut(BoardOnDisplay &board, 
     KWin::EffectWindow *next = members.takeFirst();
     const Board::WindowId nextId = boardId(next);
     if (!members.isEmpty()) board.behind.insert(nextId, members);
-    board.layout.put(nextId, id, boardNeed(board, next));
+    board.layout.put({nextId, boardNeed(board, next), boardAppOf(next), next->caption()}, id);
     if (board.spread && board.spread->selected == id) board.spread->selected = nextId;
     return next;
 }
@@ -110,7 +110,7 @@ bool DesktopStageController::boardJoin(BoardOnDisplay &board, Board::WindowId id
     Board::Layout joined = board.layout;
     joined.remove(id);
     const bool fitted = joined.hasRoom(onto);
-    joined.put(id, onto, boardNeed(board, window));
+    joined.put({id, boardNeed(board, window), boardAppOf(window), window->caption()}, onto);
     joined.makeRoomFor(id);
     if (fitted && !joined.hasRoom(id)) {
         board.behind = was;
@@ -139,7 +139,7 @@ bool DesktopStageController::boardStacksOn(const QString &key, const KWin::Effec
     joined.remove(own);
     const bool fitted = joined.hasRoom(onto);
     const Board::WindowId as = own != Board::NoWindow ? own : std::numeric_limits<Board::WindowId>::max();
-    joined.put(as, onto, (window ? boardNeed(*board, window) : need).expandedTo(boardNeed(*board, board->windows.value(onto))));
+    joined.put({as, (window ? boardNeed(*board, window) : need).expandedTo(boardNeed(*board, board->windows.value(onto))), {}, {}}, onto);
     joined.makeRoomFor(as);
     return !fitted || joined.hasRoom(as);
 }
@@ -185,7 +185,7 @@ bool DesktopStageController::boardOrderStack(KWin::EffectWindow *front, const QL
     QList<QPointer<KWin::EffectWindow>> rest;
     for (auto *member : order.mid(1)) rest.append(member);
     board->behind.insert(now, rest);
-    if (now != was) board->layout.put(now, was, need);
+    if (now != was) board->layout.put({now, need, boardAppOf(order.first()), order.first()->caption()}, was);
     qInfo() << "Kadunce" << Revision << "Board on" << key << "brings" << logNameOf(order.first()) << "to the front of the Stack"
             << logNameOf(front) << "fronted";
     return boardShowFront(key, order.first(), true);

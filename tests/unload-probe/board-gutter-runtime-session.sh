@@ -87,6 +87,8 @@ swipe 200 30
 check "a long swipe pages once, as a short one does" is "$(live)" "$second"
 swipe -200 -30
 check "and once back" is "$(live)" "$first"
+probe fingerSwipe 200 30 125; sleep .6; probe fingerSwipe -200 -30 125; sleep 1.2
+check "one soon after another, the fingers lifted between, pages too" is "$(live)" "$first"
 swipe 20 0 0
 check "a sideways swipe with no key is the app's" is "$(live)" "$first"
 # Meta let go after a turn is not Meta tapped by itself, which opens Search.

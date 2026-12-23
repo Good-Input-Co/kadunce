@@ -72,8 +72,8 @@ sized() { board boardState | jq -e '[.[] | select(.output == "Virtual-1" and (.b
 
 for title in K W G O N; do open "$title"; done
 k=$(idOf K) g=$(idOf G) o=$(idOf O); app=$(app "$k" .appId)
-open D; d=$(idOf D)
-# O and D share one place, a Stack.
+# O and another application's window share one place, a Stack, O behind.
+client terminalTextCompanion org.kde.konsole; sleep 1.2; d=$(idOf 'Keyboard terminal probe')
 use "$o"; use "$d"; probe keyHeld 31 1 125 42 >/dev/null; sleep 1.2
 check "a Stack of two" is "$(of "$d" .stack)" 2
 use "$k"; read -r x y < <(at "$k" 1 .5)
@@ -86,7 +86,7 @@ echo "without: $(views) $(widths)"
 before=$(order)
 wholeViews true
 echo "with: $(views) $(widths) stack $(of "$d" .stack)"
-check "two to a view, as they stood" is "$(views)" "K,W|G,D|N"
+check "two to a view, as they stood" is "$(views)" "K,W|G,Keyboard terminal probe|N"
 check "the Stack is whole" is "$(of "$d" .stack)" 2
 check "in the order they stood" is "$(order)" "$before"
 wholeViews false

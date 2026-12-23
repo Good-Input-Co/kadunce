@@ -24,6 +24,8 @@ public:
     std::function<bool(QPointF)> onBoard;
     // One screenful: +1 next, -1 previous. Returns whether it was taken.
     std::function<bool(QPointF, int)> page;
+    // Whether a view still slides: a turn made meanwhile counts for nothing.
+    std::function<bool()> sliding;
     // The outer gutter beside the first or last window on screen: -1 left,
     // 1 right, 0 elsewhere. A click or tap there pages that way, and the
     // press is the Board's, so no window's border behind it takes it.
@@ -82,13 +84,13 @@ public:
         // stand still for a moment while the other moves on.
         if (event->source == KWin::PointerAxisSource::Finger) {
             const auto since = event->timestamp - m_swipedAt;
-            if ((m_swipeStill && since > std::chrono::milliseconds(40)) || since > std::chrono::seconds(1)) {
+            if ((m_swipeStill && since > std::chrono::milliseconds(40)) || since > std::chrono::seconds(1) || since.count() < 0) {
                 m_swiped = false;
                 m_turned = {};
             }
             m_swipedAt = event->timestamp;
             m_swipeStill = event->delta == 0.0;
-            if (m_swiped || m_swipeStill) return true;
+            if (m_swiped || m_swipeStill || (sliding && sliding())) return true;
         }
         double &turned = event->orientation == Qt::Horizontal ? m_turned.rx() : m_turned.ry();
         turned += event->deltaV120 != 0 ? event->deltaV120 / 120.0 : event->delta / 15.0;
