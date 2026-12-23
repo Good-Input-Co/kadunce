@@ -81,6 +81,8 @@ probe minimizeWindow "$d" true >/dev/null; sleep 1
 check "minimized: the others share its room" is "$(views) $(widths)" "A,B|C [50,50,67]"
 probe minimizeWindow "$d" false >/dev/null; sleep 1.2
 check "back between them" is "$(views) $(widths)" "A,D,B|C [33,33,33,67]"
+use "$b"; probe keyHeld 106 1 125 42 >/dev/null; sleep 1
+check "a key trades places with one alone in the next view" is "$(views)" "A,D,C|B"
 check "every view is whole" whole
 
 check "no window has two owners" test -z "$(kad ownershipViolations)"

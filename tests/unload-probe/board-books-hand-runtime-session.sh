@@ -58,6 +58,7 @@ read -r mx my mw mh < <(kad workspaceContext | jq -r '.displayContext.displays[]
 client_pid=$!
 trap 'kill "$client_pid" 2>/dev/null || true' EXIT
 sleep 1
+open T
 board setBoard Virtual-1 true >/dev/null
 cx=$((mx + mw / 2)) cy=$((my + mh / 2))
 probe pointer "$cx" "$cy"
@@ -77,7 +78,7 @@ carry_to() {
 }
 for title in A B C D; do open "$title"; probe serverDecorate "$(idOf "$title")" >/dev/null; done
 sleep .6
-a=$(idOf A) b=$(idOf B) c=$(idOf C) d=$(idOf D); app=$(app "$a" .appId)
+t=$(idOf T) a=$(idOf A) b=$(idOf B) c=$(idOf C) d=$(idOf D); app=$(app "$a" .appId)
 check "two views of two" is "$(views)" "A,B|C,D"
 
 # 1. Let go soon at a side edge, it takes that side of the view.
@@ -110,7 +111,7 @@ check "pulled out of it: both in the view again" is "$(views | tr ',|' '\n\n' | 
 echo "pulled out: $(views)"
 check "and whole" whole
 
-# 4. A Stack as one of two books is minimized and brought back.
+# 4. One of two books is minimized and brought back.
 use "$a"; stood=$(views)
 probe minimizeWindow "$a" true >/dev/null; sleep 1
 check "one minimized: the other fills its view" test "$(widths | jq '.[0]')" = 100
@@ -133,17 +134,47 @@ check "carried in Spread: nothing is lost" is "$(views | tr ',/|' '\n\n\n' | sor
 check "at the side of a full view it has a view of its own there" is "$(views)" "A|D,C|B"
 check "out of Spread, whole" whole
 
-# 6. An application let go at a card's side opens there.
+# 6. A view goes or comes back somewhere else: this one stays on the screen.
+use "$b"
+check "in the last view" is "$(shown)" 2
+probe minimizeWindow "$a" true >/dev/null; sleep 1
+check "the first view gone, the last stays on the screen" is "$(views) $(shown)" "D,C|B 1"
+probe minimizeWindow "$a" false >/dev/null; sleep 1.2
+check "and comes back to its own place" is "$(views)" "A|D,C|B"
+
+# 7. An application let go at a card's side opens there.
 use "$a"; stood=$(views)
 read -r x y < <(at "$a" .95 .5)
-carry ''; aim "$x" "$y" >/dev/null; sleep .1
+carry ''; aim "$x" "$y" >/dev/null; sleep .6
+check "the card there makes the room it will give" jq -en --argjson s "$(of "$a" .seen)" --argjson all "$mw" '($s[2] / $all - .5 | fabs) < .02'
 kad placeApplication "$app" '' "$x" "$y" "drop-1" >/dev/null
 client titledCompanion N 240 160; sleep 1.6
 check "opened where it was let go" is "$(views)" "${stood/A/A,N}"
 check "in use" is "$(app "$(idOf N)" .focused)" true
 echo "opened: $(views)"
 
-# 7. One too big for the display stands at its own size from the corner.
+# 8. An app comes to need more than its book.
+use "$d"
+client companionMinimumSize D $((mw * 6 / 10)) 400 >/dev/null; sleep 1.5
+check "needs more: the wider part" is "$(views) $(widths | jq -c '.[2] >= 60 and .[2] + .[3] == 100')" "A,N|D,C|B true"
+client companionMinimumSize C $((mw * 6 / 10)) 400 >/dev/null; sleep 1.5
+check "both need more: a view each" is "$(views)" "A,N|D|C|B"
+check "the one in use is still on the screen" is "$(of "$d" .tier) $(app "$d" .focused)" '"live" true'
+
+# 9. One from the other display takes its place, and nothing else moves.
+use "$a"; read -r x y < <(at "$a" 1 .5)
+probe pointer $((x + 5)) "$y" >/dev/null; sleep .3
+probe contactButton true >/dev/null; sleep .2
+probe contactMotion $((x + mw / 10)) "$y" >/dev/null; sleep .2
+probe contactMotion $((x + mw / 6)) "$y" >/dev/null; sleep .4
+probe contactButton false >/dev/null; sleep 1
+sized=$(widths | jq -c '.[:2]')
+check "a line moved" test "$(jq '.[0]' <<<"$sized")" -gt 60
+drop "$t" "$cx" $((my + 1)); sleep 1
+check "sent to the top edge: a view after this one" is "$(views)" "A,N|T|D|C|B"
+check "and the view it passed kept its widths" is "$(widths | jq -c '.[:2]')" "$sized"
+
+# 10. One too big for the display stands at its own size from the corner.
 open Big; big=$(idOf Big)
 client companionMinimumSize Big $((mw + 200)) 400 >/dev/null; sleep 1.5
 echo "big: $(of "$big" '{tier, drawn, frame}') $(views)"

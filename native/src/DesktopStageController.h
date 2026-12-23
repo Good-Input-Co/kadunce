@@ -996,6 +996,7 @@ private:
     bool boardAdmits(KWin::EffectWindow *window);
     bool boardRemoved(const QString &key, KWin::EffectWindow *window);
     bool boardMinimizedChanged(KWin::EffectWindow *window);
+    static void boardHolds(Session &session);
     bool boardKeeps(Session &session, const char *path);
     [[nodiscard]] bool boardHoldsRailAt(QPointF position);
     // A divider held on a Board display: the line between two places.

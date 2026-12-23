@@ -264,9 +264,11 @@ bool BoardStage::visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, 
         m_visitor && m_visitor->window == window ? m_visitor->aim : DesktopStageController::BoardAim{});
     // From another display there is nothing to trade places with: over a
     // card's middle it joins that card's Stack.
-    if (next.aim.kind == DesktopStageController::BoardAim::Kind::Swap
-        && m_effect->m_desktopStage->boardStacksOn(next.output, window, next.aim.target))
-        next.aim.kind = DesktopStageController::BoardAim::Kind::Stack;
+    if (next.aim.kind == DesktopStageController::BoardAim::Kind::Swap) {
+        if (m_effect->m_desktopStage->boardStacksOn(next.output, window, next.aim.target))
+            next.aim.kind = DesktopStageController::BoardAim::Kind::Stack;
+        else if (DesktopStageController::boardWholeViews()) next.aim = {};
+    }
     if (!m_visitor || next.aim.kind != m_visitor->aim.kind || next.aim.target != m_visitor->aim.target || next.aim.side != m_visitor->aim.side)
         qInfo() << "Kadunce" << Revision << "Board on" << next.output << "names" << kindName(next.aim.kind) << int(next.aim.side)
                 << "for" << applicationIdentity(window) << "carried there, at" << at;

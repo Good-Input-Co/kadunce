@@ -127,7 +127,7 @@ public:
                 m_views[here] = {joined, {}};
                 return;
             }
-        } else if (m_most == 1) {
+        } else if (m_most == 1 && joined.first().rows.size() == 1) {
             joined.first().rows.append(Row{window, 0.0});
             if (share(joined.first(), true)) {
                 m_views[here] = {joined, {}};
@@ -141,7 +141,6 @@ public:
     {
         take(window);
         m_away.remove(window);
-        m_filling.remove(window);
         m_least.remove(window);
     }
     // One window takes the very place of another.
@@ -152,7 +151,6 @@ public:
         m_views[at->view].books[at->book].rows[at->row].window = window;
         m_views[at->view].home.reset();
         m_away.remove(window);
-        if (m_filling.remove(instead)) m_filling.insert(window);
     }
 
     // Puts a window away. It comes back to its side and width, and whoever is
@@ -372,19 +370,15 @@ public:
     }
 
     // An app alone on a display that holds three books or more stands in the
-    // middle, two books wide, until it is made to fill the view.
-    void setFills(WindowId window, bool fills)
-    {
-        if (fills) m_filling.insert(window);
-        else m_filling.remove(window);
-    }
-    [[nodiscard]] bool fills(WindowId window) const { return m_filling.contains(window); }
-    // Where a book is drawn in its view, as shares of it: its left, its width.
+    // middle, two books wide or as wide as it needs.
+    // This is where a book is drawn in its view: its left and width, as shares.
     [[nodiscard]] QPair<double, double> standing(qsizetype view, qsizetype book) const
     {
         const BookList &books = m_views[view].books;
-        if (books.size() == 1 && m_most > 2 && !m_filling.contains(books.first().rows.first().window))
-            return {0.5 - 1.0 / m_most, 2.0 / m_most};
+        if (books.size() == 1 && m_most > 2) {
+            const double width = std::min(1.0, std::max(2.0 / m_most, needsWidth(books.first())));
+            return {(1.0 - width) / 2.0, width};
+        }
         double left = 0.0;
         for (qsizetype i = 0; i < book; ++i) left += books[i].width;
         return {left, books[book].width};
@@ -646,6 +640,5 @@ private:
     QList<BookView> m_views;
     QHash<WindowId, QSizeF> m_least;
     QHash<WindowId, Away> m_away;
-    QSet<WindowId> m_filling;
 };
 }

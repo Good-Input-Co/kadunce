@@ -21,7 +21,11 @@ class View
 public:
     // How far along the Board the display's left edge is, in Board pixels.
     [[nodiscard]] double offset() const { return m_offset; }
-    void setOffset(const Layout &layout, double offset) { m_offset = clamped(layout, offset); }
+    void setOffset(const Layout &layout, double offset)
+    {
+        m_offset = clamped(layout, offset);
+        note(layout);
+    }
 
     // The part of the Board on screen.
     [[nodiscard]] QRectF shown(const Layout &layout) const
@@ -45,7 +49,10 @@ public:
     // rectangle already on screen moves nothing. Returns whether it moved.
     bool reveal(const Layout &layout, QRectF onBoard)
     {
-        if (fullyShown(layout, onBoard)) return false;
+        if (fullyShown(layout, onBoard)) {
+            note(layout);
+            return false;
+        }
         const double width = layout.area().width();
         const double left = layout.area().left();
         double best = onBoard.left() - left;
@@ -61,6 +68,7 @@ public:
         }
         const double was = m_offset;
         m_offset = clamped(layout, best);
+        note(layout);
         return std::abs(m_offset - was) > Slack;
     }
     // Shows a window's place.
@@ -126,8 +134,21 @@ public:
         return out;
     }
 
-    // After the Board changed: the view keeps within it.
-    void settle(const Layout &layout) { m_offset = clamped(layout, m_offset); }
+    // After the Board changed: the view keeps within it. Where every view is
+    // whole, it stays with the windows it showed, wherever they are now, and
+    // with `inUse` where that is one of them; once they are all gone, on the
+    // view now in their place.
+    void settle(const Layout &layout, WindowId inUse = NoWindow)
+    {
+        if (layout.books() && !m_here.isEmpty()) {
+            qsizetype view = m_here.contains(inUse) ? layout.viewOf(inUse) : -1;
+            for (qsizetype i = 0; view < 0 && i < m_here.size(); ++i) view = layout.viewOf(m_here[i]);
+            if (view < 0) view = m_at;
+            m_offset = double(view) * layout.area().width();
+        }
+        m_offset = clamped(layout, m_offset);
+        note(layout);
+    }
 
     // After its columns changed width: the nearest place a column begins at.
     void rest(const Layout &layout)
@@ -136,6 +157,7 @@ public:
         const double was = m_offset;
         m_offset = *std::min_element(places.cbegin(), places.cend(),
                                      [was](double a, double b) { return std::abs(a - was) < std::abs(b - was); });
+        note(layout);
     }
 
     // Where the view may rest: each column's left edge, the Board's start
@@ -169,6 +191,20 @@ private:
         return std::clamp(offset, 0.0, furthest(layout));
     }
 
+    // Whom the whole view on the display holds: nobody while it is slid.
+    void note(const Layout &layout)
+    {
+        m_here.clear();
+        const double width = layout.area().width();
+        if (!layout.books() || width <= 0.0) return;
+        m_at = qsizetype(std::round(m_offset / width));
+        if (std::abs(double(m_at) * width - m_offset) > Slack || m_at >= layout.books()->views().size()) return;
+        for (const Book &book : layout.books()->views()[m_at].books)
+            for (const Row &row : book.rows) m_here.append(row.window);
+    }
+
     double m_offset = 0.0;
+    QList<WindowId> m_here;
+    qsizetype m_at = 0;
 };
 }

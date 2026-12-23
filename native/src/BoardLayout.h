@@ -166,9 +166,18 @@ public:
         return m_books && contains(window) && axisOf(side) == Axis::Across && byHand(m_books->setAtEdge(window, anchor, comesAfter(side)));
     }
     bool moveAlone(WindowId window, WindowId anchor) { return m_books && contains(window) && byHand(m_books->setAlone(window, anchor)); }
-    void setFills(WindowId window, bool fills)
+    // One that has only just come goes where it was let go. The rest stand as
+    // they did in `before`, as if it had never been anywhere else.
+    template<typename Place>
+    bool landFrom(const Books &before, const Arrival &arrival, Place place)
     {
-        if (m_books) m_books->setFills(window, fills);
+        if (!m_books || before.find(arrival.window)) return place(*this);
+        const Books opened = *m_books;
+        *m_books = before;
+        m_books->setLeast(arrival.window, arrival.minimum);
+        if (place(*this)) return true;
+        *m_books = opened;
+        return false;
     }
     // The display's work area: the part of the Board one screen shows.
     [[nodiscard]] QRectF area() const { return m_area; }
@@ -376,12 +385,19 @@ public:
     // A node's rectangle on the Board, as `rects()` lays it out.
     [[nodiscard]] QRectF rectOf(NodeId id) const { return rects().value(id); }
 
+    // The same with no place standing in the middle of its view: each reaches
+    // the one beside it.
+    [[nodiscard]] QHash<NodeId, QRectF> tiled() const
+    {
+        QHash<NodeId, QRectF> out;
+        if (m_root != NoNode) layoutNode(m_root, bounds(), out);
+        return out;
+    }
     // Each node's rectangle on the Board: every nest shares its own
     // rectangle among its children by their shares.
     [[nodiscard]] QHash<NodeId, QRectF> rects() const
     {
-        QHash<NodeId, QRectF> out;
-        if (m_root != NoNode) layoutNode(m_root, bounds(), out);
+        QHash<NodeId, QRectF> out = tiled();
         if (!m_books || !m_dealt || m_most < 3) return out;
         // One that stands in the middle of its view.
         const QList<NodeId> all = columns();
@@ -558,7 +574,7 @@ public:
     {
         const NodeId from = placeOf(window);
         if (from == NoNode) return NoWindow;
-        const auto all = rects();
+        const auto all = tiled();
         const QRectF r = all.value(from);
         const double tolerance = 0.5;
         WindowId best = NoWindow;
@@ -1217,7 +1233,10 @@ private:
         const qsizetype column = nest.id == m_root && nest.axis == Axis::Across ? after
             : nest.parent == NoNode ? 0 : m_nodes.value(m_root).children.indexOf(nest.id);
         const auto [view, book] = bookAt(column);
-        if (view < 0) return position;
+        // A line held while its view changed is one no longer.
+        const auto &views = m_books->views();
+        if (view < 0 || (nest.axis == Axis::Across ? book + 1 >= views[view].books.size() : after + 1 >= views[view].books[book].rows.size()))
+            return position;
         double at = 0.0;
         if (nest.axis == Axis::Across) {
             const double left = m_area.left() + double(view) * m_area.width();
@@ -1259,7 +1278,12 @@ private:
                 QList<double> heights;
                 NodeId reuse = NoNode;
                 for (const Row &row : book.rows) {
-                    Node place = old.value(placed.value(row.window));
+                    Node place = old.value(placed.value(row.window, NoNode));
+                    if (place.id == NoNode) {
+                        place.id = m_next++;
+                        place.isPlace = true;
+                        place.window = row.window;
+                    }
                     const Node before = old.value(place.parent);
                     if (reuse == NoNode && !before.isPlace && before.axis == Axis::Down) reuse = place.parent;
                     place.parent = NoNode;

@@ -68,9 +68,7 @@ open B; b=$(idOf B)
 check "the second shares it, one above the other" is "$(views) $(widths)" "A/B [100]"
 check "evenly" jq -en --argjson a "$(of "$a" .drawn)" --argjson b "$(of "$b" .drawn)" '($a[3] - $b[3] | fabs) < 3 and $b[1] > $a[1] + $a[3]'
 client titledCompanion Low 240 160; sleep 1.2; low=$(idOf Low)
-echo "three: $(views)"
-check "every window has a place" is "$(views | tr ',/|' '\n\n\n' | sort | tr '\n' ' ')" "A B Low "
-check "never side by side" test "$(views | tr -cd ,)" = ""
+check "the third opens a view" is "$(views) $(shown)" "A/B|Low 1"
 use "$a"
 drop "$b" $((mx + 4)) "$cy"
 check "a side edge gives a view beside it" grep -q "^B|A" <<<"$(views)"

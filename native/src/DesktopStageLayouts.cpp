@@ -166,6 +166,11 @@ bool DesktopStageController::planSession(Session &session,
     KWin::EffectWindow *preferred, bool requirePreferred,
     QList<QPointer<KWin::EffectWindow>> *evicted) const
 {
+    // A Board has a place for every window, so none is ever short of one.
+    if (isBoardSession(session)) {
+        boardHolds(session);
+        return true;
+    }
     KWin::LogicalOutput *output = outputForKey(session.outputName);
     if (!output) {
         return false;

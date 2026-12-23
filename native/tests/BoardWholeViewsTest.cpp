@@ -161,13 +161,56 @@ void saved()
     require(dealt.books()->views().size() == 2 && dealt.waitingPlaces().size() == 4, "an uneven row is dealt into whole views");
 }
 
+void staysPut()
+{
+    Layout b = board(BenQ);
+    View view;
+    for (WindowId id = 1; id <= 6; ++id) (void)b.add(window(id), id - 1);
+    view.settle(b);
+    require(view.reveal(b, 3) && near(view.offset(), 2184), "the second view");
+    b.setArea(QRectF(0, 0, 2000, 1354));
+    view.settle(b);
+    require(near(view.offset(), 2000), "a narrower display still shows that view, whole");
+    (void)b.remove(1);
+    (void)b.remove(2);
+    view.settle(b);
+    require(near(view.offset(), 0) && b.viewOf(3) == 0, "a view gone from before it leaves it on screen");
+    b.update(4, QString(), QSizeF(1900, 200));
+    b.makeRoomFor(4);
+    view.settle(b, 4);
+    require(b.viewOf(4) == 1 && near(view.offset(), 2000), "the one in use is followed to a view of its own");
+    (void)b.remove(4);
+    view.settle(b);
+    require(near(view.offset(), 2000), "a view gone shows the next");
+    view.setOffset(b, 700);
+    view.settle(b);
+    require(near(view.offset(), 700), "one being slid is left where it is");
+}
+
+void lands()
+{
+    Layout b = board(BenQ);
+    for (WindowId id = 1; id <= 3; ++id) (void)b.add(window(id), id - 1);
+    (void)b.drag(b.dividers().first(), 1300);
+    const double wide = at(b, 1).width();
+    b.putAway(2);
+    const Books before = *b.books();
+    (void)b.add(window(9), 1);
+    require(b.landFrom(before, {9, {}, {}, {}}, [](Layout &l) { return l.moveBeside(9, 3, Side::Right); }), "let go beside another");
+    whole(b);
+    require(b.viewOf(9) == b.viewOf(3), "it is there");
+    (void)b.add(window(2), 1);
+    require(near(at(b, 1).width(), wide) && b.viewOf(2) == 0, "the view it only passed kept its widths, and who is away from it");
+}
+
 void ultrawide()
 {
     Layout b = board(QRectF(0, 0, 3430, 1354), 3);
     (void)b.add(window(1));
     require(near(at(b, 1).width(), 3430.0 * 2 / 3) && near(at(b, 1).center().x(), 1715), "one alone stands in the middle");
-    b.setFills(1, true);
-    require(near(at(b, 1).width(), 3430), "until it fills the view");
+    b.update(1, QString(), QSizeF(2600, 200));
+    require(near(at(b, 1).width(), 2610), "as wide as it needs, where that is more");
+    b.update(1, QString(), QSizeF(200, 200));
     (void)b.add(window(2), 1);
     (void)b.add(window(3), 2);
     require(near(at(b, 3).width(), 3430.0 / 3) && b.books()->views().size() == 1, "three share it");
@@ -215,6 +258,8 @@ int main()
     returning();
     drops();
     saved();
+    staysPut();
+    lands();
     ultrawide();
     for (quint32 seed = 1; seed <= 3; ++seed) anything(seed);
     std::cout << "Board whole views checks passed\n";

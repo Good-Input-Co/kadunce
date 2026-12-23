@@ -54,7 +54,10 @@ void DesktopStageController::boardForgetAway()
     m_boardAway.removeIf([this](const auto &entry) {
         const BoardAway &away = entry.value();
         if (away.window && !away.window->isDeleted()) return false;
-        if (auto board = m_boards.find(away.key); board != m_boards.end()) board->layout.forgetAway(away.id);
+        if (auto board = m_boards.find(away.key); board != m_boards.end()) {
+            board->layout.forgetAway(away.id);
+            if (board->kept) board->kept->forgetAway(away.id);
+        }
         return true;
     });
 }
@@ -150,22 +153,26 @@ bool DesktopStageController::boardAimLandsBooks(const BoardOnDisplay &board, con
     // What the Board would be, tried on a copy: whether the drop is taken, and
     // while the same view would show it, where everything in it would stand.
     Board::Layout after = board.layout;
-    if (!after.contains(coming.window)) (void)after.add(coming, aim.target);
-    else after.update(coming.window, QString(), coming.minimum);
-    if (!boardLand(after, coming.window, aim)) return false;
+    const Board::Books before = *after.books();
+    (void)after.add(coming, aim.target);
+    after.update(coming.window, QString(), coming.minimum);
+    if (!after.landFrom(before, coming, [&](Board::Layout &layout) { return boardLand(layout, coming.window, aim); })) return false;
     if (aim.kind == BoardAim::Kind::Alone) return true;
+    Board::View then = board.view;
+    then.settle(after, aim.target);
     const auto inView = [&](const Board::Layout &layout, Board::WindowId id) {
-        return board.spread || board.view.fullyShown(layout, layout.rectOf(layout.placeOf(id)));
+        return board.spread || (&layout == &after ? then : board.view).fullyShown(layout, layout.rectOf(layout.placeOf(id)));
     };
+    const auto onScreen = [&](const QRectF &rect) { return board.spread ? board.onScreen(rect) : then.toScreen(rect); };
     const bool sameRow = after.books()->views().size() == board.layout.books()->views().size();
     if (board.spread ? !sameRow : !inView(after, coming.window) || !inView(after, aim.target)) return true;
     for (const Board::Slot &slot : after.placed()) {
         if (slot.window == coming.window) {
-            aim.lands = board.onScreen(slot.rect);
+            aim.lands = onScreen(slot.rect);
         } else if (inView(board.layout, slot.window)) {
             const QRectF card = board.onScreen(board.layout.rectOf(board.layout.placeOf(slot.window)));
             const double inset = after.gap() / 2.0;
-            const QRectF to = board.onScreen(slot.rect.adjusted(-inset, -inset, inset, inset));
+            const QRectF to = onScreen(slot.rect.adjusted(-inset, -inset, inset, inset));
             aim.steps.append({card, board.windows.value(slot.window), to});
         }
     }

@@ -123,8 +123,6 @@ void cases()
     Books wide = on({3440, 1440});
     wide.open(1, 0);
     check(near(wide.standing(0, 0).first, 1.0 / 6.0) && near(wide.standing(0, 0).second, 2.0 / 3.0), "one alone stands in the middle, two books wide");
-    wide.setFills(1, true);
-    check(near(wide.standing(0, 0).second, 1.0), "until it fills the view");
     wide.open(2, 0);
     check(near(wide.standing(0, 1).second, 0.5), "two share all of a view of three");
     wide.open(3, 0);

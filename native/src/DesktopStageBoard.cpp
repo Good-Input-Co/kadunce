@@ -310,7 +310,7 @@ bool DesktopStageController::boardMinimizedChanged(KWin::EffectWindow *window)
     return true;
 }
 
-bool DesktopStageController::boardKeeps(Session &session, const char *path)
+void DesktopStageController::boardHolds(Session &session)
 {
     // The Board keeps its own places; the windows it shows are those the
     // session holds awake.
@@ -318,6 +318,11 @@ bool DesktopStageController::boardKeeps(Session &session, const char *path)
     for (const auto &saved : std::as_const(session.snapshots))
         if (saved.window && !saved.userMinimized && !saved.parked) session.windows.append(saved.window);
     session.rects.resize(std::size_t(session.windows.size()));
+}
+
+bool DesktopStageController::boardKeeps(Session &session, const char *path)
+{
+    boardHolds(session);
     if (!m_boardLogged.contains(QString::fromLatin1(path))) {
         m_boardLogged.insert(QString::fromLatin1(path));
         qInfo() << "Kadunce" << Revision << "Board on" << session.outputName << "keeps its places:" << path
@@ -554,15 +559,22 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         }
         const Board::WindowId inUse = board->gathering && arrived != Board::NoWindow ? arrived
             : board->gathering ? m_boardIds.value(active != window ? active : nullptr, Board::NoWindow) : boardBeside(*board, window);
-        const bool reclaimed = boardPlace(*board, Board::Arrival{id, minimum, boardAppOf(window), window->caption()}, inUse);
+        const Board::Arrival coming{id, minimum, boardAppOf(window), window->caption()};
+        const std::optional<Board::Books> before = board->layout.books() ? std::optional(*board->layout.books()) : std::nullopt;
+        const bool reclaimed = boardPlace(*board, coming, inUse);
         board->windows.insert(id, window);
         arrived = id;
-        (void)boardReturn(*board, window, id);
-        stage->noteNeed(window, minimum);
         // Carried here by hand, it goes where the place map said.
-        if (const auto landing = stage->takeLanding(window)) {
+        const auto landing = stage->takeLanding(window);
+        // Where every view is whole that is its only place: not first the one
+        // it was minimized from.
+        if (before && landing && landing->kind != BoardAim::Kind::None) m_boardAddresses.remove(window);
+        else (void)boardReturn(*board, window, id);
+        stage->noteNeed(window, minimum);
+        if (landing) {
             if (landing->kind == BoardAim::Kind::Stack) (void)boardJoin(*board, id, landing->target);
-            else if (board->layout.books()) (void)boardLand(board->layout, id, *landing);
+            else if (before)
+                (void)board->layout.landFrom(*before, coming, [&](Board::Layout &layout) { return boardLand(layout, id, *landing); });
             else if (landing->kind == BoardAim::Kind::Edge)
                 (void)board->layout.move(id, board->layout.root(), landing->side);
             else if (landing->kind != BoardAim::Kind::None && board->layout.contains(landing->target))
@@ -593,7 +605,9 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
     // A line held between places that are no longer the same is let go of.
     if (m_boardRail && m_boardRail->key == key && m_boardRail->windows != board->layout.windows()) m_boardRail.reset();
     // The view keeps within the Board, and an arrival is brought on screen.
-    board->view.settle(board->layout);
+    KWin::EffectWindow *used = KWin::effects->activeWindow();
+    if (KWin::EffectWindow *front = used ? boardFrontOf(used) : nullptr) used = front;
+    board->view.settle(board->layout, m_boardIds.value(used, Board::NoWindow));
     if (board->spread) board->spread->settle(board->layout);
     if (arrived != Board::NoWindow && board->view.reveal(board->layout, arrived))
         qInfo() << "Kadunce" << Revision << "Board on" << key << "pages to its arrival at offset" << board->view.offset();
