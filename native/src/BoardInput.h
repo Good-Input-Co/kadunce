@@ -128,7 +128,7 @@ public:
     // press, so nothing is left held.
     bool pointerMotion(KWin::PointerMotionEvent *event) override
     {
-        if (!carrying) return spread.motion(event->position);
+        if (!carrying) return spread.motion(event->position, event->delta);
         if (carryTravel) carryTravel(event->delta);
         if (carryMove) carryMove(event->position);
         return true;

@@ -46,13 +46,14 @@ bottom edge is theirs.
 | Input | What happens |
 | --- | --- |
 | A slow sideways stroke begun on the centred Stack | Its cards come forward; a quick one moves the row. |
-| Wheel over the centred Stack | Steps through it. |
-| Tap or click a card fanned behind the centred Stack's front | It comes to the front. |
-| Pull a Stack's card down, or `Meta+Shift+U` | It leaves the Stack, which keeps its place, a card after it. |
+| Wheel over a Stack's title bars | It steps. |
+| Tap or click one behind the front | It comes forward. |
+| Hold one, then pull or turn the wheel | It goes in where let go. |
+| Drag one, or hold and draw aside | Its card comes out; let go on title bars, one goes in there. |
+| Pull a Stack's card down, or `Meta+Shift+U` | It becomes a card just after it. |
 | `Meta+Shift+S` on the centred or Active card | It joins the card used before; again, one deeper. |
 | `Meta+Shift+PgDown`, `PgUp` | The front card moves back or forward. |
-| `Delete` | The centred card's app closes, as flicked up. |
-| Hold a Stack's card | It lifts out, to be let go anywhere a card can; over its own Stack it goes back where it was. |
+| `Delete` | The centred card's app closes. |
 
 ## Active card
 

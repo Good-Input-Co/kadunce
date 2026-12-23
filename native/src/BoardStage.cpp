@@ -145,8 +145,9 @@ BoardStage::BoardStage(Effect *effect)
     m_input->carryMove = [this](QPointF at) { carryMove(at); };
     m_input->carryEnd = [this](bool commit) { carryEnd(commit); };
     m_input->carryTravel = [this](QPointF by) { if (m_carry) m_carry->travel += by; };
-    m_input->carryWheel = [this](double turned) { return ladderTurns(turned) || carrySizes(turned); };
+    m_input->carryWheel = [this](double turned) { return ladderTurns(turned) || rungsTurn(turned) || carrySizes(turned); };
     m_input->dropLine = [this] {
+        if (m_input->spread.dropBar()) return true;
         if (escapeAsked()) return true;
         if (!m_effect->m_desktopStage->boardLineHeld() || !m_effect->m_inputRouter) return false;
         m_effect->m_inputRouter->cancelWorkspaceInteraction();
@@ -489,6 +490,7 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
         entry.tier = next.tier;
         entry.from = from;
         entry.to = next.screen;
+        setBar(entry, next.bar);
         entry.spread = next.spread;
         entry.fills = next.fills;
         entry.behind = next.behind;
@@ -540,7 +542,9 @@ void BoardStage::place(const QList<BoardDrawn> &drawn, bool travel)
         if (goesOn) found->from = QRectF(found->from.topLeft() + next.screen.topLeft() - found->to.topLeft(), found->from.size());
         else found->from = travel ? placedNow(*found) : next.screen;
         found->to = next.screen;
+        setBar(*found, next.bar);
         found->spread = next.spread;
+        found->behind = next.behind;
         found->peeks = next.peeks;
         found->front = next.front;
         if (travel) {
@@ -577,6 +581,7 @@ void BoardStage::watch(KWin::EffectWindow *window)
         m_drawn.remove(window);
         m_icons.remove(window);
         m_names.remove(window);
+        m_bars.remove(window);
     });
 }
 
@@ -755,7 +760,7 @@ bool BoardStage::transforms(const KWin::EffectWindow *window) const
 bool BoardStage::drawsWhole(const KWin::EffectWindow *window) const
 {
     const auto found = m_drawn.constFind(window);
-    return found != m_drawn.cend() && (found->spread || carries(window)) && KWin::effects->isOpenGLCompositing();
+    return found != m_drawn.cend() && (found->spread || (found->barLeaves && barShown(*found) > 0.0) || carries(window)) && KWin::effects->isOpenGLCompositing();
 }
 
 std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarget,
@@ -769,13 +774,15 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     // A Board window is drawn on its own display only.
     // In hand it is drawn wherever the hand is.
     if (m_effect->m_paintingOutput && m_effect->m_paintingOutput->name() != found->output && !carries(window)) return true;
-    const double shown = found->behind ? peekShown(*found) : 1.0;
+    const bool carried = carries(window);
+    // Out of sight in its Stack; a card that has left it stands for itself.
+    if (!carried && found->bar && found->bar->rung < 0 && (found->barLeaves ? found->behind : found->spread)) return true;
+    const double shown = !found->behind || (found->barLeaves && barShown(*found) > 0.0) ? 1.0 : peekShown(*found);
     if (shown <= 0.0) return true;
     if (shown < 1.0) data.multiplyOpacity(shown);
     if (found->asleep) data.multiplyOpacity(asleepShown(*found));
     // The window in hand follows it, a little faint, so the map shows
     // through, even once the view has paged its place away.
-    const bool carried = carries(window);
     if (!carried && asItIs(*found)) return std::nullopt;
     // Let go of a line, it travels as a layout's pane (animateBentoLayout).
     if (!carried && standsLive(window) && m_effect->bentoMotionRect(window)) return std::nullopt;
@@ -788,6 +795,7 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     }
     const QRectF frame(window->frameGeometry());
     if (frame.width() <= 0.0 || frame.height() <= 0.0) return true;
+    if (const auto card = barred(*found, box)) return paintBarred(renderTarget, viewport, window, mask, deviceRegion, data, *found, *card);
     const bool roomed = !carried && inRoom(window, box);
     if (!carried && !roomed && found->tier == Board::Tier::Live && ((travelling(*found) && standsAt(frame, box)) || inPlace(*found, frame))) return std::nullopt;
     // The window's whole frame is fitted into its box. A picture keeps its
@@ -962,6 +970,9 @@ QString BoardStage::boardState() const
             {QStringLiteral("spread"), drawn.spread}, {QStringLiteral("asleep"), drawn.asleep != nullptr},
             {QStringLiteral("behind"), drawn.behind},
             {QStringLiteral("peeks"), drawn.peeks},
+            {QStringLiteral("bar"), drawn.bar && !drawn.barLeaves && drawn.spread ? QJsonValue(QJsonObject{{QStringLiteral("rung"), drawn.bar->rung},
+                {QStringLiteral("height"), drawn.bar->height}, {QStringLiteral("place"), drawn.bar->place}, {QStringLiteral("of"), drawn.bar->of},
+                {QStringLiteral("more"), drawn.bar->more}, {QStringLiteral("held"), drawn.bar->held}}) : QJsonValue()},
             {QStringLiteral("stack"), int(m_effect->m_desktopStage ? m_effect->m_desktopStage->boardBehind(drawn.window).size() + 1 : 1)},
             {QStringLiteral("drawn"), QJsonArray{now.x(), now.y(), now.width(), now.height()}},
             {QStringLiteral("seen"), QJsonArray{seen.x(), seen.y(), seen.width(), seen.height()}},

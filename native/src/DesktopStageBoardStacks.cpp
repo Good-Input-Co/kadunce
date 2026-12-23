@@ -132,23 +132,29 @@ KWin::EffectWindow *DesktopStageController::boardTakeOut(BoardOnDisplay &board, 
     return next;
 }
 
-bool DesktopStageController::boardJoin(BoardOnDisplay &board, Board::WindowId id, Board::WindowId onto)
+bool DesktopStageController::boardJoin(BoardOnDisplay &board, Board::WindowId id, Board::WindowId onto, int at)
 {
     const QPointer<KWin::EffectWindow> window = board.windows.value(id);
     const QPointer<KWin::EffectWindow> front = board.windows.value(onto);
     if (id == onto || !window || !front || !board.layout.contains(onto)) return false;
     // Its own cards come with it, then the one it covers and that one's.
+    // Further in, that one keeps the place, and they go in among those behind it.
     const auto was = board.behind;
-    QList<QPointer<KWin::EffectWindow>> members = board.behind.take(id);
-    members.append(front);
-    members.append(board.behind.take(onto));
-    board.behind.insert(id, members);
+    QList<QPointer<KWin::EffectWindow>> members = board.behind.take(id), there = board.behind.take(onto);
+    members.prepend(window);
+    there.prepend(front);
+    at = std::clamp(at, 0, int(there.size()));
+    members = there.mid(0, at) + members + there.mid(at);
+    members.removeFirst();
+    const Board::WindowId leads = at > 0 ? onto : id;
+    board.behind.insert(leads, members);
     Board::Layout joined = board.layout;
     joined.remove(id);
     const bool fitted = joined.hasRoom(onto);
-    joined.put({id, boardNeed(board, window), boardAppOf(window), window->caption(), boardSelfOf(window)}, onto);
-    joined.makeRoomFor(id);
-    if (fitted && !joined.hasRoom(id)) {
+    if (at > 0) joined.update(onto, front->caption(), boardNeed(board, front));
+    else joined.put({id, boardNeed(board, window), boardAppOf(window), window->caption(), boardSelfOf(window)}, onto);
+    joined.makeRoomFor(leads);
+    if (fitted && !joined.hasRoom(leads)) {
         board.behind = was;
         return false;
     }
@@ -157,9 +163,9 @@ bool DesktopStageController::boardJoin(BoardOnDisplay &board, Board::WindowId id
 }
 
 bool DesktopStageController::boardJoinFrom(BoardOnDisplay &board, const std::optional<Board::Books> &before,
-                                           const Board::Arrival &coming, Board::WindowId onto)
+                                           const Board::Arrival &coming, Board::WindowId onto, int at)
 {
-    const auto join = [&](Board::Layout &) { return boardJoin(board, coming.window, onto); };
+    const auto join = [&](Board::Layout &) { return boardJoin(board, coming.window, onto, at); };
     return before ? board.layout.landFrom(*before, coming, join) : join(board.layout);
 }
 
@@ -193,15 +199,20 @@ bool DesktopStageController::boardShowFront(const QString &key, KWin::EffectWind
     return done;
 }
 
-bool DesktopStageController::boardStack(KWin::EffectWindow *window, KWin::EffectWindow *onto)
+bool DesktopStageController::boardStack(KWin::EffectWindow *window, KWin::EffectWindow *onto, int at)
 {
     const QString key = boardHolding(window);
     auto board = m_boards.find(key);
     if (board == m_boards.end() || boardHolding(onto) != key || boardFrontOf(window)) return false;
     if (KWin::EffectWindow *front = boardFrontOf(onto)) onto = front;
-    if (!boardJoin(*board, boardId(window), boardId(onto))) {
+    if (!boardJoin(*board, boardId(window), boardId(onto), at)) {
         qInfo() << "Kadunce" << Revision << "Board on" << key << "has no room for" << logNameOf(window) << "in front of" << logNameOf(onto);
         return false;
+    }
+    if (KWin::EffectWindow *front = boardFrontOf(window)) {
+        qInfo() << "Kadunce" << Revision << "Board on" << key << "puts" << logNameOf(window) << "in the Stack of" << logNameOf(front)
+                << "at" << boardBehind(front).indexOf(window) + 2 << "of" << boardBehind(front).size() + 1;
+        return boardShowFront(key, front, true);
     }
     qInfo() << "Kadunce" << Revision << "Board on" << key << "stacks" << logNameOf(window) << "in front of" << logNameOf(onto)
             << "with" << boardBehind(window).size() << "behind it";

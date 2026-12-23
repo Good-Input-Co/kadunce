@@ -26,12 +26,15 @@ QList<NotesCard> BoardStage::notesCards() const
     const auto order = KWin::effects->stackingOrder();
     for (auto each = order.crbegin(); each != order.crend(); ++each) {
         const auto drawn = m_drawn.constFind(*each);
-        if (drawn == m_drawn.cend() || !drawn->spread || drawn->behind || (*each)->isDeleted()
+        if (drawn == m_drawn.cend() || !drawn->spread || !facesUp(*drawn) || (*each)->isDeleted()
             || !m_effect->m_desktopStage->boardSpread(drawn->output)) continue;
         // One in the hand takes its notes along, over all the others.
         const bool held = carries(*each);
         const QRectF box = held ? carriedBox() : drawnNow(*drawn);
-        cards.insert(held ? 0 : cards.size(), {(*each)->internalId(), box, QRectF((*each)->frameGeometry()).size(), box});
+        // Under a Stack's title bar only the card itself takes notes.
+        const auto bar = barred(*drawn, box);
+        const QRectF card = bar ? box.adjusted(0.0, bar->bar.height(), 0.0, 0.0) : box;
+        cards.insert(held ? 0 : cards.size(), {(*each)->internalId(), card, QRectF((*each)->frameGeometry()).size(), bar ? bar->picture : box});
     }
     return cards;
 }

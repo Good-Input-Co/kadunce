@@ -36,6 +36,7 @@ void DesktopStageController::boardPlaceAll(const QString &key, bool travel)
     if (held == m_boards.end() || !stage) return;
     boardShelve(*held, key);
     boardKeepHand(*held);
+    if (!held->hand) held->rungs.reset();
     const Board::WindowId inHand = held->hand ? held->hand->id : Board::NoWindow;
     const BoardOnDisplay lifted = held->hand ? boardAsShown(*held) : BoardOnDisplay{};
     const BoardOnDisplay *board = held->hand ? &lifted : &*held;
@@ -65,58 +66,26 @@ void DesktopStageController::boardPlaceAll(const QString &key, bool travel)
         const QList<KWin::EffectWindow *> order = KWin::effects->stackingOrder();
         for (auto stack = board->behind.cbegin(); stack != board->behind.cend(); ++stack) {
             // KWin draws them as they are stacked.
-            KWin::EffectWindow *front = board->windows.value(stack.key());
-            qsizetype above = order.indexOf(front);
-            const bool right = std::all_of(stack->cbegin(), stack->cend(), [&](const auto &member) {
-                const qsizetype at = order.indexOf(member.data());
+            QList<QPointer<KWin::EffectWindow>> cards = boardBars(*board, stack.key()).cards;
+            cards.removeAll(nullptr);
+            qsizetype above = order.size();
+            const bool right = std::all_of(cards.cbegin(), cards.cend(), [&](const auto &card) {
+                const qsizetype at = order.indexOf(card.data());
                 return at < std::exchange(above, at);
             });
-            if (front && !right) boardRaise(front);
+            if (!right) boardRaiseAll(cards);
         }
     }
     stage->keepAsleep(key, asleep, board->pulled);
     stage->place(drawn + asleep, travel);
 }
 
-void DesktopStageController::boardFan(const BoardOnDisplay &board, QList<BoardDrawn> &drawn)
-{
-    const auto entryOf = [&](KWin::EffectWindow *window) {
-        return std::find_if(drawn.begin(), drawn.end(), [window](const BoardDrawn &next) { return next.window == window; });
-    };
-    for (auto stack = board.behind.cbegin(); stack != board.behind.cend(); ++stack) {
-        const QPointer<KWin::EffectWindow> front = board.windows.value(stack.key());
-        auto first = entryOf(front);
-        if (!front || first == drawn.end()) continue;
-        const QRectF place = first->screen;
-        const bool spread = board.spread.has_value();
-        const int count = int(stack->size()) + 1;
-        if (spread) first->screen = Board::stackCardRect(place, 0, count, board.pulled);
-        int depth = 0;
-        for (const auto &member : stack.value()) {
-            ++depth;
-            if (!member || member->isDeleted()) continue;
-            auto entry = entryOf(member);
-            if (entry == drawn.end()) {
-                drawn.append(BoardDrawn{});
-                entry = std::prev(drawn.end());
-                entry->window = member;
-            }
-            entry->front = front;
-            entry->behind = true;
-            entry->spread = spread;
-            entry->peeks = spread && depth < Board::StackCardsShown;
-            entry->screen = spread ? Board::stackCardRect(place, depth, count, board.pulled) : place;
-        }
-    }
-}
-
 void DesktopStageController::boardRaise(KWin::EffectWindow *front) const
 {
     if (!front || !front->window()) return;
-    const QList<KWin::EffectWindow *> behind = boardBehind(front);
-    for (auto member = behind.crbegin(); member != behind.crend(); ++member)
-        if ((*member)->window()) KWin::workspace()->raiseWindow((*member)->window());
-    KWin::workspace()->raiseWindow(front->window());
+    QList<QPointer<KWin::EffectWindow>> cards{front};
+    for (KWin::EffectWindow *member : boardBehind(front)) cards.append(member);
+    boardRaiseAll(cards);
 }
 
 bool DesktopStageController::boardOpenSpread(const QString &key, double pulled)
@@ -161,8 +130,13 @@ bool DesktopStageController::boardCloseSpread(const QString &key, KWin::EffectWi
     // One minimized is woken once Spread has closed, and takes its place back.
     const QPointer<KWin::EffectWindow> wakes = chosen && board->asleep.values().contains(chosen) ? chosen : nullptr;
     if (wakes) chosen = nullptr;
+    // A card still in the hand is back in the Stack it was taken from.
+    if (board->hand && board->hand->taken) boardReturnCard(key);
+    board->taken.reset();
     board->spread.reset();
     board->hand.reset();
+    board->held.reset();
+    board->rungs.reset();
     board->shelf.reset();
     board->asleep.clear();
     board->pulled = 1.0;
@@ -232,17 +206,10 @@ KWin::EffectWindow *DesktopStageController::boardSpreadWindowAt(const QString &k
 {
     const auto board = m_boards.constFind(key);
     if (board == m_boards.cend() || !board->spread) return nullptr;
-    const Board::WindowId id = board->spread->at(board->row(), at);
-    const auto behind = board->behind.constFind(id);
-    if (behindToo && behind != board->behind.cend()) {
-        // On the edge of a card behind a Stack's front, that card.
-        const QRectF place = board->onScreen(boardStanding(board->row().rectOf(board->row().placeOf(id)), board->windows.value(id)));
-        const int count = int(behind->size()) + 1;
-        for (int depth = 0; depth < std::min(count, Board::StackCardsShown); ++depth)
-            if (Board::stackCardRect(place, depth, count).contains(at))
-                return depth == 0 ? board->windows.value(id).data() : behind->at(depth - 1).data();
-    }
-    return board->windowOf(id);
+    // On the title bar of a card behind a Stack's front, that card.
+    if (behindToo)
+        if (const auto bar = boardBarAt(key, at)) return bar->card;
+    return board->windowOf(board->spread->at(board->row(), at));
 }
 
 KWin::EffectWindow *DesktopStageController::boardSpreadSelected(const QString &key) const

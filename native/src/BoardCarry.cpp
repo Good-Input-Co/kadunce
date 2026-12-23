@@ -189,9 +189,9 @@ void BoardStage::carryAim()
     if (over != Board::NoWindow && m_carry->rested.elapsed() >= stackRestMs()
         && m_effect->m_desktopStage->boardStacksOn(m_carry->output, as, over)) aim.kind = Kind::Stack;
     if (aim.kind != m_carry->aim.kind || aim.target != m_carry->aim.target || aim.side != m_carry->aim.side
-        || aim.stand != m_carry->aim.stand)
+        || aim.stand != m_carry->aim.stand || aim.rung != m_carry->aim.rung)
         qInfo() << "Kadunce" << Revision << "Board carry of" << (m_carry->asked ? m_carry->name : applicationIdentity(m_carry->window))
-                << "names" << kindName(aim.kind) << int(aim.side) << "at" << m_carry->now;
+                << "names" << kindName(aim.kind) << (aim.rung ? *aim.rung + 1 : int(aim.side)) << "at" << m_carry->now;
     m_carry->light.named(m_carry->aim, aim, m_carry->now);
     m_carry->aim = aim;
     if (m_carry->light.stirs() && !m_frames.isActive()) m_frames.start();
@@ -199,6 +199,7 @@ void BoardStage::carryAim()
     aimRooms(m_carry->output, parts ? aim : DesktopStageController::BoardAim{}, m_carry->now);
     if (guest) (void)guestParts(m_carry->output, aim, m_carry->now);
     if (m_carry->up) carryParts();
+    rungsRest();
     markCard(m_carry->output, as, aim, m_carry->need);
     repaint(Repaint::Tick);
 }
@@ -224,10 +225,7 @@ void BoardStage::carryUp()
     if (!m_carry->up) {
         if (QLineF(m_carry->contact, m_carry->now).length() < CarryMoveDistance
             || !stage->boardTakeUp(m_carry->output, m_carry->window, m_carry->contact)) return;
-        m_carry->up = true;
-        m_carry->edge.stop();
-        m_carry->lean = carryLeanStart(m_carry->contact.x(), area.left(), area.width());
-        m_carry->leant.start();
+        carryRises(area);
     }
     if (!area.contains(m_carry->now)) return;
     m_carry->lean = carryLeanFollow(m_carry->lean, m_carry->now.x(), area.left(), area.width());
@@ -238,6 +236,14 @@ void BoardStage::carryUp()
     // Started again it would wait again, and a hand that keeps moving would
     // never have the row slide under it.
     if (!m_frames.isActive()) m_frames.start();
+}
+
+void BoardStage::carryRises(const QRectF &area)
+{
+    m_carry->up = true;
+    m_carry->edge.stop();
+    m_carry->lean = carryLeanStart(m_carry->contact.x(), area.left(), area.width());
+    m_carry->leant.start();
 }
 
 void BoardStage::carryParts()
@@ -440,7 +446,8 @@ QRectF BoardStage::carriedBox() const
     // does with a row it pulls further out.
     QRectF box = m_carry->lifted.translated(m_carry->now - m_carry->contact);
     if (m_carry->up) box = QRectF(m_carry->now + (box.topLeft() - m_carry->now) * m_carry->drawn, box.size() * m_carry->drawn);
-    if (m_carry->aim.kind != DesktopStageController::BoardAim::Kind::Stack) return box;
+    // Among a Stack's title bars the place that opens says so.
+    if (m_carry->aim.kind != DesktopStageController::BoardAim::Kind::Stack || m_carry->aim.rung) return box;
     constexpr double Shrunk = 0.8;
     constexpr double LeansWithinMs = 150.0;
     const double t = std::clamp(double(m_carry->rested.elapsed() - stackRestMs()) / LeansWithinMs, 0.0, 1.0);
@@ -458,6 +465,11 @@ bool BoardStage::carryStirs() const
 void BoardStage::carryPage()
 {
     if (!m_carry || !m_carry->edgeDirection || !m_effect->m_desktopStage) return;
+    if (m_carry->up) {
+        // Rested on the last title bar in sight, those behind it come up.
+        if (m_effect->m_desktopStage->boardRungsOn(m_carry->output, m_carry->edgeDirection)) carryAim();
+        return;
+    }
     qInfo() << "Kadunce" << Revision << "Board carry rests at the" << (m_carry->edgeDirection > 0 ? "right" : "left")
             << "edge, so the view pages";
     (void)m_effect->m_desktopStage->boardPage(m_carry->now, m_carry->edgeDirection, false);
@@ -607,14 +619,24 @@ void BoardStage::carryEnd(bool commit)
     carry->edge.stop();
     carry->rest.stop();
     m_makesWay->stop();
+    using Kind = DesktopStageController::BoardAim::Kind;
+    const KWin::LogicalOutput *over = KWin::effects->screenAt(carry->now.toPoint());
+    const bool away = commit && over && over->name() != carry->output && carry->window && m_effect->m_desktopStage;
+    const bool goes = away && m_effect->m_desktopStage->boardCanHold(over->name(), carry->window);
+    // One taken out of its Stack goes back there, unless it lands elsewhere.
+    const bool back = carry->taken && m_effect->m_desktopStage
+        && (away ? !goes : !commit || carry->aim.kind == Kind::None || carry->aim.kind == Kind::Home);
+    if (back) m_effect->m_desktopStage->boardReturnCard(carry->output);
+    const auto settled = qScopeGuard([this, taken = carry->taken, name = carry->output] {
+        if (taken && m_effect->m_desktopStage) m_effect->m_desktopStage->boardKeepCard(name);
+    });
     const bool wasUp = carry->up && m_effect->m_desktopStage && m_effect->m_desktopStage->boardInHand(carry->output);
     if (wasUp) {
         // Let go before the row had parted, or while it slid, it lands there
         // all the same.
-        using Kind = DesktopStageController::BoardAim::Kind;
-        const bool lands = commit && carry->aim.kind != Kind::None && carry->aim.kind != Kind::Home;
+        const bool lands = !back && commit && carry->aim.kind != Kind::None && carry->aim.kind != Kind::Home;
         if (lands) (void)m_effect->m_desktopStage->boardPartFor(carry->output, carry->aim);
-        m_effect->m_desktopStage->boardLetGo(carry->output, lands, carry->now);
+        m_effect->m_desktopStage->boardLetGo(carry->output, lands || goes, carry->now);
     }
     // Where it goes from here is the person's word, for a pulled-out tab too.
     m_landed = carry->window;
@@ -637,6 +659,7 @@ void BoardStage::carryEnd(bool commit)
             return;
         }
         if (leaves) {
+            m_effect->m_desktopStage->boardKeepCard(carry->output);
             qInfo() << "Kadunce" << Revision << "Board carry takes" << applicationIdentity(carry->window) << "to" << there->name();
             // The person goes with it, so Spread closes where it was opened
             // from: always, whichever window was in use. Queued ahead of the
@@ -658,6 +681,7 @@ void BoardStage::carryEnd(bool commit)
         const bool sized = carry->knob && aim.kind == DesktopStageController::BoardAim::Kind::Home;
         if (commit && !sized && aim.kind != DesktopStageController::BoardAim::Kind::None) {
             if (!m_effect->m_desktopStage->boardDrop(carry->output, carry->window, aim)) {
+                if (carry->taken) m_effect->m_desktopStage->boardReturnCard(carry->output);
                 m_effect->m_desktopStage->boardPutBack(carry->output, carry->window, carry->offset, !commit);
                 qInfo() << "Kadunce" << Revision << "Board carry of" << applicationIdentity(carry->window)
                         << "changed nothing";
@@ -717,6 +741,11 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
     // its neighbour makes for it.
     const auto &aim = own ? m_carry->aim : m_visitor->aim;
     using Kind = DesktopStageController::BoardAim::Kind;
+    if (aim.rung) {
+        // The place open among a Stack's title bars, once they have parted.
+        if (m_effect->m_desktopStage->boardParted(screen->name())) fill(m_effect->m_desktopStage->boardOpenRung(screen->name()), 0.17f, 0.9f);
+        return;
+    }
     for (const QRectF &card : parts ? QList<QRectF>() : m_effect->m_desktopStage->boardCards(screen->name(), own ? carriedAs() : m_visitor->window.data()))
         if (aim.lands.isEmpty() && (aim.kind != Kind::Beside || card != aim.card)) fill(card, 0.03f, 0.35f);
     if (aim.kind == Kind::Swap || aim.kind == Kind::Stack) {

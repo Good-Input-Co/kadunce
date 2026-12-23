@@ -51,6 +51,8 @@ struct StackScrub {
     int place = 0;
     double startY = 0.0;
     int stepped = 0;
+    // A card taken up from deeper in the Stack comes forward as it is drawn down.
+    bool bothWays = false;
 
     void begin(int stackSize, int depth, double y)
     {
@@ -64,7 +66,8 @@ struct StackScrub {
     // the wheel's steps. Travel back down returns it toward where it began.
     int follow(double y)
     {
-        const int travelled = int(std::max(0.0, startY - y) / StackScrubStep);
+        const double up = startY - y;
+        const int travelled = int((bothWays ? up : std::max(0.0, up)) / StackScrubStep);
         place = std::clamp(from + travelled + stepped, 0, size - 1);
         return place;
     }

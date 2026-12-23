@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "BoardSpread.h"
+#include "StackBars.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -135,24 +136,38 @@ int main()
             require(spread.at(board, spread.toScreen(board, slot.rect).center()) == slot.window, "the window drawn there");
         require(spread.at(board, Monitor.topLeft() + QPointF(5, 5)) == NoWindow, "nothing beside the Board");
     }
-    // A Stack's cards stand inside its one place, each behind showing an edge
-    // at the right of the one before, a little shorter and of the same shape.
+    // A Stack's cards stand inside its one place, each behind showing its title
+    // bar over the one before, a little narrower, down to the place's end.
     {
         for (const QRectF &place : {QRectF(100, 50, 600, 900), QRectF(100, 50, 600, 440), QRectF(100, 50, 120, 90)})
-            for (int count = 1; count <= 6; ++count) {
-                const int shown = std::min(count, StackCardsShown);
-                QRectF before;
-                for (int depth = 0; depth < shown; ++depth) {
-                    const QRectF card = stackCardRect(place, depth, count);
-                    require(place.adjusted(-0.01, -0.01, 0.01, 0.01).contains(card), "a card stays in the Stack's place");
-                    require(near(card.width() / card.height(), place.width() / place.height()), "and keeps its shape");
-                    if (depth > 0) require(card.right() > before.right() + 1.0 && card.height() < before.height(), "and shows an edge");
-                    before = card;
+            for (int size = 1; size <= 7; ++size)
+                for (int start = 0; start <= std::max(0, size - StackBars::Shown); ++start) {
+                    const StackBars bars{place, size, start};
+                    QRectF before;
+                    for (int index = start; index <= bars.last(); ++index) {
+                        const QRectF card = bars.card(index);
+                        require(place.adjusted(-0.01, -0.01, 0.01, 0.01).contains(card), "a card stays in the Stack's place");
+                        require(near(card.bottom(), place.bottom()), "and reaches its end");
+                        if (index > start) {
+                            require(near(before.top() - card.top(), bars.height()) && card.width() < before.width(), "and shows its title bar");
+                            require(card.left() > before.left() && card.right() < before.right(), "narrower at both sides");
+                        }
+                        if (size > 1) require(bars.at(bars.bar(index).center()) == index, "which is found under the hand");
+                        before = card;
+                    }
+                    require(bars.shown() == std::min(size, 4) && near(before.top(), place.top()), "four at a time, the last at the place's top");
+                    require(!bars.at(QPointF(place.center().x(), place.bottom() - 1.0)), "the front card itself is no title bar");
                 }
-                require(near(before.right(), place.right()), "the last reaches the place's end");
-            }
-        require(stackCardRect(Monitor, 0, 1) == Monitor, "a lone card is not moved");
-        require(near(stackCardRect(Monitor, 0, 3, 0.0).width(), Monitor.width()), "nor any before Spread opens");
+        require(near(StackBars{QRectF(0, 0, 600, 900), 3}.height(), 30.0) && near(StackBars{QRectF(0, 0, 600, 200), 3}.height(), 20.0), "lower on a small card");
+        require(StackBars{Monitor, 1}.card(0) == Monitor, "a lone card is not moved");
+        require(StackBars{Monitor, 3, 0, 0.0}.card(0) == Monitor && StackBars{Monitor, 3, 0, 0.0}.card(2) == Monitor, "nor any before Spread opens");
+        // Let go over them, a card goes in where the hand is: in front of the
+        // first at the lowest, behind the last shown at the top or just over it.
+        const QRectF place(100, 50, 600, 900);
+        const StackBars bars{place, 6, 1};
+        require(bars.takes(QPointF(300, 50 + 4 * 30 - 1)) == 1 && bars.takes(QPointF(300, 51)) == 4 && bars.takes(QPointF(300, 40)) == 4, "at its place");
+        require(!bars.takes(QPointF(300, 50 + 4 * 30 + 1)) && !bars.takes(QPointF(300, 20)) && !bars.takes(QPointF(90, 60)), "and nowhere else");
+        require(StackBars::startFor(5, 6) == 2 && StackBars::startFor(5, 3) == 0 && StackBars::startFor(-1, 9) == 0, "the last shown is the last there is");
     }
     // A wheel's notch turns it by one book, which stands in the middle, and
     // back the same way; at an end it rests as far as the Board goes.

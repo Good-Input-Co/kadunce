@@ -150,7 +150,7 @@ shown on top of live panes (§5, Arrivals).
 Spread shows every card, every Stack, and the display's layout. On a Single
 display a two-pane layout is one entry, drawn as shown and paged as one step. Tapping a pane opens the layout with it in use; a pane flicked up
 closes alone; dropping a held pane in a gap parts the pair into two cards.
-A half's Stack steps back inside it.
+A Stack's title bars stand inside its place.
 Other layouts, and `[Spread] PairsAsOne=false` in
 `kaduncerc` show each pane as a card of its own. While
 Spread is open a new window becomes its selected entry.

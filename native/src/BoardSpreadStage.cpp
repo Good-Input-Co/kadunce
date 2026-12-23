@@ -277,11 +277,17 @@ void BoardStage::wireSpreadInput()
         });
     };
     wireNotes();
+    wireBars();
     // On the next turn, never inside the input filter's own callback.
     spread.tap = [this, displayAt](QPointF at) {
         QTimer::singleShot(0, this, [this, at, name = displayAt(at)] {
             auto *stage = m_effect->m_desktopStage;
-            if (stage && stage->boardSpread(name)) (void)stage->boardCloseSpread(name, stage->boardSpreadWindowAt(name, at, true));
+            if (!stage || !stage->boardSpread(name)) return;
+            // The title bar of a card behind a Stack's front brings it
+            // forward, and Spread stays; any other opens.
+            KWin::EffectWindow *window = stage->boardSpreadWindowAt(name, at, true);
+            if (stage->boardFrontOf(window)) (void)stage->boardCallForward(window);
+            else (void)stage->boardCloseSpread(name, window);
         });
     };
 }
@@ -343,28 +349,13 @@ void BoardStage::drawSpread(const KWin::RenderTarget &renderTarget, const KWin::
     };
     if (spread.showsNames()) {
         for (const Drawn &drawn : std::as_const(m_drawn)) {
-            if (!drawn.window || !drawn.spread || drawn.behind || drawn.output != screen->name() || carries(drawn.window)) continue;
+            if (!drawn.window || !drawn.spread || !facesUp(drawn) || drawn.output != screen->name() || carries(drawn.window)) continue;
             const QRectF box = drawnNow(drawn);
             if (!box.intersects(QRectF(screen->geometry()))) continue;
             m_effect->fillDestinationParts(renderTarget, viewport, partsOf(box), box, 0.62f, 0.f, QVector3D(0.055f, 0.055f, 0.07f),
                                            cornerOf(drawn.window, box));
             drawName(renderTarget, viewport, drawn.window, box);
         }
-    }
-    // The cards behind a Stack's front, each told from the one before it.
-    for (const Drawn &drawn : std::as_const(m_drawn)) {
-        const auto front = drawn.peeks ? m_drawn.constFind(drawn.front.data()) : m_drawn.cend();
-        if (front == m_drawn.cend() || drawn.output != screen->name() || peekShown(drawn) < 1.0) continue;
-        const QRectF box = peekBox(drawn);
-        double from = (carries(drawn.front) ? carriedBox() : drawnNow(*front)).right();
-        for (const Drawn &other : std::as_const(m_drawn))
-            if (other.peeks && other.front == drawn.front)
-                if (const double right = peekBox(other).right(); right < box.right() - 0.5) from = std::max(from, right);
-        const QRectF edge(from, box.top(), box.right() - from, box.height());
-        if (edge.width() < 0.5) continue;
-        const float corner = drawn.window ? cornerOf(drawn.window, box) : 0.f;
-        m_effect->fillDestinationParts(renderTarget, viewport, partsOf(edge), box, 0.28f, 0.f, QVector3D(0.055f, 0.055f, 0.07f), corner);
-        m_effect->fillDestinationParts(renderTarget, viewport, partsOf(edge), box, 0.f, 0.5f, QVector3D(0.97f, 0.97f, 1.f), corner);
     }
     drawNotes(renderTarget, viewport, deviceRegion, screen);
     // The card the keys stand on, once they have been used.

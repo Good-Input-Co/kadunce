@@ -57,7 +57,10 @@ struct NamedLight {
         using Kind = DesktopStageController::BoardAim::Kind;
         // Rested on till it would join the Stack, it is the same card's middle.
         const auto middle = [](Kind kind) { return kind == Kind::Swap || kind == Kind::Stack; };
+        // Once a Stack's title bars have parted, their gap goes with the hand.
+        const bool among = since.isValid() && was.rung && now.rung;
         const bool same = was.target == now.target && was.side == now.side && was.stand == now.stand
+            && (was.rung == now.rung || (among && since.elapsed() >= placeRestMs()))
             && (was.kind == now.kind || (middle(was.kind) && middle(now.kind)));
         if (same && since.isValid() && (asked || since.elapsed() >= placeRestMs() || !pace.hurries(hand))) return;
         since.start();
@@ -88,7 +91,8 @@ struct MakesWay {
     bool rests(const QString &on, const DesktopStageController::BoardAim &next, QPointF hand, bool parts)
     {
         const bool same = (made || rest.isActive()) && row == parts && output == on && aim.kind == next.kind
-            && aim.target == next.target && aim.side == next.side && aim.stand == next.stand;
+            && aim.target == next.target && aim.side == next.side && aim.stand == next.stand
+            && (aim.rung == next.rung || (made && aim.rung && next.rung));
         made = made && same;
         const bool waits = !made && (!same || pace.hurries(hand));
         output = on;
@@ -163,6 +167,9 @@ struct BoardCarry {
     // Since when it is there without a break.
     QElapsedTimer leans;
     bool sliding = false;
+    // Taken out of a Stack by its title bar, which it goes back to unless it
+    // is let go over a place.
+    bool taken = false;
     // How much smaller the row is drawn than as it was lifted.
     double drawn = 1.0;
     // An application another program carries, as the dock does (BoardPlacement.cpp):

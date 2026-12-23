@@ -35,7 +35,7 @@ constexpr float MarkHeld = 0.4F;
 std::optional<PanePlace> markOf(const DesktopStageController::BoardAim &aim)
 {
     // Off the top edge on the desktop it is the display that is named.
-    if (aim.kind == Kind::Alone && !aim.after) return std::nullopt;
+    if ((aim.kind == Kind::Alone && !aim.after) || aim.rung) return std::nullopt;
     if (aim.kind == Kind::Swap || aim.kind == Kind::Stack) return PanePlace::Middle;
     if (aim.kind != Kind::Beside && aim.kind != Kind::Edge && aim.kind != Kind::Alone) return std::nullopt;
     switch (aim.side) {

@@ -98,7 +98,7 @@ void DesktopStageController::boardSeeOff(const QString &key)
 {
     if (!boardHosts(key)) return;
     auto board = m_boards.find(key);
-    const bool parted = !board->hand->open.isNull() || board->hand->along != 0.0;
+    const bool parted = !board->hand->open.isNull() || board->hand->along != 0.0 || board->rungs;
     if (board->spread) *board->spread = board->spread->shifted(-board->hand->along);
     board->hand.reset();
     if (parted) boardPlaceAll(key, true);
@@ -111,6 +111,7 @@ void DesktopStageController::boardKeepHand(BoardOnDisplay &board)
     const auto anew = [&board] {
         board.hand->of = board.row().windows();
         board.hand->row = board.row();
+        if (board.hand->taken) (void)board.hand->row.remove(board.hand->id);
         board.hand->open.reset();
         board.hand->parted = false;
     };
@@ -141,7 +142,12 @@ bool DesktopStageController::boardPartFor(const QString &key, const BoardAim &ai
     BoardInHand &hand = *board->hand;
     // On its way elsewhere, the row stands until it rests again.
     hand.parted = !aim.after.isNull();
-    if (!hand.parted || standsSo(hand.row, *aim.after)) return hand.parted;
+    if (!hand.parted) return false;
+    const bool rungs = boardOpenRungs(*board, aim);
+    if (standsSo(hand.row, *aim.after)) {
+        if (rungs) boardPlaceAll(key, true);
+        return true;
+    }
     double along = aim.shift;
     // The place opens under the hand, not only beside it.
     const bool opens = aim.kind != BoardAim::Kind::Home && !aim.lands.isEmpty();
@@ -213,6 +219,7 @@ void DesktopStageController::boardLetGo(const QString &key, bool lands, QPointF 
     auto board = m_boards.find(key);
     if (board == m_boards.end() || !board->hand) return;
     const BoardInHand hand = *std::exchange(board->hand, std::nullopt);
+    board->rungs.reset();
     if (!board->spread) return;
     if (!lands) {
         *board->spread = board->spread->shifted(hand.centre - board->spread->centre());
@@ -310,6 +317,7 @@ DesktopStageController::BoardAim DesktopStageController::boardAimInHand(const Bo
         aim.kind = before != Board::NoWindow && next != Board::NoWindow && closed.viewOf(before) == closed.viewOf(next) ? Kind::Beside : Kind::Alone;
         return aim.target != Board::NoWindow && lands(aim) ? aim : BoardAim{};
     }
+    if (const auto rung = boardAimRung(board, closed, coming, found->slot.window, at, false)) return *rung;
     const auto stands = books.find(found->slot.window);
     if (!stands) return aim;
     const Board::BookList &run = books.views()[stands->view].books;
@@ -337,6 +345,14 @@ DesktopStageController::BoardAim DesktopStageController::boardAimInHand(const Bo
     aim.place = panePlaceAt(BentoRect{card.x(), card.y(), card.width(), card.height()}, x, y,
                             previous.target == aim.target ? previous.place : std::nullopt);
     if (!aim.place) return {};
+    // One taken out of a Stack has no place to trade: it goes in front.
+    if (*aim.place == PanePlace::Middle && hand.taken) {
+        if (auto rung = boardAimRung(board, closed, coming, aim.target, at, true)) {
+            rung->place = aim.place;
+            return *rung;
+        }
+        aim.place = near == Board::Side::Left ? PanePlace::Left : PanePlace::Right;
+    }
     if (*aim.place == PanePlace::Middle) {
         aim.kind = Kind::Swap;
         // It takes no place between others: the row as it stands on the

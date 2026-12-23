@@ -48,6 +48,22 @@ enum class BoardStep { In, Out, Back, Alone };
 
 // How one window of a Board is drawn: where on its display, as what, and the
 // frame KWin was given for it.
+// One of a Stack's title bars in Spread, over the card it is of (StackBars.h).
+struct BoardBar {
+    // From the front of those shown, 0; out of sight, -1.
+    int rung = 0;
+    double height = 0.0;
+    // How much of the card shows over the nearest one in front; 0 for all.
+    double covered = 0.0;
+    // How much of its place's height the bars over the card have.
+    double lift = 0.0;
+    double wide = 0.0;
+    double out = 1.0;
+    int place = 1, of = 1;
+    // How many are out of sight behind it.
+    int more = 0;
+    bool held = false;
+};
 struct BoardDrawn {
     QPointer<KWin::EffectWindow> window;
     Board::Tier tier = Board::Tier::Live;
@@ -62,6 +78,7 @@ struct BoardDrawn {
     // In Spread its edge shows beside that front window.
     bool peeks = false;
     QPointer<KWin::EffectWindow> front;
+    std::optional<BoardBar> bar;
     // It fills the screen over the Board, at the frame KWin gave it.
     bool fills = false;
 };
@@ -371,6 +388,11 @@ private:
         bool behind = false;
         bool peeks = false;
         QPointer<KWin::EffectWindow> front;
+        // Its title bar in a Stack in Spread, since when it has one, and
+        // whether it goes as the card travels back.
+        std::optional<BoardBar> bar;
+        QElapsedTimer barSince;
+        bool barLeaves = false;
         // Its place changed size while it stood there live: its picture keeps
         // its own size, cropped by the place, until its client has drawn it.
         bool cropped = false;
@@ -403,6 +425,33 @@ private:
     // Of a card behind a Stack's front: where it is drawn, with a front in
     // hand; and how much of it shows, none while the front makes room.
     [[nodiscard]] QRectF peekBox(const Drawn &drawn) const;
+    // A Stack's title bars in Spread (BoardBars.cpp): how far one is drawn,
+    // and where its card's window is, cut below by the cards in front.
+    static void setBar(Drawn &drawn, const std::optional<BoardBar> &bar);
+    [[nodiscard]] double barShown(const Drawn &drawn) const;
+    struct Barred { QRectF box; QRectF bar; QRectF picture; QRectF seen; double scale = 1.0, cover = 0.0, words = 0.0; };
+    [[nodiscard]] std::optional<Barred> barred(const Drawn &drawn, const QRectF &box) const;
+    // Whether it is the card a place in Spread shows whole.
+    [[nodiscard]] static bool facesUp(const Drawn &drawn) { return drawn.bar && drawn.spread ? drawn.bar->rung == 0 : !drawn.behind; }
+    bool paintBarred(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *window,
+                     int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data, const Drawn &drawn, const Barred &card);
+    void drawBar(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::Region &deviceRegion,
+                 KWin::EffectWindow *window, const BoardBar &bar, const Barred &card, double opacity);
+    struct BarPicture {
+        QString of;
+        // The icon and the names, and what stands at the other end.
+        std::shared_ptr<KWin::GLTexture> words, end;
+        double endWide = 0.0;
+    };
+    QHash<const KWin::EffectWindow *, BarPicture> m_bars;
+    void wireBars();
+    // One pulled or turned since it was held.
+    bool m_barMoves = false;
+    [[nodiscard]] QString heldBarAt() const;
+    // The card of the title bar held or under the hand goes into the hand.
+    bool takeCard(QPointF from, QPointF at);
+    bool rungsTurn(double turned);
+    void rungsRest();
     [[nodiscard]] double peekShown(const Drawn &drawn) const;
     void drawIcon(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                   KWin::EffectWindow *window, const QRectF &box);
@@ -469,6 +518,7 @@ private:
     [[nodiscard]] bool carryStirs() const;
     // Over the rest of a Board pulled back (DesktopStageBoardHand.cpp).
     void carryUp();
+    void carryRises(const QRectF &area);
     bool carryLeans();
     void carryParts();
     [[nodiscard]] KWin::LogicalOutput *displayHere() const;

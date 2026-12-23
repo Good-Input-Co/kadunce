@@ -291,21 +291,4 @@ private:
     // Neither slid nor zoomed since it last came to rest.
     bool m_rests = true;
 };
-
-// A Stack in Spread is one card stepped back inside its place: its front card
-// gives a narrow edge at the right to each card behind it, every one a little
-// shorter than the one before. All keep the place's shape. Cards past the
-// fourth stay out of sight. `out` is how far they have come, from 0 to 1.
-constexpr int StackCardsShown = 4;
-[[nodiscard]] inline QRectF stackCardRect(const QRectF &place, int depth, int count, double out = 1.0)
-{
-    const int behind = std::min(count, StackCardsShown) - 1;
-    if (behind <= 0 || place.isEmpty()) return place;
-    const double step = std::min(24.0, place.width() * 0.05) * out;
-    const int at = std::clamp(depth, 0, behind);
-    const double front = place.width() - step * behind;
-    const double height = std::max(1.0, place.height() * front / place.width() - 10.0 * at * out);
-    const double width = place.width() * height / place.height();
-    return QRectF(place.left() + front + step * at - width, place.center().y() - height / 2.0, width, height);
-}
 }
