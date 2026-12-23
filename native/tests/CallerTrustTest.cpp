@@ -27,6 +27,8 @@ int main()
         "the keys installed for the person");
     require(programMayDrive(QStringLiteral("/usr/bin/split-rock-core"), home),
         "Shuffle Core brings the apps back");
+    require(programMayDrive(QStringLiteral("/usr/bin/shuffle-settings"), home),
+        "the start page's tour shows each move");
     require(programMayDrive(QStringLiteral("/usr/bin/plasmashell (deleted)"), home),
         "a shell updated on disk while it runs is still the shell");
 

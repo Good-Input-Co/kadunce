@@ -49,9 +49,8 @@ suite's surfaces live in may bring anything forward: `activateApplicationWindow`
 `previewDesktop`, `commitDesktopPreview`, the placement calls,
 `toggleBentoOnOutput`, `handoffBentoLeadToOutput` and every call of
 `REQUESTS.md` § Bringing apps back and § Saved layouts. Those are `plasmashell`,
-`kscreenlocker_greet`, `tettegouche`, `shuffle-keyboard`, `plasma-keyboard` and
-`split-rock-core`,
-installed under `/usr` or in the person's `~/.local/bin`, as the caller's
+`kscreenlocker_greet`, `tettegouche`, `shuffle-keyboard`, `plasma-keyboard`,
+`split-rock-core` and `shuffle-settings`, installed under `/usr` or in the person's `~/.local/bin`, as the caller's
 process names its program. Any other caller is answered
 `org.freedesktop.DBus.Error.AccessDenied` and nothing changes. While the
 screen is locked, `raiseKeyboard` is answered for any caller: the keys reach
