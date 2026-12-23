@@ -160,6 +160,13 @@ public:
         if (m_books) m_books->setSizesAlone(sizes);
     }
     bool widen(WindowId window, double share) { return m_books && byHand(m_books->widen(window, share)); }
+    // Stands a window alone in its view there, or takes it one step by key.
+    bool standAlone(WindowId window, const Stand &stand) { return m_books && byHand(m_books->standAlone(window, stand)); }
+    bool stepAlone(WindowId window, Side side)
+    {
+        const auto to = m_books ? m_books->stepped(window, axisOf(side) == Axis::Across, comesAfter(side)) : std::nullopt;
+        return to && standAlone(window, *to);
+    }
     [[nodiscard]] const Books *books() const { return m_books ? &*m_books : nullptr; }
     // The run of books a window is in, from the left (BoardBooks.h).
     [[nodiscard]] qsizetype viewOf(WindowId window) const
@@ -451,14 +458,15 @@ public:
     {
         QHash<NodeId, QRectF> out = tiled();
         if (!m_books || !m_dealt) return out;
-        // One that stands in the middle of its view.
+        // One with a view to itself, as it stands there.
         const QList<NodeId> all = columns();
         for (qsizetype i = 0; i < all.size(); ++i) {
             const auto [view, book] = bookAt(i);
             if (view < 0 || m_books->views()[view].books.size() > 1) continue;
             const auto [left, width] = m_books->standing(view, book);
-            const double height = m_books->isAlone(view) ? m_books->aloneSize(view).height() : 1.0;
-            layoutNode(all[i], QRectF(m_area.left() + (m_books->leftOf(view) + left) * m_area.width(), m_area.top() + (1.0 - height) / 2.0 * m_area.height(),
+            const Stand now = m_books->views()[view].books.first().asleep ? Stand{} : m_books->stand(view);
+            const double height = now.size.height();
+            layoutNode(all[i], QRectF(m_area.left() + (m_books->leftOf(view) + left) * m_area.width(), m_area.top() + now.y * (1.0 - height) * m_area.height(),
                                       width * m_area.width(), height * m_area.height()), out);
         }
         return out;
@@ -681,8 +689,10 @@ public:
         collectDividers(m_root, all, out);
         return out;
     }
-    // The edges of every window alone in its view, where those are pulled.
-    // Two meet at a corner, and a press there takes both.
+    // The edges of every book with a view to itself, where those are pulled:
+    // both sides, and of one window its top and bottom too, but for one that
+    // stands at the display's own edge. Two meet at a corner, and a press
+    // there takes both.
     [[nodiscard]] QList<Divider> edges() const
     {
         QList<Divider> out;
@@ -693,12 +703,16 @@ public:
         for (qsizetype i = 0; i < places.size(); ++i) {
             const Node *place = node(places[i]);
             const qsizetype view = bookAt(i).first;
-            if (view < 0 || !m_books->isAlone(view) || !place || !place->isPlace || place->window == NoWindow) continue;
+            if (view < 0 || !m_books->isLone(view) || !place || (place->isPlace && place->window == NoWindow)) continue;
+            const Stand now = m_books->stand(view);
             const QRectF r = all.value(place->id);
             // The window ends half a gap inside.
             const double in = m_gap / 2.0;
             const QRectF around = r.adjusted(-Outside, -Outside, Outside, Outside);
             const auto edge = [&](Side side, double at, QRectF line, QRectF hit) {
+                const bool across = axisOf(side) == Axis::Across;
+                if (!across && !m_books->isAlone(view)) return;
+                if ((across ? now.size.width() : now.size.height()) < 1.0 && (across ? now.x : now.y) == (comesAfter(side) ? 1.0 : 0.0)) return;
                 out.append(Divider{place->id, -1 - qsizetype(side), axisOf(side), at, 0.0, 0.0, line, hit});
             };
             edge(Side::Left, r.left(), QRectF(r.left(), r.top(), 0.0, r.height()), QRectF(around.topLeft(), QPointF(r.left() + in, around.bottom())));
@@ -812,11 +826,11 @@ public:
         QJsonArray runs;
         for (const BookView &run : m_books->views()) runs.append(int(run.books.size()));
         out.insert(QStringLiteral("runs"), runs);
-        // What a person gave those alone in their view, by run.
+        // What a person gave those with a view to themselves, by run.
         QJsonObject alone;
         for (qsizetype v = 0; v < m_books->views().size(); ++v)
-            if (const auto size = m_books->isAlone(v) ? m_books->sizedAlone(m_books->views()[v].books.first().rows.first().window) : std::nullopt)
-                alone.insert(QString::number(v), QJsonArray{size->width(), size->height()});
+            if (const auto has = m_books->given(v))
+                alone.insert(QString::number(v), QJsonArray{has->size.width(), has->size.height(), has->x, has->y});
         if (!alone.isEmpty()) out.insert(QStringLiteral("alone"), alone);
         return out;
     }
@@ -1366,9 +1380,10 @@ private:
         if (m_books->views().size() == m_savedRuns.size())
             for (auto it = m_savedAlone.constBegin(); it != m_savedAlone.constEnd(); ++it) {
                 const qsizetype view = it.key().toInt();
-                const QJsonArray size = it.value().toArray();
-                if (view >= 0 && view < m_savedRuns.size() && size.size() == 2 && m_books->isAlone(view))
-                    m_books->keepAlone(m_books->views()[view].books.first().rows.first().window, QSizeF(size[0].toDouble(1.0), size[1].toDouble(1.0)));
+                const QJsonArray has = it.value().toArray();
+                if (view >= 0 && view < m_savedRuns.size() && has.size() >= 2 && m_books->isLone(view))
+                    m_books->keepAlone(m_books->views()[view].books.first().rows.first().window,
+                                       Stand{QSizeF(has[0].toDouble(1.0), has[1].toDouble(1.0)), std::clamp(has[2].toDouble(0.5), 0.0, 1.0), std::clamp(has[3].toDouble(0.5), 0.0, 1.0)});
             }
         takeBooks();
     }
@@ -1382,29 +1397,37 @@ private:
         }
         return {-1, -1};
     }
-    // An edge goes with the hand and the one across from it as far the other
-    // way. Near a share people use it settles there.
+    // An edge goes with the hand. In the middle of the view the one across
+    // from it goes as far the other way; at an edge of the display that one
+    // stays. Near a share people use it settles there.
     double dragEdge(const Divider &divider, double position)
     {
-        const Node *place = node(divider.nest);
-        const auto at = m_books && place ? m_books->find(place->window) : std::nullopt;
-        if (!at || !m_books->isAlone(at->view)) return position;
+        const qsizetype column = m_books ? columns().indexOf(divider.nest) : -1;
+        const qsizetype view = column < 0 ? -1 : bookAt(column).first;
+        if (view < 0 || !m_books->isLone(view)) return position;
+        const WindowId window = m_books->views()[view].books.first().rows.first().window;
         const bool across = divider.axis == Axis::Across;
+        const bool after = comesAfter(divider.edge());
         const double extent = across ? m_area.width() : m_area.height();
-        const double middle = across ? m_area.left() + (m_books->leftOf(at->view) + 0.5) * extent : m_area.center().y();
-        const double way = comesAfter(divider.edge()) ? 1.0 : -1.0;
-        double share = std::clamp(2.0 * way * (position - middle) / extent, 0.0, 1.0);
+        const double from = across ? m_area.left() + m_books->leftOf(view) * extent : m_area.top();
+        Stand now = m_books->stand(view);
+        double &stands = across ? now.x : now.y;
+        // Full, it has no side; pulled at the edge it stood at, it leaves it.
+        if (stands == (after ? 1.0 : 0.0)) stands = 0.5;
+        const double held = from + stands * extent;
+        const double way = after ? 1.0 : -1.0;
+        const double reach = stands == 0.5 ? extent / 2.0 : extent;
+        double share = std::clamp(way * (position - held) / reach, 0.0, 1.0);
         constexpr double Pull = 12.0;
         for (const double stop : {1.0, 3.0 / 4.0, 2.0 / 3.0, 1.0 / 2.0, 1.0 / 3.0, 1.0 / 4.0})
-            if (std::abs(stop - share) * extent / 2.0 <= Pull) {
+            if (std::abs(stop - share) * reach <= Pull) {
                 share = stop;
                 break;
             }
-        QSizeF size = m_books->aloneSize(at->view);
-        (across ? size.rwidth() : size.rheight()) = share;
-        (void)byHand(m_books->sizeAlone(place->window, size));
-        const QSizeF now = m_books->aloneSize(at->view);
-        return middle + way * (across ? now.width() : now.height()) * extent / 2.0;
+        (across ? now.size.rwidth() : now.size.rheight()) = share;
+        (void)byHand(m_books->standAlone(window, now));
+        now = m_books->stand(view);
+        return held + way * (across ? now.size.width() : now.size.height()) * reach;
     }
     double dragBooks(const Node &nest, qsizetype after, double position)
     {

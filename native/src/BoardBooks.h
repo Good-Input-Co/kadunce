@@ -37,6 +37,15 @@ struct Book {
 };
 using BookList = QList<Book>;
 struct BookHome;
+// How a book with a view to itself stands there: its size in shares of the
+// view, and what of the room left over is on its left and above it. 0 stands
+// it at that edge, 1 at the other and a half in the middle.
+struct Stand {
+    QSizeF size = QSizeF(1.0, 1.0);
+    double x = 0.5;
+    double y = 0.5;
+    [[nodiscard]] bool operator==(const Stand &) const = default;
+};
 // One run.
 struct BookView {
     BookList books;
@@ -94,50 +103,85 @@ public:
     void setOpens(Opens opens) { m_opens = opens; }
     [[nodiscard]] Opens opens() const { return m_opens; }
     [[nodiscard]] QSizeF view() const { return m_view; }
-    // Whether a window alone in its view may be sized by hand. Else it fills
-    // the view, or on one that holds three books or more stands two wide.
+    // Whether a book with a view to itself may be sized and placed by hand.
+    // Else it fills the view, or on one that holds three books or more stands
+    // two wide.
     void setSizesAlone(bool sizes) { m_sizesAlone = sizes; }
-    [[nodiscard]] bool isAlone(qsizetype view) const
+    [[nodiscard]] bool sizesAlone() const { return m_sizesAlone; }
+    [[nodiscard]] bool isLone(qsizetype view) const
     {
         const BookList &books = m_views[view].books;
-        return books.size() == 1 && books.first().rows.size() == 1 && !books.first().asleep;
+        return books.size() == 1 && !books.first().asleep;
     }
-    // Its size, in shares of the view, whose middle it stands in.
-    [[nodiscard]] QSizeF aloneSize(qsizetype view) const
+    // And one window is all there is in it.
+    [[nodiscard]] bool isAlone(qsizetype view) const { return isLone(view) && m_views[view].books.first().rows.size() == 1; }
+    // What a person gave the book there, whichever of its windows has it.
+    [[nodiscard]] std::optional<Stand> given(qsizetype view) const
+    {
+        if (!isLone(view)) return std::nullopt;
+        for (const Row &row : m_views[view].books.first().rows)
+            if (const auto has = m_alone.constFind(row.window); has != m_alone.cend()) return *has;
+        return std::nullopt;
+    }
+    // How it stands: no smaller than its apps need, and one that holds
+    // several windows as high as the view.
+    [[nodiscard]] Stand stand(qsizetype view) const
     {
         const Book &book = m_views[view].books.first();
         const double least = std::min(1.0, needsWidth(book));
-        const QSizeF usual(m_most > 2 ? std::max(2.0 / m_most, least) : 1.0, 1.0);
-        const WindowId window = book.rows.first().window;
-        const auto given = m_sizesAlone && isAlone(view) ? m_alone.constFind(window) : m_alone.cend();
-        if (given == m_alone.cend()) return usual;
-        return QSizeF(std::clamp(given->width(), least, 1.0), std::clamp(given->height(), std::min(1.0, needsHeight(window)), 1.0));
-    }
-    [[nodiscard]] std::optional<QSizeF> sizedAlone(WindowId window) const
-    {
-        const auto given = m_alone.constFind(window);
-        return given == m_alone.cend() ? std::nullopt : std::optional(*given);
+        const auto has = m_sizesAlone ? given(view) : std::nullopt;
+        if (!has) return Stand{QSizeF(m_most > 2 ? std::max(2.0 / m_most, least) : 1.0, 1.0)};
+        const double high = isAlone(view) ? std::clamp(has->size.height(), std::min(1.0, needsHeight(book.rows.first().window)), 1.0) : 1.0;
+        return Stand{QSizeF(std::clamp(has->size.width(), least, 1.0), high), has->x, has->y};
     }
     // As it was saved, whether or not it may be sized here.
-    void keepAlone(WindowId window, QSizeF size) { m_alone.insert(window, size); }
-    bool sizeAlone(WindowId window, QSizeF size)
+    void keepAlone(WindowId window, const Stand &stand) { m_alone.insert(window, stand); }
+    bool standAlone(WindowId window, const Stand &stand)
     {
         const auto at = find(window);
-        if (!m_sizesAlone || !at || !isAlone(at->view)) return false;
-        m_alone.insert(window, size);
+        if (!m_sizesAlone || !at || !isLone(at->view)) return false;
+        for (const Row &row : m_views[at->view].books.first().rows) m_alone.remove(row.window);
+        m_alone.insert(window, stand);
         return true;
+    }
+    // Where a key takes a window alone in its view: to the half on that side,
+    // or straight across from one quarter to the other; from the other half
+    // it fills the view first. Up and down it goes between a half and its
+    // quarters. None where it has no further to go.
+    [[nodiscard]] std::optional<Stand> stepped(WindowId window, bool across, bool after) const
+    {
+        const auto at = find(window);
+        if (!m_sizesAlone || !at || !isAlone(at->view)) return std::nullopt;
+        const Stand now = stand(at->view);
+        const double to = after ? 1.0 : 0.0;
+        const bool aside = now.size.width() < 1.0 - Slack && now.x != 0.5;
+        const bool upright = now.size.height() < 1.0 - Slack && now.y != 0.5;
+        if (across) {
+            if (aside && now.x == to) return std::nullopt;
+            if (aside && !upright) return Stand{};
+            if (needsWidth(m_views[at->view].books.first()) > 1.0 - Slack) return std::nullopt;
+            return Stand{QSizeF(0.5, upright ? 0.5 : 1.0), to, upright ? now.y : 0.5};
+        }
+        if (!aside || (upright && now.y == to)) return std::nullopt;
+        if (upright) return Stand{QSizeF(now.size.width(), 1.0), now.x, 0.5};
+        if (needsHeight(window) > 1.0 - Slack) return std::nullopt;
+        return Stand{QSizeF(now.size.width(), 0.5), now.x, to};
     }
     [[nodiscard]] bool canWiden(WindowId window) const
     {
         const auto at = find(window);
-        return at && (isAlone(at->view) ? m_sizesAlone : m_views[at->view].books.size() > 1);
+        return at && (isLone(at->view) ? m_sizesAlone : m_views[at->view].books.size() > 1);
     }
     // Gives a window's book that share of the view, by the line beside it.
     bool widen(WindowId window, double share)
     {
         if (!canWiden(window)) return false;
         const auto at = find(window);
-        if (isAlone(at->view)) return sizeAlone(window, QSizeF(share, aloneSize(at->view).height()));
+        if (isLone(at->view)) {
+            Stand wide = stand(at->view);
+            wide.size.setWidth(share);
+            return standAlone(window, wide);
+        }
         const BookList &books = m_views[at->view].books;
         double left = 0.0;
         for (qsizetype i = 0; i < at->book; ++i) left += books[i].width;
@@ -284,10 +328,7 @@ public:
         m_views[at->view].books[at->book].rows[at->row].window = window;
         m_views[at->view].home.reset();
         m_away.remove(window);
-        if (const auto size = m_alone.constFind(instead); size != m_alone.cend()) {
-            const QSizeF its = *size;
-            m_alone.insert(window, its);
-        }
+        if (m_alone.contains(instead)) m_alone.insert(window, m_alone.take(instead));
     }
 
     // Puts a window away. It comes back to its side and width, and whoever is
@@ -297,6 +338,8 @@ public:
         const auto at = find(window);
         if (!at) return;
         const Keeps keeps(*this, window);
+        const auto &rows = m_views[at->view].books[at->book].rows;
+        if (rows.size() > 1) handOn(window, rows[at->row == 0 ? 1 : 0].window);
         BookView &view = m_views[at->view];
         if (!view.home || !homeHolds(view.home) || !homeStands(view.home))
             view.home = QSharedPointer<const BookHome>::create(BookHome{view.books, view.own, view.cut});
@@ -439,8 +482,18 @@ public:
         if (window == target) return false;
         const Keeps keeps(*this, window);
         const Books before = *this;
+        // Taken from beside a book to go into it, it leaves that one as wide
+        // as it is and on the side it is on.
+        const auto had = find(target);
+        const bool pair = had && m_views[had->view].books.size() == 2;
+        const auto [left, width] = had ? standing(had->view, had->book) : QPair<double, double>(0.0, 1.0);
         forget(window);
-        if (const auto at = find(target); at && canHold(window) && joinRows(window, *at, below)) return true;
+        if (const auto at = find(target); at && canHold(window) && joinRows(window, *at, below)) {
+            m_alone.remove(window);
+            if (pair && isLone(at->view)) (void)standAlone(target, Stand{QSizeF(width, 1.0), left > Slack ? 1.0 : 0.0, 0.5});
+            else if (const auto has = given(at->view); has && isLone(at->view)) (void)standAlone(target, Stand{QSizeF(has->size.width(), 1.0), has->x, 0.5});
+            return true;
+        }
         *this = before;
         return false;
     }
@@ -479,6 +532,11 @@ public:
         const auto other = find(b);
         if (!at || !other || a == b) return false;
         const Books before = *this;
+        // One of several in a book leaves the book as it stands; one that is
+        // all there is in its view takes its own size with it.
+        const bool within = at->view == other->view && at->book == other->book;
+        for (const auto &[from, own] : {std::pair(*at, a), std::pair(*other, b)})
+            if (const auto &rows = m_views[from.view].books[from.book].rows; !within && rows.size() > 1) handOn(own, rows[from.row == 0 ? 1 : 0].window);
         m_views[at->view].books[at->book].rows[at->row].window = b;
         m_views[other->view].books[other->book].rows[other->row].window = a;
         for (qsizetype v : {at->view, other->view}) {
@@ -489,7 +547,7 @@ public:
         }
         // One that shares a view now has no size of its own.
         for (WindowId each : {a, b})
-            if (const auto now = find(each); now && !isAlone(now->view)) m_alone.remove(each);
+            if (const auto now = find(each); now && !within && !isAlone(now->view)) m_alone.remove(each);
         return true;
     }
 
@@ -591,14 +649,14 @@ public:
     }
 
     // An app alone on a display that holds three books or more stands in the
-    // middle, two books wide or as wide as it needs.
+    // middle, two books wide or as wide as it needs, until it is placed.
     // This is where a book is drawn in its run: its left and width, in views.
     [[nodiscard]] QPair<double, double> standing(qsizetype view, qsizetype book) const
     {
         const BookList &books = m_views[view].books;
-        if (books.size() == 1 && !books.first().asleep) {
-            const double width = aloneSize(view).width();
-            return {(1.0 - width) / 2.0, width};
+        if (isLone(view)) {
+            const Stand now = stand(view);
+            return {now.x * (1.0 - now.size.width()), now.size.width()};
         }
         double left = 0.0;
         for (qsizetype i = 0; i < book; ++i) left += books[i].width;
@@ -729,10 +787,10 @@ private:
     };
     void keepAway(const Books &before, WindowId moved)
     {
-        // One that shares its view now is sized with the others there.
+        // A book with another beside it now is sized with that one.
         m_alone.removeIf([this](const auto &size) {
             const auto at = find(size.key());
-            return at && !isAlone(at->view);
+            return at && !isLone(at->view);
         });
         const auto was = before.m_away.constFind(moved);
         for (auto it = m_away.begin(); it != m_away.end(); ++it) {
@@ -1083,6 +1141,15 @@ private:
         takeAndMend(window);
         m_away.remove(window);
     }
+    // A book keeps the size and side it was given as a window leaves it.
+    void handOn(WindowId from, WindowId to)
+    {
+        const auto has = m_alone.constFind(from);
+        if (has == m_alone.cend()) return;
+        const Stand its{QSizeF(has->size.width(), 1.0), has->x, 0.5};
+        m_alone.remove(from);
+        m_alone.insert(to, its);
+    }
     void take(WindowId window)
     {
         m_opened.remove(window);
@@ -1094,6 +1161,7 @@ private:
         const QList<double> widths = pattern(view.books);
         book.rows.removeAt(at->row);
         if (!book.rows.isEmpty()) {
+            handOn(window, book.rows.first().window);
             (void)share(book);
             return;
         }
@@ -1123,8 +1191,8 @@ private:
     QSet<WindowId> m_opened; // still where they opened
     QList<BookView> m_views;
     QHash<WindowId, QSizeF> m_least;
-    // What a person gave one alone in its view.
-    QHash<WindowId, QSizeF> m_alone;
+    // What a person gave a book with a view to itself, by one of its windows.
+    QHash<WindowId, Stand> m_alone;
     bool m_sizesAlone = false;
     QHash<WindowId, Away> m_away;
 };

@@ -1277,6 +1277,11 @@ bool DesktopStageController::boardDrop(const QString &key, KWin::EffectWindow *c
         qInfo() << "Kadunce" << Revision << "Board on" << key << "gives" << logNameOf(carried) << "a view of its own"
                 << (done ? "" : ": refused");
         break;
+    case BoardAim::Kind::Stand:
+        done = boardLand(layout, *id, aim);
+        qInfo() << "Kadunce" << Revision << "Board on" << key << "stands" << logNameOf(carried) << "in its view at" << aim.stand.x << aim.stand.y
+                << "sized" << aim.stand.size << (done ? "" : ": refused");
+        break;
     }
     if (!done) return false;
     if (aim.wide > 0.0 && aim.kind != BoardAim::Kind::Swap) (void)layout.widen(*id, aim.wide);

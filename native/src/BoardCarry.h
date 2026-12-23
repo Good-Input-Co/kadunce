@@ -29,7 +29,7 @@ struct NamedLight {
         using Kind = DesktopStageController::BoardAim::Kind;
         // Rested on till it would join the Stack, it is the same card's middle.
         const auto middle = [](Kind kind) { return kind == Kind::Swap || kind == Kind::Stack; };
-        const bool same = was.target == now.target && was.side == now.side
+        const bool same = was.target == now.target && was.side == now.side && was.stand == now.stand
             && (was.kind == now.kind || (middle(was.kind) && middle(now.kind)));
         if (!same || !since.isValid()) since.start();
     }
@@ -58,7 +58,7 @@ struct MakesWay {
     bool rests(const QString &on, const DesktopStageController::BoardAim &next, QPointF hand, bool parts)
     {
         const bool same = (made || rest.isActive()) && row == parts && output == on && aim.kind == next.kind
-            && aim.target == next.target && aim.side == next.side;
+            && aim.target == next.target && aim.side == next.side && aim.stand == next.stand;
         made = made && same;
         const bool waits = !made && (!same || std::hypot(hand.x() - at.x(), hand.y() - at.y()) > Still);
         output = on;

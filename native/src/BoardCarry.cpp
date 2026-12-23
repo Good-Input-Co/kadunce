@@ -45,6 +45,7 @@ const char *kindName(DesktopStageController::BoardAim::Kind kind)
     case DesktopStageController::BoardAim::Kind::Whole: return "the whole screen";
     case DesktopStageController::BoardAim::Kind::Home: return "the place it left";
     case DesktopStageController::BoardAim::Kind::Desktop: return "the desktop";
+    case DesktopStageController::BoardAim::Kind::Stand: return "a part of its view";
     }
     return "nothing";
 }
@@ -182,7 +183,8 @@ void BoardStage::carryAim()
     }
     if (over != Board::NoWindow && m_carry->rested.elapsed() >= paneStackDwell()
         && m_effect->m_desktopStage->boardStacksOn(m_carry->output, as, over)) aim.kind = Kind::Stack;
-    if (aim.kind != m_carry->aim.kind || aim.target != m_carry->aim.target || aim.side != m_carry->aim.side)
+    if (aim.kind != m_carry->aim.kind || aim.target != m_carry->aim.target || aim.side != m_carry->aim.side
+        || aim.stand != m_carry->aim.stand)
         qInfo() << "Kadunce" << Revision << "Board carry of" << (m_carry->asked ? m_carry->name : applicationIdentity(m_carry->window))
                 << "names" << kindName(aim.kind) << int(aim.side) << "at" << m_carry->now;
     m_carry->light.named(m_carry->aim, aim);
@@ -703,7 +705,7 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
         fill(aim.named, 0.85f, 0.f);
         return;
     }
-    if (aim.kind == Kind::Whole || aim.kind == Kind::Desktop) {
+    if (aim.kind == Kind::Whole || aim.kind == Kind::Desktop || aim.kind == Kind::Stand) {
         fill(aim.named, 0.17f, 0.9f);
         return;
     }

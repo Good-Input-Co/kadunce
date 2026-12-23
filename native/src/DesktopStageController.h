@@ -1181,8 +1181,9 @@ public:
     // the Board's own edge. None over its own card, or off the Board.
     struct BoardAim {
         // Whole: the display's top edge, which gives it the whole screen.
-        // Home: the place it left on this display.
-        enum class Kind { None, Beside, Swap, Edge, Stack, Alone, Whole, Home, Desktop };
+        // Home: the place it left on this display. Stand: where one with a
+        // view to itself would stand in it.
+        enum class Kind { None, Beside, Swap, Edge, Stack, Alone, Whole, Home, Desktop, Stand };
         Kind kind = Kind::None;
         Board::WindowId target = Board::NoWindow;
         Board::Side side = Board::Side::Right;
@@ -1191,6 +1192,7 @@ public:
         QRectF card;
         QRectF named;
         std::optional<PanePlace> place;
+        Board::Stand stand;
         // The width the wheel gave it in the hand, a share of the view.
         double wide = 0.0;
         // Where it opens a column of its own, or where views are whole: the
@@ -1221,6 +1223,10 @@ public:
     [[nodiscard]] BoardAim boardAimBooks(const BoardOnDisplay &board, const Board::Arrival &coming, QPointF at,
                                          const BoardAim &previous) const;
     static bool boardAimLandsBooks(const BoardOnDisplay &board, const Board::Arrival &coming, BoardAim &aim);
+    // Where in its view one carried there would stand, from under the hand.
+    [[nodiscard]] static BoardAim boardAimStands(const BoardOnDisplay &board, const Board::Arrival &coming, QPointF at, double wide);
+    // Takes a window with a view to itself a step to that side in it.
+    bool boardStepAlone(KWin::EffectWindow *window, Board::Side side);
     [[nodiscard]] static BoardOnDisplay boardAsShown(const BoardOnDisplay &board);
     static void boardKeepHand(BoardOnDisplay &board);
     // Lays the windows minimized off it among the rest, for its Spread.

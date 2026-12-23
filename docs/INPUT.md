@@ -85,13 +85,14 @@ shares it side by side.
 | Hold it at the display's left or right edge | The view turns that way. |
 | Hold it at the top or bottom edge | It fills the screen; it returns to the Plasma desktop. |
 | `Meta`'s arrows, a swipe or wheel in the gap beside the cards, `Meta` and the wheel anywhere | The card or view beside, then the display beyond. In Spread too, `Meta`'s arrows choose a card. On a Board one notch is one book; a quick spin of three or more goes a quarter of the Board a notch, six to its end. |
-| `Meta+Shift+Left`, `Right` | The card trades places with the one there, or goes to that display; the same in Spread. |
+| `Meta+Shift+Left`, `Right` | The card trades places with the one there, or goes to that display. |
 | `Meta+Shift+Up`, `Down` | It fills the screen, or gives it back. In Spread they rest. |
 | `Meta+Tab`, `Meta+Shift+Tab`, or a touchscreen's bottom swipe | Its Stack steps in place. |
 | `Meta+Shift+S`, `U`, `PgDown`, `PgUp` | As in Spread (§ Stacks). |
 | Hold a title bar, then drag up or turn the wheel | Its Stack's title bars show; its card goes in where let go. |
 | Drag the line between two cards, or `Meta+[`, `Meta+]` | Both resize, down to what each app needs. |
-| On a monitor, drag an edge or corner of a card alone in its view | It resizes from the middle, pausing at halves, thirds and quarters. |
+| On a monitor, drag a lone card's edge or corner | It resizes, pausing at halves, thirds and quarters. |
+| Drop it at a side, or `Meta+Shift+arrows` | That half; near a corner, that quarter. |
 | Turn the wheel while holding a card on a Board | It gets narrower or wider. |
 | `Meta+B` | Evens out the cards that share a view. |
 | Minimize a card | The row closes up; it sleeps in Spread, where a tap wakes it in its place. |

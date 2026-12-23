@@ -373,9 +373,71 @@ void alone()
     whole(b);
 }
 
+// One alone in its view, stood in a part of it.
+void stands()
+{
+    Layout b = board();
+    b.setOpens(Books::Opens::Alone);
+    b.setSizesAlone(true);
+    (void)b.add(window(1));
+    const auto is = [&](WindowId id, double x, double y, double w, double h) {
+        const QRectF part(BenQ.left() + x * BenQ.width(), BenQ.top() + y * BenQ.height(), w * BenQ.width(), h * BenQ.height());
+        const QRectF has = at(b, id);
+        return near(has.left(), part.left()) && near(has.top(), part.top()) && near(has.width(), part.width()) && near(has.height(), part.height());
+    };
+    require(!b.stepAlone(1, Side::Above) && !b.stepAlone(1, Side::Below), "full, up and down are not steps in its view");
+    require(b.stepAlone(1, Side::Left) && is(1, 0, 0, .5, 1), "left from full: the left half");
+    require(!b.stepAlone(1, Side::Left), "and no further");
+    require(b.stepAlone(1, Side::Above) && is(1, 0, 0, .5, .5) && !b.stepAlone(1, Side::Above), "up: its top quarter");
+    require(b.stepAlone(1, Side::Right) && is(1, .5, 0, .5, .5), "right: straight across");
+    require(b.stepAlone(1, Side::Below) && is(1, .5, 0, .5, 1), "down: the half again");
+    require(b.stepAlone(1, Side::Below) && is(1, .5, .5, .5, .5), "and its bottom quarter");
+    Layout kept = board();
+    kept.setSizesAlone(true);
+    kept.restore(b.save());
+    (void)kept.add(window(1));
+    require(near(at(kept, 1).left(), BenQ.center().x()) && near(at(kept, 1).top(), BenQ.center().y()), "saved, it comes back there");
+    require(b.stepAlone(1, Side::Above) && b.stepAlone(1, Side::Left) && is(1, 0, 0, 1, 1), "the other way from a half: full");
+
+    // At the display's edge only the other sides are pulled, and that edge stays.
+    require(b.standAlone(1, Stand{QSizeF(.5, 1.0), 0.0, .5}), "stood at the left");
+    for (const Divider &line : b.edges()) require(line.edge() != Side::Left, "no edge to pull at the display's own");
+    for (const Divider &line : b.edges())
+        if (line.edge() == Side::Right) {
+            (void)b.drag(line, BenQ.left() + BenQ.width() * 2 / 3 + 4);
+            break;
+        }
+    require(is(1, 0, 0, 2.0 / 3, 1), "pulled out from there, its left stays");
+    require(b.widen(1, .5) && is(1, 0, 0, .5, 1), "by the wheel too");
+
+    // One let go under it shares that half.
+    (void)b.add(window(2), 1);
+    require(b.moveBeside(2, 1, Side::Below) && is(1, 0, 0, .5, .5) && is(2, 0, .5, .5, .5), "one below it shares its half");
+    require(b.widen(2, .6) && near(at(b, 1).width(), .6 * BenQ.width()), "the book is sized as one");
+    require(b.edges().size() == 1, "by the one side that is not at the display's edge");
+    require(b.widen(2, .5) && b.remove(1) && is(2, 0, 0, .5, 1), "the one left keeps the half");
+
+    // And one of a pair that goes under the other leaves it where it is.
+    (void)b.add(window(3), 2);
+    require(b.moveBeside(3, 2, Side::Left) && is(3, 0, 0, .5, 1) && is(2, .5, 0, .5, 1), "a pair");
+    require(b.moveBeside(3, 2, Side::Above) && is(3, .5, 0, .5, .5) && is(2, .5, .5, .5, .5), "over the other, on the side that one has");
+    b.putAway(2);
+    require(is(3, .5, 0, .5, 1), "one of the two put away, the other keeps the half");
+    (void)b.add(window(2));
+    require(is(3, .5, 0, .5, .5) && is(2, .5, .5, .5, .5), "and shares it as it comes back");
+    (void)b.add(window(4), 2);
+    require(b.stepAlone(4, Side::Left) && b.swap(4, 3) && is(4, .5, 0, .5, .5), "one that trades places into it changes nothing of it");
+    require(b.swap(3, 4) && is(3, .5, 0, .5, .5) && is(2, .5, .5, .5, .5), "nor as it leaves");
+    require(b.swap(3, 2) && is(2, .5, 0, .5, .5) && is(3, .5, .5, .5, .5), "the two trade places and keep the half");
+    require(b.swap(3, 2) && is(3, .5, 0, .5, .5), "and back");
+    b.setSizesAlone(false);
+    require(is(3, 0, 0, 1, .5), "where nothing is sized by hand they fill the view");
+}
+
 int main()
 {
     alone();
+    stands();
     opening();
     joinsBefore();
     lines();

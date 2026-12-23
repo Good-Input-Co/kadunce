@@ -162,6 +162,39 @@ check "one in view, both whole" is "$(views)" "A,B"
 probe minimizeWindow "$a" true >/dev/null; sleep 1.2
 read -r w h < <(size "$b")
 check "alone again it fills the view" about "$w" 99 1
+
+# Where it stands in its view, in hundredths: left, top, width, height.
+part() { of "$1" .frame | jq -r --argjson x "$mx" --argjson y "$my" --argjson w "$mw" --argjson h "$mh" '"\((.[0] - $x) / $w * 100 | round) \((.[1] - $y) / $h * 100 | round) \(.[2] / $w * 100 | round) \(.[3] / $h * 100 | round)"'; }
+stands() {
+    local name=$1 x y w h; read -r x y w h < <(part "$2"); echo "$name: $x $y $w $h"
+    check "$name" test "$(jq -n "(($x - $3) | fabs) <= 2 and (($y - $4) | fabs) <= 3 and (($w - $5) | fabs) <= 2 and (($h - $6) | fabs) <= 4")" = true
+}
+key() { probe keyHeld "$1" 1 125 42 >/dev/null; sleep 1.1; }
+Up=103 Down=108 Left=105 Right=106
+use "$b"
+key $Left; stands "Meta+Shift+Left: the left half" "$b" 0 0 50 98
+key $Up; stands "Up: its top quarter" "$b" 0 0 50 49
+key $Right; stands "Right: the quarter across" "$b" 50 0 50 49
+key $Down; key $Down; stands "Down twice: the bottom one" "$b" 50 50 50 49
+key $Up; key $Left; stands "Up and Left: the whole view" "$b" 0 0 99 98
+carry_to "$b" $((mx + 6)) "$cy" .1
+stands "let go at the left edge: that half" "$b" 0 0 50 98
+carry_to "$b" $((mx + mw - 6)) $((my + mh / 14)) .1
+stands "near the top of the right edge: that quarter" "$b" 50 0 50 49
+carry_to "$b" $((mx + mw / 5)) $((my + mh * 3 / 5)) .1
+stands "in the open beside it: the whole view" "$b" 0 0 99 98
+carry_to "$b" $((mx + mw - 6)) "$cy" .1
+stands "at the right edge: that half" "$b" 50 0 50 98
+probe minimizeWindow "$a" false >/dev/null; sleep 1.2
+use "$b"; echo "with the other back: $(views) $(widths)"
+read -r x y had h < <(part "$b")
+read -r x y < <(at "$b" .5 .9)
+carry_to "$a" "$x" "$y" .1
+echo "one under the other: $(views)"
+check "the two share a book" test "$(views | tr -cd / | wc -c)" = 1
+read -r x y w h < <(part "$b"); echo "it has $x $y $w $h"
+check "which stays as wide as it was" about "$w" "$had" 1
+probe minimizeWindow "$a" true >/dev/null; sleep 1.2
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board alone: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: a card alone on a monitor is sized by its edges, and any by the wheel in the hand'

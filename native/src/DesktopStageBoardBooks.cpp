@@ -19,6 +19,9 @@
 
 namespace Kadunce
 {
+// How near the display's side a hand is at that edge.
+constexpr double SideBand = 28.0;
+
 bool DesktopStageController::boardEverywhere() const
 {
     const BoardStage *stage = m_host->boardStage();
@@ -102,6 +105,7 @@ bool DesktopStageController::boardLand(Board::Layout &layout, Board::WindowId id
     case BoardAim::Kind::Beside: return layout.moveBeside(id, aim.target, aim.side);
     case BoardAim::Kind::Edge: return layout.moveToEdge(id, aim.target, aim.side);
     case BoardAim::Kind::Alone: return layout.moveAlone(id, aim.target, aim.side);
+    case BoardAim::Kind::Stand: return layout.standAlone(id, aim.stand);
     default: return false;
     }
 }
@@ -132,7 +136,7 @@ DesktopStageController::BoardAim DesktopStageController::boardAimBooks(const Boa
     const double wide = aim.wide = stage ? stage->carryWide() : 0.0;
     // The display's margin round the Board counts as its edge.
     constexpr double Margin = 40.0;
-    constexpr double Band = 28.0;
+    constexpr double Band = SideBand;
     if (!area.adjusted(-Margin, -Margin, Margin, Margin).contains(at)) return aim;
     const QPointF p(std::clamp(at.x(), area.left(), area.right()), std::clamp(at.y(), area.top(), area.bottom()));
     // An app too big for this display is not offered a place on it.
@@ -151,6 +155,9 @@ DesktopStageController::BoardAim DesktopStageController::boardAimBooks(const Boa
     }
     // The only one in view: a side edge pairs it with the view beside its own.
     const bool lone = first == Board::NoWindow;
+    if (lone && !spread && layout.books()->sizesAlone() && layout.contains(coming.window) && layout.sharesView(coming.window) == Board::NoWindow
+        && board.view.fullyShown(layout, layout.rectOf(layout.placeOf(coming.window))) && !keepsOneSize(board.windowOf(coming.window)))
+        return at.y() < area.top() && at.x() >= area.left() + SideBand && at.x() <= area.right() - SideBand ? aim : boardAimStands(board, coming, p, wide);
     if (lone && (!boardEverywhere() || spread || !layout.contains(coming.window))) return aim;
     const double left = spread ? whole.left() : area.left() + Band;
     const double right = spread ? whole.right() : area.right() - Band;
@@ -240,7 +247,7 @@ std::optional<DesktopStageController::BoardWidth> DesktopStageController::boardW
     width.gap = board->layout.gap();
     width.share = board->layout.rectOf(board->layout.placeOf(id)).width() / across;
     width.least = std::min(1.0, (boardNeed(*board, window).width() + width.gap) / across);
-    width.most = alone ? 1.0 : 1.0 - WheelWidthLeast;
+    width.most = board->layout.books()->isLone(board->layout.viewOf(id)) ? 1.0 : 1.0 - WheelWidthLeast;
     return width;
 }
 
@@ -248,6 +255,52 @@ bool DesktopStageController::boardWiden(const QString &key, const KWin::EffectWi
 {
     const auto board = m_boards.find(key);
     return board != m_boards.end() && board->layout.widen(m_boardIds.value(window, Board::NoWindow), share);
+}
+
+DesktopStageController::BoardAim DesktopStageController::boardAimStands(const BoardOnDisplay &board, const Board::Arrival &coming,
+                                                                        QPointF at, double wide)
+{
+    // At a side edge it takes that half, and near the end of that edge that
+    // quarter. From either, let go in the open beside it, it fills the view.
+    constexpr double Corner = 0.12;
+    const QRectF area = board.layout.area();
+    const bool left = at.x() < area.left() + SideBand, right = at.x() > area.right() - SideBand;
+    const Board::Stand now = board.layout.books()->stand(board.layout.viewOf(coming.window));
+    const bool aside = now.x != 0.5 && now.size.width() < 1.0;
+    BoardAim aim;
+    if (left || right) {
+        const bool top = at.y() < area.top() + Corner * area.height(), bottom = at.y() > area.bottom() - Corner * area.height();
+        aim.stand = Board::Stand{QSizeF(0.5, top || bottom ? 0.5 : 1.0), right ? 1.0 : 0.0, top ? 0.0 : bottom ? 1.0 : 0.5};
+        aim.side = right ? Board::Side::Right : Board::Side::Left;
+    } else if (!aside || wide > 0.0 || board.onScreen(board.layout.rectOf(board.layout.placeOf(coming.window))).contains(at)) {
+        return {};
+    }
+    Board::Layout after = board.layout;
+    after.update(coming.window, QString(), coming.minimum);
+    if (!after.standAlone(coming.window, aim.stand)) return {};
+    if (wide > 0.0) (void)after.widen(coming.window, wide);
+    aim.wide = wide;
+    aim.kind = BoardAim::Kind::Stand;
+    aim.target = coming.window;
+    for (const Board::Slot &slot : after.placed())
+        if (slot.window == coming.window) aim.card = aim.named = aim.lands = board.onScreen(slot.rect);
+    return aim;
+}
+
+bool DesktopStageController::boardStepAlone(KWin::EffectWindow *window, Board::Side side)
+{
+    const QString key = boardHolding(window);
+    const auto board = m_boards.find(key);
+    const auto session = m_sessions.find(key);
+    if (board == m_boards.end() || session == m_sessions.end() || board->spread || board->filled || keepsOneSize(window)
+        || !board->layout.books() || !board->layout.books()->sizesAlone()) return false;
+    const Board::WindowId id = m_boardIds.value(window, Board::NoWindow);
+    board->layout.update(id, window->caption(), boardNeed(*board, window));
+    if (!board->layout.stepAlone(id, side)) return false;
+    qInfo() << "Kadunce" << Revision << "Board on" << key << "takes" << logNameOf(window) << "a step in its view, to"
+            << board->layout.rectOf(board->layout.placeOf(id));
+    (void)board->view.reveal(board->layout, id);
+    return applyBoard(session.value(), true, window);
 }
 
 bool DesktopStageController::boardAimLandsBooks(const BoardOnDisplay &board, const Board::Arrival &coming, BoardAim &aim)

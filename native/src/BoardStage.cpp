@@ -364,13 +364,15 @@ bool BoardStage::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat
     if (answerSpreadKey(key, modifiers)) return true;
     // Meta+Shift+Left and Right: the window in use trades places with its
     // neighbour on that side. Up gives it the whole screen, as its title bar
-    // let go at the top edge does, and Down its place back.
+    // let go at the top edge does, and Down its place back. One with a
+    // monitor's view to itself first goes through the places there.
     const Qt::KeyboardModifiers swapKeys = Qt::MetaModifier | Qt::ShiftModifier;
     if ((modifiers & (swapKeys | Qt::ControlModifier | Qt::AltModifier)) == swapKeys && !m_onNow.isEmpty()
         && (key == Qt::Key_Left || key == Qt::Key_Right) && m_effect->m_desktopStage) {
         // In Spread, the card it stands on.
         KWin::EffectWindow *window = m_effect->windowForStackKeys();
         if (repeat) return m_effect->m_desktopStage->boardHoldsActive(window);
+        if (m_effect->m_desktopStage->boardStepAlone(window, key == Qt::Key_Right ? Board::Side::Right : Board::Side::Left)) return true;
         return m_effect->m_desktopStage->boardSwapActive(window, key == Qt::Key_Right ? Board::Side::Right : Board::Side::Left);
     }
     if ((modifiers & (swapKeys | Qt::ControlModifier | Qt::AltModifier)) == swapKeys && !m_onNow.isEmpty()
@@ -382,7 +384,7 @@ bool BoardStage::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat
         QTimer::singleShot(0, this, [this, window, up = key == Qt::Key_Up] {
             auto *stage = m_effect->m_desktopStage;
             const QString now = stage && window ? stage->boardHolding(window) : QString();
-            if (now.isEmpty()) return;
+            if (now.isEmpty() || stage->boardStepAlone(window, up ? Board::Side::Above : Board::Side::Below)) return;
             DesktopStageController::BoardAim whole;
             whole.kind = DesktopStageController::BoardAim::Kind::Whole;
             if (!up) stage->boardUnfill(now, window);
