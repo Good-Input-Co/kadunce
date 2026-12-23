@@ -500,7 +500,7 @@ private:
     // display presents; the cards it hides behind the layout do not take it.
     bool beginRailFromInput(QPointF p) override {
         return !m_carriedWindow && !m_cardStage->cardGrabActive()
-            && !(isTabletPoint(p) && m_cardStage->isActive() && !m_cardStage->presentsBento())
+            && !(isTabletPoint(p) && m_cardStage->isActive() && !m_cardStage->presentsBento() && !m_desktopStage->boardHoldsRailAt(p))
             && m_desktopStage->beginRail(p);
     }
     [[nodiscard]] bool inPaneGutterForInput(const QPointF &p) const override {

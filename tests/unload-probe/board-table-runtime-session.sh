@@ -96,6 +96,14 @@ use "$a"
 open C; c=$(idOf C)
 drop "$b" $((mx + mw - 4)) "$cy"
 check "a pair, and one alone" is "$(views)" "A|C,B"
+use "$c"; read -r x y w h < <(board boardState | jq -r --arg id "$c" 'first(.[] | select(.id == $id)) | .drawn | map(floor) | join(" ")')
+probe pointer $((x + w + 5)) $((y + h / 3)) >/dev/null; sleep .3
+probe contactButton true >/dev/null; sleep .2
+probe contactMotion $((x + w - mw / 20)) $((y + h / 3)) >/dev/null; sleep .2
+probe contactMotion $((x + w - mw / 10)) $((y + h / 3)) >/dev/null; sleep .4
+probe contactButton false >/dev/null; sleep 1
+sized=$(widths)
+check "sized by hand" test "$sized" != "[100,50,50]"
 take C
 check "carried to the second workspace, both of the pair go" is "$(desktop_of C) $(desktop_of B) $(desktop_of A)" "$two $two $one"
 check "and one is left" is "$(views)" "A"
@@ -103,6 +111,7 @@ probe key 1 0 >/dev/null
 vdm org.freedesktop.DBus.Properties.Set org.kde.KWin.VirtualDesktopManager current "$two" >/dev/null; sleep 2
 echo "there: $(views)"
 check "there they share a view, each on its side" is "$(views)" "C,B"
+check "and with the widths they had" is "[100,$(widths | tr -d '[')" "$sized"
 check "none has two owners" test -z "$(kad ownershipViolations)"
 vdm org.freedesktop.DBus.Properties.Set org.kde.KWin.VirtualDesktopManager current "$one" >/dev/null; sleep 1.5
 take A

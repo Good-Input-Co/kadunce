@@ -235,10 +235,11 @@ QList<DesktopStageController::BoardStands> DesktopStageController::boardViewOf(K
     if (board == m_boards.cend()) return {};
     KWin::EffectWindow *front = boardFrontOf(window) ? boardFrontOf(window) : window;
     const qsizetype view = board->layout.viewOf(m_boardIds.value(front, Board::NoWindow));
+    const double gap = board->layout.gap();
     QList<BoardStands> together;
     for (const Board::Slot &slot : board->layout.placed()) {
         const QPointer<KWin::EffectWindow> here = board->windows.value(slot.window);
-        if (here && (here == front || (view >= 0 && board->layout.viewOf(slot.window) == view))) together.append({here, slot.rect});
+        if (here && (here == front || (view >= 0 && board->layout.viewOf(slot.window) == view))) together.append({here, slot.rect, slot.rect.size() + QSizeF(gap, gap)});
     }
     std::sort(together.begin(), together.end(), [](const BoardStands &a, const BoardStands &b) {
         return std::abs(a.at.x() - b.at.x()) > 1.0 ? a.at.x() < b.at.x() : a.at.y() < b.at.y(); });
@@ -265,7 +266,9 @@ void DesktopStageController::boardUnplug(const QString &key)
     for (const Board::Slot &slot : board->layout.placed()) {
         const QPointer<KWin::EffectWindow> window = board->windows.value(slot.window);
         if (!window || all.contains(window)) continue;
-        const QList<BoardStands> view = boardViewOf(window);
+        QList<BoardStands> view = boardViewOf(window);
+        // On a display of another size they share it as it shares.
+        for (BoardStands &one : view) one.size = {};
         boardKeepTogether(view);
         for (const BoardStands &one : view) {
             all.append(one.window);
@@ -303,7 +306,13 @@ void DesktopStageController::boardStandTogether(BoardOnDisplay &board, KWin::Eff
             qInfo() << "Kadunce" << Revision << "Board" << (set ? "stands" : "could not stand") << logNameOf(window)
                     << "beside" << logNameOf(mate->window) << "again: they came together";
         }
-        if (everyone) m_boardTogether.removeAt(each);
+        if (everyone) {
+            QHash<Board::WindowId, QSizeF> sizes;
+            for (const BoardStands &one : view)
+                if (one.window) sizes.insert(m_boardIds.value(one.window), one.size);
+            (void)board.layout.shareAs(sizes);
+            m_boardTogether.removeAt(each);
+        }
         return;
     }
 }
@@ -385,6 +394,32 @@ void DesktopStageController::boardStacksRead(BoardOnDisplay &board, const QJsonA
             stack.append({card.toObject().value(QStringLiteral("app")).toString(), card.toObject().value(QStringLiteral("title")).toString()});
         if (stack.size() > 1) board.stacksKept.append(stack);
     }
+}
+
+KWin::LogicalOutput *DesktopStageController::boardWaitingFor(KWin::EffectWindow *window) const
+{
+    const QString app = window && boardEverywhere() ? boardAppOf(window) : QString();
+    if (app.isEmpty()) return nullptr;
+    for (const bool titled : {true, false}) {
+        KWin::LogicalOutput *found = nullptr;
+        bool several = false;
+        for (auto board = m_boards.cbegin(); board != m_boards.cend(); ++board) {
+            const auto mine = [&](const QString &itsApp, const QString &title) { return itsApp == app && (!titled || title == window->caption()); };
+            bool waits = false;
+            if (board->kept)
+                for (const Board::NodeId id : board->kept->waitingPlaces())
+                    if (const auto *place = board->kept->node(id)) waits = waits || mine(place->app, place->title);
+            for (const auto &stack : board->stacksKept)
+                for (const auto &card : stack) waits = waits || (card.id == Board::NoWindow && mine(card.app, card.title));
+            KWin::LogicalOutput *output = waits ? outputForKey(board.key()) : nullptr;
+            if (!output) continue;
+            if (output == window->screen()) return output;
+            several = several || found;
+            found = output;
+        }
+        if (found) return several ? nullptr : found;
+    }
+    return nullptr;
 }
 
 bool DesktopStageController::boardBackBehind(BoardOnDisplay &board, KWin::EffectWindow *window, const Board::Arrival &coming)

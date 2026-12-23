@@ -182,6 +182,7 @@ public:
         return m_books && contains(window) && axisOf(side) == Axis::Across && byHand(m_books->setAtEdge(window, anchor, comesAfter(side)));
     }
     bool moveAlone(WindowId window, WindowId anchor) { return m_books && contains(window) && byHand(m_books->setAlone(window, anchor)); }
+    bool shareAs(const QHash<WindowId, QSizeF> &sizes) { return m_books && byHand(m_books->shareAs(sizes)); }
     // One that has only just come goes where it was let go. The rest stand as
     // they did in `before`, as if it had never been anywhere else.
     template<typename Place>

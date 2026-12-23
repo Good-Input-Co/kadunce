@@ -109,6 +109,9 @@ void cases()
     check(near(b.dragBook(0, 0, 0.505), 0.5), "a line settles where the two are even");
     check(near(b.dragBook(0, 0, 0.0), 610.0 / 2184.0), "a line stops at what the app needs");
     check(b.even(0) && near(b.views()[0].books[0].width, 0.5) && !b.even(0), "a view is evened once");
+    check(b.shareAs({{1, {745.0, 1300.0}}, {2, {504.0, 1300.0}}}) && near(b.views()[0].books[0].width, 745.0 / 1249.0), "a pair that came together keeps its widths");
+    check(!b.shareAs({{1, {745.0, 1300.0}}}) && near(b.views()[0].books[0].width, 745.0 / 1249.0), "not without everyone in the view");
+    (void)b.even(0);
     b.open(4, 1);
     check(b.find(4)->view == 1 && near(b.views()[1].books[1].width, 2.0 / 3.0), "an app that needs more counts as two books");
     check(b.setInBook(2, 1, true) && b.views()[0].books.size() == 1, "one above the other");

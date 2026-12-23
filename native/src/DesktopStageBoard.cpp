@@ -103,13 +103,16 @@ DesktopStageController::BoardOnDisplay &DesktopStageController::openBoard(const 
     board.layout.setUseful(Board::Layout::UsefulSize);
     // Measured for its display as it is laid out (boardMeasure).
     if (boardWholeViews()) board.layout.setBooks(2);
-    const KConfigGroup saved = KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(QStringLiteral("BoardSaved"));
+    const KSharedConfigPtr config = KSharedConfig::openConfig(QStringLiteral("kaduncerc"));
+    const KConfigGroup saved = config->group(QStringLiteral("BoardSaved"));
     const QByteArray text = saved.readEntry(savedKey(key), QByteArray());
     if (!text.isEmpty()) {
         board.kept = board.layout;
         const QJsonObject was = QJsonDocument::fromJson(text).object();
         board.kept->restore(was);
-        if (boardEverywhere()) boardStacksRead(board, was.value(QStringLiteral("stacks")).toArray());
+        // Read from the file: at sign-in a Board opens while its stage is
+        // still being made, before boardEverywhere() can answer.
+        if (boardWholeViews() && config->group(QStringLiteral("Board")).readEntry("AnyDisplay", false)) boardStacksRead(board, was.value(QStringLiteral("stacks")).toArray());
         qInfo() << "Kadunce" << Revision << "Board on" << key << "remembers"
                 << board.kept->waitingPlaces().size() << "places for windows that come back";
         if (board.kept->isEmpty()) board.kept.reset();

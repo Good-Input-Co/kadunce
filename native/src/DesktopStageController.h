@@ -862,11 +862,17 @@ public:
     bool boardStepStack(KWin::EffectWindow *front, int delta);
     bool boardCallForward(KWin::EffectWindow *window);
     bool boardPullOut(KWin::EffectWindow *front);
+    // Whether a Board shows there, so a press on a line is its line's.
+    [[nodiscard]] bool boardHoldsRailAt(QPointF position);
     // The window whose place on its Board is next to this one's on that side.
     // Those in one view with `window`, itself included, from the left and the
-    // top, and where each stands. Alone where a view is not whole.
-    struct BoardStands { QPointer<KWin::EffectWindow> window; QRectF at; };
+    // top, where each stands, and the size of its place where it is to keep
+    // it. Alone where a view is not whole.
+    struct BoardStands { QPointer<KWin::EffectWindow> window; QRectF at; QSizeF size; };
     [[nodiscard]] QList<BoardStands> boardViewOf(KWin::EffectWindow *window) const;
+    // The display whose Board keeps a saved place for this window, none where
+    // two might: one it is on already comes first.
+    [[nodiscard]] KWin::LogicalOutput *boardWaitingFor(KWin::EffectWindow *window) const;
     // They come here from another workspace, and stand together again.
     void boardKeepTogether(const QList<BoardStands> &view);
     // The windows a Board showed when its display was unplugged, from the
@@ -1049,7 +1055,6 @@ private:
     bool boardMinimizedChanged(KWin::EffectWindow *window);
     static void boardHolds(Session &session);
     bool boardKeeps(Session &session, const char *path);
-    [[nodiscard]] bool boardHoldsRailAt(QPointF position);
     // A divider held on a Board display: the line between two places.
     struct BoardRail {
         QString key;

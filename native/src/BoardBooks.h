@@ -361,6 +361,34 @@ public:
         m_views[view] = {books, {}};
         return true;
     }
+    // A view of the same windows is shared as it was where they came from,
+    // by the size each had there; evenly where that gives one too little.
+    bool shareAs(const QHash<WindowId, QSizeF> &sizes)
+    {
+        const auto at = sizes.isEmpty() ? std::nullopt : find(sizes.cbegin().key());
+        if (!at) return false;
+        BookList books = m_views[at->view].books;
+        double across = 0.0;
+        qsizetype count = 0;
+        for (Book &book : books) {
+            double down = 0.0;
+            for (Row &row : book.rows) {
+                row.height = sizes.value(row.window).height();
+                if (row.height <= 0.0) return false;
+                down += row.height;
+                ++count;
+            }
+            for (Row &row : book.rows) row.height /= down;
+            book.width = sizes.value(book.rows.first().window).width();
+            if (book.width <= 0.0) return false;
+            across += book.width;
+        }
+        if (count != sizes.size()) return false;
+        for (Book &book : books) book.width /= across;
+        if (!settle(books)) return false;
+        m_views[at->view] = {books, {}};
+        return true;
+    }
     // An app asks for more than its place gives: its view makes room, or it
     // gets a view of its own where the others could not keep theirs.
     void makeRoomFor(WindowId window)

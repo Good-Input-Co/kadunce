@@ -64,6 +64,27 @@ for name in One Four Three Two; do
 done
 check "the Stack is as it stood" test "$(of Three .stack) $(behind Three)" = "$stood"
 check "and Four has a place of its own" test "$(of Four '"\(.stack) \(.behind)"' | tr -d '"')" = "1 false"
+# Signing in: the Boards open with the effect, before any window, and each
+# window goes to the display whose Board kept its place.
+board setBoard Virtual-0 true
+read -r tx ty < <(kad workspaceContext | jq -r '.displayContext.displays[] | select(.name == "Virtual-0") | .geometry | "\(.x + .width / 2 | floor) \(.y + .height / 2 | floor)"')
+probe minimizeWindow "$(probe windowFacts | jq -r 'first(.[] | select(.class == "unload-client" and (.title // .caption // "" | startswith("Card") | not))) | .id')" true >/dev/null; sleep .5
+probe pointer "$tx" "$ty"
+client titledCompanion "Card Five" 560 420; sleep 1.5
+check "Five is on the other display" test "$(of Five .output)" = '"Virtual-0"'
+cp "${XDG_CONFIG_HOME}/kaduncerc" "${XDG_RUNTIME_DIR}/kaduncerc.kept"
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kwin4_effect_kadunce; sleep 1
+for name in One Two Three Four Five; do client closeCompanion "Card $name"; sleep .2; done
+sleep .5
+cp "${XDG_RUNTIME_DIR}/kaduncerc.kept" "${XDG_CONFIG_HOME}/kaduncerc"
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kwin4_effect_kadunce; sleep 1.5
+for name in Five Four One Three Two; do
+    probe pointer $((mx + mw / 2)) $((my + mh / 2))
+    client titledCompanion "Card $name" 560 420; sleep 1.2
+    echo "signed in, after $name: $(order) behind Three: $(behind Three)"
+done
+check "signed in, the Stack is as it stood" test "$(of Three .stack) $(behind Three)" = "$stood"
+check "and Five is back on its own display" test "$(of Five .output)" = '"Virtual-0"'
 check "none has two owners" test -z "$(kad ownershipViolations)"
 
 if ((failures)); then echo "FAIL: board stack return: $failures checks" >&2; exit 1; fi

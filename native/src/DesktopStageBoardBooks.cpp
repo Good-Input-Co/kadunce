@@ -160,8 +160,9 @@ DesktopStageController::BoardAim DesktopStageController::boardAimBooks(const Boa
         if (above || (p.x() >= left && p.x() <= right)) return aim;
         const Board::Side side = p.x() < left ? Board::Side::Left : Board::Side::Right;
         const qsizetype own = layout.viewOf(coming.window);
-        // The one it was already beside on that side first, then the other,
-        // and only where the two share a view.
+        // At the right edge it stands right of the view before it, else right
+        // of the one after; at the left the other way round. Only where the
+        // two then share a view.
         for (const qsizetype beside : side == Board::Side::Right ? std::array{own - 1, own + 1} : std::array{own + 1, own - 1}) {
             Board::WindowId target = Board::NoWindow;
             for (const Board::Slot &slot : layout.placed())

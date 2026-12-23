@@ -47,7 +47,6 @@ aim() { kad aimPlacement "$1" "$2"; }
 drop() { carry "$1"; aim "$2" "$3" >/dev/null; sleep .1; kad placeApplication "$app" "$1" "$2" "$3" "drop-$RANDOM"; sleep 1.2; }
 at() { of "$1" .drawn | jq -r --argjson x "$2" --argjson y "$3" '"\(.[0] + .[2] * $x | floor) \(.[1] + .[3] * $y | floor)"'; }
 kwriteconfig6 --file kaduncerc --group Board --key WholeViews true
-kwriteconfig6 --file kaduncerc --group Board --key AnyDisplay true
 for attempt in {1..40}; do
     if qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kadunce_unload_probe; then break; fi
     sleep .1
@@ -61,7 +60,8 @@ trap 'kill "$client_pid" 2>/dev/null || true' EXIT
 sleep 1
 # The test's own window stays out of it.
 probe minimizeWindow "$(probe windowFacts | jq -r 'first(.[] | select(.class == "unload-client")) | .id')" true >/dev/null; sleep .6
-check "the flags just written are read" is "$(board setBoard Virtual-0 true)" on
+kwriteconfig6 --file kaduncerc --group Board --key AnyDisplay true
+check "a flag written since it loaded is read" is "$(board setBoard Virtual-0 true)" on
 cx=$((mx + mw / 2)) cy=$((my + mh / 2))
 probe pointer "$cx" "$cy"
 
@@ -159,7 +159,9 @@ check "alone in view, the right edge pairs it with the one before" is "$order $(
 use "$b"
 drop "$b" $((mx + mw - 4)) "$cy"
 check "a full view beside it takes no third" is "$(views)" "A,C|B"
-drop "$c" "$cx" $((my - 4))
+use "$c"
+drop "$c" "$cx" $((my + 1))
+check "the top edge parts them" is "$(views)" "A|C|B"
 use "$a"
 drop "$a" $((mx + 3)) "$cy"
 check "the left edge, before the next one" is "$(views)" "A,C|B"

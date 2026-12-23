@@ -1053,6 +1053,17 @@ void Effect::openWhereLastUsed(KWin::EffectWindow *window)
     if (!window || !window->window() || !isApplicationWindow(window) || !window->isNormalWindow()
         || dependentLead(window) || m_placementLaunch || m_bringBack || anySpreadShown()
         || m_launcherGuestLaunchPending || !m_launcherGuestOwner.isEmpty()) return;
+    // One that comes back as the person signs in goes to the display whose
+    // Board kept its place.
+    constexpr qint64 ComesBackMs = 60000;
+    KWin::LogicalOutput *kept = steadyMs() - m_sessionStartedMs < ComesBackMs && window->isOnCurrentDesktop()
+        ? m_desktopStage->boardWaitingFor(window) : nullptr;
+    if (kept) {
+        if (kept == window->screen()) return;
+        qInfo() << "Kadunce" << Revision << logNameOf(window) << "goes back to its Board on" << kept->name();
+        window->window()->sendToOutput(kept);
+        return;
+    }
     KWin::LogicalOutput *here = displayLastUsed();
     if (!here || here == window->screen()) return;
     qInfo() << "Kadunce" << Revision << logNameOf(window) << "opens on" << here->name()

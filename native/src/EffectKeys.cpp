@@ -741,8 +741,10 @@ bool Effect::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat, co
         }
     }
     // What Search can't be given (it isn't running, a space first, a key held
-    // down) is still never typed into the window behind a Board's Spread.
-    if (m_board && m_board->everywhere() && m_board->spreadTakesKeys() && keyStartsSearch(text, modifiers, true)) return true;
+    // down) is still never typed into a window behind the Spread of a Board
+    // that any display may have. One in use on another display is typed into.
+    if (m_board && m_board->everywhere() && m_board->spreadTakesKeys() && keyStartsSearch(text, modifiers, true)
+        && (!focused || focused->screen() == screenNamed(m_scopedKey))) return true;
     const KeyAction action = keyActionFor(key, modifiers, context);
     // Every Meta key, as received, so a key that does the wrong thing names what it was taken for.
     if ((modifiers & Qt::MetaModifier) && !repeat)
