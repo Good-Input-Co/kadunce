@@ -139,6 +139,7 @@ scenes=(
     board-books-wide-runtime tablet
     board-books-tall-runtime tablet
     board-books-switch-runtime tablet
+    board-books-deal-runtime tablet
     board-books-hand-runtime tablet
     board-panel-runtime tablet
     board-return-runtime tablet
