@@ -79,6 +79,10 @@ probe contactButton false >/dev/null; sleep 1
 sized=$(widths)
 check "the pair is uneven" jq -en --argjson w "$sized" '$w[0] > 55 and $w[0] + $w[1] > 98'
 
+# C has one behind it.
+open D; d=$(idOf D); send D Virtual-1
+use "$d"; use "$c"; probe keyHeld 31 1 125 42 >/dev/null; sleep 1.2
+check "a Stack alone in the second view" is "$(views) $(of "$c" .stack)" "A,B|C 2"
 # 1. Unplugged, its views are dealt out in order after what the other shows.
 open T; send T Virtual-0
 echo "before: here $(views) $(widths), there $(there)"
@@ -86,10 +90,12 @@ check "one on the other display" is "$(views) / $(there)" "A,B|C / T"
 kscreen-doctor output.Virtual-1.disable >/dev/null 2>&1; sleep 2.5
 echo "unplugged: $(there)"
 check "unplugged: a pair stays a pair, in order" is "$(there)" "T|A,B|C"
+check "unplugged: the Stack is whole" is "$(of "$c" .stack) $(of "$d" .behind)" "2 true"
 # 2. Plugged in again, the views nobody touched come back as they were.
 kscreen-doctor output.Virtual-1.enable >/dev/null 2>&1; sleep 3.5
 echo "back: here $(views) $(widths), there $(there)"
 check "plugged in: every view as it was" is "$(views) $(widths)" "A,B|C $sized"
+check "plugged in: the Stack is whole" is "$(of "$c" .stack) $(of "$d" .behind)" "2 true"
 check "plugged in: the other keeps its own" is "$(there)" "T"
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board unplug: $failures checks failed" >&2; exit 1; fi
