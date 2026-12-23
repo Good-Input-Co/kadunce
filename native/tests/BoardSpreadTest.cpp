@@ -226,6 +226,20 @@ int main()
         (void)spread.slide(board, -1e6);
         require(rightmost(board, spread) < 1280.0 && rightmost(board, spread) > 1220.0, "and its end");
     }
+    // The gap between two cards is the desktop's own, a pair's and a view's.
+    {
+        Layout board(QRectF(0, 0, 1280, 800));
+        board.setGap(14);
+        board.setBooks(2);
+        for (int id = 1; id <= 5; ++id) (void)board.add(Arrival{WindowId(id), QSizeF(300, 200), QString(), QString()}, WindowId(id - 1));
+        require(board.moveAlone(4, 3, Side::Right), "one alone");
+        Spread spread;
+        spread.open(board, View());
+        QList<QRectF> cards;
+        for (const Slot &slot : board.placed()) cards.append(spread.cardAt(board, slot.rect));
+        std::sort(cards.begin(), cards.end(), [](const QRectF &a, const QRectF &b) { return a.left() < b.left(); });
+        for (qsizetype i = 1; i < cards.size(); ++i) require(near(cards[i].left() - cards[i - 1].right(), 14.0), "one gutter everywhere");
+    }
     // An empty Board opens, holds nothing and answers every ask.
     {
         const Layout board(Monitor);

@@ -110,12 +110,14 @@ DesktopStageController::BoardOnDisplay &DesktopStageController::openBoard(const 
         board.kept = board.layout;
         const QJsonObject was = QJsonDocument::fromJson(text).object();
         board.kept->restore(was);
+        board.kept->waitOnlyFor(boardWindowHere);
         // Read from the file: at sign-in a Board opens while its stage is
         // still being made, before boardEverywhere() can answer.
-        if (boardWholeViews() && config->group(QStringLiteral("Board")).readEntry("AnyDisplay", true)) boardStacksRead(board, was.value(QStringLiteral("stacks")).toArray());
+        if (boardWholeViews() && (BoardStage::always(*config) || config->group(QStringLiteral("Board")).readEntry("AnyDisplay", true))) boardStacksRead(board, was.value(QStringLiteral("stacks")).toArray());
         qInfo() << "Kadunce" << Revision << "Board on" << key << "remembers"
                 << board.kept->waitingPlaces().size() << "places for windows that come back";
         if (board.kept->isEmpty()) board.kept.reset();
+        board.asleepKept = was.value(QStringLiteral("asleep")).toArray();
     }
     return *m_boards.insert(key, board);
 }
@@ -132,6 +134,7 @@ void DesktopStageController::saveBoard(const QString &key) const
     const bool keeps = board->kept && board->keptAt == board->layout.changesByHand();
     QJsonObject now = (keeps ? *board->kept : board->layout).save();
     if (const QJsonArray stacks = boardStacksSaved(*board, keeps); !stacks.isEmpty()) now.insert(QStringLiteral("stacks"), stacks);
+    if (const QJsonArray asleep = boardAsleepSaved(*board, key); !asleep.isEmpty()) now.insert(QStringLiteral("asleep"), asleep);
     saved.writeEntry(savedKey(key), QJsonDocument(now).toJson(QJsonDocument::Compact));
     saved.sync();
 }
@@ -239,7 +242,24 @@ void DesktopStageController::boardTidy(const QString &key)
     (void)applyBoard(session.value(), false, nullptr);
 }
 
-bool DesktopStageController::boardAdmits(KWin::EffectWindow *window)
+// How long after it opens an application may still be putting its window back
+// as it was left.
+constexpr int BoardOpeningMs = 2000;
+
+// A window that comes maximized or tiled stands in a place of its own like any
+// other. How it came is in its record, and is given back on release. Full
+// screen is the application's own and fills the screen over the Board.
+void DesktopStageController::boardStandDown(KWin::EffectWindow *window)
+{
+    KWin::Window *client = window && !window->isDeleted() ? window->window() : nullptr;
+    const BoardStage *stage = m_host->boardStage();
+    if (!client || !stage || stage->sizesItself(window)) return;
+    if (client->requestedMaximizeMode() != KWin::MaximizeRestore) client->maximize(KWin::MaximizeRestore);
+    if (client->requestedQuickTileMode() != KWin::QuickTileMode{})
+        client->setQuickTileMode(KWin::QuickTileMode{}, window->frameGeometry().center());
+}
+
+bool DesktopStageController::boardAdmits(KWin::EffectWindow *window, bool returning)
 {
     BoardStage *stage = m_host->boardStage();
     KWin::LogicalOutput *output = window ? window->screen() : nullptr;
@@ -255,9 +275,19 @@ bool DesktopStageController::boardAdmits(KWin::EffectWindow *window)
     for (const auto &saved : std::as_const(session.snapshots))
         if (saved.window == window) return true;
     session.snapshots.append(makeSnapshot(window));
+    if (!returning) {
+        m_boardOpened.removeIf([](const auto &opened) { return !opened.first || opened.second.hasExpired(BoardOpeningMs); });
+        QElapsedTimer now;
+        now.start();
+        m_boardOpened.append({window, now});
+        boardStandDown(window);
+    }
     qInfo() << "Kadunce" << Revision << "Board on" << key << "takes" << logNameOf(window);
     // An app opened from Spread is what the person asked to see.
-    if (auto board = m_boards.find(key); board != m_boards.end()) board->spread.reset();
+    if (auto board = m_boards.find(key); board != m_boards.end()) {
+        board->spread.reset();
+        board->hand.reset();
+    }
     (void)applyBoard(session, true, window);
     return true;
 }
@@ -277,7 +307,8 @@ bool DesktopStageController::boardRemoved(const QString &key, KWin::EffectWindow
     KWin::EffectWindow *next = id != Board::NoWindow && !boardSendAway(*board, key, id) ? boardTakeOut(*board, id) : nullptr;
     m_boardIds.remove(window);
     board->lost.start();
-    if (board->spread && !board->hand) board->spread->follow(board->layout);
+    boardShelve(*board, key);
+    if (board->spread && !board->hand) board->spread->follow(board->row());
     if (BoardStage *stage = m_host->boardStage()) stage->forget(window);
     qInfo() << "Kadunce" << Revision << "Board on" << key << "gives back the place of" << logNameOf(window);
     saveBoard(key);
@@ -285,6 +316,7 @@ bool DesktopStageController::boardRemoved(const QString &key, KWin::EffectWindow
     if (session == m_sessions.end()) return true;
     if (session->snapshots.isEmpty()) {
         m_sessions.erase(session);
+        boardPlaceAll(key, true);
         return true;
     }
     (void)applyBoard(session.value(), wasUsed && next && !board->spread, next);
@@ -311,7 +343,7 @@ bool DesktopStageController::boardMinimizedChanged(KWin::EffectWindow *window)
             stage->gatherSoon();
             return true;
         }
-        return boardAdmits(window);
+        return boardAdmits(window, true);
     }
     if (!held || !isBoardSession(*session) || session->applying) return false;
     boardRemember(key, window);
@@ -512,48 +544,6 @@ void DesktopStageController::boardFinishRail(bool commit)
     if (!moved.isEmpty()) m_host->animateBentoLayout(output, moved, starts, ends);
 }
 
-bool DesktopStageController::boardStandAt(KWin::LogicalOutput *output, const QList<KWin::EffectWindow *> &windows,
-                                          const std::vector<BentoRect> &shapes)
-{
-    // A line in the person's hand is placed by them, not asked for again.
-    if (m_boardRail) return true;
-    if (!output || m_restoring || m_interactionWindow || m_railDrag || std::size_t(windows.size()) != shapes.size()) return false;
-    const QString key = outputKey(output);
-    const QRectF area(stageArea(output));
-    // Whole or not at all: the windows on screen are those asked for.
-    const auto stood = m_sessions.constFind(key);
-    if (stood == m_sessions.cend() || stood->applying || stood->rects.size() != std::size_t(stood->windows.size())) return false;
-    qsizetype found = 0;
-    for (qsizetype i = 0; i < stood->windows.size(); ++i) {
-        const BentoRect &at = stood->rects[std::size_t(i)];
-        const bool onScreen = at.width > 0.0 && at.x > -.01 && at.x + at.width < 1.01 && at.y > -.01 && at.y < 1.0;
-        if (onScreen != windows.contains(stood->windows.at(i).data())) return false;
-        found += onScreen;
-    }
-    if (found != windows.size()) return false;
-    for (qsizetype i = 0; i < windows.size(); ++i) {
-        // Found again each time: a line let go places the Board.
-        const auto board = m_boards.constFind(key);
-        const auto session = m_sessions.constFind(key);
-        if (board == m_boards.cend() || session == m_sessions.cend() || board->spread || board->filled) return false;
-        const qsizetype held = session->windows.indexOf(windows.at(i));
-        if (held < 0 || std::size_t(held) >= session->rects.size()) return false;
-        const BentoRect was = session->rects[std::size_t(held)];
-        const double right = area.x() + (was.x + was.width) * area.width();
-        const double to = area.x() + (shapes[std::size_t(i)].x + shapes[std::size_t(i)].width) * area.width();
-        // The last column on screen ends the view, with no line to move.
-        if (right > area.right() - 1.0 || std::abs(to - right) <= .002 * area.width()) continue;
-        const QPointF press(right + board->layout.gap() / 2.0, area.y() + (was.y + was.height / 2.0) * area.height());
-        QList<Board::Divider> lines = board->view.linesAt(board->layout, press + QPointF(board->view.offset(), 0.0), BoardLineReach);
-        lines.removeIf([](const Board::Divider &line) { return line.axis != Board::Axis::Across; });
-        if (lines.isEmpty()) return false;
-        m_boardRail = BoardRail{key, {lines.first()}, {lines.first().at}, {}, board->layout.windows()};
-        boardUpdateRail(press + QPointF(to - right, 0.0));
-        boardFinishRail(true);
-    }
-    return true;
-}
-
 int DesktopStageController::boardLineAt(QPointF position) const
 {
     const auto board = m_boards.constFind(boardKeyAt(position));
@@ -626,7 +616,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         }
         const Board::WindowId inUse = board->gathering && arrived != Board::NoWindow ? arrived
             : board->gathering ? m_boardIds.value(active != window ? active : nullptr, Board::NoWindow) : boardBeside(*board, window);
-        const Board::Arrival coming{id, minimum, boardAppOf(window), window->caption()};
+        const Board::Arrival coming{id, minimum, boardAppOf(window), window->caption(), boardSelfOf(window)};
         if (boardBackBehind(*board, window, coming)) continue;
         const std::optional<Board::Books> before = board->layout.books() ? std::optional(*board->layout.books()) : std::nullopt;
         const bool reclaimed = boardPlace(*board, coming, inUse);
@@ -680,7 +670,8 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
     KWin::EffectWindow *used = KWin::effects->activeWindow();
     if (KWin::EffectWindow *front = used ? boardFrontOf(used) : nullptr) used = front;
     board->view.settle(board->layout, m_boardIds.value(used, Board::NoWindow));
-    if (board->spread && !board->hand) board->spread->follow(board->layout);
+    boardShelve(*board, key);
+    if (board->spread && !board->hand) board->spread->follow(board->row());
     if (arrived != Board::NoWindow && board->view.reveal(board->layout, arrived))
         qInfo() << "Kadunce" << Revision << "Board on" << key << "pages to its arrival at offset" << board->view.offset();
     if (geometryNow) {
@@ -847,7 +838,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         KWin::workspace()->raiseWindow(wanted->window());
         focusShownWindow(wanted->window());
     }
-    if (boardInHand(key)) boardPlaceAll(key, true);
+    if (boardSpread(key)) boardPlaceAll(key, true);
     return true;
 }
 
@@ -1238,23 +1229,22 @@ bool DesktopStageController::boardDrop(const QString &key, KWin::EffectWindow *c
     if (board->spread) {
         // Rearranged in Spread, the Board stays pulled back.
         board->spread->selected = *id;
-        board->spread->settle(layout);
-        if (layout.books()) (void)board->spread->reveal(layout, *id);
+        boardShelve(*board, key);
+        board->spread->settle(board->row());
+        if (layout.books()) (void)board->spread->reveal(board->row(), *id);
         return applyBoard(session.value(), false, nullptr);
     }
     (void)board->view.reveal(layout, *id);
     return applyBoard(session.value(), true, carried);
 }
 
-bool DesktopStageController::boardHoldsActive() const
+bool DesktopStageController::boardHoldsActive(const KWin::EffectWindow *active) const
 {
-    KWin::EffectWindow *active = KWin::effects->activeWindow();
     return active && m_boardIds.contains(active);
 }
 
-bool DesktopStageController::boardSwapActive(Board::Side side)
+bool DesktopStageController::boardSwapActive(KWin::EffectWindow *active, Board::Side side)
 {
-    KWin::EffectWindow *active = KWin::effects->activeWindow();
     if (!active || !m_boardIds.contains(active)) return false;
     const Board::WindowId id = m_boardIds.value(active);
     for (auto board = m_boards.begin(); board != m_boards.end(); ++board) {
@@ -1282,9 +1272,14 @@ bool DesktopStageController::boardSwapActive(Board::Side side)
         }
         qInfo() << "Kadunce" << Revision << "Board on" << board.key() << "swaps" << logNameOf(active) << "with"
                 << logNameOf(board->windows.value(other)) << "on its" << name;
-        (void)board->view.reveal(board->layout, id);
-        auto session = m_sessions.find(board.key());
-        if (session != m_sessions.end()) (void)applyBoard(session.value(), true, active);
+        const QString key = board.key();
+        const bool spread = board->spread.has_value();
+        if (!spread) (void)board->view.reveal(board->layout, id);
+        auto session = m_sessions.find(key);
+        if (session != m_sessions.end()) (void)applyBoard(session.value(), !spread, active);
+        // In Spread the row goes along with it.
+        if (const auto now = m_boards.find(key); spread && now != m_boards.end() && now->spread && now->spread->reveal(now->row(), id))
+            boardPlaceAll(key, true);
         return true;
     }
     return false;
@@ -1340,6 +1335,7 @@ int DesktopStageController::boardGather(const QString &outputName, const QList<K
             || std::any_of(session.snapshots.cbegin(), session.snapshots.cend(), same)) continue;
         session.snapshots.append(record);
     }
+    for (const RestoreSnapshot &record : std::as_const(taken)) boardStandDown(record.window);
     // As an app that opens does, a window new to the Board closes Spread.
     board.spread.reset();
     board.gathering = true;
@@ -1422,13 +1418,25 @@ void DesktopStageController::boardFillChanged(KWin::EffectWindow *window)
     if (!client || id == Board::NoWindow) return;
     for (auto board = m_boards.begin(); board != m_boards.end(); ++board) {
         if (!board->windows.contains(id)) continue;
-        const auto session = m_sessions.constFind(board.key());
+        const auto session = m_sessions.find(board.key());
         const bool fills = client->isRequestedFullScreen() || client->requestedMaximizeMode() == KWin::MaximizeFull;
-        if (session == m_sessions.cend() || session->applying || (!fills && board->filled != window)) return;
+        if (session == m_sessions.end() || session->applying || (!fills && board->filled != window)) return;
+        BoardStage *stage = m_host->boardStage();
+        const auto opened = std::find_if(m_boardOpened.cbegin(), m_boardOpened.cend(), [&](const auto &fresh) { return fresh.first == window; });
+        if (fills && stage && board->filled != window && !client->isRequestedFullScreen() && !stage->sizesItself(window)
+            && opened != m_boardOpened.cend() && !opened->second.hasExpired(BoardOpeningMs)) {
+            for (RestoreSnapshot &saved : session->snapshots)
+                if (saved.window == window) saved.maximizeMode = client->requestedMaximizeMode();
+            qInfo() << "Kadunce" << Revision << "Board keeps" << logNameOf(window) << "in its place: it opened in its saved state";
+            QTimer::singleShot(0, stage, [this, key = board.key(), guarded = QPointer<KWin::EffectWindow>(window)] {
+                boardStandDown(guarded);
+                boardSettle(key);
+            });
+            return;
+        }
         qInfo() << "Kadunce" << Revision << "Board on" << board.key() << ":" << logNameOf(window)
                 << (fills ? "fills the screen over the Board" : "goes back to its place");
         board->filled = fills ? window : nullptr;
-        BoardStage *stage = m_host->boardStage();
         // Told next turn, outside KWin's own change to the window.
         if (stage) QTimer::singleShot(0, stage, [this, key = board.key()] { boardSettle(key); });
         return;

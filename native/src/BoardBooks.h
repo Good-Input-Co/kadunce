@@ -46,6 +46,9 @@ struct BookView {
     bool own = false;
     // It went on from the run before it, until something was set between.
     bool cut = false;
+    // One window put away, laid among the rest only to be seen in Spread, as
+    // wide as it is.
+    bool asleep = false;
 };
 struct BookHome {
     BookList books;
@@ -160,14 +163,17 @@ public:
     }
 
     // A window opens right after `beside`, or at the end: it joins that run
-    // while there is room, else it gets a view of its own.
+    // while there is room, else it gets a view of its own. A view that stands
+    // full already stays as it is, however much room the new one asks for.
     void open(WindowId window, WindowId beside)
     {
         if (find(window)) return;
+        const Keeps keeps(*this, window);
         if (m_away.contains(window)) {
             comeBack(window);
             return;
         }
+        m_opened.insert(window);
         if (m_views.isEmpty()) {
             insertView(0, window, m_opens == Opens::Alone);
             return;
@@ -190,14 +196,16 @@ public:
                 m_views[here.view] = changed(here.view, joined);
                 return;
             }
-        } else if (insertBook(window, here.view, here.book + 1)) {
-            return;
+        } else if (BookView was = m_views[here.view]; insertBook(window, here.view, here.book + 1)) {
+            if (keptBeside(was.books, m_views[here.view].books, here.book + 1)) return;
+            m_views[here.view] = was;
         }
         placeAlone(window, here, true, false);
     }
     // A window leaves for good, and the rest of its run close up.
     void close(WindowId window)
     {
+        const Keeps keeps(*this, window);
         takeAndMend(window);
         m_away.remove(window);
         m_least.remove(window);
@@ -218,6 +226,7 @@ public:
     {
         const auto at = find(window);
         if (!at) return;
+        const Keeps keeps(*this, window);
         BookView &view = m_views[at->view];
         if (!view.home || !homeHolds(view.home))
             view.home = QSharedPointer<const BookHome>::create(BookHome{view.books, view.own, view.cut});
@@ -231,6 +240,7 @@ public:
     void comeBack(WindowId window)
     {
         if (!m_away.contains(window)) return;
+        const Keeps keeps(*this, window);
         const Away away = m_away.take(window);
         const BookList &was = away.home->books;
         qsizetype its = 0;
@@ -269,6 +279,33 @@ public:
         placeAlone(window, *mate, true, false);
     }
 
+    // Where one put away stands among the runs while Spread shows it: where it
+    // would come back, right after the run of those it was beside, or before
+    // it where it was the first of them; at the end where it has no place.
+    [[nodiscard]] qsizetype returnsAt(WindowId window) const
+    {
+        if (!m_away.contains(window)) return m_views.size();
+        Books then = *this;
+        then.comeBack(window);
+        const auto at = then.find(window);
+        if (!at) return m_views.size();
+        const BookList &books = then.m_views[at->view].books;
+        for (const Book &book : books)
+            for (const Row &row : book.rows)
+                if (const auto mate = row.window == window ? std::nullopt : find(row.window))
+                    return mate->view + (at->book == 0 && books.first().rows.size() == 1 ? 0 : 1);
+        return std::min(at->view, m_views.size());
+    }
+    [[nodiscard]] qsizetype rankAway(WindowId window) const
+    {
+        const auto away = m_away.constFind(window);
+        return away == m_away.cend() ? m_away.size() : away->rank;
+    }
+    void lay(WindowId window, qsizetype at, double width)
+    {
+        m_views.insert(std::clamp<qsizetype>(at, 0, m_views.size()), BookView{{Book{width, {Row{window, 1.0}}}}, {}, true, false, true});
+    }
+
     // What follows is by hand. Each answers false, changing nothing, where an
     // app would not get the room it needs.
 
@@ -276,6 +313,7 @@ public:
     bool setBeside(WindowId window, WindowId target, bool after)
     {
         if (window == target) return false;
+        const Keeps keeps(*this, window);
         const Books before = *this;
         forget(window);
         if (const auto at = find(target); at && canHold(window) && insertBook(window, at->view, at->book + (after ? 1 : 0))) return true;
@@ -286,6 +324,7 @@ public:
     bool setInBook(WindowId window, WindowId target, bool below)
     {
         if (window == target) return false;
+        const Keeps keeps(*this, window);
         const Books before = *this;
         forget(window);
         if (const auto at = find(target); at && canHold(window) && joinRows(window, *at, below)) return true;
@@ -296,6 +335,7 @@ public:
     // else a view of its own on that side.
     bool setAtEdge(WindowId window, WindowId anchor, bool after)
     {
+        const Keeps keeps(*this, window);
         const Books before = *this;
         forget(window);
         const auto at = find(anchor);
@@ -309,6 +349,7 @@ public:
     // A view of its own, after the one `anchor` is in, or before it.
     bool setAlone(WindowId window, WindowId anchor, bool after = true)
     {
+        const Keeps keeps(*this, window);
         const Books before = *this;
         forget(window);
         const auto at = find(anchor);
@@ -415,9 +456,13 @@ public:
     {
         const auto at = find(window);
         if (!at) return;
+        const Keeps keeps(*this, NoWindow);
         BookList books = m_views[at->view].books;
         if (stands(books[at->book]) && valid(books)) return;
-        if (settle(books)) {
+        // One that has just opened says only now how much: as in open().
+        const BookList was = [&] { BookList others = books; others.removeAt(at->book); return others; }();
+        const bool opening = m_opened.contains(window) && books[at->book].rows.size() == 1 && was.size() >= m_most && m_most > 1;
+        if (settle(books) && (!opening || keptBeside(was, books, at->book))) {
             m_views[at->view] = changed(at->view, books);
         } else if (books.size() > 1 || books.first().rows.size() > 1) {
             WindowId beside = NoWindow;
@@ -435,7 +480,7 @@ public:
     [[nodiscard]] QPair<double, double> standing(qsizetype view, qsizetype book) const
     {
         const BookList &books = m_views[view].books;
-        if (books.size() == 1 && m_most > 2) {
+        if (books.size() == 1 && m_most > 2 && !m_views[view].asleep) {
             const double width = std::min(1.0, std::max(2.0 / m_most, needsWidth(books.first())));
             return {(1.0 - width) / 2.0, width};
         }
@@ -448,6 +493,7 @@ public:
     // no longer fits, and no two are joined.
     void resize(QSizeF view, double gap, int most)
     {
+        const Keeps keeps(*this, NoWindow);
         const bool counts = m_most != std::max(1, most);
         m_view = view;
         m_gap = gap;
@@ -471,6 +517,14 @@ public:
             out.append(part(rest, counts ? QList<double>() : pattern(rest), was.own, was.cut));
         }
         m_views = out;
+    }
+    // Whether every window stands in both alike.
+    [[nodiscard]] bool standsAs(const Books &other) const
+    {
+        if (m_views.size() != other.m_views.size()) return false;
+        for (qsizetype v = 0; v < m_views.size(); ++v)
+            if (!same(m_views[v].books, other.m_views[v].books)) return false;
+        return true;
     }
     // Columns saved at any width are dealt into runs from the left: `runs` of
     // them where that is known, else together where they filled a view, and
@@ -535,7 +589,71 @@ private:
     struct Away {
         QSharedPointer<const BookHome> home;
         qsizetype view = 0;
+        // Its turn among all those put away, from the left.
+        qsizetype rank = 0;
     };
+    // Held through a change made for `moved`: those put away keep standing
+    // between the same runs, and in the same order, as runs come and go.
+    class Keeps
+    {
+    public:
+        Keeps(Books &books, WindowId moved)
+            : m_books(books)
+            , m_before(QSharedPointer<const Books>::create(books))
+            , m_moved(moved)
+        {
+        }
+        ~Keeps() { m_books.keepAway(*m_before, m_moved); }
+        Q_DISABLE_COPY_MOVE(Keeps)
+
+    private:
+        Books &m_books;
+        const QSharedPointer<const Books> m_before;
+        const WindowId m_moved;
+    };
+    void keepAway(const Books &before, WindowId moved)
+    {
+        const auto was = before.m_away.constFind(moved);
+        for (auto it = m_away.begin(); it != m_away.end(); ++it) {
+            const auto stood = before.m_away.constFind(it.key());
+            if (it.key() == moved || stood == before.m_away.cend()) continue;
+            it->rank = stood->rank;
+            // One beside it woke to its left.
+            if (was != before.m_away.cend() && was->view == stood->view && was->rank < stood->rank) {
+                if (const auto woke = find(moved)) {
+                    it->view = woke->view + 1;
+                    continue;
+                }
+            }
+            it->view = before.gapNow(*this, stood->view, moved);
+        }
+        const auto now = m_away.find(moved);
+        if (now == m_away.end() || was != before.m_away.cend()) return;
+        // The one just put away goes after those left of where it was.
+        qsizetype rank = 0;
+        for (const Away &other : before.m_away)
+            if (other.view <= now->view) rank = std::max(rank, other.rank + 1);
+        for (auto it = m_away.begin(); it != m_away.end(); ++it)
+            if (it.key() != moved && it->rank >= rank) ++it->rank;
+        now->rank = rank;
+    }
+    // Where the gap before run `at` of these is in `now`: after the nearest
+    // left of it that stays, else before the nearest right of it.
+    [[nodiscard]] qsizetype gapNow(const Books &now, qsizetype at, WindowId moved) const
+    {
+        const auto standsNow = [&](qsizetype view) -> std::optional<qsizetype> {
+            for (const Book &book : m_views[view].books)
+                for (const Row &row : book.rows)
+                    if (const auto there = row.window == moved ? std::nullopt : now.find(row.window)) return there->view;
+            return std::nullopt;
+        };
+        at = std::clamp<qsizetype>(at, 0, m_views.size());
+        for (qsizetype v = at - 1; v >= 0; --v)
+            if (const auto there = standsNow(v)) return *there + 1;
+        for (qsizetype v = at; v < m_views.size(); ++v)
+            if (const auto there = standsNow(v)) return *there;
+        return 0;
+    }
 
     [[nodiscard]] static Book single(WindowId window) { return Book{1.0, {Row{window, 1.0}}}; }
     [[nodiscard]] static qsizetype rowOf(const Book &book, WindowId window)
@@ -781,6 +899,16 @@ private:
         m_views[view] = changed(view, joined);
         return true;
     }
+    // Whether the books of a run are as wide as they were with one more set
+    // among them at `at`. Fewer than a view of them after it take the widths
+    // that fall to them, so that the new one is next to where it opened from.
+    [[nodiscard]] bool keptBeside(const BookList &was, const BookList &now, qsizetype at) const
+    {
+        const qsizetype count = was.size() - at < m_most ? at : was.size();
+        for (qsizetype i = 0; i < count; ++i)
+            if (std::abs(was[i].width - now[i < at ? i : i + 1].width) > 1e-3) return false;
+        return true;
+    }
     // A view of its own on that side of the view `beside` is in. A run is
     // parted for it only where a whole view of it is left on either side.
     void placeAlone(WindowId window, At beside, bool after, bool own)
@@ -822,6 +950,7 @@ private:
     }
     void take(WindowId window)
     {
+        m_opened.remove(window);
         const auto at = find(window);
         if (!at) return;
         BookView &view = m_views[at->view];
@@ -856,6 +985,7 @@ private:
     double m_gap = 10.0;
     int m_most = 2;
     Opens m_opens = Opens::AsFits;
+    QSet<WindowId> m_opened; // still where they opened
     QList<BookView> m_views;
     QHash<WindowId, QSizeF> m_least;
     QHash<WindowId, Away> m_away;

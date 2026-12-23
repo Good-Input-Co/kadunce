@@ -38,16 +38,13 @@ bool BoardStage::isLoose(const KWin::EffectWindow *window) const
     if (!window || !window->window() || !m_effect->m_desktopStage) return false;
     const auto *output = window->window()->moveResizeOutput();
     return output && isOn(output) && std::any_of(m_loose.cbegin(), m_loose.cend(), [&](const Loose &loose) {
-        return loose.window == window && loose.output == output->name();
+        return loose.window == window;
     }) && m_effect->m_desktopStage->boardHolding(window).isEmpty();
 }
 
 bool BoardStage::staysLoose(KWin::EffectWindow *window)
 {
-    if (!isLoose(window)) {
-        m_loose.removeIf([&](const Loose &loose) { return !loose.window || loose.window == window; });
-        return false;
-    }
+    if (!isLoose(window)) return false;
     auto loose = std::find_if(m_loose.begin(), m_loose.end(), [&](const Loose &one) { return one.window == window; });
     if (!std::exchange(loose->taken, false) || atBottom(window->window()->moveResizeOutput(), loose->letGo)) return true;
     m_loose.erase(loose);
@@ -116,7 +113,11 @@ bool BoardStage::giveToDesktop(KWin::EffectWindow *window, std::optional<QPointF
     const QRectF box = looseBox(window, output, at.value_or(area.center()));
     Effect::SessionScope scope(m_effect, m_effect->m_scopedSession, m_effect->stageKeyOf(window));
     m_loose.removeIf([&](const Loose &loose) { return !loose.window || loose.window == window; });
-    m_loose.append({window, key});
+    m_loose.append(Loose{window, false, {}});
+    // Woken again, it is a window like any other.
+    connect(window->window(), &KWin::Window::minimizedChanged, this, [this, guarded] {
+        m_loose.removeIf([&](const Loose &loose) { return !loose.window || loose.window == guarded; });
+    }, Qt::SingleShotConnection);
     (void)layouts->boardCloseSpread(key);
     layouts->releaseWindow(window);
     if (!guarded || guarded->isDeleted() || !guarded->window()) return true;

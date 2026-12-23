@@ -23,10 +23,22 @@ QList<KWin::EffectWindow *> movedInStack(QList<KWin::EffectWindow *> order, KWin
 }
 }
 
+KWin::EffectWindow *Effect::windowForStackKeys() const
+{
+    // The one in use; in a Board's Spread the one it stands on, so that the
+    // keys do there what they do on the Board.
+    // One that is minimized has no Stack to act on, nor has the one behind it.
+    if (KWin::EffectWindow *chosen = m_board && m_board->spreadTakesKeys() ? m_board->spreadSelected() : nullptr) {
+        if (m_desktopStage->managesWindow(chosen)) return chosen;
+        if (chosen->isMinimized()) return nullptr;
+    }
+    return KWin::effects->activeWindow();
+}
+
 void Effect::stackByKeys()
 {
     // A pane: the ladder, as Meta+Shift+Up was (stepKeyLadder).
-    KWin::EffectWindow *focused = KWin::effects->activeWindow();
+    KWin::EffectWindow *focused = windowForStackKeys();
     if (m_stackScrubByKeys || (focused && m_desktopStage->managesWindow(focused))) {
         stepKeyLadder(1);
         return;
@@ -71,7 +83,7 @@ void Effect::moveInStackByKeys(int delta)
 {
     // The card moved stays the one moved while it is in that Stack; else the
     // Stack's front card is the one.
-    KWin::EffectWindow *focused = KWin::effects->activeWindow();
+    KWin::EffectWindow *focused = windowForStackKeys();
     const bool pane = focused && m_desktopStage->managesWindow(focused);
     if (pane) {
         SessionScope scope(this, m_scopedSession, stageKeyOf(focused));

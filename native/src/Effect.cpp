@@ -471,6 +471,7 @@ Effect::Effect()
             if (late) (void)joinStackOpenedFrom(late, true);
         });
     };
+    m_openedFrom->calledForward = [this](KWin::EffectWindow *window) { if (m_layoutRun) m_layoutRun->called(windowIdentity(window), steadyMs()); };
     m_openedFrom->askers = [this](KWin::EffectWindow *window) {
         QStringList askers;
         if (m_placementLaunch && m_placementLaunch->matches(applicationIdentity(window)))

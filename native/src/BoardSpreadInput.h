@@ -2,6 +2,7 @@
 #pragma once
 
 #include "SpreadStroke.h"
+#include "WheelSpin.h"
 
 #include <input_event.h>
 
@@ -84,6 +85,8 @@ public:
             zoom(event->position, std::exp(wheel ? -event->deltaV120 / 120.0 * 0.225 : -event->delta * 0.006));
             m_padAt = event->position;
             m_padSpeed.clear();
+            m_padClock.start();
+            m_padGone = 0.0;
             m_pad.start();
             return true;
         }
@@ -95,7 +98,10 @@ public:
         // A fine wheel sends a notch in parts.
         if (m_notch * event->deltaV120 < 0) m_notch = 0;
         m_notch += event->deltaV120;
-        for (; std::abs(m_notch) >= 120; m_notch -= m_notch > 0 ? 120 : -120) turn(event->position, m_notch > 0 ? 1 : -1);
+        for (; std::abs(m_notch) >= 120; m_notch -= m_notch > 0 ? 120 : -120) {
+            const int direction = m_notch > 0 ? 1 : -1;
+            if (m_spin.moves(direction, event->timestamp)) turn(event->position, direction);
+        }
         return true;
     }
     bool button(const KWin::PointerButtonEvent *event)
@@ -337,6 +343,7 @@ private:
     static double length(QPointF p) { return std::hypot(p.x(), p.y()); }
 
     int m_notch = 0;
+    WheelSpin m_spin;
     std::optional<QPointF> m_press;
     QPointF m_last;
     bool m_sliding = false;

@@ -108,6 +108,7 @@ void BoardStage::endAsked(bool commit)
 {
     if (!m_carry || !m_carry->asked) return;
     settleRooms(commit);
+    if (!commit) seeOffGuest();
     m_carry.reset();
     repaint(Repaint::Tick);
 }

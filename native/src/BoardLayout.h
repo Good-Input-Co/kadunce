@@ -67,6 +67,8 @@ struct Node {
     QSizeF minimum;
     QString app;
     QString title;
+    // Which window that is while this session lasts, or nothing.
+    QString self;
     // Nest.
     Axis axis = Axis::Across;
     QList<NodeId> children;
@@ -81,6 +83,8 @@ struct Arrival {
     QSizeF minimum;
     QString app;
     QString title;
+    // The window itself, while this session lasts.
+    QString self = QString();
 };
 
 // The line between two neighbouring children of a nest, which can be dragged
@@ -170,6 +174,13 @@ public:
             return;
         }
         m_books->minimize(window);
+        takeBooks();
+    }
+    // On a copy that Spread shows: one put away, among the rest (BoardBooks.h).
+    void lay(WindowId window, qsizetype at, double width)
+    {
+        if (!m_books || contains(window)) return;
+        m_books->lay(window, at, width);
         takeBooks();
     }
     // One put away will not be back.
@@ -551,6 +562,7 @@ public:
         std::swap(na.minimum, nb.minimum);
         std::swap(na.app, nb.app);
         std::swap(na.title, nb.title);
+        std::swap(na.self, nb.self);
         return keepsRoom(before, held, {pa, pb});
     }
 
@@ -570,6 +582,7 @@ public:
         taken.minimum = arrival.minimum;
         taken.app = arrival.app;
         taken.title = arrival.title;
+        taken.self = arrival.self;
         ++m_byHand;
     }
     // Whether a window's place gives its app what it needs.
@@ -749,6 +762,32 @@ public:
         out.insert(QStringLiteral("runs"), runs);
         return out;
     }
+    // Windows already here stand in these books, `runs` of them to a run, and
+    // the rest after them, together as they are. False where nothing changes.
+    bool standAs(const BookList &columns, const QList<qsizetype> &runs)
+    {
+        if (!m_books || columns.isEmpty()) return false;
+        QSet<WindowId> named;
+        for (const Book &book : columns)
+            for (const Row &row : book.rows) named.insert(row.window);
+        BookList all = columns;
+        QList<qsizetype> counts = runs;
+        for (const BookView &view : m_books->views()) {
+            qsizetype kept = 0;
+            for (Book book : view.books) {
+                book.rows.removeIf([&](const Row &row) { return named.contains(row.window); });
+                if (book.rows.isEmpty()) continue;
+                all.append(book);
+                ++kept;
+            }
+            if (kept) counts.append(kept);
+        }
+        Books then = *m_books;
+        then.deal(all, counts);
+        if (then.standsAs(*m_books)) return false;
+        *m_books = then;
+        return byHand(true);
+    }
     // Rebuilds a saved Board with every place waiting for its window.
     void restore(const QJsonObject &saved)
     {
@@ -767,6 +806,14 @@ public:
         for (const QJsonValue run : saved.value(QStringLiteral("runs")).toArray()) m_savedRuns.append(run.toInt());
         m_dealt = m_root == NoNode;
         if (!m_area.isEmpty()) measureBooks();
+    }
+
+    // Of the places that wait, those kept for a window that is gone wait for
+    // any of its app: `here` tells whether one still is.
+    template<typename Here> void waitOnlyFor(Here here)
+    {
+        for (NodeId id : waitingPlaces())
+            if (Node &n = m_nodes[id]; !n.self.isEmpty() && !here(n.self)) n.self.clear();
     }
 
 private:
@@ -1005,28 +1052,32 @@ private:
         n.minimum = arrival.minimum;
         n.app = arrival.app;
         n.title = arrival.title;
+        n.self = arrival.self;
         m_nodes.insert(n.id, n);
         return n.id;
     }
 
-    // A waiting place of the same app, one with the same title first.
+    // The place that waits for this very window, or one of the same app that
+    // waits for none that is still here, one with the same title first.
     NodeId reclaim(const Arrival &arrival)
     {
         NodeId best = NoNode;
         for (NodeId id : waitingPlaces()) {
             const Node *n = node(id);
-            if (arrival.app.isEmpty() || n->app != arrival.app) continue;
-            if (n->title == arrival.title) {
+            if (!n->self.isEmpty() && n->self == arrival.self) {
                 best = id;
                 break;
             }
-            if (best == NoNode) best = id;
+            if (!n->self.isEmpty() || arrival.app.isEmpty() || n->app != arrival.app) continue;
+            if (best == NoNode || (n->title == arrival.title && node(best)->title != arrival.title)) best = id;
         }
         if (best == NoNode) return NoNode;
         Node &n = m_nodes[best];
         n.window = arrival.window;
         n.minimum = arrival.minimum;
+        n.app = arrival.app;
         n.title = arrival.title;
+        n.self = arrival.self;
         if (m_books) {
             m_books->put(arrival.window, WaitsAs | WindowId(best));
             m_books->close(WaitsAs | WindowId(best));
@@ -1149,6 +1200,7 @@ private:
         if (n->isPlace) {
             out.insert(QStringLiteral("app"), n->app);
             out.insert(QStringLiteral("title"), n->title);
+            if (!n->self.isEmpty()) out.insert(QStringLiteral("window"), n->self);
             out.insert(QStringLiteral("minWidth"), n->minimum.width());
             out.insert(QStringLiteral("minHeight"), n->minimum.height());
             return out;
@@ -1175,6 +1227,7 @@ private:
             n.isPlace = true;
             n.app = saved.value(QStringLiteral("app")).toString();
             n.title = saved.value(QStringLiteral("title")).toString();
+            n.self = saved.value(QStringLiteral("window")).toString();
             n.minimum = QSizeF(saved.value(QStringLiteral("minWidth")).toDouble(), saved.value(QStringLiteral("minHeight")).toDouble());
             m_nodes.insert(n.id, n);
             return n.id;

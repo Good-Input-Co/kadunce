@@ -702,7 +702,8 @@ bool Effect::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat, co
     KWin::EffectWindow *focused = KWin::effects->activeWindow();
     // The card a display sized Solo shows, other than the primary display's,
     // answers the keys as a pane: Meta and the arrows reach the display beside.
-    context.pane = focused && (m_desktopStage->managesWindow(focused)
+    if (KWin::EffectWindow *chosen = windowForStackKeys(); chosen != focused) context.pane = chosen && m_desktopStage->managesWindow(chosen);
+    else context.pane = focused && (m_desktopStage->managesWindow(focused)
         || (context.cardsShown && m_cardsOnEveryDisplay && !connectedForCardStage()
             && tabletOutput() != primaryOutput()
             && m_cardStage->presentation() == CardPresentation::Active
@@ -776,7 +777,12 @@ void Effect::runKeyAction(KeyAction action)
     case KeyAction::StackPrevious: pageStackUp(); break;
     case KeyAction::StackNext: pageStackDown(); break;
     case KeyAction::Bento: toggleBento(); break;
-    case KeyAction::ZoneMode: switchZoneMode(); break;
+    case KeyAction::ZoneMode:
+        // Zones are for displays kept as windows; with a Board on every one
+        // there is nothing to switch.
+        if (const auto screens = KWin::effects->screens(); !m_board
+            || std::any_of(screens.cbegin(), screens.cend(), [this](const auto *output) { return !m_board->isOn(output); })) switchZoneMode();
+        break;
     case KeyAction::Release: release(); break;
     case KeyAction::Open: activateSelectedFromInput(); break;
     case KeyAction::Back:
@@ -808,9 +814,9 @@ void Effect::runKeyAction(KeyAction action)
     case KeyAction::Unstack:
         if (m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread)
             (void)m_cardStage->pullOutSelected();
-        else if (KWin::EffectWindow *focused = KWin::effects->activeWindow();
+        else if (KWin::EffectWindow *focused = windowForStackKeys();
                  focused && m_desktopStage->managesWindow(focused)) {
-            if (!behindPane(*m_desktopStage, m_cardStage, focused).isEmpty()) letPaneGo();
+            if (!behindPane(*m_desktopStage, m_cardStage, focused).isEmpty()) letPaneGo(focused);
         } else letActiveCardGo();
         break;
     case KeyAction::DividerLeft: moveDividerByKey(-1); break;
@@ -896,6 +902,11 @@ void Effect::focusToward(KeyDirection direction)
         }
         targets.removeIf([&](const KWin::EffectWindow *target) { return m_desktopStage->boardHolding(target) == board; });
     }
+    // On another display's Board it is one that display shows.
+    targets.removeIf([&](const KWin::EffectWindow *target) {
+        return !m_desktopStage->boardHolding(target).isEmpty() && target->screen()
+            && !QRectF(target->screen()->geometry()).contains(QRectF(target->frameGeometry()).center());
+    });
     QList<QRectF> rects;
     for (auto *target : std::as_const(targets)) rects.append(QRectF(target->frameGeometry()));
     const int to = keyNeighbour(QRectF(from->frameGeometry()), rects, direction);
@@ -1014,7 +1025,7 @@ void Effect::stepKeyLadder(int delta)
     // A ladder a hand is holding is the hand's.
     if (m_stackScrub.active() && !m_stackScrubByKeys) return;
     if (!m_stackScrub.active()) {
-        KWin::EffectWindow *pane = KWin::effects->activeWindow();
+        KWin::EffectWindow *pane = windowForStackKeys();
         if (!pane || !m_desktopStage->managesWindow(pane) || delta <= 0) return;
         if (!m_desktopStage->boardBehind(pane).isEmpty()) {
             // On a Board each press goes one deeper at once.

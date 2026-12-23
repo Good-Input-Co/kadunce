@@ -17,8 +17,7 @@ namespace Kadunce {
 inline const QStringList &settingsKeys()
 {
     static const QStringList keys{QStringLiteral("ActiveCardGutter"), QStringLiteral("CardCornerRadius"),
-        QStringLiteral("SleepingDimmed"), QStringLiteral("StackPauseMs"), QStringLiteral("StackBehind"),
-        QStringLiteral("SpreadPeek"), QStringLiteral("CardShadow"),
+        QStringLiteral("SleepingDimmed"), QStringLiteral("StackPauseMs"), QStringLiteral("CardShadow"),
         QStringLiteral("EdgeSwipeLeft"), QStringLiteral("EdgeSwipeRight"),
         QStringLiteral("PulledOutTab")};
     return keys;

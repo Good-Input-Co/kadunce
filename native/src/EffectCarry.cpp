@@ -380,6 +380,7 @@ bool Effect::nothingHoldsTheMove() const
 void Effect::handleWindowMoveResizeStarted(KWin::EffectWindow *window)
 {
     // Answered by the stage holding the window, else its display's.
+    if (m_releasing) return;
     SessionScope scope(this, m_scopedSession, stageKeyOf(window));
     noteDisplayInUse(window ? window->screen() : nullptr);
     if (window && window == m_letGoOnDisplay) m_letGoOnDisplay.clear();
@@ -1932,7 +1933,7 @@ void Effect::handleWindowMoveResizeStepped(
 
 void Effect::handleWindowMoveResizeFinished(KWin::EffectWindow *window)
 {
-    if (window && window == m_repeatedNativeMove) return;
+    if (window && (window == m_repeatedNativeMove || (m_releasing && window != m_nativeCarry))) return;
     if (m_carryRuntime && m_carryRuntime->handoff.ownsNativeFinish(window->window())) return;
     if (m_carryRuntime && m_carryRuntime->deferredFor(window->window())) m_carryRuntime->clearDeferred();
     traceNativeMove(window, "native-finished");

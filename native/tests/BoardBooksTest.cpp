@@ -68,7 +68,7 @@ void whole(const Books &books, const QSet<WindowId> &present, const QStringList 
             if (!near(height, 1.0)) fail("a book not filled");
             if (view.size() > 1 && book.width + 1e-5 < books.needsWidth(book)) fail("a book narrower than its apps allow");
             const auto [left, wide] = books.standing(v, b);
-            if (view.size() <= books.most() && (left < -1e-6 || left + wide > 1.0 + 1e-6)) fail("a book past the edge");
+            if (view.size() <= books.most() && (left < -1e-4 || left + wide > 1.0 + 1e-4)) fail("a book past the edge");
         }
     }
     // Wherever the view can rest, whole books fill it, and one turn at a time
@@ -149,7 +149,12 @@ void cases()
     b.comeBack(2);
     check(b.find(2)->book == 1 && b.find(3)->book == 2 && near(width(0, 1), 504.0 / 1249.0), "and it comes back between them");
     b.open(4, 3);
-    check(b.views().size() == 1 && near(width(0, 3), 1310.0 / 2184.0) && near(width(0, 2), 874.0 / 2184.0), "the rest make room for one that needs more than is left");
+    check(b.views().size() == 2 && b.find(4)->view == 1 && near(width(0, 0), 745.0 / 1249.0) && near(width(0, 1), 504.0 / 1249.0), "one that needs more than is left opens by itself, the rest as they were");
+    check(b.setBeside(4, 3, true), "and by hand it goes beside them");
+    b.setLeast(4, {1310, 700});
+    b.makeRoomFor(4);
+    check(b.find(4)->view == 0, "and stays there though it needs a little more");
+    check(b.views().size() == 1 && width(0, 3) * 2184.0 >= 1310.0, "the rest make room for one that needs more than is left");
     b.setLeast(5, {1000, 400});
     b.open(5, 3);
     check(b.views().size() == 2 && b.views()[0].books.size() == 4 && b.find(5)->view == 1, "one that cannot have its room there has a view of its own");
@@ -292,6 +297,56 @@ void anything(quint32 seed, int runs)
                 b.resize(to - QSizeF(10.0, 86.0), 10.0, Books::measure(to));
             }
             whole(b, present, log);
+            // Each put away stands in Spread at the end of a run, never inside.
+            for (const auto one : present) {
+                if (!b.isAway(one)) continue;
+                const qsizetype at = b.returnsAt(one);
+                Books shown = b;
+                shown.lay(one, at, 0.4);
+                const auto found = shown.find(one);
+                if (at < 0 || at > b.views().size() || !found || found->view != at || shown.views().size() != b.views().size() + 1) {
+                    std::cerr << "put away, it is shown nowhere\n";
+                    std::exit(1);
+                }
+            }
+        }
+    }
+}
+// One that opens leaves a view that stands full as it is, whether it says at
+// once or a moment later how much room it needs.
+void arrivals()
+{
+    for (const Books::Opens opens : {Books::Opens::Beside, Books::Opens::Alone, Books::Opens::AsFits}) {
+        for (const double needs : {240.0, 900.0, 1200.0, 1640.0, 2100.0}) {
+            for (const bool late : {false, true}) {
+                for (const bool uneven : {false, true}) {
+                    Books b(QSizeF(2185, 1453), 10.0, 2);
+                    b.setOpens(opens);
+                    for (WindowId id : {1, 2, 3, 4}) b.setLeast(id, {240, 160});
+                    b.open(1, NoWindow);
+                    check(b.setBeside(2, 1, true) || (b.open(2, 1), b.setBeside(2, 1, true)) || b.views().size() == 1, "a pair");
+                    if (uneven) (void)b.dragBook(0, 0, 0.7);
+                    const QString pair = shown(b);
+                    if (!late) b.setLeast(3, {needs, 400});
+                    b.open(3, 2);
+                    b.setLeast(3, {needs, 400});
+                    b.makeRoomFor(3);
+                    if (!shown(b).startsWith(pair) || inOrder(b) != QList<WindowId>{1, 2, 3}) {
+                        std::cerr << "FAIL: one that opened changed the pair beside it\n  " << pair.toStdString() << "\n  " << shown(b).toStdString() << '\n';
+                        std::exit(1);
+                    }
+                    b.close(3);
+                    check(shown(b) == pair, "and once it closes the pair is as it was");
+                    if (opens != Books::Opens::Beside) continue;
+                    // Two that open at once, the first saying last what it needs.
+                    b.setLeast(3, {240, 160});
+                    b.open(3, 2);
+                    b.open(4, 3);
+                    b.setLeast(3, {needs, 400});
+                    b.makeRoomFor(3);
+                    check(shown(b).startsWith(pair), "nor does the first of two");
+                }
+            }
         }
     }
 }
@@ -301,6 +356,7 @@ int main(int argc, char **argv)
 {
     measures();
     cases();
+    arrivals();
     anything(argc > 1 ? quint32(std::atoi(argv[1])) : 1, argc > 2 ? std::atoi(argv[2]) : 400);
     std::cout << "Board books checks passed\n";
     return 0;

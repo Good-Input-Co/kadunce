@@ -121,6 +121,7 @@ void BoardStage::noteSpread()
     QSet<QString> now;
     for (const QString &name : std::as_const(m_onNow))
         if (m_effect->m_desktopStage && m_effect->m_desktopStage->boardSpread(name)) now.insert(name);
+    m_drawn.removeIf([&](const auto &entry) { return entry->asleep && !now.contains(entry->output); });
     if (now == m_spreadTold) return;
     m_spreadTold = now;
     // The panels show and leave with Spread; told once the change is made.
@@ -181,7 +182,9 @@ bool BoardStage::answerSpreadKey(int key, Qt::KeyboardModifiers modifiers)
     if (!spreadTakesKeys()) return false;
     const Qt::KeyboardModifiers held = modifiers & (Qt::MetaModifier | Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier);
     const bool shifted = held == Qt::ShiftModifier && (key == Qt::Key_Plus || key == Qt::Key_Underscore);
-    if (held != Qt::NoModifier && !shifted) return false;
+    // Meta with an arrow goes from card to card on the desktop, and so here.
+    const bool arrow = key == Qt::Key_Left || key == Qt::Key_Right || key == Qt::Key_Up || key == Qt::Key_Down;
+    if (held != Qt::NoModifier && !shifted && !(held == Qt::MetaModifier && arrow)) return false;
     std::optional<Board::Side> side;
     double factor = 0.0;
     switch (key) {
@@ -226,6 +229,12 @@ bool BoardStage::spreadTakes(QPointF at) const
     return !window || window->isDesktop() || m_drawn.contains(window) || m_effect->floatsAsideForSpread(window);
 }
 
+void BoardStage::wheelTurns(QPointF at, int direction)
+{
+    coastStops();
+    if (m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardPage(at, direction);
+}
+
 void BoardStage::wireSpreadInput()
 {
     BoardSpreadInput &spread = m_input->spread;
@@ -238,10 +247,7 @@ void BoardStage::wireSpreadInput()
     spread.slide = [this, displayAt](QPointF at, double distance) {
         if (m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardSlideSpread(displayAt(at), distance);
     };
-    spread.turn = [this, displayAt](QPointF at, int direction) {
-        coastStops();
-        if (m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardTurnSpread(displayAt(at), direction);
-    };
+    spread.turn = [this](QPointF at, int direction) { wheelTurns(at, direction); };
     spread.zoom = [this, displayAt](QPointF at, double factor) {
         if (m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardZoomSpread(displayAt(at), factor, at);
     };
@@ -285,7 +291,8 @@ bool BoardStage::liftInSpread(QPointF at)
     if (m_carry || !output || !m_effect->m_desktopStage) return false;
     KWin::EffectWindow *window = m_effect->m_desktopStage->boardSpreadWindowAt(output->name(), at);
     const auto found = m_drawn.constFind(window);
-    if (!window || !window->window() || found == m_drawn.cend()) return false;
+    // One minimized has no place on the Board to be carried from.
+    if (!window || !window->window() || found == m_drawn.cend() || found->asleep) return false;
     m_effect->m_desktopStage->boardRaise(window);
     startCarry(window, at);
     m_carry->fromSpread = true;

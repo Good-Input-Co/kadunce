@@ -844,33 +844,33 @@ private:
     void placeBroughtBack(QList<Memory::ReadyPlacement> ready);
     void finishBringBackIfDone();
     [[nodiscard]] QSet<QString> workspacesAwaitedByBringBack() const;
-    // A saved layout being arranged (SavedLayout.h): its windows come to the
-    // workspace and display in use as they open, become cards, and form
-    // their Stacks; the row is put in order once every app has come or the
-    // wait is over. Never at the same time as a bring-back.
+    // A saved layout being arranged (SavedLayout.h): its windows come to the workspace and
+    // display in use as they open and form their Stacks, and the row is put in order once every
+    // app has come or the wait is over. Never at the same time as a bring-back.
     std::optional<SavedLayouts::LayoutRun> m_layoutRun;
     QString m_layoutDesktop;
     QString m_layoutOutput;
-    // When each window became ready, and the windows already sent to their place once, by window id.
+    // When each window became ready, and those already sent to their place, by window id.
     QHash<QString, qint64> m_layoutReadySince;
     QSet<QString> m_layoutSent;
     quint64 m_layoutGeneration = 0;
-    static constexpr int LayoutWaitMs = 60000;
-    static constexpr int LayoutSettleMs = 5000;
-    static constexpr int LayoutTickMs = 150;
+    static constexpr int LayoutWaitMs = 60000, LayoutSettleMs = 5000, LayoutTickMs = 150;
+    // How long a running application has to open another window: one offering New window, any other, and
+    // either once it called its own forward.
+    static constexpr int LayoutNewWindowMs = 8000, LayoutAnotherMs = 3500, LayoutCalledMs = 1200;
     bool claimLayoutWindow(KWin::EffectWindow *window);
     void completeLayoutForWindow(KWin::EffectWindow *window);
     void settleLayout();
-    void arrangeLayoutCards(bool order);
-    // Forms the layout's Stacks and puts its row in order; a Stack that does
-    // not stand yet is tried again `tries` more times.
+    void arrangeLayoutCards(bool order); void bringLayoutWindowsOver();
+    void standLayoutOnBoard(const QString &outputName, const QList<SavedLayouts::LayoutRun::Stood> &stood, const QString &desktopId,
+                            bool order, int tries, quint64 generation);
+    // Forms the layout's Stacks and puts its row in order, tried `tries` more times.
     void standLayout(const QList<QStringList> &ids, const QString &outputName, const QString &desktopId, bool order,
                      int tries, quint64 generation, const QString &seen = {});
     // pane, card, window or gone, as the stage holding it sees it, for the log.
     [[nodiscard]] QString layoutRoleOf(KWin::EffectWindow *window);
     quint64 m_layoutStandGeneration = 0;
-    static constexpr int LayoutStandTries = 30;
-    static constexpr int LayoutStandRetryMs = 200;
+    static constexpr int LayoutStandTries = 30, LayoutStandRetryMs = 200;
     [[nodiscard]] bool layoutWindowSettled(KWin::EffectWindow *window, KWin::LogicalOutput *output,
                                            KWin::VirtualDesktop *desktop);
     [[nodiscard]] QString layoutAppIdentity(KWin::EffectWindow *window, bool anyDesktop = false) const;
@@ -962,7 +962,7 @@ private:
     void commitKeyLadder();
     // The pane given, else the window in use.
     void letPaneGo(KWin::EffectWindow *pane = nullptr);
-    void letActiveCardGo(); void fillPaneByKeys(); void unfillByKeys(); void stackByKeys(); void moveInStackByKeys(int delta); void sendFocusedToDesktop(); QPointer<KWin::EffectWindow> m_movingInStack; // keys: whole, back; stack, deeper; to the desktop (EffectStackKeys.cpp)
+    void letActiveCardGo(); void fillPaneByKeys(); void unfillByKeys(); void stackByKeys(); void moveInStackByKeys(int delta); [[nodiscard]] KWin::EffectWindow *windowForStackKeys() const; void sendFocusedToDesktop(); QPointer<KWin::EffectWindow> m_movingInStack; // keys: whole, back; stack, deeper; to the desktop (EffectStackKeys.cpp)
     // The application window with this KWin identity, if one is open.
     [[nodiscard]] KWin::EffectWindow *applicationWindowWithIdentity(const QString &windowId) const;
     void moveDividerByKey(int delta);

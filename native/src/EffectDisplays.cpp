@@ -1695,7 +1695,7 @@ bool Effect::settleCardsOnThisDisplay()
             && window->isOnCurrentDesktop()
             && !window->isUserMove() && !window->isUserResize()
             && window != m_carriedWindow && window != m_nativeCarry
-            && !sessionHolding(window);
+            && !sessionHolding(window) && !(m_board && m_board->isLoose(window));
     };
     QList<QPointer<KWin::EffectWindow>> arrivals;
     for (KWin::EffectWindow *window : KWin::effects->stackingOrder())
@@ -1713,6 +1713,8 @@ bool Effect::settleCardsOnThisDisplay()
         && m_desktopStage->hasSessionOnOutput(tablet->name()) && m_cardStage->startBehindLayout();
     // With no card owned and no layout nothing is hidden, so an arrival is an
     // ordinary window there until ownership starts the ordinary way.
+    // A Board there, though it stood empty, takes in what arrived.
+    if (m_board && !arrivals.isEmpty()) m_board->gatherSoon();
     if (!m_cardStage->isActive() || (arrivals.isEmpty() && !strayed && !moved)) return false;
     cancelInputForCardStage();
     // A client can still acknowledge the placement KWin asked of it before the

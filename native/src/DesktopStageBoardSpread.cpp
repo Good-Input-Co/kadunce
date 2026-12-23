@@ -26,7 +26,7 @@ const Board::Spread *DesktopStageController::boardSpread(const QString &key) con
 bool DesktopStageController::boardEmpty(const QString &key) const
 {
     const auto board = m_boards.constFind(key);
-    return board == m_boards.cend() || board->windows.isEmpty();
+    return board == m_boards.cend() || (board->windows.isEmpty() && board->asleep.isEmpty());
 }
 
 void DesktopStageController::boardPlaceAll(const QString &key, bool travel)
@@ -34,18 +34,31 @@ void DesktopStageController::boardPlaceAll(const QString &key, bool travel)
     const auto held = m_boards.find(key);
     BoardStage *stage = m_host->boardStage();
     if (held == m_boards.end() || !stage) return;
+    boardShelve(*held, key);
     boardKeepHand(*held);
     const Board::WindowId inHand = held->hand ? held->hand->id : Board::NoWindow;
     const BoardOnDisplay lifted = held->hand ? boardAsShown(*held) : BoardOnDisplay{};
     const BoardOnDisplay *board = held->hand ? &lifted : &*held;
     QList<BoardDrawn> drawn;
-    for (const Board::Slot &slot : board->layout.placed()) {
+    const bool shelved = board->spread && board->shelf;
+    const auto stood = shelved && board->pulled < 1.0 ? board->layout.placed() : QList<Board::Slot>();
+    QList<BoardDrawn> asleep;
+    for (const Board::Slot &slot : board->row().placed()) {
         if (slot.window == inHand) continue;
         BoardDrawn next;
-        next.window = board->windows.value(slot.window);
-        next.screen = board->onScreen(boardStanding(slot.rect, next.window));
+        next.window = board->windowOf(slot.window);
         next.spread = board->spread.has_value();
-        if (next.window) drawn.append(next);
+        if (!next.window) continue;
+        if (!board->windows.contains(slot.window)) {
+            next.screen = board->spread->cardAt(board->row(), slot.rect);
+            asleep.append(next);
+            continue;
+        }
+        // On its way into Spread it comes from where it stands on the Board.
+        const auto from = std::find_if(stood.cbegin(), stood.cend(), [&](const Board::Slot &was) { return was.window == slot.window; });
+        next.screen = board->onScreen(boardStanding(slot.rect, next.window),
+                                      from == stood.cend() ? QPointF() : from->rect.topLeft() - slot.rect.topLeft());
+        drawn.append(next);
     }
     boardFan(*board, drawn);
     if (board->spread) {
@@ -61,7 +74,8 @@ void DesktopStageController::boardPlaceAll(const QString &key, bool travel)
             if (front && !right) boardRaise(front);
         }
     }
-    stage->place(drawn, travel);
+    stage->keepAsleep(key, asleep, board->pulled);
+    stage->place(drawn + asleep, travel);
 }
 
 void DesktopStageController::boardFan(const BoardOnDisplay &board, QList<BoardDrawn> &drawn)
@@ -116,9 +130,19 @@ bool DesktopStageController::boardOpenSpread(const QString &key, double pulled)
     if (opening) {
         KWin::EffectWindow *active = KWin::effects->activeWindow();
         Board::Spread spread;
-        spread.open(board.layout, board.view);
         spread.selected = active ? m_boardIds.value(active, Board::NoWindow) : Board::NoWindow;
-        const QList<Board::WindowId> all = board.layout.windows();
+        board.spread = spread;
+        boardShelve(board, key);
+        // Around what the display shows, wherever that stands among windows
+        // minimized off the Board.
+        double middle = board.view.shown(board.layout).center().x();
+        for (const Board::Slot &slot : board.layout.placed()) {
+            if (!board.shelf || slot.rect.right() < middle - board.layout.gap()) continue;
+            middle += board.row().rectOf(board.row().placeOf(slot.window)).left() - board.layout.rectOf(slot.place).left();
+            break;
+        }
+        spread.open(board.row(), middle);
+        const QList<Board::WindowId> all = board.row().windows();
         if (!all.contains(spread.selected)) spread.selected = all.isEmpty() ? Board::NoWindow : all.first();
         board.spread = spread;
         board.inUse = active;
@@ -134,8 +158,13 @@ bool DesktopStageController::boardCloseSpread(const QString &key, KWin::EffectWi
 {
     auto board = m_boards.find(key);
     if (board == m_boards.end() || !board->spread) return false;
+    // One minimized is woken once Spread has closed, and takes its place back.
+    const QPointer<KWin::EffectWindow> wakes = chosen && board->asleep.values().contains(chosen) ? chosen : nullptr;
+    if (wakes) chosen = nullptr;
     board->spread.reset();
     board->hand.reset();
+    board->shelf.reset();
+    board->asleep.clear();
     board->pulled = 1.0;
     if (boardFrontOf(chosen)) return boardCallForward(chosen);
     const Board::WindowId id = chosen ? m_boardIds.value(chosen, Board::NoWindow) : Board::NoWindow;
@@ -145,6 +174,10 @@ bool DesktopStageController::boardCloseSpread(const QString &key, KWin::EffectWi
     auto session = m_sessions.find(key);
     if (session != m_sessions.end()) (void)applyBoard(session.value(), id != Board::NoWindow, chosen, false);
     else boardPlaceAll(key, false);
+    if (wakes && !wakes->isDeleted()) {
+        qInfo() << "Kadunce" << Revision << "Board on" << key << "wakes" << logNameOf(wakes);
+        KWin::effects->activateWindow(wakes);
+    }
     return true;
 }
 
@@ -153,8 +186,11 @@ bool DesktopStageController::boardSlideSpread(const QString &key, double distanc
     auto board = m_boards.find(key);
     if (board == m_boards.end() || !board->spread) return false;
     const double was = board->spread->centre();
-    (void)board->spread->slide(board->layout, distance);
-    if (travel && !board->hand) board->spread->rest(board->layout);
+    (void)board->spread->slide(board->row(), distance);
+    if (travel && !board->hand) {
+        board->spread->rest(board->row());
+        if (std::abs(board->spread->centre() - was) > 0.01) board->spread->chooseMiddle(board->row());
+    }
     if (std::abs(board->spread->centre() - was) <= 0.01) return false;
     boardPlaceAll(key, travel);
     return true;
@@ -163,13 +199,13 @@ bool DesktopStageController::boardSlideSpread(const QString &key, double distanc
 double DesktopStageController::boardToRest(const QString &key, double ahead) const
 {
     const auto board = m_boards.constFind(key);
-    return board == m_boards.cend() || !board->spread || board->hand ? 0.0 : board->spread->toRest(board->layout, ahead);
+    return board == m_boards.cend() || !board->spread || board->hand ? 0.0 : board->spread->toRest(board->row(), ahead);
 }
 
 bool DesktopStageController::boardTurnSpread(const QString &key, int direction)
 {
     auto board = m_boards.find(key);
-    if (board == m_boards.end() || !board->spread || !board->spread->turn(board->layout, direction)) return false;
+    if (board == m_boards.end() || !board->spread || !board->spread->turn(board->row(), direction)) return false;
     boardPlaceAll(key, true);
     return true;
 }
@@ -177,8 +213,8 @@ bool DesktopStageController::boardTurnSpread(const QString &key, int direction)
 bool DesktopStageController::boardZoomSpread(const QString &key, double factor, QPointF about, bool travel)
 {
     auto board = m_boards.find(key);
-    if (board == m_boards.end() || !board->spread || !board->spread->zoom(board->layout, factor, about)) return false;
-    if (travel && !board->hand) board->spread->rest(board->layout);
+    if (board == m_boards.end() || !board->spread || !board->spread->zoom(board->row(), factor, about)) return false;
+    if (travel && !board->hand) board->spread->rest(board->row());
     boardPlaceAll(key, travel);
     return true;
 }
@@ -187,7 +223,7 @@ bool DesktopStageController::boardStepSpread(const QString &key, Board::Side sid
 {
     auto board = m_boards.find(key);
     if (board == m_boards.end() || !board->spread) return false;
-    const bool stepped = board->spread->step(board->layout, side);
+    const bool stepped = board->spread->step(board->row(), side);
     boardPlaceAll(key, true);
     return stepped;
 }
@@ -196,31 +232,31 @@ KWin::EffectWindow *DesktopStageController::boardSpreadWindowAt(const QString &k
 {
     const auto board = m_boards.constFind(key);
     if (board == m_boards.cend() || !board->spread) return nullptr;
-    const Board::WindowId id = board->spread->at(board->layout, at);
+    const Board::WindowId id = board->spread->at(board->row(), at);
     const auto behind = board->behind.constFind(id);
     if (behindToo && behind != board->behind.cend()) {
         // On the edge of a card behind a Stack's front, that card.
-        const QRectF place = board->onScreen(boardStanding(board->layout.rectOf(board->layout.placeOf(id)), board->windows.value(id)));
+        const QRectF place = board->onScreen(boardStanding(board->row().rectOf(board->row().placeOf(id)), board->windows.value(id)));
         const int count = int(behind->size()) + 1;
         for (int depth = 0; depth < std::min(count, Board::StackCardsShown); ++depth)
             if (Board::stackCardRect(place, depth, count).contains(at))
                 return depth == 0 ? board->windows.value(id).data() : behind->at(depth - 1).data();
     }
-    return board->windows.value(id).data();
+    return board->windowOf(id);
 }
 
 KWin::EffectWindow *DesktopStageController::boardSpreadSelected(const QString &key) const
 {
     const auto board = m_boards.constFind(key);
     if (board == m_boards.cend() || !board->spread) return nullptr;
-    return board->windows.value(board->spread->selected).data();
+    return board->windowOf(board->spread->selected);
 }
 
 QString DesktopStageController::boardRailState(const QString &key) const
 {
     const auto board = m_boards.constFind(key);
-    if (board == m_boards.cend() || board->windows.isEmpty() || board->filled) return QString();
-    const Board::Layout &layout = board->layout;
+    if (board == m_boards.cend() || boardEmpty(key) || board->filled) return QString();
+    const Board::Layout &layout = board->row();
     const QRectF area = layout.area();
     double from = board->view.offset();
     double view = area.width();
@@ -233,7 +269,7 @@ QString DesktopStageController::boardRailState(const QString &key) const
     for (Board::NodeId column : layout.columns()) {
         const QRectF place = all.value(column);
         columns.append(QJsonArray{std::round(place.left() - area.left()), std::round(place.width())});
-        const auto front = board->windows.value(boardColumnWindow(*board, place));
+        const auto front = board->windowOf(boardColumnWindow(*board, place));
         names.append(m_host->boardStage() ? m_host->boardStage()->railName(front) : QString());
     }
     // How many columns follow one another before the row starts anew: within
@@ -275,7 +311,7 @@ void DesktopStageController::boardPutBack(const QString &key, KWin::EffectWindow
     auto board = m_boards.find(key);
     auto session = m_sessions.find(key);
     if (board == m_boards.end() || session == m_sessions.end() || board->spread || board->filled) {
-        if (board != m_boards.end() && board->spread) board->spread->follow(board->layout);
+        if (board != m_boards.end() && board->spread) board->spread->follow(board->row());
         boardPlaceAll(key, true);
         return;
     }
@@ -318,7 +354,7 @@ bool DesktopStageController::boardSlideTo(const QString &key, double offset, boo
     auto session = m_sessions.find(key);
     if (board == m_boards.end() || session == m_sessions.end() || !std::isfinite(offset)) return false;
     if (board->spread) {
-        const double from = board->spread->toBoard(board->layout, board->layout.area().topLeft()).x() - board->layout.area().left();
+        const double from = board->spread->toBoard(board->row(), board->layout.area().topLeft()).x() - board->layout.area().left();
         return boardSlideSpread(key, (from - offset) * board->spread->scale(), rest);
     }
     board->filled.clear();
@@ -340,16 +376,16 @@ bool DesktopStageController::boardSlideTo(const QString &key, double offset, boo
 Board::WindowId DesktopStageController::boardColumnWindow(const BoardOnDisplay &board, const QRectF &place) const
 {
     const auto within = [&](Board::WindowId id) {
-        return id != Board::NoWindow && board.windows.value(id)
-            && place.contains(board.layout.rectOf(board.layout.placeOf(id)).center());
+        return id != Board::NoWindow && board.windowOf(id)
+            && place.contains(board.row().rectOf(board.row().placeOf(id)).center());
     };
     // The window in use, where it stands there, or the topmost.
     Board::WindowId chosen = m_boardIds.value(KWin::effects->activeWindow(), Board::NoWindow);
     if (within(chosen)) return chosen;
     chosen = Board::NoWindow;
     double top = std::numeric_limits<double>::max();
-    for (const Board::WindowId id : board.layout.windows()) {
-        const double at = board.layout.rectOf(board.layout.placeOf(id)).top();
+    for (const Board::WindowId id : board.row().windows()) {
+        const double at = board.row().rectOf(board.row().placeOf(id)).top();
         if (!within(id) || at >= top) continue;
         top = at;
         chosen = id;
@@ -362,11 +398,11 @@ bool DesktopStageController::boardGoToColumn(const QString &key, int column)
     auto board = m_boards.find(key);
     auto session = m_sessions.find(key);
     if (board == m_boards.end() || session == m_sessions.end()) return false;
-    const QList<Board::NodeId> columns = board->layout.columns();
+    const QList<Board::NodeId> columns = board->row().columns();
     if (column < 0 || column >= columns.size()) return false;
-    const QRectF place = board->layout.rects().value(columns.at(column));
+    const QRectF place = board->row().rects().value(columns.at(column));
     if (board->spread) {
-        const Board::Layout &layout = board->layout;
+        const Board::Layout &layout = board->row();
         const double middle = board->spread->toBoard(layout, layout.area().center()).x();
         return boardSlideSpread(key, (middle - place.center().x()) * board->spread->scale(), true);
     }

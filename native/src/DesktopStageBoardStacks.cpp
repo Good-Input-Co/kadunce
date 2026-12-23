@@ -19,8 +19,28 @@ QString DesktopStageController::boardAppOf(const KWin::EffectWindow *window)
     return desktopFile.isEmpty() ? window->windowClass() : desktopFile;
 }
 
+QString DesktopStageController::boardSelfOf(const KWin::EffectWindow *window)
+{
+    return window ? window->internalId().toString(QUuid::WithoutBraces) : QString();
+}
+
+bool DesktopStageController::boardWindowHere(const QString &self)
+{
+    const QUuid id = QUuid::fromString(self);
+    const KWin::EffectWindow *window = id.isNull() ? nullptr : KWin::effects->findWindow(id);
+    return window && !window->isDeleted();
+}
+
 namespace
 {
+// Whether a saved place or card waits for this window: for it alone while it
+// stayed open, else for one of its application, and with `titled` its title.
+template<typename Kept> bool waitsFor(const Kept &kept, const QString &self, const QString &app, const QString &title, bool titled)
+{
+    if (!kept.self.isEmpty()) return kept.self == self;
+    return !app.isEmpty() && kept.app == app && (!titled || kept.title == title);
+}
+
 // Long enough for an application to answer its move between displays, and for
 // a Stack's front to have said which display that is.
 constexpr qint64 FollowsWithinMs = 10000;
@@ -57,6 +77,22 @@ QList<KWin::EffectWindow *> DesktopStageController::boardBehind(const KWin::Effe
     return alive;
 }
 
+int DesktopStageController::boardStackPosition(const KWin::EffectWindow *front) const
+{
+    // Stepping turns a Stack round, so it is counted from the card that came
+    // onto the Board first, which stays the first however far it is turned.
+    const QList<KWin::EffectWindow *> behind = boardBehind(front);
+    int turned = 0;
+    Board::WindowId first = m_boardIds.value(front);
+    for (int at = 0; at < behind.size(); ++at) {
+        const Board::WindowId id = m_boardIds.value(behind[at]);
+        if (id == Board::NoWindow || id >= first) continue;
+        first = id;
+        turned = int(behind.size()) - at;
+    }
+    return turned + 1;
+}
+
 KWin::EffectWindow *DesktopStageController::boardFrontOf(const KWin::EffectWindow *window) const
 {
     const auto board = m_boards.constFind(boardHolding(window));
@@ -91,7 +127,7 @@ KWin::EffectWindow *DesktopStageController::boardTakeOut(BoardOnDisplay &board, 
     KWin::EffectWindow *next = members.takeFirst();
     const Board::WindowId nextId = boardId(next);
     if (!members.isEmpty()) board.behind.insert(nextId, members);
-    board.layout.put({nextId, boardNeed(board, next), boardAppOf(next), next->caption()}, id);
+    board.layout.put({nextId, boardNeed(board, next), boardAppOf(next), next->caption(), boardSelfOf(next)}, id);
     if (board.spread && board.spread->selected == id) board.spread->selected = nextId;
     return next;
 }
@@ -110,7 +146,7 @@ bool DesktopStageController::boardJoin(BoardOnDisplay &board, Board::WindowId id
     Board::Layout joined = board.layout;
     joined.remove(id);
     const bool fitted = joined.hasRoom(onto);
-    joined.put({id, boardNeed(board, window), boardAppOf(window), window->caption()}, onto);
+    joined.put({id, boardNeed(board, window), boardAppOf(window), window->caption(), boardSelfOf(window)}, onto);
     joined.makeRoomFor(id);
     if (fitted && !joined.hasRoom(id)) {
         board.behind = was;
@@ -199,7 +235,7 @@ bool DesktopStageController::boardOrderStack(KWin::EffectWindow *front, const QL
     QList<QPointer<KWin::EffectWindow>> rest;
     for (auto *member : order.mid(1)) rest.append(member);
     board->behind.insert(now, rest);
-    if (now != was) board->layout.put({now, need, boardAppOf(order.first()), order.first()->caption()}, was);
+    if (now != was) board->layout.put({now, need, boardAppOf(order.first()), order.first()->caption(), boardSelfOf(order.first())}, was);
     qInfo() << "Kadunce" << Revision << "Board on" << key << "brings" << logNameOf(order.first()) << "to the front of the Stack"
             << logNameOf(front) << "fronted";
     return boardShowFront(key, order.first(), true);
@@ -237,7 +273,7 @@ bool DesktopStageController::boardPullOut(KWin::EffectWindow *front)
     KWin::EffectWindow *next = boardTakeOut(*board, id);
     if (!next) return false;
     board->windows.insert(id, front);
-    (void)board->layout.add(Board::Arrival{id, leastOf(front), boardAppOf(front), front->caption()}, boardId(next));
+    (void)board->layout.add(Board::Arrival{id, leastOf(front), boardAppOf(front), front->caption(), boardSelfOf(front)}, boardId(next));
     qInfo() << "Kadunce" << Revision << "Board on" << key << "takes" << logNameOf(front) << "out of its Stack;" << logNameOf(next)
             << "keeps the place";
     return boardShowFront(key, front, true);
@@ -382,7 +418,7 @@ QJsonArray DesktopStageController::boardStacksSaved(const BoardOnDisplay &board,
     const auto write = [&stacks](const QList<BoardOnDisplay::KeptCard> &cards) {
         QJsonArray stack;
         for (const auto &card : cards)
-            stack.append(QJsonObject{{QStringLiteral("app"), card.app}, {QStringLiteral("title"), card.title}});
+            stack.append(QJsonObject{{QStringLiteral("app"), card.app}, {QStringLiteral("title"), card.title}, {QStringLiteral("window"), card.self}});
         stacks.append(stack);
     };
     // While places wait for their windows, so do the cards of a Stack.
@@ -399,7 +435,7 @@ QJsonArray DesktopStageController::boardStacksSaved(const BoardOnDisplay &board,
         for (const auto &window : std::as_const(all)) {
             if (!window) continue;
             known = known || (keeps && written.contains(m_boardIds.value(window, Board::NoWindow)));
-            cards.append({boardAppOf(window), window->caption()});
+            cards.append({boardAppOf(window), window->caption(), boardSelfOf(window)});
         }
         if (!known && cards.size() > 1) write(cards);
     }
@@ -410,8 +446,12 @@ void DesktopStageController::boardStacksRead(BoardOnDisplay &board, const QJsonA
 {
     for (const auto &each : saved) {
         QList<BoardOnDisplay::KeptCard> stack;
-        for (const auto &card : each.toArray())
-            stack.append({card.toObject().value(QStringLiteral("app")).toString(), card.toObject().value(QStringLiteral("title")).toString()});
+        for (const auto &one : each.toArray()) {
+            const QJsonObject card = one.toObject();
+            const QString self = card.value(QStringLiteral("window")).toString();
+            stack.append({card.value(QStringLiteral("app")).toString(), card.value(QStringLiteral("title")).toString(),
+                          boardWindowHere(self) ? self : QString()});
+        }
         if (stack.size() > 1) board.stacksKept.append(stack);
     }
 }
@@ -424,13 +464,13 @@ KWin::LogicalOutput *DesktopStageController::boardWaitingFor(KWin::EffectWindow 
         KWin::LogicalOutput *found = nullptr;
         bool several = false;
         for (auto board = m_boards.cbegin(); board != m_boards.cend(); ++board) {
-            const auto mine = [&](const QString &itsApp, const QString &title) { return itsApp == app && (!titled || title == window->caption()); };
+            const auto mine = [&](const auto &place) { return waitsFor(place, boardSelfOf(window), app, window->caption(), titled); };
             bool waits = false;
             if (board->kept)
                 for (const Board::NodeId id : board->kept->waitingPlaces())
-                    if (const auto *place = board->kept->node(id)) waits = waits || mine(place->app, place->title);
+                    if (const auto *place = board->kept->node(id)) waits = waits || mine(*place);
             for (const auto &stack : board->stacksKept)
-                for (const auto &card : stack) waits = waits || (card.id == Board::NoWindow && mine(card.app, card.title));
+                for (const auto &card : stack) waits = waits || (card.id == Board::NoWindow && mine(card));
             KWin::LogicalOutput *output = waits ? outputForKey(board.key()) : nullptr;
             if (!output) continue;
             if (output == window->screen()) return output;
@@ -450,14 +490,14 @@ bool DesktopStageController::boardBackBehind(BoardOnDisplay &board, KWin::Effect
     const auto placeWaits = [&](bool titled) {
         if (!board.kept) return false;
         for (const Board::NodeId id : board.kept->waitingPlaces())
-            if (const auto *place = board.kept->node(id); place && place->app == coming.app && (!titled || place->title == coming.title)) return true;
+            if (const auto *place = board.kept->node(id); place && waitsFor(*place, coming.self, coming.app, coming.title, titled)) return true;
         return false;
     };
     for (const bool titled : {true, false}) {
         if (card || coming.app.isEmpty() || placeWaits(titled)) break;
         for (auto &each : board.stacksKept)
             for (auto &one : each)
-                if (!card && one.id == Board::NoWindow && one.app == coming.app && (!titled || one.title == coming.title)) {
+                if (!card && one.id == Board::NoWindow && waitsFor(one, coming.self, coming.app, coming.title, titled)) {
                     card = &one;
                     stack = &each;
                 }
@@ -485,8 +525,8 @@ void DesktopStageController::boardBackInFront(BoardOnDisplay &board, KWin::Effec
         // One whose saved place took it in is the front of the Stack that
         // stood there.
         auto mine = std::find_if(stack.begin(), stack.end(), [id](const auto &card) { return card.id == id; });
-        if (mine == stack.end() && reclaimed && stack.first().id == Board::NoWindow && stack.first().app == boardAppOf(window)
-            && stack.first().title == board.reclaimed)
+        if (mine == stack.end() && reclaimed && stack.first().id == Board::NoWindow && stack.first().title == board.reclaimed
+            && waitsFor(stack.first(), boardSelfOf(window), boardAppOf(window), QString(), false))
             mine = stack.begin();
         if (mine == stack.end()) continue;
         mine->id = id;
@@ -511,7 +551,7 @@ void DesktopStageController::boardStackCardCame(BoardOnDisplay &board, const KWi
         for (auto &stack : board.stacksKept)
             for (auto &card : stack) {
                 if (card.id == id) return;
-                if (card.id != Board::NoWindow || card.app != app || (titled && card.title != window->caption())) continue;
+                if (card.id != Board::NoWindow || !waitsFor(card, boardSelfOf(window), app, window->caption(), titled)) continue;
                 card.id = id;
                 return;
             }

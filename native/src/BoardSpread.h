@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 
 namespace Kadunce::Board
@@ -31,11 +32,12 @@ public:
     WindowId selected = NoWindow;
     bool byKeys = false;
 
-    void open(const Layout &layout, const View &view)
+    void open(const Layout &layout, const View &view) { open(layout, view.shown(layout).center().x()); }
+    void open(const Layout &layout, double centre)
     {
         const double fit = whole(layout);
         m_scale = fit >= Readable ? fit : Near;
-        m_centre = view.shown(layout).center().x();
+        m_centre = centre;
         settle(layout);
     }
 
@@ -58,15 +60,15 @@ public:
                               middle.y() + (onBoard.y() - middle.y()) * m_scale),
                       onBoard.size() * m_scale);
     }
-    // Where a window is drawn: its place, a little smaller where the pulled
-    // back gap would be too thin to tell two cards apart. Its shape stays.
+    // Where a window is drawn: its place, that much smaller that the gap to
+    // the next is as wide as on the desktop, both ways, and gets thinner only
+    // where the Board is drawn too small to read.
     [[nodiscard]] QRectF cardAt(const Layout &layout, const QRectF &onBoard) const
     {
         const QRectF place = toScreen(layout, onBoard);
         const double thin = layout.gap() * std::min(1.0, m_scale / Readable) - layout.gap() * m_scale;
         if (thin <= 0.0 || place.width() <= thin || place.height() <= thin) return place;
-        const double share = std::min((place.width() - thin) / place.width(), (place.height() - thin) / place.height());
-        return QRectF(place.center() - QPointF(place.width(), place.height()) * share / 2.0, place.size() * share);
+        return place.adjusted(thin / 2.0, thin / 2.0, -thin / 2.0, -thin / 2.0);
     }
     [[nodiscard]] QPointF toBoard(const Layout &layout, QPointF onScreen) const
     {
@@ -81,21 +83,34 @@ public:
         if (!(factor > 0.0)) return false;
         const QPointF held = toBoard(layout, about);
         const double was = m_scale;
-        m_rests = false;
         m_scale = std::clamp(m_scale * factor, std::max(whole(layout), Farthest), Closest);
+        if (std::abs(m_scale - was) > 1e-6) m_rests = false;
         m_centre = held.x() - (about.x() - layout.area().center().x()) / m_scale;
         settle(layout);
         return std::abs(m_scale - was) > 1e-6;
     }
 
-    // Slides the Board by `distance` on screen; positive moves it right.
+    // Slides the Board by `distance` on screen; positive moves it right. The
+    // keys then act on the window at the display's middle.
     bool slide(const Layout &layout, double distance)
     {
-        const double was = m_centre;
-        m_centre -= distance / m_scale;
-        m_rests = false;
-        settle(layout);
-        return std::abs(m_centre - was) > 0.01;
+        if (!along(layout, distance)) return false;
+        chooseMiddle(layout);
+        return true;
+    }
+
+    // The keys act on the window at the display's middle from now on.
+    void chooseMiddle(const Layout &layout)
+    {
+        // Of those one above another, the one chosen stays.
+        double nearest = std::numeric_limits<double>::max();
+        const WindowId was = selected;
+        for (const Slot &slot : layout.placed()) {
+            const double away = std::abs(slot.rect.center().x() - m_centre);
+            if (away > nearest + 0.5 || (away > nearest - 0.5 && slot.window != was)) continue;
+            nearest = away;
+            selected = slot.window;
+        }
     }
 
     // Slides to the next resting place on that side: a view turned by one
@@ -109,6 +124,7 @@ public:
         }
         m_centre = best;
         m_rests = true;
+        if (best != was) chooseMiddle(layout);
         return best != was;
     }
 
@@ -178,8 +194,8 @@ public:
         }
         const QRectF drawn = toScreen(layout, layout.rectOf(place));
         const double edge = margin(layout);
-        if (drawn.left() < area.left() + edge) return slide(layout, area.left() + edge - drawn.left());
-        if (drawn.right() > area.right() - edge) return slide(layout, area.right() - edge - drawn.right());
+        if (drawn.left() < area.left() + edge) return along(layout, area.left() + edge - drawn.left());
+        if (drawn.right() > area.right() - edge) return along(layout, area.right() - edge - drawn.right());
         return false;
     }
 
@@ -231,6 +247,14 @@ public:
     }
 
 private:
+    bool along(const Layout &layout, double distance)
+    {
+        const double was = m_centre;
+        m_centre -= distance / m_scale;
+        m_rests = false;
+        settle(layout);
+        return std::abs(m_centre - was) > 0.01;
+    }
     // Every place along the Board it may rest with at the display's middle.
     [[nodiscard]] QList<double> middles(const Layout &layout) const
     {

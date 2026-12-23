@@ -38,6 +38,8 @@ void BoardStage::gather()
     Effect &effect = *m_effect;
     if (effect.m_releasing || !effect.m_desktopStage || !effect.m_currentSession || m_gathering) return;
     const QScopedValueRollback<bool> gathering(m_gathering, true);
+    // Held again, by the hand or by a place, one is loose no more.
+    m_loose.removeIf([&](const Loose &loose) { return !loose.window || !effect.m_desktopStage->boardHolding(loose.window).isEmpty(); });
     const bool busy = m_carry || effect.m_carriedWindow || effect.m_nativeCarry || effect.m_launcherGuestLaunchPending
         || effect.m_table.isOpen();
     const bool pressed = (KWin::input() && (KWin::input()->qtButtonStates() & Qt::LeftButton))

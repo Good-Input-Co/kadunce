@@ -193,7 +193,7 @@ layouts, launches what is not running and asks Kadunce for the rest.
 | --- | --- |
 | `layoutProtocolVersion()` | `1` |
 | `currentLayout()` | `workspace`, `groups`, `everywhere` and `displays` |
-| `arrangeLayout(requestToken, groups)` | `accepted`, `launch` and `alreadyOpen`, or `reason`: `busy` or `empty` |
+| `arrangeLayout(requestToken, groups)` | `accepted`, `launch`, `newWindow` and `alreadyOpen`, or `reason`: `busy` or `empty` |
 | `cancelLayout(requestToken)` | applications not yet come are missed |
 | signal `layoutAppPlaced(requestToken, appId, placed)` | one application's window went to its place, or could not |
 | signal `layoutFinished(requestToken, placed, missed)` | the arrangement is over |
@@ -202,11 +202,11 @@ layouts, launches what is not running and asks Kadunce for the rest.
 front first, and `stack` true for two or more applications sharing a Stack.
 A group from the desk has its place: `display`, the display's name; for
 a pane, `pane` with `x`, `y`, `width` and `height`, its shape in shares of the
-room its display gives panes; and `pictureX`, `pictureY`, `pictureWidth` and
+room its display gives panes, on a Board also `run`, which of its runs of
+books it is in, its shape then past the display when out of view; and `pictureX`, `pictureY`, `pictureWidth` and
 `pictureHeight`, where its front window was drawn in shares of the display;
-and `shown` for a pane, the card in use, or a window
+and `shown` for a pane in view, the card in use, or a window
 in view. A group sent without a place goes to the display in use.
-An app offering New window, open only elsewhere, launches anew.
 
 ### Reading the desk
 
@@ -221,8 +221,11 @@ application appears once, in its first group.
 
 Groups are cleaned first: blank ids and an application already named go, and a
 group that is not a Stack stands each application alone. An application
-running anywhere uses its front-most window, a shown one before a minimized
+on this workspace uses its front-most window, a shown one before a minimized
 one; every other is in `launch`, and its first window is claimed as it opens.
+One open only on another workspace is to open another window, `newWindow`
+naming those to ask through their New window action; the one it has comes over
+when it is called forward instead or none opens within a few seconds.
 Each window goes to the workspace in use and its group's display, or the
 display in use when that one is not connected, and becomes a card there.
 A Stack forms in the listed order as its applications come; on a display
@@ -234,7 +237,8 @@ each display's row is put in order, the display in use last. Then a display
 with two or more of the layout's panes is stood whole: a pane the layout does
 not name waits in Spread, and the layout's panes take their kept shapes as a
 divider let go leaves them. Where that cannot be done whole, the panes stay
-as the display laid them out and the log says why.
+as the display laid them out and the log says why. A Board takes its windows
+as they come, in the runs, widths and Stacks kept, and shows the view kept.
 A window not in place within 5 seconds is reported not placed. A Stack Cards cannot form at once, as while Search is still closing,
 is tried again for six seconds; the log names why. Applications a layout opens are not counted as opened by hand.
 

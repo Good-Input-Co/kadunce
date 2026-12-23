@@ -26,7 +26,8 @@ bool DesktopStageController::boardEverywhere() const
 
 bool DesktopStageController::boardWholeViews()
 {
-    return KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(QStringLiteral("Board")).readEntry("WholeViews", true);
+    const KSharedConfigPtr config = KSharedConfig::openConfig(QStringLiteral("kaduncerc"));
+    return BoardStage::always(*config) || config->group(QStringLiteral("Board")).readEntry("WholeViews", true);
 }
 
 bool DesktopStageController::boardPutAway(BoardOnDisplay &board, const QString &key, KWin::EffectWindow *window, Board::WindowId id)

@@ -10,6 +10,9 @@
 #include <QString>
 #include <QTimer>
 
+#include <algorithm>
+#include <cmath>
+
 namespace Kadunce
 {
 // How long the hand rests at a display's edge before the view pages.
@@ -34,6 +37,43 @@ struct NamedLight {
         return since.isValid() ? float(std::clamp(double(since.elapsed() - WaitsMs) / RisesMs, 0.0, 1.0)) : 0.0F;
     }
     [[nodiscard]] bool stirs() const { return since.isValid() && since.elapsed() <= WaitsMs + RisesMs + 50; }
+};
+// The cards make way for a place once the hand has rested on it, so nothing
+// stirs under a window carried past. One let go sooner lands there all the same.
+struct MakesWay {
+    static constexpr int WaitsMs = 250;
+    static constexpr double Still = 24.0;
+    QTimer rest;
+    QString output;
+    DesktopStageController::BoardAim aim;
+    QPointF at;
+    // A row in Spread parts for it, rather than cards on the Board.
+    bool row = false;
+    bool made = false;
+    // Whether they make way for `next` now. Another place, or a hand still on
+    // its way over this one, waits afresh.
+    bool rests(const QString &on, const DesktopStageController::BoardAim &next, QPointF hand, bool parts)
+    {
+        const bool same = (made || rest.isActive()) && row == parts && output == on && aim.kind == next.kind
+            && aim.target == next.target && aim.side == next.side;
+        // Its own place in the row is only given back.
+        made = (made && same) || (parts && next.kind == DesktopStageController::BoardAim::Kind::Home);
+        const bool waits = !made && (!same || std::hypot(hand.x() - at.x(), hand.y() - at.y()) > Still);
+        output = on;
+        aim = next;
+        row = parts;
+        if (made) rest.stop();
+        if (!waits) return made;
+        at = hand;
+        rest.start(WaitsMs);
+        return made;
+    }
+    void stop()
+    {
+        rest.stop();
+        made = false;
+        aim = {};
+    }
 };
 // A Board window carried by its title bar onto the Board's place map
 // (BoardCarry.cpp): KWin's own move is ended at once, the window follows the
@@ -76,13 +116,11 @@ struct BoardCarry {
     // Lifted in Spread, by any part of its card.
     bool fromSpread = false;
     // Carried on from there, over the rest closed up: where it leans the row
-    // from, since when, and what it names, which the row parts for once it
-    // has named it a moment.
+    // from, and since when.
     bool up = false;
     CarryLean lean;
     QElapsedTimer leant;
     bool sliding = false;
-    QTimer part;
     // How much smaller the row is drawn than as it was lifted.
     double drawn = 1.0;
     // An application another program carries, as the dock does (BoardPlacement.cpp):

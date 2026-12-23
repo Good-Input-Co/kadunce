@@ -5,6 +5,7 @@
 
 // Bento pairing and Stacks, held pictures, and paging between cards.
 #include "EffectInternal.h"
+#include "LeftPlaces.h"
 #include "RegionProbe.h"
 
 namespace Kadunce
@@ -990,6 +991,11 @@ void Effect::release()
     m_leftLayouts.clear();
     m_aloneOnPurpose.clear();
     returnDependentWindows();
+    // As the session ends each application keeps the size it had.
+    if (KWin::effects->sessionState() == KWin::SessionState::Normal) {
+        stepApart();
+        if (m_displaysChanged.isValid()) forgetLeftPlaces();
+    }
     m_paintingOutput = nullptr;
     if (!hadCards && hadBento) {
         qInfo() << "Kadunce" << Revision
@@ -1061,7 +1067,7 @@ bool Effect::stepPaneStack(int delta)
 {
     // CARD-LIFECYCLE.md §6: the focused pane's Stack steps in place. The
     // pane's slot shows the next card, and the layout keeps its shape.
-    KWin::EffectWindow *pane = KWin::effects->activeWindow();
+    KWin::EffectWindow *pane = windowForStackKeys();
     if (!pane || !m_desktopStage->managesWindow(pane)) return false;
     if (m_desktopStage->boardStepStack(pane, delta)) return true;
     SessionScope scope(this, m_scopedSession, stageKeyOf(pane));

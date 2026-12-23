@@ -567,5 +567,22 @@ int main()
     aLineStopsAtWhatTheAppsNeed();
     linesHoldBothWaysWhereTheyMeet();
     std::cout << "Board layout checks passed\n";
+    // Two of one app and one title: each window still here has its own place,
+    // whichever comes first, and a place whose window is gone takes any other.
+    {
+        Layout board(QRectF(0, 0, 2000, 1000));
+        const auto one = [](int id, const char *self) { return Arrival{WindowId(id), QSizeF(300, 200), QStringLiteral("app"), QStringLiteral("same"), QString::fromLatin1(self)}; };
+        (void)board.add(one(1, "a"));
+        (void)board.add(one(2, "b"), 1);
+        (void)board.add(one(3, "c"), 2);
+        const auto was = [&](int id) { return board.rectOf(board.placeOf(WindowId(id))); };
+        Layout later(QRectF(0, 0, 2000, 1000));
+        later.restore(board.save());
+        later.waitOnlyFor([](const QString &self) { return self != QStringLiteral("b"); });
+        (void)later.add(one(13, "c"));
+        (void)later.add(one(12, "new"));
+        (void)later.add(one(11, "a"));
+        for (int id : {1, 2, 3}) require(later.rectOf(later.placeOf(WindowId(id + 10))) == was(id), "each has its own place");
+    }
     return 0;
 }

@@ -97,6 +97,15 @@ BoardStage::BoardStage(Effect *effect)
     m_again.setSingleShot(true);
     m_again.setInterval(AskAgainMs);
     connect(&m_again, &QTimer::timeout, this, &BoardStage::askAgain);
+    m_makesWay = std::make_unique<MakesWay>();
+    m_makesWay->rest.setSingleShot(true);
+    connect(&m_makesWay->rest, &QTimer::timeout, this, [this] {
+        MakesWay &way = *m_makesWay;
+        way.made = true;
+        if (!way.row) makeRooms(way.output, way.aim);
+        else if (m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardPartFor(way.output, way.aim);
+        repaint(Repaint::Tick);
+    });
     m_frames.setInterval(16);
     connect(&m_frames, &QTimer::timeout, this, &BoardStage::tick);
     if (!QDBusConnection::sessionBus().registerObject(QStringLiteral("/Kadunce/Board"), this,
@@ -114,6 +123,7 @@ BoardStage::BoardStage(Effect *effect)
         if (m_frames.isActive() || !m_effect->m_desktopStage) return true;
         return m_effect->m_desktopStage->boardPage(at, direction);
     };
+    m_input->notch = [this](QPointF at, int direction) { wheelTurns(at, direction); };
     m_input->sliding = [this] { return m_frames.isActive(); };
     m_input->gutterSide = [this](QPointF at) {
         const int side = m_effect->m_desktopStage ? m_effect->m_desktopStage->boardGutterSide(at) : 0;
@@ -241,14 +251,19 @@ bool BoardStage::isOn(const KWin::LogicalOutput *output) const
 // The group's other keys say how a Board works, not where one is.
 static bool namesDisplay(const QString &key)
 {
-    return key != QLatin1String("WholeViews") && key != QLatin1String("AnyDisplay");
+    return key != QLatin1String("WholeViews") && key != QLatin1String("AnyDisplay") && key != QLatin1String("Always");
+}
+
+bool BoardStage::always(const KSharedConfig &config)
+{
+    return config.group(BoardGroup).readEntry("Always", true);
 }
 
 bool BoardStage::anySwitchedOn(const KSharedConfig &config)
 {
     const KConfigGroup group = config.group(BoardGroup);
     const QStringList names = group.keyList();
-    return std::any_of(names.cbegin(), names.cend(), [&](const QString &name) { return namesDisplay(name) && group.readEntry(name, false); });
+    return always(config) || std::any_of(names.cbegin(), names.cend(), [&](const QString &name) { return namesDisplay(name) && group.readEntry(name, false); });
 }
 
 void BoardStage::reload()
@@ -259,14 +274,15 @@ void BoardStage::reload()
     const KConfigGroup displays = config->group(BoardDisplaysGroup);
     const bool wasOn = switchedOn();
     m_switchedOn.clear();
-    m_anyDisplay = group.readEntry("AnyDisplay", true);
+    m_always = always(*config);
+    m_anyDisplay = m_always || group.readEntry("AnyDisplay", true);
     for (const QString &name : group.keyList())
         if (namesDisplay(name) && group.readEntry(name, false)) m_switchedOn.insert(name, displays.readEntry(name, QString()));
     QSet<QString> now;
     for (const KWin::LogicalOutput *output : KWin::effects->screens()) {
         if (!output) continue;
-        bool on = m_switchedOn.contains(output->name());
-        if (!on && !output->uuid().isEmpty())
+        bool on = m_always ? m_effect->isCardDisplay(output) : m_switchedOn.contains(output->name());
+        if (!m_always && !on && !output->uuid().isEmpty())
             for (const QString &identity : std::as_const(m_switchedOn)) on = on || identity == output->uuid();
         if (on && !refusal(output).isEmpty()) {
             qInfo() << "Kadunce" << Revision << "Board stays off on" << output->name() << ":" << refusal(output);
@@ -304,6 +320,10 @@ QString BoardStage::setBoard(const QString &outputName, bool on)
     if (output && output->name() != outputName) output = nullptr;
     const KSharedConfigPtr config = KSharedConfig::openConfig(QStringLiteral("kaduncerc"));
     config->reparseConfiguration();
+    if (always(*config)) {
+        const bool here = output && isOn(output);
+        return on == here ? (on ? QStringLiteral("on") : QStringLiteral("off")) : QStringLiteral("refused: every display of cards has a Board");
+    }
     if (on) {
         m_anyDisplay = config->group(BoardGroup).readEntry("AnyDisplay", m_anyDisplay);
         if (const QString refused = refusal(output); !refused.isEmpty()) return refused;
@@ -332,12 +352,32 @@ bool BoardStage::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat
 {
     if (answerSpreadKey(key, modifiers)) return true;
     // Meta+Shift+Left and Right: the window in use trades places with its
-    // neighbour on that side. Up and Down stay the fill keys.
+    // neighbour on that side. Up gives it the whole screen, as its title bar
+    // let go at the top edge does, and Down its place back.
     const Qt::KeyboardModifiers swapKeys = Qt::MetaModifier | Qt::ShiftModifier;
     if ((modifiers & (swapKeys | Qt::ControlModifier | Qt::AltModifier)) == swapKeys && !m_onNow.isEmpty()
         && (key == Qt::Key_Left || key == Qt::Key_Right) && m_effect->m_desktopStage) {
-        if (repeat) return m_effect->m_desktopStage->boardHoldsActive();
-        return m_effect->m_desktopStage->boardSwapActive(key == Qt::Key_Right ? Board::Side::Right : Board::Side::Left);
+        // In Spread, the card it stands on.
+        KWin::EffectWindow *window = m_effect->windowForStackKeys();
+        if (repeat) return m_effect->m_desktopStage->boardHoldsActive(window);
+        return m_effect->m_desktopStage->boardSwapActive(window, key == Qt::Key_Right ? Board::Side::Right : Board::Side::Left);
+    }
+    if ((modifiers & (swapKeys | Qt::ControlModifier | Qt::AltModifier)) == swapKeys && !m_onNow.isEmpty()
+        && (key == Qt::Key_Up || key == Qt::Key_Down) && m_effect->m_desktopStage) {
+        const QPointer<KWin::EffectWindow> window = m_effect->windowForStackKeys();
+        const QString held = window ? m_effect->m_desktopStage->boardHolding(window) : QString();
+        if (held.isEmpty()) return false;
+        if (repeat || m_effect->m_desktopStage->boardSpread(held)) return true;
+        QTimer::singleShot(0, this, [this, window, up = key == Qt::Key_Up] {
+            auto *stage = m_effect->m_desktopStage;
+            const QString now = stage && window ? stage->boardHolding(window) : QString();
+            if (now.isEmpty()) return;
+            DesktopStageController::BoardAim whole;
+            whole.kind = DesktopStageController::BoardAim::Kind::Whole;
+            if (!up) stage->boardUnfill(now, window);
+            else if (!stage->boardFills(window)) (void)stage->boardDrop(now, window, whole);
+        });
+        return true;
     }
     const Qt::KeyboardModifiers wanted = Qt::MetaModifier | Qt::AltModifier;
     if ((modifiers & (wanted | Qt::ControlModifier | Qt::ShiftModifier)) != wanted || m_onNow.isEmpty()) return false;
@@ -426,6 +466,7 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
             if (!onAnyDisplay(from)) from = next.screen;
         }
         Drawn entry = found != m_drawn.end() ? *found : Drawn{};
+        entry.asleep.reset();
         entry.window = window;
         entry.output = output;
         const bool stood = found != m_drawn.end() && found->tier == Board::Tier::Live && !found->spread
@@ -596,7 +637,7 @@ void BoardStage::tick()
     m_rooms.removeIf([](const Room &room) { return !room.card || (!room.wanted && room.given() <= 0.0); });
     const bool stirs = spreadStirs();
     const bool leans = carryLeans();
-    const bool moving = carryStirs() || leans || stirs || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.given() != (room.wanted ? 1.0 : 0.0); })
+    const bool moving = asleepComesIn() || carryStirs() || leans || stirs || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.given() != (room.wanted ? 1.0 : 0.0); })
         || std::any_of(m_drawn.cbegin(), m_drawn.cend(), [this](const Drawn &d) { return travelling(d); });
     repaint(Repaint::Tick);
     if (!moving) m_frames.stop();
@@ -640,7 +681,8 @@ bool BoardStage::sessionEnding() const
 
 bool BoardStage::holds(const KWin::EffectWindow *window) const
 {
-    return m_drawn.contains(window);
+    const auto found = m_drawn.constFind(window);
+    return found != m_drawn.cend() && !found->asleep;
 }
 
 bool BoardStage::parkedAtHome(const KWin::EffectWindow *window) const
@@ -648,6 +690,11 @@ bool BoardStage::parkedAtHome(const KWin::EffectWindow *window) const
     const auto found = m_drawn.constFind(window);
     const auto *client = window ? window->window() : nullptr;
     return parked(window) && client && client->moveResizeOutput() && client->moveResizeOutput()->name() == found->output;
+}
+
+bool BoardStage::sizesItself(const KWin::EffectWindow *window) const
+{
+    return m_effect->sizesItselfForCardStage(window);
 }
 
 bool BoardStage::heldAsCard(const KWin::EffectWindow *window) const
@@ -712,6 +759,7 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     const double shown = found->behind ? peekShown(*found) : 1.0;
     if (shown <= 0.0) return true;
     if (shown < 1.0) data.multiplyOpacity(shown);
+    if (found->asleep) data.multiplyOpacity(asleepShown(*found));
     // The window in hand follows it, a little faint, so the map shows
     // through, even once the view has paged its place away.
     const bool carried = carries(window);
@@ -897,7 +945,8 @@ QString BoardStage::boardState() const
             {QStringLiteral("output"), drawn.output},
             {QStringLiteral("screenOutput"), drawn.window->screen() ? drawn.window->screen()->name() : QString()},
             {QStringLiteral("tier"), QString::fromLatin1(tierName(drawn.tier))},
-            {QStringLiteral("spread"), drawn.spread},
+            {QStringLiteral("fills"), drawn.fills},
+            {QStringLiteral("spread"), drawn.spread}, {QStringLiteral("asleep"), drawn.asleep != nullptr},
             {QStringLiteral("behind"), drawn.behind},
             {QStringLiteral("peeks"), drawn.peeks},
             {QStringLiteral("stack"), int(m_effect->m_desktopStage ? m_effect->m_desktopStage->boardBehind(drawn.window).size() + 1 : 1)},

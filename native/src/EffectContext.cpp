@@ -245,8 +245,9 @@ QJsonValue Effect::spreadEntryContext() const
 {
     if (KWin::EffectWindow *chosen = m_board ? m_board->spreadSelected() : nullptr)
         return QJsonObject{{QStringLiteral("cardId"), windowIdentity(chosen)}, {QStringLiteral("name"), applicationDisplayName(chosen)},
-            {QStringLiteral("bento"), false}, {QStringLiteral("stackPosition"), 1}, {QStringLiteral("stackSize"), 1},
-            {QStringLiteral("sleeping"), false}};
+            {QStringLiteral("bento"), false}, {QStringLiteral("stackPosition"), m_desktopStage->boardStackPosition(chosen)},
+            {QStringLiteral("stackSize"), int(m_desktopStage->boardBehind(chosen).size()) + 1},
+            {QStringLiteral("sleeping"), chosen->isMinimized()}};
     if (!m_cardStage->isActive() || m_cardStage->presentation() != CardPresentation::Spread)
         return QJsonValue(QJsonValue::Null);
     const SpreadModel &model = m_cardStage->model();
@@ -537,6 +538,8 @@ QString Effect::workspaceContext() const
                 for (auto *member : behindPane(*m_desktopStage, keeper, window)) behind.append(windowIdentity(member));
                 return behind;
             }()},
+            // Which of that Stack the pane shows, counted from its first.
+            {QStringLiteral("paneStackPosition"), m_desktopStage->boardStackPosition(window)},
         };
         if (card) {
             const CardStageController *cards = view->cards;

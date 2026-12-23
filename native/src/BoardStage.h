@@ -39,6 +39,7 @@ namespace Kadunce
 class BoardInput;
 struct BoardCarry;
 struct NamedLight;
+struct MakesWay;
 class Effect;
 
 // The camera's steps: one level in, one level out, back to the view before,
@@ -77,8 +78,10 @@ public:
     explicit BoardStage(Effect *effect);
     ~BoardStage() override;
 
-    // On for the display, by its name or by the lasting identity it was
-    // switched on under. Never on the primary card display or a built-in panel.
+    // Every display that holds cards has a Board, whatever was saved for it
+    // before. [Board] Always=false brings back one switch for each: on by the
+    // display's name or by the lasting identity it was switched on under.
+    [[nodiscard]] static bool always(const KSharedConfig &config);
     [[nodiscard]] bool isOn(const KWin::LogicalOutput *output) const;
     // Every display, the built-in one too, may have a Board of whole views
     // ([Board] AnyDisplay with WholeViews). What only that needs waits for it.
@@ -93,10 +96,10 @@ public:
     // A finished screenshot stands over the Board's windows at its own size:
     // a place of its own would move the person's work out of view.
     [[nodiscard]] bool floatsOver(const KWin::EffectWindow *window, const QString &identity) const;
-    // Whether any display was given a Board, connected or not. What came with
+    // Whether any display has a Board, connected or not. What came with
     // the Board to a display of cards is on only then: a pair as one entry of
     // Spread and kept whole, paging beside it, the tablet's map, and the rail.
-    [[nodiscard]] bool switchedOn() const { return !m_switchedOn.isEmpty(); }
+    [[nodiscard]] bool switchedOn() const { return m_always || !m_switchedOn.isEmpty(); }
     [[nodiscard]] static bool anySwitchedOn(const KSharedConfig &config);
     [[nodiscard]] QString refusal(const KWin::LogicalOutput *output) const;
     // Meta+Alt+Up, Down, Left, Right and Return (deprecated: Meta+wheel pages);
@@ -118,6 +121,10 @@ public:
     void place(const QList<BoardDrawn> &drawn, bool travel);
     void forget(KWin::EffectWindow *window);
     [[nodiscard]] bool holds(const KWin::EffectWindow *window) const;
+    // The windows minimized on a display, and drawing them in its Spread.
+    [[nodiscard]] QList<KWin::EffectWindow *> asleepOn(const KWin::LogicalOutput *output) const;
+    void keepAsleep(const QString &output, const QList<BoardDrawn> &asleep, double pulled);
+    void dropAsleep(KWin::EffectWindow *window);
     [[nodiscard]] bool parked(const KWin::EffectWindow *window) const;
     // A parked window is asked for each size once.
     [[nodiscard]] bool asked(const KWin::EffectWindow *window, QSizeF size) const;
@@ -125,6 +132,8 @@ public:
     // Parked, and KWin still counts it to its Board's display.
     [[nodiscard]] bool parkedAtHome(const KWin::EffectWindow *window) const;
     // Some display's cards hold it, so the Board takes it from them (BoardGather.cpp).
+    // A window whose application alone says how large it is, as a game does.
+    [[nodiscard]] bool sizesItself(const KWin::EffectWindow *window) const;
     [[nodiscard]] bool heldAsCard(const KWin::EffectWindow *window) const;
     // Whether a window is shown at its own size, not as a picture or in Spread.
     [[nodiscard]] bool standsLive(const KWin::EffectWindow *window) const;
@@ -152,10 +161,7 @@ public:
     // Where a window that just landed was let go on the map, told once.
     std::optional<DesktopStageController::BoardAim> takeLanding(const KWin::EffectWindow *window);
     // The carry of `window` over the display is over: it lands soon or not at all.
-    void visitorLetGo(const KWin::EffectWindow *window)
-    {
-        if (m_visitor && m_visitor->window == window) m_visitor->since.start();
-    }
+    void visitorLetGo(const KWin::EffectWindow *window);
     // A tab pulled out of `source` and let go stands beside it, where the
     // place map named nowhere else.
     bool settlePulledOut(KWin::EffectWindow *window, KWin::EffectWindow *source);
@@ -266,7 +272,6 @@ private:
     void gather();
     struct Loose {
         QPointer<KWin::EffectWindow> window;
-        QString output;
         // Its title bar was taken since: let go elsewhere, it comes back.
         bool taken = false;
         QPointF letGo;
@@ -356,6 +361,10 @@ private:
         // the hand: its picture fills the place at the row's scale, cut or
         // with the card's own backing, until its client has drawn the shape.
         QElapsedTimer reshaped;
+        // Minimized, and held drawn while Spread shows it (BoardAsleep.cpp).
+        std::shared_ptr<KWin::EffectWindowVisibleRef> asleep;
+        QElapsedTimer cameIn;
+        double pulled = 1.0;
     };
     // Drawn as KWin has it: it fills the screen, or is being resized.
     [[nodiscard]] static bool asItIs(const Drawn &drawn);
@@ -365,6 +374,8 @@ private:
     [[nodiscard]] QRectF drawnNow(const Drawn &drawn) const;
     [[nodiscard]] bool boardUnder(QPointF at) const;
     [[nodiscard]] bool travelling(const Drawn &drawn) const;
+    [[nodiscard]] double asleepShown(const Drawn &drawn) const;
+    [[nodiscard]] bool asleepComesIn() const;
     [[nodiscard]] bool inPlace(const Drawn &drawn, const QRectF &frame) const;
     void watch(KWin::EffectWindow *window);
     void frameChanged(KWin::EffectWindow *window);
@@ -384,6 +395,7 @@ private:
     // Whether the primary display and a built-in panel may have a Board too
     // ([Board] AnyDisplay).
     bool m_anyDisplay = false;
+    bool m_always = true;
     // Display name to whether its switch reads on, and the lasting identity
     // it was switched on under.
     QHash<QString, QString> m_switchedOn;
@@ -444,6 +456,8 @@ private:
     void carryParts();
     [[nodiscard]] KWin::LogicalOutput *displayHere() const;
     void wireSpreadInput();
+    // A mouse wheel moves a Board one book, pulled back for Spread or not.
+    void wheelTurns(QPointF at, int direction);
     // A finger drawn in from the outer gutter takes the Board with it, a
     // view's width at the most, and let go it turns or goes back.
     void turnFollows(QPointF from, double by);
@@ -528,7 +542,18 @@ private:
         [[nodiscard]] double given() const;
     };
     QList<Room> m_rooms;
-    void aimRooms(const QString &output, const DesktopStageController::BoardAim &aim);
+    void aimRooms(const QString &output, const DesktopStageController::BoardAim &aim, QPointF at = {});
+    void makeRooms(const QString &output, const DesktopStageController::BoardAim &aim);
+    // The row in Spread parts for a place the hand has rested on.
+    bool partsAt(const QString &output, const DesktopStageController::BoardAim &aim, QPointF at);
+    std::unique_ptr<MakesWay> m_makesWay;
+    // A window from elsewhere over a Board's Spread: the row parts for it as
+    // for one lifted there, until it is gone from the hand or has landed.
+    bool guestParts(const QString &output, const DesktopStageController::BoardAim &aim, QPointF at);
+    void seeOffGuest();
+    QTimer m_guestGone;
+    QString m_guestAt;
+    DesktopStageController::BoardAim m_guestAim;
     // Of a card drawn at `box`: how far its picture moves off the room, and
     // what is left of it to see. Nothing for one that gives none.
     struct InRoom {

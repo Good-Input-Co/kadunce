@@ -78,16 +78,20 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/DesktopStageBoard.cpp
         src/BoardStage.cpp
         src/BoardCarry.cpp
+        src/BoardAsleep.cpp
         src/BoardNotes.cpp
         src/BoardLadder.cpp
         src/BoardRelease.cpp
+        src/LeftPlaces.cpp
         src/BoardPlacement.cpp
         src/CardRail.cpp
         src/BoardSpreadStage.cpp
         src/BoardSpreadTouch.cpp
         src/BoardGather.cpp
+        src/DesktopStageBoardAsleep.cpp
         src/DesktopStageBoardHand.cpp
         src/DesktopStageBoardSpread.cpp
+        src/DesktopStageBoardSaved.cpp
         src/DesktopStageBoardStacks.cpp
         src/DesktopStageBoardBooks.cpp
         src/BoardStage.h

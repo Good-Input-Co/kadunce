@@ -2,6 +2,7 @@
 #pragma once
 
 #include "BoardSpreadInput.h"
+#include "WheelSpin.h"
 
 #include <input.h>
 #include <input_event.h>
@@ -15,8 +16,9 @@
 namespace Kadunce
 {
 // The Board's own pointer input, ahead of windows: Meta with the wheel over a
-// Board display pages it a screenful at a time. A plain or Ctrl wheel stays
-// the app's. Passive while no display has its Board on.
+// Board display, or the wheel alone in the gap beside its cards, pages it. A
+// plain or Ctrl wheel over a window stays the app's. Passive while no display
+// has its Board on.
 class BoardInput final : public KWin::InputEventFilter
 {
 public:
@@ -24,6 +26,8 @@ public:
     std::function<bool(QPointF)> onBoard;
     // One screenful: +1 next, -1 previous. Returns whether it was taken.
     std::function<bool(QPointF, int)> page;
+    // The same for a notch of a mouse wheel, also while the Board still goes.
+    std::function<void(QPointF, int)> notch;
     // Whether a view still slides: a turn made meanwhile counts for nothing.
     std::function<bool()> sliding;
     // The outer gutter beside the first or last window on screen: -1 left,
@@ -77,7 +81,9 @@ public:
             && carryWheel(event->deltaV120 != 0 ? event->deltaV120 / 120.0 : event->delta / 15.0)) return true;
         if (!carrying && spread.axis(event)) return true;
         const Qt::KeyboardModifiers held = event->modifiers & (Qt::MetaModifier | Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier);
-        if (held != Qt::MetaModifier) {
+        // Beside the cards nothing else can want it, so no key is needed.
+        const bool beside = !held && !carrying && gutterSide && onBoard && onBoard(event->position) && gutterSide(event->position) != 0;
+        if (held != Qt::MetaModifier && !beside) {
             m_turned = {};
             m_swiped = false;
             return false;
@@ -103,9 +109,13 @@ public:
         turned += event->deltaV120 != 0 ? event->deltaV120 / 120.0 : event->delta / 15.0;
         if (std::abs(turned) < 1.0) return true;
         const int direction = turned > 0.0 ? 1 : -1;
+        const int notches = std::min(8, int(std::abs(turned)));
         m_turned = {};
         m_swiped = event->source == KWin::PointerAxisSource::Finger;
-        if (page) (void)page(event->position, direction);
+        if (event->deltaV120 != 0 && !m_swiped) {
+            for (int i = 0; i < notches; ++i)
+                if (notch && m_spin.moves(direction, event->timestamp)) notch(event->position, direction);
+        } else if (page) (void)page(event->position, direction);
         return true;
     }
 
@@ -249,6 +259,7 @@ private:
     MetaTurns m_metaTurns;
     bool m_touch = false;
     bool m_escapeTaken = false;
+    WheelSpin m_spin;
     QPointF m_turned;
     bool m_swiped = false;
     bool m_swipeStill = false;
