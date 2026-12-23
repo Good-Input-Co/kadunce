@@ -78,18 +78,17 @@ struct Entry {
     int run = -1;
 };
 
-// No desk has more applications than this; a longer request is cut.
+// No desk has more windows than this; a longer request is cut.
 constexpr int MaximumApps = 64;
 
 // The groups of a desk read from its entries, in order. Each entry is a
 // lone card, a Stack front first, or a window that is not a card, as the
 // desktop ids of its windows; a window with no desktop id reads as empty
-// and is left out. An application appears once, in its first group, and a
-// Stack left with one application stands alone.
+// and is left out. An application appears as often as it has windows, and a
+// Stack left with one window stands alone.
 inline QList<Group> deskGroups(const QList<Entry> &entries)
 {
     QList<Group> groups;
-    QSet<QString> seen;
     for (const auto &entry : entries) {
         Group group;
         group.display = entry.display;
@@ -98,12 +97,8 @@ inline QList<Group> deskGroups(const QList<Entry> &entries)
         if (group.pane) group.shape = entry.shape;
         if (entry.picture.width > 0.0 && entry.picture.height > 0.0) group.picture = entry.picture;
         group.shown = entry.shown;
-        for (const auto &app : entry.apps) {
-            const QString key = LaunchIdentity::normalized(app);
-            if (key.isEmpty() || seen.contains(key)) continue;
-            seen.insert(key);
-            group.apps.append(app);
-        }
+        for (const auto &app : entry.apps)
+            if (!LaunchIdentity::normalized(app).isEmpty()) group.apps.append(app);
         if (group.apps.isEmpty()) continue;
         group.stack = group.apps.size() > 1;
         groups.append(group);
@@ -165,22 +160,19 @@ inline QVariantMap toVariant(const Group &group)
     return map;
 }
 
-// The groups a requester sent. Blank ids and an application already named
-// in an earlier group are dropped, and a group that is not a Stack but names
+// The groups a requester sent. Blank ids are dropped, an application stands
+// for one window each time it is named, and a group that is not a Stack but names
 // several applications stands each of them alone, in order. A group keeps
 // its display, and its shape when it is a pane with one it can stand in;
 // applications stood alone out of one group share its display and are cards.
 inline QList<Group> groupsFrom(const QList<QVariantMap> &requested)
 {
     QList<Group> groups;
-    QSet<QString> seen;
     int count = 0;
     for (const auto &value : requested) {
         Group group;
         for (const auto &app : value.value(QStringLiteral("apps")).toStringList()) {
-            const QString key = LaunchIdentity::normalized(app);
-            if (key.isEmpty() || seen.contains(key) || count >= MaximumApps) continue;
-            seen.insert(key);
+            if (LaunchIdentity::normalized(app).isEmpty() || count >= MaximumApps) continue;
             ++count;
             group.apps.append(app.trimmed());
         }
@@ -247,6 +239,8 @@ struct Slot {
     // While it waits, the application's window on another workspace, brought
     // over should no other one open.
     QString elsewhere;
+    // A further window of an application that has a place before it.
+    bool further = false;
 
     bool operator==(const Slot &) const = default;
 };
@@ -254,17 +248,18 @@ struct Slot {
 struct Plan {
     QList<Group> groups;
     QList<Slot> places;
-    // Desktop ids the requester launches, each once.
+    // Desktop ids the requester launches, one for each window to open.
     QStringList launch;
-    // Of those, the ones already running on another workspace, which are to
-    // open another window.
+    // Of those, the ones to open another window of an application that has
+    // one, on another workspace or in this layout.
     QStringList again;
     QStringList alreadyOpen;
 };
 
 // How `groups` is arranged from the windows open now, `open` front-most
 // first. An application with a window on this workspace uses its front-most
-// one; any other is launched and waited for, whatever it has open elsewhere.
+// one, then the next for each further time it is named; any other is launched
+// and waited for, whatever it has open elsewhere.
 inline Plan planArrangement(const QList<Group> &groups, const QList<OpenWindow> &open)
 {
     Plan plan;
@@ -290,10 +285,10 @@ inline Plan planArrangement(const QList<Group> &groups, const QList<OpenWindow> 
                 break;
             }
             (slot.state == Slot::State::Ready ? plan.alreadyOpen : plan.launch).append(slot.appId);
-            if (!slot.elsewhere.isEmpty()) {
-                plan.again.append(slot.appId);
-                taken.insert(slot.elsewhere);
-            }
+            slot.further = std::any_of(plan.places.cbegin(), plan.places.cend(), [&slot](const Slot &earlier) {
+                return LaunchIdentity::matches(slot.appId, earlier.appId); });
+            if (!slot.elsewhere.isEmpty()) taken.insert(slot.elsewhere);
+            if (slot.state == Slot::State::Waiting && (slot.further || !slot.elsewhere.isEmpty())) plan.again.append(slot.appId);
             plan.places.append(slot);
         }
     }
@@ -423,7 +418,11 @@ public:
             if (slot.state != Slot::State::Waiting || !LaunchIdentity::matches(slot.appId, appIdentity)) continue;
             slot.windowId = windowId;
             slot.state = Slot::State::Arriving;
-            slot.elsewhere.clear();
+            // The one it has elsewhere may still come over for a further place.
+            const QString elsewhere = std::exchange(slot.elsewhere, QString());
+            const auto further = std::find_if(m_slots.begin(), m_slots.end(), [&appIdentity](const Slot &each) {
+                return each.state == Slot::State::Waiting && each.elsewhere.isEmpty() && LaunchIdentity::matches(each.appId, appIdentity); });
+            if (further != m_slots.end()) further->elsewhere = elsewhere;
             return true;
         }
         return false;
@@ -437,6 +436,26 @@ public:
         for (const auto &slot : m_slots)
             if (slot.state == Slot::State::Waiting && !slot.elsewhere.isEmpty()) result.append(slot);
         return result;
+    }
+
+    // The further windows still to open, with none to bring over, of
+    // applications whose first has come.
+    [[nodiscard]] QList<Slot> opensFurther() const
+    {
+        QList<Slot> result;
+        for (const auto &slot : m_slots) {
+            if (slot.state != Slot::State::Waiting || !slot.further || !slot.elsewhere.isEmpty()) continue;
+            const bool first = std::none_of(m_slots.cbegin(), m_slots.cend(), [&slot](const Slot &each) {
+                return !each.further && each.state == Slot::State::Waiting && LaunchIdentity::matches(each.appId, slot.appId); });
+            if (first) result.append(slot);
+        }
+        return result;
+    }
+    // It opens no further one.
+    void doWithout(const Slot &without)
+    {
+        for (auto &slot : m_slots)
+            if (slot.state == Slot::State::Waiting && slot.group == without.group && slot.position == without.position) slot.state = Slot::State::Missed;
     }
 
     // It opened none: the one it has comes over.
@@ -454,6 +473,8 @@ public:
     // When the run began, and when an application called the window it has
     // forward instead of opening another, by that window.
     qint64 startedMs = 0;
+    // When a window last came for it.
+    qint64 cameMs = 0;
     // Held while applications may call windows forward, and let go with the run at the latest.
     std::shared_ptr<void> whileItLasts;
     QHash<QString, qint64> calledForward;

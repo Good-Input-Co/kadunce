@@ -3,7 +3,7 @@
 # whole: its runs of books at their widths, one above another, a Stack, and
 # the books out of view. An application that opens another window has it take
 # the place, and the one it had stays; one that opens none is brought over,
-# and the Board it left closes up.
+# and the Board it left closes up. Two windows of one application are two places.
 #
 # Needs the tablet fixture, whose second display can hold a Board. Every
 # check is reported, so a failure does not hide the ones after it.
@@ -35,7 +35,7 @@ drop() { board carryApplication "$(app "$1" .appId)" "$1" >/dev/null; kad aimPla
 key() { probe key "$1" "${2:-0}" >/dev/null; sleep 1; }
 spreadKey() { probe pointer "$cx" "$cy" >/dev/null; key 31 125; }
 mkdir -p "$XDG_DATA_HOME/applications"
-for name in alpha beta gamma delta epsilon zeta; do
+for name in alpha beta gamma delta epsilon zeta eta; do
     { printf '[Desktop Entry]\nType=Application\nName=%s\nExec=true\n' "$name"
       [[ $name == alpha || $name == beta ]] && printf 'Actions=new-window;\n\n[Desktop Action new-window]\nName=New Window\nExec=true\n'
     } > "$XDG_DATA_HOME/applications/scene-$name.desktop"
@@ -123,6 +123,25 @@ check "Spread stays open" is "$(board boardState | jq '[.[] | select(.output == 
 spreadKey; sleep 2.5
 now=$(kept); echo "after Spread $now"
 check "asked for over Spread, it stands once that closes" is "$(jq -c '.[0:5]' <<<"$now")" "$saved"
+# Two windows of one application, one of them out of view, each its own place.
+known=("$one" "$two" "$three")
+fresh() {
+    qdbus6 "${desks[@]}" org.kde.KWin.VirtualDesktopManager.createDesktop "${#known[@]}" "Desk ${#known[@]}"; sleep .3
+    known+=("$(qdbus6 --literal "${desks[@]}" org.kde.KWin.VirtualDesktopManager.desktops | grep -o '[0-9a-f-]\{36\}' | grep -vF "$(printf '%s\n' "${known[@]}")" | head -1)")
+    qdbus6 "${desks[@]}" org.kde.KWin.VirtualDesktopManager.current "${known[-1]}"; sleep 1
+}
+fresh
+for name in one two; do client appCompanion scene-alpha "alpha $name" 240 160; sleep 1; done
+client appCompanion scene-eta eta 240 160; sleep 1
+saved=$(kept); calls read > "$XDG_RUNTIME_DIR/layout.json"; echo "two of one application $saved"
+check "both windows of one application are kept" is "$(jq -c 'map(.apps[0]) | sort' <<<"$saved")" '["scene-alpha","scene-alpha","scene-eta"]'
+fresh
+answer=$(calls open "$XDG_RUNTIME_DIR/layout.json"); echo "answer $answer"
+check "and both are asked for" is "$(jq -c '[.launch, .newWindow | map(select(. == "scene-alpha")) | length]' <<<"$answer")" '[2,2]'
+sleep .6; for name in three four; do client appCompanion scene-alpha "alpha $name" 240 160; sleep .5; done
+for i in {1..40}; do sleep .3; [[ $(kept | jq 'length') -ge 3 ]] && break; done; sleep 2.5
+now=$(kept); echo "now $now"
+check "it comes back with both" is "$now" "$saved"
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board layout: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: a saved layout comes back whole on another workspace'

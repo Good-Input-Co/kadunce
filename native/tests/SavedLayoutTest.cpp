@@ -121,40 +121,41 @@ void wheelSpins()
 
 int main()
 {
-    // The desk reads entry by entry; each app once, in its first group.
+    // The desk reads entry by entry; each app once for each of its windows.
     {
         const auto groups = deskGroups({
             {s("com.mitchellh.ghostty"), s("claude")},
             {s("zen")},
             {s("")},
-            {s("zen"), s("org.kde.kate")},
-            {s("claude.desktop"), s("")},
+            {s("org.kde.kate"), s("")},
+            {s("com.mitchellh.ghostty")},
         });
-        require(groups.size() == 3, "an empty entry and an entry of apps already seen are left out");
+        require(groups.size() == 4, "an empty entry is left out");
         require(groups.at(0) == Group{{s("com.mitchellh.ghostty"), s("claude")}, true}, "a Stack front first");
         require(groups.at(1) == Group{{s("zen")}, false}, "a lone card");
         require(groups.at(2) == Group{{s("org.kde.kate")}, false},
-                "a Stack left with one new app stands alone");
+                "a Stack left with one app stands alone");
+        require(groups.at(3) == Group{{s("com.mitchellh.ghostty")}, false}, "a second window of an app stands for itself");
         require(toVariant(groups.at(0)).value(s("stack")).toBool()
                     && toVariant(groups.at(0)).value(s("apps")).toStringList().size() == 2,
                 "a group reads out as apps and stack");
     }
 
-    // A request is cleaned: blanks and repeats go, a group of several apps
+    // A request is cleaned: blanks go, a group of several apps
     // that is not a Stack stands each alone.
     {
         const auto groups = groupsFrom({
-            requested({s("ghostty"), s(" claude "), s("ghostty")}, true),
+            requested({s("ghostty"), s(" claude "), s("")}, true),
             requested({s("zen"), s("org.kde.kate")}, false),
-            requested({s(""), s("claude")}, true),
+            requested({s(""), s("ghostty")}, true),
             requested({s("mail")}, true),
             {},
         });
-        require(groups.size() == 4, "four groups remain");
+        require(groups.size() == 5, "five groups remain");
         require(groups.at(0) == Group{{s("ghostty"), s("claude")}, true}, "a Stack keeps its order");
         require(groups.at(1) == Group{{s("zen")}, false} && groups.at(2) == Group{{s("org.kde.kate")}, false},
                 "a group that is not a Stack stands each app alone");
-        require(groups.at(3) == Group{{s("mail")}, false}, "a Stack of one stands alone");
+        require(groups.at(3) == Group{{s("ghostty")}, false} && groups.at(4) == Group{{s("mail")}, false}, "a Stack of one stands alone, a second window too");
         require(groupsFrom({requested({}, true)}).isEmpty(), "a request naming no app is empty");
 
         QStringList many;
@@ -181,6 +182,32 @@ int main()
                 "the front-most window of an open app goes to its place at once");
         require(plan.places.at(0).state == Slot::State::Waiting && plan.places.at(2).group == 1,
                 "launched apps wait, each in its group");
+    }
+
+    // An app named more than once has a window for each time.
+    {
+        const QList<Group> two{{{s("ghostty")}, false}, {{s("kcalc")}, false}, {{s("ghostty.desktop")}, false}};
+        const auto fresh = planArrangement(two, {});
+        require(fresh.launch == QStringList{s("ghostty"), s("kcalc"), s("ghostty.desktop")} && fresh.again == QStringList{s("ghostty.desktop")},
+                "one is launched, and then opens another window");
+        LayoutRun run(s("two"), fresh);
+        require(run.claim(s("ghostty"), s("g1")) && run.claim(s("ghostty"), s("g2")) && !run.claim(s("ghostty"), s("g3")), "each of its windows has a place");
+        require(run.slotFor(s("g1"))->group == 0 && run.slotFor(s("g2"))->group == 2, "in the order they come");
+        LayoutRun single(s("single"), fresh);
+        require(single.opensFurther().isEmpty(), "none is given up before the first has come");
+        require(single.claim(s("ghostty"), s("g1")) && single.opensFurther().size() == 1, "then the further one is waited for");
+        single.doWithout(single.opensFurther().first());
+        require(single.opensFurther().isEmpty() && single.missed() == 1 && single.places().at(1).state == Slot::State::Waiting, "and gone without, the rest as they were");
+        const auto one = planArrangement(two, {{s("ghostty"), s("w1")}});
+        require(one.alreadyOpen == QStringList{s("ghostty")} && one.again == QStringList{s("ghostty.desktop")}, "with one open it opens one more");
+        const auto both = planArrangement(two, {{s("ghostty"), s("w1")}, {s("ghostty"), s("w2")}, {s("kcalc"), s("k")}});
+        require(both.launch.isEmpty() && both.places.at(2).windowId == QLatin1String("w2"), "with both open, nothing is launched");
+        const auto away = planArrangement(two, {{s("ghostty"), s("w1"), true}, {s("ghostty"), s("w2")}});
+        require(away.places.at(0).windowId == QLatin1String("w2") && away.places.at(2).elsewhere == QLatin1String("w1") && away.again == QStringList{s("ghostty.desktop")},
+                "one on another workspace stays there while another is opened");
+        LayoutRun over(s("over"), planArrangement(two, {{s("ghostty"), s("w1"), true}}));
+        require(over.claim(s("ghostty"), s("g1")) && over.opensAnother().size() == 1 && over.bringOver(s("w1")) && over.slotFor(s("w1"))->group == 2,
+                "one that opens a single other window has the one elsewhere come over for its further place");
     }
 
     // A run: launched windows are claimed once, placed, and the row comes

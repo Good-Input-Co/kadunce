@@ -241,7 +241,7 @@ QVariantMap Effect::arrangeLayout(const QString &requestToken, const QList<QVari
         if (generation == m_layoutGeneration) settleLayout();
     });
     qInfo() << "Kadunce" << Revision << "arranges a layout of" << groups.size() << "groups;"
-            << plan.launch.size() << "apps to launch," << plan.again.size() << "of them open on another workspace,"
+            << plan.launch.size() << "apps to launch," << plan.again.size() << "of them as another window,"
             << plan.alreadyOpen.size() << "already open here";
     QStringList newWindow;
     for (const QString &app : plan.again)
@@ -267,6 +267,7 @@ bool Effect::claimLayoutWindow(KWin::EffectWindow *window)
     const QString app = layoutAppIdentity(window);
     const QString id = windowIdentity(window);
     if (app.isEmpty() || !m_layoutRun->claim(app, id)) return false;
+    m_layoutRun->cameMs = steadyMs();
     const auto claimed = m_layoutRun->slotFor(id);
     qInfo() << "Kadunce" << Revision << "layout claims" << logNameOf(window) << "on" << (window->screen() ? window->screen()->name() : QString())
             << "for display" << displayOfGroup(m_layoutRun, claimed ? claimed->group : -1, m_layoutOutput);
@@ -320,7 +321,7 @@ void Effect::bringLayoutWindowsOver()
             if (candidate && !candidate->isDeleted() && windowIdentity(candidate) == slot.elsewhere) window = candidate;
         if (!window) continue;
         const qint64 called = m_layoutRun->calledForward.value(slot.elsewhere, now);
-        const qint64 waited = now - m_layoutRun->startedMs;
+        const qint64 waited = now - (slot.further ? std::max(m_layoutRun->startedMs, m_layoutRun->cameMs) : m_layoutRun->startedMs);
         if (!window->isOnDesktop(desktop) && now - called < LayoutCalledMs
             && waited < (offersNewWindow(slot.appId) ? LayoutNewWindowMs : LayoutAnotherMs)) continue;
         if (!m_layoutRun->bringOver(slot.elsewhere)) continue;
@@ -328,6 +329,13 @@ void Effect::bringLayoutWindowsOver()
         qInfo() << "Kadunce" << Revision << "layout brings" << logNameOf(window) << "over from workspace"
                 << (desktops.isEmpty() ? QString() : desktops.first()->name()) << "on"
                 << (window->screen() ? window->screen()->name() : QString()) << "after" << waited << "ms: no other window of it opened";
+    }
+    // One that keeps to a single window leaves its further places empty.
+    const qint64 quiet = now - std::max(m_layoutRun->startedMs, m_layoutRun->cameMs);
+    for (const auto &slot : m_layoutRun->opensFurther()) {
+        if (quiet < (offersNewWindow(slot.appId) ? LayoutNewWindowMs : LayoutAnotherMs)) continue;
+        qInfo() << "Kadunce" << Revision << "layout goes on without a further window of" << slot.appId;
+        m_layoutRun->doWithout(slot);
     }
 }
 
