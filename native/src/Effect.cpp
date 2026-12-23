@@ -1154,9 +1154,7 @@ bool Effect::floatsAtItsOwnSize(const KWin::EffectWindow *window) const
     if (!window || window->isDeleted() || !window->window() || !window->isNormalWindow()) return false;
     // Shuffle's own surfaces, Settings and Welcome, are drawn frameless at
     // one size on every display, as Search is.
-    const QString identity = applicationIdentity(window);
-    if (identity.startsWith(QStringLiteral("co.goodinput.Shuffle."), Qt::CaseInsensitive)
-        && !window->hasDecoration()) return true;
+    if (isShuffleSurface(window) && !window->hasDecoration()) return true;
     // A window that cannot be resized fills no pane and no Active card; a game a launcher starts is a card all the same (§4).
     const QSizeF least = window->window()->minSize();
     const QSizeF most = window->window()->maxSize();

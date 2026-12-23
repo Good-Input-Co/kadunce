@@ -93,7 +93,7 @@ bool Effect::floatsAsideForSpread(const KWin::EffectWindow *window) const
     // aside while its display shows Spread and stands where it was after.
     // Shuffle's own surfaces float by choice and keep to their own rules.
     if (!m_currentSession || !floatsAtItsOwnSize(window) || window->isMinimized()
-        || applicationIdentity(window).startsWith(QStringLiteral("co.goodinput.Shuffle."), Qt::CaseInsensitive)) return false;
+        || isShuffleSurface(window)) return false;
     const QString key = stageKeyFor(window->screen());
     for (const auto &display : m_currentSession->displays)
         if (display.first == key && display.second->cards->isActive()

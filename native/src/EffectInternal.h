@@ -142,6 +142,16 @@ inline QString applicationIdentity(const KWin::EffectWindow *window)
     return window->windowClass().section(QLatin1Char(' '), -1)
         .trimmed().toLower();
 }
+
+// A window of Shuffle's own that keeps its own place and size. Its start page
+// draws its own window buttons but is a card like any app's: its tour asks a
+// person to step back from it and to put it beside another.
+inline bool isShuffleSurface(const KWin::EffectWindow *window)
+{
+    const QString identity = applicationIdentity(window);
+    return identity.startsWith(QStringLiteral("co.goodinput.Shuffle."), Qt::CaseInsensitive)
+        && identity.compare(QStringLiteral("co.goodinput.Shuffle.Start"), Qt::CaseInsensitive) != 0;
+}
 const QString OverviewEffect = QStringLiteral("overview");
 // The display KWin lists under this name; none when it lists none.
 inline KWin::LogicalOutput *screenNamed(const QString &name)
