@@ -528,6 +528,7 @@ void DesktopStageController::boardMeasure(Board::Layout &layout, KWin::LogicalOu
     // outermost too, is the one the cards have.
     const double gap = bentoPaneGap();
     layout.setGap(gap);
+    layout.setOpensBeside(m_host->connectedOutputForDesktopStage(output));
     if (layout.books()) layout.setBooks(Board::Books::measure(boardRect(output->geometry()).size(), gap));
     layout.setArea(boardRect(stageArea(output)).adjusted(-gap / 2.0, -gap / 2.0, gap / 2.0, gap / 2.0));
 }

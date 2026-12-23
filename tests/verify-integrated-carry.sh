@@ -138,6 +138,8 @@ scenes=(
     board-table-runtime tablet
     board-home-runtime tablet
     board-unplug-runtime tablet
+    board-big-runtime tablet
+    board-single-runtime tablet
     board-sent-runtime tablet
     board-books-runtime tablet
     board-books-wide-runtime tablet

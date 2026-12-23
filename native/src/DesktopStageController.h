@@ -1088,6 +1088,8 @@ public:
         QRectF lands;
         QList<Step> steps;
     };
+    // Whether that display could show the window at all.
+    [[nodiscard]] bool boardCanHold(const QString &key, const KWin::EffectWindow *window) const;
     [[nodiscard]] BoardAim boardAim(const QString &key, KWin::EffectWindow *carried, QPointF at,
                                     const BoardAim &previous, QSizeF need = {}) const;
     // Over the Board, as its maximize button does, until another is used.

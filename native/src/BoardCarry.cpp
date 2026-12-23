@@ -124,6 +124,17 @@ void BoardStage::carryAim()
     using Kind = DesktopStageController::BoardAim::Kind;
     if (!m_carry || !m_effect->m_desktopStage) return;
     KWin::EffectWindow *as = carriedAs();
+    // Over another display's Board, that one's places are what it can take.
+    if (KWin::LogicalOutput *there = m_carry->asked ? nullptr : KWin::effects->screenAt(m_carry->now.toPoint());
+        there && there->name() != m_carry->output && isOn(there)) {
+        m_carry->aim = {};
+        m_carry->restsOn = Board::NoWindow;
+        m_carry->rest.stop();
+        (void)visit(m_carry->window, there, m_carry->now);
+        repaint(Repaint::Tick);
+        return;
+    }
+    if (!m_carry->asked) m_visitor.reset();
     auto aim = m_effect->m_desktopStage->boardAim(m_carry->output, as, m_carry->now, m_carry->aim, m_carry->need);
     // One that has no place here has none to trade: over a card's middle it
     // joins that card's Stack, where both fit.
@@ -255,12 +266,16 @@ void BoardStage::carryPage()
 
 bool BoardStage::visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, QPointF at)
 {
-    if (!window || !isOn(output) || !m_effect->m_desktopStage || holds(window)) {
+    if (!window || !isOn(output) || !m_effect->m_desktopStage
+        || m_effect->m_desktopStage->boardHolding(window) == output->name()) {
         m_visitor.reset();
         aimRooms(QString(), {});
         return false;
     }
     Visitor next{window, output->name(), {}, {}};
+    // Let go on a display it is too big for, it goes back where it was.
+    if (m_effect->m_carryRuntime && !m_effect->m_desktopStage->boardCanHold(next.output, window))
+        m_effect->m_carryRuntime->handoff.withdrawDrop();
     next.aim = m_effect->m_desktopStage->boardAim(next.output, window, at,
         m_visitor && m_visitor->window == window ? m_visitor->aim : DesktopStageController::BoardAim{});
     // From another display there is nothing to trade places with: over a
@@ -356,6 +371,7 @@ void BoardStage::carryEnd(bool commit)
     if (m_carry->asked) return endAsked(false);
     const auto held = carriedBox();
     if (commit) carryAim();
+    else m_visitor.reset();
     settleRooms(commit);
     std::unique_ptr<BoardCarry> carry = std::move(m_carry);
     m_input->carryOver();
@@ -371,7 +387,15 @@ void BoardStage::carryEnd(bool commit)
         }
         // Let go over another display, it goes there as a window sent there does.
         KWin::LogicalOutput *there = KWin::effects->screenAt(carry->now.toPoint());
-        if (commit && there && there->name() != carry->output) {
+        const bool leaves = commit && there && there->name() != carry->output;
+        if (leaves && !m_effect->m_desktopStage->boardCanHold(there->name(), carry->window)) {
+            m_effect->m_desktopStage->boardPutBack(carry->output, carry->window, carry->offset, false);
+            qInfo() << "Kadunce" << Revision << "Board puts" << applicationIdentity(carry->window) << "back where it was:"
+                    << there->name() << "is too small for it";
+            repaint(Repaint::Tick);
+            return;
+        }
+        if (leaves) {
             qInfo() << "Kadunce" << Revision << "Board carry takes" << applicationIdentity(carry->window) << "to" << there->name();
             // The person goes with it, so Spread closes where it was opened
             // from: always, whichever window was in use. Queued ahead of the
@@ -379,6 +403,7 @@ void BoardStage::carryEnd(bool commit)
             QTimer::singleShot(0, this, [this, name = carry->output] {
                 if (m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardCloseSpread(name);
             });
+            visitorLetGo(carry->window);
             sendAway(carry->window, there);
             repaint(Repaint::Tick);
             return;
@@ -409,8 +434,8 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
     if (!m_carry && (!m_visitor || !m_visitor->window || m_visitor->window != m_effect->m_carriedWindow)
         && std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.wanted; })) aimRooms(QString(), {});
     const bool own = m_carry && (m_carry->window || m_carry->asked) && screen->name() == m_carry->output;
-    const bool visiting = !m_carry && m_visitor && m_visitor->window && m_visitor->window == m_effect->m_carriedWindow
-        && screen->name() == m_visitor->output;
+    const bool visiting = m_visitor && m_visitor->window && m_visitor->window == (m_carry ? m_carry->window : m_effect->m_carriedWindow)
+        && screen->name() == m_visitor->output && m_effect->m_desktopStage->boardCanHold(m_visitor->output, m_visitor->window);
     if (!own && !visiting) return;
     const auto partsOf = [&](const QRectF &box) {
         QList<QRectF> parts;

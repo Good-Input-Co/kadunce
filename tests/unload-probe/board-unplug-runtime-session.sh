@@ -97,6 +97,14 @@ echo "back: here $(views) $(widths), there $(there)"
 check "plugged in: every view as it was" is "$(views) $(widths)" "A,B|C $sized"
 check "plugged in: the Stack is whole" is "$(of "$c" .stack) $(of "$d" .behind)" "2 true"
 check "plugged in: the other keeps its own" is "$(there)" "T"
+# 3. What joined its Stack meanwhile stays where it was unplugged to.
+kscreen-doctor output.Virtual-1.disable >/dev/null 2>&1; sleep 2.5
+t=$(idOf T); use "$c"; use "$t"; probe keyHeld 31 1 125 42 >/dev/null; sleep 1.2
+echo "joined: $(there), a Stack of $(of "$t" .stack)"
+check "one of the other display's fronts the Stack" is "$(of "$t" .stack)" 3
+kscreen-doctor output.Virtual-1.enable >/dev/null 2>&1; sleep 3.5
+echo "back again: here $(views), there $(there)"
+check "plugged in: the Stack went home without it" is "$(views) $(of "$c" .stack) / $(there)" "A,B|C 2 / T"
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board unplug: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: the views of a display unplugged come back with it'

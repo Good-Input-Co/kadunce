@@ -1544,8 +1544,21 @@ void Effect::moveCardsToJoinedDisplay()
     if (m_board && m_board->isOn(from) && m_board->isOn(to)) {
         for (DesktopSession *session : sessions) {
             SessionScope here(this, session, join->from);
-            for (const auto &window : m_desktopStage->boardTakeUnplugged(join->to))
-                if (window && !window->isDeleted() && m_desktopStage->handoffPaneToOutput(window, to)) ++moved;
+            const auto home = m_desktopStage->boardTakeUnplugged(join->to);
+            QList<KWin::EffectWindow *> gone;
+            for (const auto &window : home) {
+                if (!window || window->isDeleted() || gone.contains(window)) continue;
+                // Its Stack goes with it, but for what joined it meanwhile.
+                (void)m_desktopStage->boardCallForward(window);
+                QList<KWin::EffectWindow *> with, others;
+                for (auto *member : m_desktopStage->boardBehind(window)) (home.contains(member) ? with : others).append(member);
+                if (!m_desktopStage->handoffPaneToOutput(window, to)) continue;
+                gone += with;
+                moved += 1 + int(with.size());
+                if (!others.isEmpty()) m_desktopStage->boardStays(window, others);
+                SessionScope there(this, session, join->to);
+                rejoinStack(window, with);
+            }
         }
         qInfo() << "Kadunce" << Revision << "gave" << moved << "windows back to the Board on" << join->to;
         if (moved > 0) Q_EMIT workspaceContextChanged();

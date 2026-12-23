@@ -268,10 +268,12 @@ void DesktopStageController::boardUnplug(const QString &key)
         boardKeepTogether(view);
         for (const BoardStands &one : view) {
             all.append(one.window);
-            if (const auto behind = boardBehind(one.window); !behind.isEmpty()) boardFollow(one.window, behind);
+            const auto behind = boardBehind(one.window);
+            if (!behind.isEmpty()) boardFollow(one.window, behind);
+            for (auto *member : behind) all.append(member);
         }
     }
-    qInfo() << "Kadunce" << Revision << "Board on" << key << "is unplugged with" << all.size() << "windows in place";
+    qInfo() << "Kadunce" << Revision << "Board on" << key << "is unplugged with" << all.size() << "windows";
     m_boardUnplugged.insert(key, all);
 }
 

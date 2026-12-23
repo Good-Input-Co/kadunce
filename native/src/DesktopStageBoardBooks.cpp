@@ -97,6 +97,12 @@ bool DesktopStageController::boardLand(Board::Layout &layout, Board::WindowId id
     }
 }
 
+bool DesktopStageController::boardCanHold(const QString &key, const KWin::EffectWindow *window) const
+{
+    const auto board = m_boards.constFind(key);
+    return board == m_boards.cend() || !board->layout.books() || board->layout.books()->canHold(boardNeed(*board, window));
+}
+
 DesktopStageController::BoardAim DesktopStageController::boardAimBooks(const BoardOnDisplay &board, const Board::Arrival &coming,
                                                                        QPointF at, const BoardAim &previous) const
 {
@@ -108,6 +114,8 @@ DesktopStageController::BoardAim DesktopStageController::boardAimBooks(const Boa
     constexpr double Band = 28.0;
     if (!area.adjusted(-Margin, -Margin, Margin, Margin).contains(at)) return aim;
     const QPointF p(std::clamp(at.x(), area.left(), area.right()), std::clamp(at.y(), area.top(), area.bottom()));
+    // An app too big for this display is not offered a place on it.
+    if (!layout.contains(coming.window) && !layout.books()->canHold(coming.minimum)) return aim;
     const bool spread = board.spread.has_value();
     // Whom an edge is an edge of: the outermost in view, or pulled back, of
     // the whole Board.
