@@ -300,6 +300,9 @@ public:
     bool beginRail(QPointF position);
     void updateRail(QPointF position);
     void finishRail(bool commit);
+    // Clicked, a divider stays as it is; the room beside a window that fills
+    // its view turns the view.
+    void clickRail();
     // Two full-height panes side by side on `outputName`: `window` takes
     // `share` of the width, the other the rest, as a divider moved there would.
     bool setPaneShare(const QString &outputName, KWin::EffectWindow *window, double share);
@@ -827,7 +830,13 @@ public:
     [[nodiscard]] bool boardCanPage(QPointF at, int direction) const;
     // The Board's lines a press at `at` would take: 1 between columns, 2
     // between rows, 3 both, where they meet.
-    [[nodiscard]] int boardLineAt(QPointF at) const;
+    // With `edges`, those of a window alone in its view, else any line.
+    [[nodiscard]] int boardLineAt(QPointF at, bool edges = false) const;
+    // How wide the book of a window in view is, the least it takes and the
+    // most the wheel gives it, in shares of the view `across` pixels wide.
+    struct BoardWidth { double share = 1.0; double least = 0.0; double most = 1.0; double across = 0.0; double gap = 0.0; };
+    [[nodiscard]] std::optional<BoardWidth> boardWidthOf(const QString &key, const KWin::EffectWindow *window) const;
+    bool boardWiden(const QString &key, const KWin::EffectWindow *window, double share);
     [[nodiscard]] bool boardLineHeld() const { return m_boardRail.has_value(); }
     // A window on a Board came into use: its place is brought on screen.
     // Whether the window was the last in use, and a panel's popup or Search
@@ -1182,6 +1191,8 @@ public:
         QRectF card;
         QRectF named;
         std::optional<PanePlace> place;
+        // The width the wheel gave it in the hand, a share of the view.
+        double wide = 0.0;
         // Where it opens a column of its own, or where views are whole: the
         // place it would stand in, and where each card would then stand.
         struct Step { QRectF card; KWin::EffectWindow *window = nullptr; QRectF to; };
@@ -1235,6 +1246,11 @@ public:
     // Beside the window it came out of, or beside the Stack that holds it.
     bool boardSetBeside(KWin::EffectWindow *window, KWin::EffectWindow *source, Board::Side side);
     [[nodiscard]] KWin::EffectWindow *boardWindow(const QString &key, Board::WindowId id) const;
+    // An application whose window has one size only.
+    [[nodiscard]] static bool keepsOneSize(const KWin::EffectWindow *window);
+    // What a hand can pull there: the lines between windows, and the edges of
+    // one alone in its view that has another size.
+    [[nodiscard]] QList<Board::Divider> boardLines(const BoardOnDisplay &board, const Board::View &view, const Board::Layout &layout) const;
     // On screen, every Board card of the display but `except`.
     [[nodiscard]] QList<QRectF> boardCards(const QString &key, const KWin::EffectWindow *except) const;
 private:

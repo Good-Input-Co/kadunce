@@ -100,6 +100,11 @@ struct Divider {
     double most = 0.0;
     // The line itself, for hit testing and drawing.
     QRectF line;
+    // Where a press takes it, for an edge of a window alone in its view: the
+    // room outside it. `nest` is then its place, and `after` below none.
+    QRectF hit = QRectF();
+    [[nodiscard]] bool isEdge() const { return after < 0; }
+    [[nodiscard]] Side edge() const { return Side(-1 - after); }
 };
 
 // Where a window's place lies on the Board, in the Board's own coordinates,
@@ -138,6 +143,7 @@ public:
         if (first) {
             m_books = Books(m_area.size(), m_gap, most);
             m_books->setOpens(m_opens);
+            m_books->setSizesAlone(m_sizesAlone);
             m_dealt = isEmpty();
         }
         if (!m_area.isEmpty()) measureBooks();
@@ -147,6 +153,13 @@ public:
         m_opens = opens;
         if (m_books) m_books->setOpens(opens);
     }
+    // Whether a window alone in its view has edges to pull (BoardBooks.h).
+    void setSizesAlone(bool sizes)
+    {
+        m_sizesAlone = sizes;
+        if (m_books) m_books->setSizesAlone(sizes);
+    }
+    bool widen(WindowId window, double share) { return m_books && byHand(m_books->widen(window, share)); }
     [[nodiscard]] const Books *books() const { return m_books ? &*m_books : nullptr; }
     // The run of books a window is in, from the left (BoardBooks.h).
     [[nodiscard]] qsizetype viewOf(WindowId window) const
@@ -437,14 +450,16 @@ public:
     [[nodiscard]] QHash<NodeId, QRectF> rects() const
     {
         QHash<NodeId, QRectF> out = tiled();
-        if (!m_books || !m_dealt || m_most < 3) return out;
+        if (!m_books || !m_dealt) return out;
         // One that stands in the middle of its view.
         const QList<NodeId> all = columns();
         for (qsizetype i = 0; i < all.size(); ++i) {
             const auto [view, book] = bookAt(i);
-            if (view < 0) continue;
+            if (view < 0 || m_books->views()[view].books.size() > 1) continue;
             const auto [left, width] = m_books->standing(view, book);
-            layoutNode(all[i], QRectF(m_area.left() + (m_books->leftOf(view) + left) * m_area.width(), m_area.top(), width * m_area.width(), m_area.height()), out);
+            const double height = m_books->isAlone(view) ? m_books->aloneSize(view).height() : 1.0;
+            layoutNode(all[i], QRectF(m_area.left() + (m_books->leftOf(view) + left) * m_area.width(), m_area.top() + (1.0 - height) / 2.0 * m_area.height(),
+                                      width * m_area.width(), height * m_area.height()), out);
         }
         return out;
     }
@@ -666,6 +681,33 @@ public:
         collectDividers(m_root, all, out);
         return out;
     }
+    // The edges of every window alone in its view, where those are pulled.
+    // Two meet at a corner, and a press there takes both.
+    [[nodiscard]] QList<Divider> edges() const
+    {
+        QList<Divider> out;
+        if (!m_books || !m_dealt || !m_sizesAlone) return out;
+        constexpr double Outside = 16.0;
+        const auto all = rects();
+        const QList<NodeId> places = columns();
+        for (qsizetype i = 0; i < places.size(); ++i) {
+            const Node *place = node(places[i]);
+            const qsizetype view = bookAt(i).first;
+            if (view < 0 || !m_books->isAlone(view) || !place || !place->isPlace || place->window == NoWindow) continue;
+            const QRectF r = all.value(place->id);
+            // The window ends half a gap inside.
+            const double in = m_gap / 2.0;
+            const QRectF around = r.adjusted(-Outside, -Outside, Outside, Outside);
+            const auto edge = [&](Side side, double at, QRectF line, QRectF hit) {
+                out.append(Divider{place->id, -1 - qsizetype(side), axisOf(side), at, 0.0, 0.0, line, hit});
+            };
+            edge(Side::Left, r.left(), QRectF(r.left(), r.top(), 0.0, r.height()), QRectF(around.topLeft(), QPointF(r.left() + in, around.bottom())));
+            edge(Side::Right, r.right(), QRectF(r.right(), r.top(), 0.0, r.height()), QRectF(QPointF(r.right() - in, around.top()), around.bottomRight()));
+            edge(Side::Above, r.top(), QRectF(r.left(), r.top(), r.width(), 0.0), QRectF(around.topLeft(), QPointF(around.right(), r.top() + in)));
+            edge(Side::Below, r.bottom(), QRectF(r.left(), r.bottom(), r.width(), 0.0), QRectF(QPointF(around.left(), r.bottom() - in), around.bottomRight()));
+        }
+        return out;
+    }
     // The divider under `point`, the deepest one first, within `reach` of its line.
     [[nodiscard]] std::optional<Divider> dividerAt(QPointF point, double reach) const
     {
@@ -680,7 +722,9 @@ public:
     [[nodiscard]] QList<Divider> dividersAt(QPointF point, double reach) const { return heldAt(dividers(), point, reach); }
     [[nodiscard]] static QList<Divider> heldAt(const QList<Divider> &all, QPointF point, double reach)
     {
-        const auto near = [&](const Divider &line) { return line.line.adjusted(-reach, -reach, reach, reach).contains(point); };
+        const auto near = [&](const Divider &line) {
+            return line.isEdge() ? line.hit.contains(point) : line.line.adjusted(-reach, -reach, reach, reach).contains(point);
+        };
         const auto first = std::find_if(all.crbegin(), all.crend(), near);
         if (first == all.crend()) return {};
         QList<Divider> held{*first};
@@ -701,6 +745,7 @@ public:
     // where it settled.
     double drag(const Divider &divider, double position)
     {
+        if (divider.isEdge()) return dragEdge(divider, position);
         auto nest = m_nodes.find(divider.nest);
         if (nest == m_nodes.end() || nest->isPlace || divider.after + 1 >= nest->children.size()) return divider.at;
         if (m_books) return dragBooks(*nest, divider.after, position);
@@ -767,6 +812,12 @@ public:
         QJsonArray runs;
         for (const BookView &run : m_books->views()) runs.append(int(run.books.size()));
         out.insert(QStringLiteral("runs"), runs);
+        // What a person gave those alone in their view, by run.
+        QJsonObject alone;
+        for (qsizetype v = 0; v < m_books->views().size(); ++v)
+            if (const auto size = m_books->isAlone(v) ? m_books->sizedAlone(m_books->views()[v].books.first().rows.first().window) : std::nullopt)
+                alone.insert(QString::number(v), QJsonArray{size->width(), size->height()});
+        if (!alone.isEmpty()) out.insert(QStringLiteral("alone"), alone);
         return out;
     }
     // Windows already here stand in these books, `runs` of them to a run, and
@@ -808,6 +859,9 @@ public:
         if (!m_books) return;
         // Dealt into views once the display's size is known.
         m_books = Books(m_area.size(), m_gap, m_most);
+        m_books->setOpens(m_opens);
+        m_books->setSizesAlone(m_sizesAlone);
+        m_savedAlone = saved.value(QStringLiteral("alone")).toObject();
         m_savedView = saved.value(QStringLiteral("view")).toDouble();
         m_savedRuns.clear();
         for (const QJsonValue run : saved.value(QStringLiteral("runs")).toArray()) m_savedRuns.append(run.toInt());
@@ -1309,6 +1363,13 @@ private:
         }
         m_books->resize(m_area.size(), m_gap, m_most);
         m_books->deal(columns, m_savedRuns);
+        if (m_books->views().size() == m_savedRuns.size())
+            for (auto it = m_savedAlone.constBegin(); it != m_savedAlone.constEnd(); ++it) {
+                const qsizetype view = it.key().toInt();
+                const QJsonArray size = it.value().toArray();
+                if (view >= 0 && view < m_savedRuns.size() && size.size() == 2 && m_books->isAlone(view))
+                    m_books->keepAlone(m_books->views()[view].books.first().rows.first().window, QSizeF(size[0].toDouble(1.0), size[1].toDouble(1.0)));
+            }
         takeBooks();
     }
     // The run and the book in it of a column of the strip.
@@ -1320,6 +1381,30 @@ private:
             column -= count;
         }
         return {-1, -1};
+    }
+    // An edge goes with the hand and the one across from it as far the other
+    // way. Near a share people use it settles there.
+    double dragEdge(const Divider &divider, double position)
+    {
+        const Node *place = node(divider.nest);
+        const auto at = m_books && place ? m_books->find(place->window) : std::nullopt;
+        if (!at || !m_books->isAlone(at->view)) return position;
+        const bool across = divider.axis == Axis::Across;
+        const double extent = across ? m_area.width() : m_area.height();
+        const double middle = across ? m_area.left() + (m_books->leftOf(at->view) + 0.5) * extent : m_area.center().y();
+        const double way = comesAfter(divider.edge()) ? 1.0 : -1.0;
+        double share = std::clamp(2.0 * way * (position - middle) / extent, 0.0, 1.0);
+        constexpr double Pull = 12.0;
+        for (const double stop : {1.0, 3.0 / 4.0, 2.0 / 3.0, 1.0 / 2.0, 1.0 / 3.0, 1.0 / 4.0})
+            if (std::abs(stop - share) * extent / 2.0 <= Pull) {
+                share = stop;
+                break;
+            }
+        QSizeF size = m_books->aloneSize(at->view);
+        (across ? size.rwidth() : size.rheight()) = share;
+        (void)byHand(m_books->sizeAlone(place->window, size));
+        const QSizeF now = m_books->aloneSize(at->view);
+        return middle + way * (across ? now.width() : now.height()) * extent / 2.0;
     }
     double dragBooks(const Node &nest, qsizetype after, double position)
     {
@@ -1410,6 +1495,8 @@ private:
     Books::Opens m_opens = Books::Opens::AsFits;
     bool m_dealt = true;
     double m_savedView = 0.0;
+    QJsonObject m_savedAlone;
+    bool m_sizesAlone = false;
     QList<qsizetype> m_savedRuns;
     double m_booksGap = 0.0;
 

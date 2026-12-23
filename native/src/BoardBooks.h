@@ -94,6 +94,57 @@ public:
     void setOpens(Opens opens) { m_opens = opens; }
     [[nodiscard]] Opens opens() const { return m_opens; }
     [[nodiscard]] QSizeF view() const { return m_view; }
+    // Whether a window alone in its view may be sized by hand. Else it fills
+    // the view, or on one that holds three books or more stands two wide.
+    void setSizesAlone(bool sizes) { m_sizesAlone = sizes; }
+    [[nodiscard]] bool isAlone(qsizetype view) const
+    {
+        const BookList &books = m_views[view].books;
+        return books.size() == 1 && books.first().rows.size() == 1 && !books.first().asleep;
+    }
+    // Its size, in shares of the view, whose middle it stands in.
+    [[nodiscard]] QSizeF aloneSize(qsizetype view) const
+    {
+        const Book &book = m_views[view].books.first();
+        const double least = std::min(1.0, needsWidth(book));
+        const QSizeF usual(m_most > 2 ? std::max(2.0 / m_most, least) : 1.0, 1.0);
+        const WindowId window = book.rows.first().window;
+        const auto given = m_sizesAlone && isAlone(view) ? m_alone.constFind(window) : m_alone.cend();
+        if (given == m_alone.cend()) return usual;
+        return QSizeF(std::clamp(given->width(), least, 1.0), std::clamp(given->height(), std::min(1.0, needsHeight(window)), 1.0));
+    }
+    [[nodiscard]] std::optional<QSizeF> sizedAlone(WindowId window) const
+    {
+        const auto given = m_alone.constFind(window);
+        return given == m_alone.cend() ? std::nullopt : std::optional(*given);
+    }
+    // As it was saved, whether or not it may be sized here.
+    void keepAlone(WindowId window, QSizeF size) { m_alone.insert(window, size); }
+    bool sizeAlone(WindowId window, QSizeF size)
+    {
+        const auto at = find(window);
+        if (!m_sizesAlone || !at || !isAlone(at->view)) return false;
+        m_alone.insert(window, size);
+        return true;
+    }
+    [[nodiscard]] bool canWiden(WindowId window) const
+    {
+        const auto at = find(window);
+        return at && (isAlone(at->view) ? m_sizesAlone : m_views[at->view].books.size() > 1);
+    }
+    // Gives a window's book that share of the view, by the line beside it.
+    bool widen(WindowId window, double share)
+    {
+        if (!canWiden(window)) return false;
+        const auto at = find(window);
+        if (isAlone(at->view)) return sizeAlone(window, QSizeF(share, aloneSize(at->view).height()));
+        const BookList &books = m_views[at->view].books;
+        double left = 0.0;
+        for (qsizetype i = 0; i < at->book; ++i) left += books[i].width;
+        if (at->book + 1 < books.size()) (void)dragBook(at->view, at->book, left + share, 0.0);
+        else (void)dragBook(at->view, at->book - 1, left + books[at->book].width - share, 0.0);
+        return true;
+    }
     [[nodiscard]] const QList<BookView> &views() const { return m_views; }
     [[nodiscard]] bool isAway(WindowId window) const { return m_away.contains(window); }
     [[nodiscard]] std::optional<At> find(WindowId window) const
@@ -223,6 +274,7 @@ public:
         takeAndMend(window);
         m_away.remove(window);
         m_least.remove(window);
+        m_alone.remove(window);
     }
     // One window takes the very place of another.
     void put(WindowId window, WindowId instead)
@@ -232,6 +284,10 @@ public:
         m_views[at->view].books[at->book].rows[at->row].window = window;
         m_views[at->view].home.reset();
         m_away.remove(window);
+        if (const auto size = m_alone.constFind(instead); size != m_alone.cend()) {
+            const QSizeF its = *size;
+            m_alone.insert(window, its);
+        }
     }
 
     // Puts a window away. It comes back to its side and width, and whoever is
@@ -431,6 +487,9 @@ public:
             *this = before;
             return false;
         }
+        // One that shares a view now has no size of its own.
+        for (WindowId each : {a, b})
+            if (const auto now = find(each); now && !isAlone(now->view)) m_alone.remove(each);
         return true;
     }
 
@@ -537,8 +596,8 @@ public:
     [[nodiscard]] QPair<double, double> standing(qsizetype view, qsizetype book) const
     {
         const BookList &books = m_views[view].books;
-        if (books.size() == 1 && m_most > 2 && !books.first().asleep) {
-            const double width = std::min(1.0, std::max(2.0 / m_most, needsWidth(books.first())));
+        if (books.size() == 1 && !books.first().asleep) {
+            const double width = aloneSize(view).width();
             return {(1.0 - width) / 2.0, width};
         }
         double left = 0.0;
@@ -581,7 +640,7 @@ public:
         if (m_views.size() != other.m_views.size()) return false;
         for (qsizetype v = 0; v < m_views.size(); ++v)
             if (!same(m_views[v].books, other.m_views[v].books)) return false;
-        return true;
+        return m_alone == other.m_alone;
     }
     // Columns saved at any width are dealt into runs from the left: `runs` of
     // them where that is known, else together where they filled a view, and
@@ -670,6 +729,11 @@ private:
     };
     void keepAway(const Books &before, WindowId moved)
     {
+        // One that shares its view now is sized with the others there.
+        m_alone.removeIf([this](const auto &size) {
+            const auto at = find(size.key());
+            return at && !isAlone(at->view);
+        });
         const auto was = before.m_away.constFind(moved);
         for (auto it = m_away.begin(); it != m_away.end(); ++it) {
             const auto stood = before.m_away.constFind(it.key());
@@ -1059,6 +1123,9 @@ private:
     QSet<WindowId> m_opened; // still where they opened
     QList<BookView> m_views;
     QHash<WindowId, QSizeF> m_least;
+    // What a person gave one alone in its view.
+    QHash<WindowId, QSizeF> m_alone;
+    bool m_sizesAlone = false;
     QHash<WindowId, Away> m_away;
 };
 }

@@ -50,6 +50,8 @@ public:
     // wheel turned meanwhile, in notches toward the person; true takes it.
     std::function<void(QPointF)> carryTravel;
     std::function<bool(double)> carryWheel;
+    // Whether a press there takes an edge of a window alone in its view.
+    std::function<bool(QPointF)> edge;
     // Leaves a line held between places where it was; whether one was held.
     std::function<bool()> dropLine;
     // The press was Spread's, so its lift is too.
@@ -140,7 +142,7 @@ public:
                 return true;
             }
             // With Meta held it is KWin's, whose shortcuts have to see it.
-            const int side = event->state == KWin::PointerButtonState::Pressed && gutterSide && !(event->modifiers & Qt::MetaModifier)
+            const int side = event->state == KWin::PointerButtonState::Pressed && gutterSide && !(edge && edge(event->position)) && !(event->modifiers & Qt::MetaModifier)
                 && onBoard && onBoard(event->position) ? gutterSide(event->position) : 0;
             if (side != 0) {
                 m_gutterButton = true;

@@ -174,6 +174,8 @@ public:
             return line.axis == Axis::Across ? line.at <= s.left() + 1.0 || line.at >= s.right() - 1.0
                                              : line.line.right() <= s.left() + 1.0 || line.line.left() >= s.right() - 1.0;
         });
+        for (const Divider &edge : layout.edges())
+            if (fullyShown(layout, layout.rectOf(edge.nest))) all.append(edge);
         return all;
     }
     [[nodiscard]] QList<Divider> linesAt(const Layout &layout, QPointF onBoard, double reach) const

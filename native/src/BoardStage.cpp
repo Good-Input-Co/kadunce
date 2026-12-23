@@ -136,6 +136,7 @@ BoardStage::BoardStage(Effect *effect)
         const int side = m_effect->m_desktopStage ? m_effect->m_desktopStage->boardGutterSide(at) : 0;
         return side != 0 && boardUnder(at) ? side : 0;
     };
+    m_input->edge = [this](QPointF at) { return m_effect->m_desktopStage && m_effect->m_desktopStage->boardLineAt(at, true) != 0 && boardUnder(at); };
     m_input->follows = [this] { return everywhere(); };
     m_input->follow = [this](QPointF from, double by) { turnFollows(from, by); };
     m_input->letTurn = [this](int side, double by, double speed) { turnEnds(side, by, speed); };
@@ -144,7 +145,7 @@ BoardStage::BoardStage(Effect *effect)
     m_input->carryMove = [this](QPointF at) { carryMove(at); };
     m_input->carryEnd = [this](bool commit) { carryEnd(commit); };
     m_input->carryTravel = [this](QPointF by) { if (m_carry) m_carry->travel += by; };
-    m_input->carryWheel = [this](double turned) { return ladderTurns(turned); };
+    m_input->carryWheel = [this](double turned) { return ladderTurns(turned) || carrySizes(turned); };
     m_input->dropLine = [this] {
         if (escapeAsked()) return true;
         if (!m_effect->m_desktopStage->boardLineHeld() || !m_effect->m_inputRouter) return false;
@@ -215,6 +216,9 @@ std::optional<BoardStage::Press> BoardStage::pressAt(QPointF at) const
     if (m_carry || !boardUnder(at)) return press;
     // The outer gutter comes first, as it does for the press: the line of a
     // column partly shown stands within reach of it.
+    // The edge of one alone in its view comes before either.
+    press.line = m_effect->m_desktopStage->boardLineAt(at, true);
+    if (press.line != 0) return press;
     const int side = m_effect->m_desktopStage->boardGutterSide(at);
     if (side == 0) press.line = m_effect->m_desktopStage->boardLineAt(at);
     if (side != 0 && m_effect->m_desktopStage->boardCanPage(at, side)) press.side = side;
@@ -800,9 +804,11 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
         box = QRectF(box.center() - QPointF(frame.width() * sx, frame.height() * sy) / 2.0,
                      QSizeF(frame.width() * sx, frame.height() * sy));
     }
-    const bool cropped = !carried && !roomed && found->cropped && found->tier == Board::Tier::Live && !found->spread;
+    // Sized by the wheel in the hand, it is cut to that, never stretched.
+    const bool sized = carried && m_carry->knob;
+    const bool cropped = sized || (!carried && !roomed && found->cropped && found->tier == Board::Tier::Live && !found->spread);
     if (cropped || reshaped) {
-        sx = sy = reshaped ? row->scale() : 1.0;
+        sx = sy = reshaped ? row->scale() : sized ? box.height() / frame.height() : 1.0;
         // Room its client has not drawn into yet is the card backing's.
         if (m_effect->m_destinationShader && (frame.width() * sx < box.width() - 0.5 || frame.height() * sy < box.height() - 0.5))
             paintCardBacking(m_effect->m_destinationShader.get(), renderTarget, viewport,

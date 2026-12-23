@@ -72,6 +72,8 @@ public:
     virtual bool beginRailFromInput(QPointF, bool bottomSwipe = false) { Q_UNUSED(bottomSwipe) return false; }
     virtual void updateRailFromInput(QPointF) {}
     virtual void finishRailFromInput(bool) {}
+    // Pressed and let go where it was.
+    virtual void clickRailFromInput() { finishRailFromInput(false); }
 
     [[nodiscard]] virtual WorkspacePresentation presentationForInput() const = 0;
     // A press arrives: a chosen card still growing into Active is there now,

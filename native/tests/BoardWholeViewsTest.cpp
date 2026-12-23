@@ -58,7 +58,7 @@ void whole(const Layout &layout)
         }
         if (layout.books()->most() < 3) require(std::abs(area / display - 1.0) < 1e-4, "the view is filled");
         for (const Divider &line : view.lines(layout))
-            if (line.axis == Axis::Across) require(line.at > view.shown(layout).left() + 1.0 && line.at < view.shown(layout).right() - 1.0, "a line at the edge is not one to take");
+            if (line.axis == Axis::Across && !line.isEdge()) require(line.at > view.shown(layout).left() + 1.0 && line.at < view.shown(layout).right() - 1.0, "a line at the edge is not one to take");
     }
     require(layout.places().size() == layout.windows().size() + layout.waitingPlaces().size(), "every place is somebody's");
 }
@@ -328,8 +328,54 @@ void joinsBefore()
     whole(b);
 }
 
+// One alone in its view, sized by its edges and by the wheel.
+void alone()
+{
+    Layout b = board();
+    b.setOpens(Books::Opens::Alone);
+    (void)b.add(window(1));
+    require(b.edges().isEmpty(), "no edges where none are to be pulled");
+    b.setSizesAlone(true);
+    const auto edge = [&](Side side) {
+        for (const Divider &line : b.edges())
+            if (line.edge() == side && b.node(line.nest)->window == 1) return line;
+        return Divider{};
+    };
+    require(b.edges().size() == 4 && near(at(b, 1).width(), BenQ.width()), "it fills the view, with an edge at each side");
+    const double middle = BenQ.center().x();
+    require(near(b.drag(edge(Side::Right), middle + BenQ.width() / 4 + 5), middle + BenQ.width() / 4), "its side settles where it has half the view");
+    require(near(at(b, 1).width(), BenQ.width() / 2) && near(at(b, 1).center().x(), middle) && near(at(b, 1).height(), BenQ.height()), "in the middle, as high as before");
+    (void)b.drag(edge(Side::Above), BenQ.center().y() - BenQ.height() / 4);
+    require(near(at(b, 1).height(), BenQ.height() / 2) && near(at(b, 1).center().y(), BenQ.center().y()), "and half as high: a quarter");
+    (void)b.drag(edge(Side::Left), middle);
+    require(near(at(b, 1).width(), 310), "no narrower than its app allows");
+    require(b.widen(1, 0.5) && near(at(b, 1).width(), BenQ.width() / 2), "the wheel gives it a width");
+    Layout kept = board();
+    kept.setSizesAlone(true);
+    kept.restore(b.save());
+    (void)kept.add(window(1));
+    require(near(at(kept, 1).width(), BenQ.width() / 2) && near(at(kept, 1).height(), BenQ.height() / 2), "saved, it comes back that size");
+    b.putAway(1);
+    (void)b.add(window(1));
+    require(near(at(b, 1).width(), BenQ.width() / 2), "and minimized");
+    (void)b.add(window(2), 1);
+    require(b.viewOf(2) == 1 && near(at(b, 1).height(), BenQ.height() / 2), "another in a view of its own changes nothing");
+    require(b.moveBeside(2, 1, Side::Right) && near(at(b, 1).height(), BenQ.height()), "one beside it, they share the view");
+    require(b.widen(2, 0.3) && near(at(b, 2).width(), BenQ.width() * 0.3) && near(at(b, 1).width(), BenQ.width() * 0.7), "the wheel gives one a width and the other the rest");
+    require(b.remove(2) && near(at(b, 1).width(), BenQ.width()), "alone again, it fills the view");
+    // Alone and narrow, it trades places with one of a pair.
+    require(b.widen(1, 0.5), "half as wide");
+    (void)b.add(window(2), 1);
+    (void)b.add(window(3), 2);
+    require(b.moveBeside(3, 2, Side::Right) && b.swap(1, 2), "the two trade places");
+    require(near(at(b, 2).width(), BenQ.width()), "the one that came fills the view");
+    require(b.remove(3) && near(at(b, 1).width(), BenQ.width()), "and its size went as it came to share one");
+    whole(b);
+}
+
 int main()
 {
+    alone();
     opening();
     joinsBefore();
     lines();

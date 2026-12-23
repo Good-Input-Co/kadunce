@@ -121,6 +121,8 @@ public:
     // view (-1 left, 1 right, 0 with nothing there to page to).
     struct Press { int line = 0; int side = 0; };
     [[nodiscard]] std::optional<Press> pressAt(QPointF at) const;
+    // The width the wheel gave the card in the hand, a share of the view.
+    [[nodiscard]] double carryWide() const;
 
     // A display's Board windows now stand as `drawn`. Each travels from where
     // it was drawn to its new place; with `settleAfter` the stage is told
@@ -302,6 +304,8 @@ private:
     [[nodiscard]] bool ladderHolds() const;
     [[nodiscard]] bool ladderFollows(QPointF at);
     [[nodiscard]] bool ladderTurns(double turned);
+    // The wheel turned with a card in the hand makes it wider or narrower.
+    bool carrySizes(double turned);
     [[nodiscard]] bool ladderLetGo(bool commit);
     void giveBackToCards();
     // The last place a window from another display was held over.

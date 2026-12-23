@@ -91,6 +91,8 @@ shares it side by side.
 | `Meta+Shift+S`, `U`, `PgDown`, `PgUp` | As in Spread (§ Stacks). |
 | Hold a title bar, then drag up or turn the wheel | Its Stack's title bars show; its card goes in where let go. |
 | Drag the line between two cards, or `Meta+[`, `Meta+]` | Both resize, down to what each app needs. |
+| On a monitor, drag an edge or corner of a card alone in its view | It resizes from the middle, pausing at halves, thirds and quarters. |
+| Turn the wheel while holding a card on a Board | It gets narrower or wider. |
 | `Meta+B` | Evens out the cards that share a view. |
 | Minimize a card | The row closes up; it sleeps in Spread, where a tap wakes it in its place. |
 | Drag a window from another display | The row there parts where it would stand. |

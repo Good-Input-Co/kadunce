@@ -3,6 +3,7 @@
 
 #include "CarryRow.h"
 #include "DesktopStageController.h"
+#include "WheelWidth.h"
 
 #include <QElapsedTimer>
 #include <QPointF>
@@ -90,6 +91,11 @@ struct BoardCarry {
     QRectF lifted;
     DesktopStageController::BoardAim aim;
     NamedLight light;
+    // The wheel turned while it is held sizes it, like a volume knob
+    // (WheelWidth.h). None until it is.
+    std::optional<WheelWidthKnob> knob;
+    double notches = 0.0;
+    QElapsedTimer cranked;
     // It filled the screen when taken up. KWin's own move can end that before
     // it is itself ended, so Escape gives it back.
     bool filled = false;

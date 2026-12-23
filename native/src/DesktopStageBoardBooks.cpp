@@ -9,6 +9,7 @@
 
 #include "BoardStage.h"
 #include "PanePlaces.h"
+#include "WheelWidth.h"
 
 #include <KConfigGroup>
 #include <KSharedConfig>
@@ -127,6 +128,8 @@ DesktopStageController::BoardAim DesktopStageController::boardAimBooks(const Boa
     BoardAim aim;
     const Board::Layout &layout = board.layout;
     const QRectF area = layout.area();
+    const BoardStage *stage = m_host->boardStage();
+    const double wide = aim.wide = stage ? stage->carryWide() : 0.0;
     // The display's margin round the Board counts as its edge.
     constexpr double Margin = 40.0;
     constexpr double Band = 28.0;
@@ -157,6 +160,7 @@ DesktopStageController::BoardAim DesktopStageController::boardAimBooks(const Boa
     const auto edge = [&](Board::WindowId target, Board::Side side) {
         BoardAim found;
         found.kind = BoardAim::Kind::Edge;
+        found.wide = wide;
         found.target = target;
         found.side = side;
         const auto place = layout.books()->find(target);
@@ -217,7 +221,33 @@ DesktopStageController::BoardAim DesktopStageController::boardAimBooks(const Boa
         if (own.kind != BoardAim::Kind::None) own.place = place;
         return own;
     }
+    // In the room beside one that stands alone in its view, that side of it.
+    if (!spread && first == last && layout.contains(first) && layout.sharesView(first) == Board::NoWindow)
+        return edge(first, p.x() < board.onScreen(layout.rectOf(layout.placeOf(first))).center().x() ? Board::Side::Left : Board::Side::Right);
     return aim;
+}
+
+std::optional<DesktopStageController::BoardWidth> DesktopStageController::boardWidthOf(const QString &key, const KWin::EffectWindow *window) const
+{
+    const auto board = m_boards.constFind(key);
+    const Board::WindowId id = m_boardIds.value(window, Board::NoWindow);
+    if (board == m_boards.cend() || board->spread || board->filled || !board->layout.books() || !board->layout.books()->canWiden(id)) return std::nullopt;
+    const double across = board->layout.area().width();
+    const bool alone = board->layout.sharesView(id) == Board::NoWindow;
+    if (alone && keepsOneSize(window)) return std::nullopt;
+    BoardWidth width;
+    width.across = across;
+    width.gap = board->layout.gap();
+    width.share = board->layout.rectOf(board->layout.placeOf(id)).width() / across;
+    width.least = std::min(1.0, (boardNeed(*board, window).width() + width.gap) / across);
+    width.most = alone ? 1.0 : 1.0 - WheelWidthLeast;
+    return width;
+}
+
+bool DesktopStageController::boardWiden(const QString &key, const KWin::EffectWindow *window, double share)
+{
+    const auto board = m_boards.find(key);
+    return board != m_boards.end() && board->layout.widen(m_boardIds.value(window, Board::NoWindow), share);
 }
 
 bool DesktopStageController::boardAimLandsBooks(const BoardOnDisplay &board, const Board::Arrival &coming, BoardAim &aim)
@@ -229,6 +259,7 @@ bool DesktopStageController::boardAimLandsBooks(const BoardOnDisplay &board, con
     (void)after.add(coming, aim.target);
     after.update(coming.window, QString(), coming.minimum);
     if (!after.landFrom(before, coming, [&](Board::Layout &layout) { return boardLand(layout, coming.window, aim); })) return false;
+    if (aim.wide > 0.0 && aim.kind != BoardAim::Kind::Swap) (void)after.widen(coming.window, aim.wide);
     if (aim.kind != BoardAim::Kind::Alone) boardAimShows(board, after, coming.window, aim);
     return true;
 }

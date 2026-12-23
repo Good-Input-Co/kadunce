@@ -267,6 +267,36 @@ bool BoardStage::carryLeans()
     return speed != 0.0 && (moved || seconds == 0.0);
 }
 
+double BoardStage::carryWide() const
+{
+    return m_carry && m_carry->knob ? m_carry->knob->width : 0.0;
+}
+
+bool BoardStage::carrySizes(double turned)
+{
+    if (!m_carry || m_carry->asked || m_carry->fromSpread || m_carry->up || !m_carry->window || !m_effect->m_desktopStage) return false;
+    const auto has = m_effect->m_desktopStage->boardWidthOf(m_carry->output, m_carry->window);
+    if (!has) return false;
+    // A fine wheel sends a notch in parts. Away from the person widens.
+    m_carry->notches -= turned;
+    const int notches = int(m_carry->notches);
+    if (notches == 0) return true;
+    m_carry->notches -= notches;
+    if (!m_carry->knob) m_carry->knob = WheelWidthKnob{has->share};
+    constexpr double Stops[] = {3.0 / 4.0, 2.0 / 3.0, 1.0 / 2.0, 1.0 / 3.0, 1.0 / 4.0};
+    const bool crank = m_carry->cranked.isValid() && m_carry->cranked.elapsed() < WheelWidthCrankMs;
+    m_carry->cranked.start();
+    m_carry->knob->turn(notches, crank, std::max(WheelWidthLeast, has->least), has->most, Stops);
+    // About the hand, which keeps its hold of the title bar.
+    QRectF &box = m_carry->lifted;
+    const double wide = m_carry->knob->width * has->across - has->gap;
+    const double held = box.width() > 0.0 ? (m_carry->contact.x() - box.left()) / box.width() : 0.5;
+    box = QRectF(m_carry->contact.x() - held * wide, box.top(), wide, box.height());
+    carryAim();
+    KWin::effects->addRepaintFull();
+    return true;
+}
+
 // The gap two cards made of one would keep between them.
 constexpr double RoomSeam = 3.0;
 
@@ -603,6 +633,7 @@ void BoardStage::carryEnd(bool commit)
             }
         } else {
             if (commit) m_effect->m_desktopStage->boardUnfill(carry->output, carry->window);
+            if (commit && carry->knob) (void)m_effect->m_desktopStage->boardWiden(carry->output, carry->window, carry->knob->width);
             m_effect->m_desktopStage->boardPutBack(carry->output, carry->window, carry->offset, !commit);
             if (!commit && carry->filled && !m_effect->m_desktopStage->boardFills(carry->window))
                 m_effect->m_desktopStage->boardFill(carry->window);

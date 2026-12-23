@@ -264,7 +264,9 @@ bool WorkspaceInputRouter::routePointerButton(KWin::PointerButtonEvent *event)
         m_railPointer = false;
         m_railHoldTimer.stop();
         // A click that never moved leaves the split as it was.
-        m_target->finishRailFromInput(commit && m_railReady && m_railPosition != m_railStart);
+        const bool moved = m_railPosition != m_railStart;
+        if (commit && !moved) m_target->clickRailFromInput();
+        else m_target->finishRailFromInput(commit && m_railReady);
         m_railReady = false;
         if (commit) return true;
     }

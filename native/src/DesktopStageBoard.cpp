@@ -394,13 +394,13 @@ bool DesktopStageController::boardBeginRail(const QString &key, QPointF position
     // The display shows the Board from the view's offset; a T-joint gives
     // the deeper nest's line (dividerAt looks at the deepest first).
     const QPointF onBoard = position + QPointF(board->view.offset(), 0.0);
-    const QList<Board::Divider> lines = board->view.linesAt(board->layout, onBoard, BoardLineReach);
+    const QList<Board::Divider> lines = Board::Layout::heldAt(boardLines(*board, board->view, board->layout), onBoard, BoardLineReach);
     if (lines.isEmpty()) return false;
     BoardRail rail{key, lines, {}, {}, board->layout.windows()};
     for (const Board::Divider &line : lines) {
         rail.startedAt.append(line.at);
         qInfo() << "Kadunce" << Revision << "Board on" << key << "holds the"
-                << (line.axis == Board::Axis::Across ? "line between columns" : "line between rows") << "at" << line.at;
+                << (line.isEdge() ? "edge of the one there" : line.axis == Board::Axis::Across ? "line between columns" : "line between rows") << "at" << line.at;
     }
     m_boardRail = rail;
     return true;
@@ -420,7 +420,7 @@ void DesktopStageController::boardUpdateRail(QPointF position)
         line.at = preview.drag(line, line.axis == Board::Axis::Across ? onBoard.x() : onBoard.y());
     // A line between rows stands level with one in another column once near
     // it, and comes free dragged further.
-    if (m_boardRail->lines.size() == 1 && m_boardRail->lines.first().axis == Board::Axis::Down) {
+    if (m_boardRail->lines.size() == 1 && m_boardRail->lines.first().axis == Board::Axis::Down && !m_boardRail->lines.first().isEdge()) {
         Board::Divider &line = m_boardRail->lines.first();
         std::optional<double> level;
         for (const Board::Divider &other : preview.dividers()) {
@@ -445,13 +445,25 @@ QList<DesktopStageController::GrabRail> DesktopStageController::boardGrabRails(c
     const QRectF display = boardRect(output->geometry());
     Board::View view = board->view;
     if (held) view.settle(layout);
-    const QList<Board::Divider> lines = view.lines(layout);
+    const QList<Board::Divider> lines = boardLines(*board, view, layout);
     QList<QRectF> places;
     for (const Board::WindowId id : layout.windows()) places.append(layout.rectOf(layout.placeOf(id)));
     const auto shown = [&](const Board::Divider &line) { return line.line.translated(-view.offset(), 0.0); };
     for (const Board::Divider &line : lines) {
         const bool vertical = line.axis == Board::Axis::Across;
         const QRectF at = shown(line);
+        if (line.isEdge()) {
+            // In the room outside it, midway, once it has some there.
+            const QRectF outside = line.hit.translated(-view.offset(), 0.0).intersected(display);
+            const bool holds = held && std::any_of(m_boardRail->lines.cbegin(), m_boardRail->lines.cend(),
+                [&](const Board::Divider &each) { return each.nest == line.nest && each.after == line.after; });
+            const double length = holds && m_boardRail->lines.size() == 1 ? 48.0 : 42.0;
+            const QSizeF size = vertical ? QSizeF(4.0, length) : QSizeF(length, 4.0);
+            const QPointF centre = at.center();
+            if (!outside.isEmpty() && display.adjusted(1.0, 1.0, -1.0, -1.0).contains(centre))
+                pills.append({key, -1, vertical, QRectF(centre - QPointF(size.width(), size.height()) / 2.0, size), outside});
+            continue;
+        }
         const QRectF hit = (vertical ? at.adjusted(-BoardLineReach, 0, BoardLineReach, 0) : at.adjusted(0, -BoardLineReach, 0, BoardLineReach)).intersected(display);
         if (hit.isEmpty()) continue;
         const bool holds = held && std::any_of(m_boardRail->lines.cbegin(), m_boardRail->lines.cend(),
@@ -474,9 +486,9 @@ QList<DesktopStageController::GrabRail> DesktopStageController::boardGrabRails(c
     // A single line held leaves the meeting, so the plate waits for it.
     if (held && m_boardRail->lines.size() == 1) return pills;
     for (const Board::Divider &column : lines) {
-        if (column.axis != Board::Axis::Across) continue;
+        if (column.axis != Board::Axis::Across || column.isEdge()) continue;
         for (const Board::Divider &row : lines) {
-            if (row.axis != Board::Axis::Down) continue;
+            if (row.axis != Board::Axis::Down || row.isEdge()) continue;
             const QRectF down = shown(column);
             const QRectF across = shown(row);
             const QPointF centre(down.x(), across.y());
@@ -505,6 +517,19 @@ QList<QRectF> DesktopStageController::boardRailPreview() const
     for (const Board::Shown &shown : view.drawn(*m_boardRail->preview))
         if (shown.tier != Board::Tier::Parked && shown.screen.intersects(display)) boxes.append(shown.screen);
     return boxes;
+}
+
+void DesktopStageController::clickRail()
+{
+    const std::optional<BoardRail> rail = m_boardRail;
+    finishRail(false);
+    if (!rail || rail->lines.size() != 1 || !rail->lines.first().isEdge() || rail->lines.first().axis != Board::Axis::Across) return;
+    const auto board = m_boards.constFind(rail->key);
+    if (board == m_boards.cend()) return;
+    const QRectF area = board->layout.area();
+    if (board->layout.rectOf(rail->lines.first().nest).width() < area.width() - 1.0) return;
+    const bool right = rail->lines.first().edge() == Board::Side::Right;
+    (void)boardPage(QPointF(right ? area.right() - 1.0 : area.left() + 1.0, area.center().y()), right ? 1 : -1);
 }
 
 void DesktopStageController::boardFinishRail(bool commit)
@@ -544,12 +569,32 @@ void DesktopStageController::boardFinishRail(bool commit)
     if (!moved.isEmpty()) m_host->animateBentoLayout(output, moved, starts, ends);
 }
 
-int DesktopStageController::boardLineAt(QPointF position) const
+bool DesktopStageController::keepsOneSize(const KWin::EffectWindow *window)
+{
+    const KWin::Window *client = window ? window->window() : nullptr;
+    if (!client) return false;
+    const QSizeF most = client->maxSize(), least = client->minSize();
+    return most.width() > 0.0 && most.height() > 0.0 && most.width() <= least.width() + 1.0 && most.height() <= least.height() + 1.0;
+}
+
+QList<Board::Divider> DesktopStageController::boardLines(const BoardOnDisplay &board, const Board::View &view, const Board::Layout &layout) const
+{
+    QList<Board::Divider> lines = view.lines(layout);
+    lines.removeIf([&](const Board::Divider &line) {
+        const auto *place = line.isEdge() ? layout.node(line.nest) : nullptr;
+        return place && keepsOneSize(board.windowOf(place->window));
+    });
+    return lines;
+}
+
+int DesktopStageController::boardLineAt(QPointF position, bool edges) const
 {
     const auto board = m_boards.constFind(boardKeyAt(position));
     if (board == m_boards.cend() || board->spread || board->filled) return 0;
     int held = 0;
-    for (const Board::Divider &line : board->view.linesAt(board->layout, position + QPointF(board->view.offset(), 0.0), BoardLineReach))
+    QList<Board::Divider> lines = boardLines(*board, board->view, board->layout);
+    if (edges) lines.removeIf([](const Board::Divider &line) { return !line.isEdge(); });
+    for (const Board::Divider &line : Board::Layout::heldAt(lines, position + QPointF(board->view.offset(), 0.0), BoardLineReach))
         held |= line.axis == Board::Axis::Across ? 1 : 2;
     return held;
 }
@@ -575,6 +620,7 @@ void DesktopStageController::boardMeasure(Board::Layout &layout, KWin::LogicalOu
     const double gap = bentoPaneGap();
     layout.setGap(gap);
     if (const BoardStage *stage = m_host->boardStage()) layout.setOpens(stage->opensOn(output));
+    layout.setSizesAlone(!output->isInternal());
     if (layout.books()) layout.setBooks(Board::Books::measure(boardRect(output->geometry()).size(), gap));
     layout.setArea(boardRect(stageArea(output)).adjusted(-gap / 2.0, -gap / 2.0, gap / 2.0, gap / 2.0));
 }
@@ -1233,6 +1279,7 @@ bool DesktopStageController::boardDrop(const QString &key, KWin::EffectWindow *c
         break;
     }
     if (!done) return false;
+    if (aim.wide > 0.0 && aim.kind != BoardAim::Kind::Swap) (void)layout.widen(*id, aim.wide);
     if (board->spread) {
         // Rearranged in Spread, the Board stays pulled back.
         board->spread->selected = *id;

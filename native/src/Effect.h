@@ -507,7 +507,7 @@ private:
         return isTabletPoint(p) && m_cardStage->presentsBento() && m_desktopStage->inPaneGutter(p);
     }
     void updateRailFromInput(QPointF p) override { m_desktopStage->updateRail(p); }
-    void finishRailFromInput(bool commit) override { m_desktopStage->finishRail(commit); }
+    void finishRailFromInput(bool commit) override { m_desktopStage->finishRail(commit); } void clickRailFromInput() override { m_desktopStage->clickRail(); }
     // Spread's row and the card under one finger.
     [[nodiscard]] bool rowMovingForInput() const override { return m_cardStage->rowMoving(); }
     [[nodiscard]] bool rowStillForInput() const override { return m_cardStage->rowStill(); }
