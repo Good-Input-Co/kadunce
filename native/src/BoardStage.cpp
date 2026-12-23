@@ -220,16 +220,30 @@ bool BoardStage::isOn(const KWin::LogicalOutput *output) const
     return output && m_onNow.contains(output->name()) && refusal(output).isEmpty();
 }
 
+// The group's other keys say how a Board works, not where one is.
+static bool namesDisplay(const QString &key)
+{
+    return key != QLatin1String("WholeViews") && key != QLatin1String("AnyDisplay");
+}
+
+bool BoardStage::anySwitchedOn(const KSharedConfig &config)
+{
+    const KConfigGroup group = config.group(BoardGroup);
+    const QStringList names = group.keyList();
+    return std::any_of(names.cbegin(), names.cend(), [&](const QString &name) { return namesDisplay(name) && group.readEntry(name, false); });
+}
+
 void BoardStage::reload()
 {
     const KSharedConfigPtr config = KSharedConfig::openConfig(QStringLiteral("kaduncerc"));
     config->reparseConfiguration();
     const KConfigGroup group = config->group(BoardGroup);
     const KConfigGroup displays = config->group(BoardDisplaysGroup);
+    const bool wasOn = switchedOn();
     m_switchedOn.clear();
     m_anyDisplay = group.readEntry("AnyDisplay", false);
     for (const QString &name : group.keyList())
-        if (group.readEntry(name, false)) m_switchedOn.insert(name, displays.readEntry(name, QString()));
+        if (namesDisplay(name) && group.readEntry(name, false)) m_switchedOn.insert(name, displays.readEntry(name, QString()));
     QSet<QString> now;
     for (const KWin::LogicalOutput *output : KWin::effects->screens()) {
         if (!output) continue;
@@ -243,6 +257,8 @@ void BoardStage::reload()
         if (on) now.insert(output->name());
     }
     const QSet<QString> was = m_onNow;
+    // A window in the hand of a Board about to go is let go of first.
+    if (m_carry && !now.contains(m_carry->output)) carryEnd(false);
     m_onNow = now;
     for (const QString &name : now - was) {
         qInfo() << "Kadunce" << Revision << "Board on for" << name;
@@ -252,6 +268,8 @@ void BoardStage::reload()
         qInfo() << "Kadunce" << Revision << "Board off for" << name;
         if (m_effect->m_currentSession) m_effect->forEachSession([&] { m_effect->m_desktopStage->boardSwitched(name, false); });
     }
+    if (wasOn != switchedOn() && m_effect->m_currentSession)
+        m_effect->forEachSession([&] { if (m_effect->m_cardStage) m_effect->m_cardStage->settleSpreadPair(); });
     if (!(now - was).isEmpty()) gatherSoon();
     if (!(was - now).isEmpty()) giveBackToCards();
     noteRails();
@@ -524,6 +542,7 @@ void BoardStage::askAgain()
     for (Drawn &drawn : m_drawn) {
         KWin::EffectWindow *window = drawn.window.data();
         if (!window || window->isDeleted() || !window->window() || drawn.tier != Board::Tier::Live || drawn.spread || drawn.fills
+            || window->window()->requestedMaximizeMode() == KWin::MaximizeFull || window->window()->isRequestedFullScreen()
             || drawn.behind || window->isUserMove() || window->isUserResize() || carries(window)) continue;
         const QSizeF size = QRectF(window->frameGeometry()).size();
         if (std::abs(size.width() - drawn.frame.width()) < 1.5 && std::abs(size.height() - drawn.frame.height()) < 1.5) continue;

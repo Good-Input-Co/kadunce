@@ -276,6 +276,8 @@ public:
     // kaduncerc [Spread] PairsAsOne, on unless set false.
     [[nodiscard]] bool pairsAsOne() const;
     void joinSpreadPair();
+    // The Board was switched on or off: a pair is one entry, or two cards.
+    void settleSpreadPair();
     // Parts every joined entry but the one holding these cards.
     void partJoinedCards(const QList<int> &keep);
     // Counts every change of the row, and the row as it would stand with a

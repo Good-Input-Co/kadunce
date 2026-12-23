@@ -9,6 +9,7 @@
 #include "PlacementAim.h"
 
 #include <KConfigWatcher>
+#include <KSharedConfig>
 
 #include <QDBusContext>
 #include <QElapsedTimer>
@@ -84,6 +85,11 @@ public:
     // A finished screenshot stands over the Board's windows at its own size:
     // a place of its own would move the person's work out of view.
     [[nodiscard]] bool floatsOver(const KWin::EffectWindow *window, const QString &identity) const;
+    // Whether any display was given a Board, connected or not. What came with
+    // the Board to a display of cards is on only then: a pair as one entry of
+    // Spread and kept whole, paging beside it, the tablet's map, and the rail.
+    [[nodiscard]] bool switchedOn() const { return !m_switchedOn.isEmpty(); }
+    [[nodiscard]] static bool anySwitchedOn(const KSharedConfig &config);
     [[nodiscard]] QString refusal(const KWin::LogicalOutput *output) const;
     // Meta+Alt+Up, Down, Left, Right and Return (deprecated: Meta+wheel pages);
     // Meta+Shift+Left and Right swap the window in use with its neighbour.

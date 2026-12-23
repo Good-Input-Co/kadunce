@@ -455,7 +455,7 @@ bool Effect::hiddenCardTakesForInput(const QPointF &position) const
 int Effect::layoutSideForInput(const QPointF &position) const
 {
     KWin::LogicalOutput *tablet = tabletOutput();
-    if (!m_cardStage->presentsBento() || !tablet || connectedForCardStage()
+    if (!m_board || !m_board->switchedOn() || !m_cardStage->presentsBento() || !tablet || connectedForCardStage()
         || !tablet->geometry().contains(position.toPoint())) return 0;
     for (const auto &rail : m_desktopStage->grabRails())
         if (rail.hitArea.contains(position)) return 0;
