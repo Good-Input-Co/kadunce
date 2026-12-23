@@ -108,6 +108,12 @@ for on in Virtual-0 Virtual-1; do
     check "and so it is drawn straight down" is "$(ladder)" -1
     probe key 1 0 >/dev/null; sleep .8; probe contactButton false >/dev/null; sleep .8
 done
+# Its display unplugged, a window on the desktop stays one, and so once back.
+check "one is on the desktop there" is "$(onBoard "$two")" false
+kscreen-doctor output.Virtual-1.disable >/dev/null 2>&1; sleep 2.5
+check "unplugged, it is on the other desktop" is "$(onBoard "$two") $(facts "$two" .output)" 'false "Virtual-0"'
+kscreen-doctor output.Virtual-1.enable >/dev/null 2>&1; sleep 3.5
+check "plugged in, it is no card anywhere" is "$(onBoard "$two") $(kad workspaceContext | jq --arg id "$two" 'first(.applications[] | select(.windowId == $id)) | .hasCard or .pane')" "false false"
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board release: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: a Board window goes to the desktop and stays, and a held title bar shows its Stack'

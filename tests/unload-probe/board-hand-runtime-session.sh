@@ -36,6 +36,7 @@ holds() { others "$1" | jq -e --argjson x "$2" '[.[1:], .[:-1]] | transpose | an
 runs() { board rail "$on" | jq -c .runs; }
 at() { board boardState | jq -r --arg id "$1" 'first(.[] | select(.id == $id)) | .drawn | "\(.[0] + .[2] / 2 | floor) \(.[1] + .[3] / 2 | floor)"'; }
 middle() { board boardState | jq --arg id "$1" 'first(.[] | select(.id == $id)) | .drawn | .[0] + .[2] / 2'; }
+frames_() { board boardState | jq -c --arg on "$on" --arg but "$1" '[.[] | select(.output == $on and .id != $but) | .drawn | map(. * 10 | round)]'; }
 widthOf() { board boardState | jq --arg id "$1" 'first(.[] | select(.id == $id)) | .drawn[2]'; }
 spread() { board boardState | jq --arg on "$on" '[.[] | select(.output == $on)] | length > 0 and all(.spread)'; }
 test_() { jq -en "$1"; }
@@ -53,7 +54,7 @@ sleep .5
 client_pid=$!
 trap 'kill "$client_pid" 2>/dev/null || true' EXIT
 sleep 1
-probe minimizeWindow "$(probe windowFacts | jq -r 'first(.[] | select(.class == "unload-client")) | .id')" true >/dev/null; sleep .6
+client hideMain; sleep .6
 
 for on in Virtual-0 Virtual-1; do
     read -r mx my mw mh < <(kad workspaceContext | jq -r --arg on "$on" '.displayContext.displays[] | select(.name == $on) | .geometry | "\(.x) \(.y) \(.width) \(.height)"')
@@ -101,6 +102,13 @@ for on in Virtual-0 Virtual-1; do
     check "crossing the cards lights nothing" is "$seen" falsefalsefalsefalsefalsefalsefalsefalse
     sleep .8
     check "rested, its place is lit" is "$(lit)" true
+    # Held there, with a hand that is never quite still, the row stands.
+    stood=$(frames_ "$two"); moved=
+    for step in 1 2 3 4 5 6 7 8 9 10 11 12; do
+        move "$((cx + step % 2))" $((y - 40 + step % 3)); sleep .08
+        [ "$(frames_ "$two")" = "$stood" ] || moved+="$(frames_ "$two") "
+    done
+    check "held over it, the row stands still" is "$moved" ""
     probe key 1 0 >/dev/null; sleep .8; lift
 
     # Leaned to the right, the row slides under it, and stops at its end.
@@ -179,6 +187,15 @@ probe down 7 "$x" "$y" >/dev/null
 for step in 4 8 12 16 22 30 40 55 70 85 100 110; do probe motion 7 $((x - step)) "$y" >/dev/null; sleep .05; done
 probe up 7 >/dev/null; sleep .8
 check "a slow stroke brings its next card forward" is "$(fronts) $(spread)" "$three true"
+# Its front card picked up and let go over its own Stack, soon or rested, goes
+# back where it was.
+places() { board boardState | jq -c --arg on "$on" '[.[] | select(.output == $on) | {id, behind, stack, at: (.drawn | map(round))}] | sort_by(.id)'; }
+for held in .1 2; do
+    whole=$(places)
+    read -r x y < <(at "$three")
+    press "$x" "$y"; move "$x" $((y - 24)); sleep .3; move $((x + 60)) $((y + 20)); sleep .2; move $((x + 25)) $((y + 10)); sleep "$held"; lift; sleep .6
+    check "over its own Stack after $held s, back where it was" is "$(places)" "$whole"
+done
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board hand: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: a card in the hand in a Board'"'"'s Spread has the row close up, part, slide and shrink under it'

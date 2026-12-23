@@ -284,6 +284,11 @@ public Q_SLOTS:
   auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle(title); w->setMinimumSize(200, 120); w->resize(width, height);
   new Remembers(w, answers); w->show();
  }
+ // A window of another application, by its desktop file id.
+ void appCompanion(const QString &app, const QString &title, int width, int height) {
+  const QString own = QGuiApplication::desktopFileName(); QGuiApplication::setDesktopFileName(app);
+  titledCompanion(title, width, height); QGuiApplication::setDesktopFileName(own);
+ }
  void largeCompanion() { auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Large admission probe"); w->setMinimumSize(1000,700); w->resize(1000,700); w->show(); }
  // Fits the 0.62 pane of a two-pane landscape layout on a 1280x800 output and
  // nothing smaller, so it can only be admitted by growing the layout and can
@@ -306,6 +311,11 @@ public Q_SLOTS:
  // application restoring its saved state does at sign-in.
  void lateMaximizedCompanion(const QString &title, const QString &hex, int delayMs) { auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle(title); tint(w, QColor(QLatin1Char('#') + hex)); w->resize(560, 420); w->show(); QTimer::singleShot(delayMs, w, [w] { w->showMaximized(); }); }
  void crossCompanion() { auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Cross ownership probe"); tint(w, QColor(0x2e, 0x8b, 0x57)); w->resize(400,300); w->show(); }
+ // A person closes the window of that name.
+ void closeTitled(const QString &title) {
+  for (auto *w : QApplication::topLevelWidgets())
+   if (w->isWindow() && w->windowTitle() == title) { w->close(); return; }
+ }
  // A client whose own minimum grows while its layout is not live, the way one
  // does on a font or scale change. The rect its session stored is then a size
  // the client will not take, and the compositor clamps the placement to what

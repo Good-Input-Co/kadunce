@@ -56,7 +56,7 @@ probe key 31 125 >/dev/null; sleep .8
 check "and in Spread, in its own shape" is "$(of "$fixed" '((.drawn[2] / .drawn[3]) / (.frame[2] / .frame[3]) - 1 | fabs < 0.03)')" true
 probe key 1 0 >/dev/null; sleep .8
 
-client titledCompanion 'Wide B' 500 400; sleep 1
+client titledCompanion 'Wide B' 500 400; sleep 2.6 # past where an application puts back its own saved state
 b=$(idOf 'Wide B')
 was=$(places)
 probe maximizeCaption 'Wide B' >/dev/null; sleep .8

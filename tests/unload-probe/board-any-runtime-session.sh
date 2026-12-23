@@ -65,7 +65,7 @@ client_pid=$!
 trap 'kill "$client_pid" 2>/dev/null || true' EXIT
 sleep 1
 # The test's own window stays out of it.
-probe minimizeWindow "$(probe windowFacts | jq -r 'first(.[] | select(.class == "unload-client")) | .id')" true >/dev/null; sleep .6
+client hideMain; sleep .6
 kwriteconfig6 --file kaduncerc --group Board --key AnyDisplay true
 check "a flag written since it loaded is read" is "$(board setBoard Virtual-0 true)" on
 cx=$((mx + mw / 2)) cy=$((my + mh / 2))

@@ -136,9 +136,20 @@ scenes=(
     board-off-runtime tablet
     board-any-runtime tablet
     board-hand-runtime tablet
+    board-wheel-runtime tablet
+    board-share-runtime tablet
+    board-layout-runtime tablet
     board-notes-runtime tablet
     board-edges-runtime tablet
+    board-fresh-runtime tablet
+    board-guest-runtime tablet
+    board-keys-runtime tablet
+    board-arrive-runtime tablet
+    board-day-runtime tablet
+    board-update-runtime tablet
+    board-leave-runtime tablet
     board-release-runtime tablet
+    board-asleep-runtime tablet
     board-table-runtime tablet
     board-home-runtime tablet
     board-unplug-runtime tablet
