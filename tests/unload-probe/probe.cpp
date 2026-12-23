@@ -399,7 +399,7 @@ public Q_SLOTS:
         QJsonArray list;
         for (auto *w : KWin::workspace()->stackingOrder()) {
             if (w->isDeleted() || !w->isClient()) continue;
-            const auto g = w->frameGeometry();
+            const auto g = w->frameGeometry(), asked = w->moveResizeGeometry();
             // Whether one display there now shows the whole frame. KWin names
             // an output for every window, one standing off every display too.
             bool onDisplay = false;
@@ -419,6 +419,9 @@ public Q_SLOTS:
                 {"output", w->output() ? w->output()->name() : QString()},
                 {"onCurrentDesktop", w->isOnCurrentDesktop()},
                 {"desktops", QJsonArray::fromStringList(w->desktopIds())},
+                // An application on another workspace may draw the size asked
+                // of it only once it is shown again.
+                {"asked", QJsonArray{asked.x(), asked.y(), asked.width(), asked.height()}},
                 {"x", g.x()}, {"y", g.y()}, {"width", g.width()}, {"height", g.height()}});
         }
         return QString::fromUtf8(QJsonDocument(list).toJson(QJsonDocument::Compact));

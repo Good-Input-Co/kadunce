@@ -73,7 +73,7 @@ def minimize():
 def faults(did):
     out, screens, now = [], displays(), key()
     for name, w in facts().items():
-        x, y, wide, tall = w["x"], w["y"], w["width"], w["height"]
+        x, y, wide, tall = (w["x"], w["y"], w["width"], w["height"]) if w["onCurrentDesktop"] else w["asked"]
         if w["minimized"]: continue
         # One wider than the display it is on is on whichever shows more of it.
         room = screens.get(came.get(name), [0, 0, 0, 0])
@@ -120,6 +120,9 @@ for _ in range(4): step(open_one, "Virtual-1")
 for what in (plug, plug, off, plug, on, plug, off, plug, plug, plug, on, plug, off, plug, plug, on): step(what)
 acts = [(open_one, 3), (off, 6), (on, 4), (plug, 9), (use, 2), (minimize, 1)]
 for _ in range(steps): step(rng.choices([a for a, _ in acts], [n for _, n in acts])[0])
-if not loaded: step(on)
+# As cards go off for the last time, and then with each workspace shown.
+step(off)
+def enter(): desk("current", other if desk("current") == first else first); time.sleep(1); return "the other workspace"
+step(enter); step(enter)
 print(f"{'PASS' if not wrong else 'FAIL'}: board reach {seed}: every window in reach, {wrong} wrong")
 sys.exit(bool(wrong))

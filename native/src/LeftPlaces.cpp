@@ -182,8 +182,9 @@ void LeftPlaces::correct(const QHash<KWin::Window *, QString> &homes)
     // In stacking order, so that the title bar of each stays in reach.
     const auto windows = KWin::workspace()->stackingOrder();
     const QList<Display> there = m_sets.value(now);
-    // None is left where no display shows it, or larger than the one it is on:
-    // on another workspace it kept the place it had on the Board there.
+    // None is left where no display shows it, mostly beyond the one it is on,
+    // or larger than that: on another workspace it kept the place it had on
+    // the Board there, and KWin brings only an edge of such a one into view.
     int outside = 0;
     for (KWin::Window *window : windows) {
         if (there.isEmpty() || !window || window->isDeleted() || !window->isNormalWindow()) continue;
@@ -194,11 +195,15 @@ void LeftPlaces::correct(const QHash<KWin::Window *, QString> &homes)
         };
         const auto on = std::max_element(there.cbegin(), there.cend(), [&shows](const Display &one, const Display &other) { return shows(one) < shows(other); });
         if (shows(*on) > 0.0) {
-            if (!filling(window) && largerThan(on->room, frame))
+            if (!filling(window) && (largerThan(on->room, frame) || !on->room.contains(frame.center())))
                 window->moveResize(KWin::RectF(fitted(on->room, frame, QSizeF(window->minSize()))));
             continue;
         }
-        window->moveResize(KWin::RectF(standsWhole(frame.size(), QSizeF(window->minSize()), there.first().room, outside++)));
+        // On the one KWin has it on, the nearest, not only the first there is.
+        const auto *output = window->moveResizeOutput();
+        const auto near = std::find_if(there.cbegin(), there.cend(), [output](const Display &each) { return output && each.uuid == output->uuid(); });
+        const QRectF room = near == there.cend() ? there.first().room : near->room;
+        window->moveResize(KWin::RectF(standsWhole(frame.size(), QSizeF(window->minSize()), room, outside++)));
     }
     // One still answering to its last size is remembered where it was.
     for (KWin::Window *window : windows) {
