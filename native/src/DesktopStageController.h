@@ -235,6 +235,10 @@ public:
     // size; otherwise nothing moves and `false` says so in the log.
     bool standPanesAt(KWin::LogicalOutput *output, const QList<KWin::EffectWindow *> &windows,
         const std::vector<BentoRect> &shapes);
+    // The same on a Board, which has panes in other views too and keeps them:
+    // the lines between the columns on screen go to where `shapes` has them.
+    bool boardStandAt(KWin::LogicalOutput *output, const QList<KWin::EffectWindow *> &windows,
+        const std::vector<BentoRect> &shapes);
     // §5: a layout down to one pane ends into card ownership where its display
     // holds Spread, as after Spread moves onto a display that showed one card.
     void endLonePanes();

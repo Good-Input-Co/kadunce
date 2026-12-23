@@ -479,6 +479,11 @@ void Effect::arrangeLayoutCards(bool order)
                 windows.append(window);
                 rects.push_back({shape.shape.x, shape.shape.y, shape.shape.width, shape.shape.height});
             }
+            // A Board's other panes stand in views of their own, and stay.
+            if (m_board && m_board->isOn(output)) {
+                if (!m_desktopStage->boardStandAt(output, windows, rects)) return later(QStringLiteral("its Board has no such line"));
+                return;
+            }
             // A pane the layout does not keep leaves for the display's cards,
             // where it has them; nothing is closed.
             for (KWin::EffectWindow *pane : m_desktopStage->panesOn(output)) {

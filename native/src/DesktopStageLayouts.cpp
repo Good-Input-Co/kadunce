@@ -1733,7 +1733,13 @@ QList<QPointer<KWin::EffectWindow>> DesktopStageController::panesOn(const QStrin
 std::vector<BentoRect> DesktopStageController::paneShapesOn(const QString &outputName) const
 {
     const auto session = m_sessions.constFind(outputName);
-    return session == m_sessions.cend() ? std::vector<BentoRect>{} : session->rects;
+    if (session == m_sessions.cend()) return {};
+    if (!isBoardSession(*session)) return session->rects;
+    // One for each of panesOn, in its order.
+    std::vector<BentoRect> shapes;
+    for (qsizetype i = 0; i < session->windows.size() && std::size_t(i) < session->rects.size(); ++i)
+        if (!boardFrontOf(session->windows.at(i))) shapes.push_back(session->rects[std::size_t(i)]);
+    return shapes;
 }
 
 bool DesktopStageController::standPanesAt(KWin::LogicalOutput *output,

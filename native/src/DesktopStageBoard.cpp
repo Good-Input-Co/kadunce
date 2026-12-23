@@ -501,6 +501,48 @@ void DesktopStageController::boardFinishRail(bool commit)
     if (!moved.isEmpty()) m_host->animateBentoLayout(output, moved, starts, ends);
 }
 
+bool DesktopStageController::boardStandAt(KWin::LogicalOutput *output, const QList<KWin::EffectWindow *> &windows,
+                                          const std::vector<BentoRect> &shapes)
+{
+    // A line in the person's hand is placed by them, not asked for again.
+    if (m_boardRail) return true;
+    if (!output || m_restoring || m_interactionWindow || m_railDrag || std::size_t(windows.size()) != shapes.size()) return false;
+    const QString key = outputKey(output);
+    const QRectF area(stageArea(output));
+    // Whole or not at all: the windows on screen are those asked for.
+    const auto stood = m_sessions.constFind(key);
+    if (stood == m_sessions.cend() || stood->applying || stood->rects.size() != std::size_t(stood->windows.size())) return false;
+    qsizetype found = 0;
+    for (qsizetype i = 0; i < stood->windows.size(); ++i) {
+        const BentoRect &at = stood->rects[std::size_t(i)];
+        const bool onScreen = at.width > 0.0 && at.x > -.01 && at.x + at.width < 1.01 && at.y > -.01 && at.y < 1.0;
+        if (onScreen != windows.contains(stood->windows.at(i).data())) return false;
+        found += onScreen;
+    }
+    if (found != windows.size()) return false;
+    for (qsizetype i = 0; i < windows.size(); ++i) {
+        // Found again each time: a line let go places the Board.
+        const auto board = m_boards.constFind(key);
+        const auto session = m_sessions.constFind(key);
+        if (board == m_boards.cend() || session == m_sessions.cend() || board->spread || board->filled) return false;
+        const qsizetype held = session->windows.indexOf(windows.at(i));
+        if (held < 0 || std::size_t(held) >= session->rects.size()) return false;
+        const BentoRect was = session->rects[std::size_t(held)];
+        const double right = area.x() + (was.x + was.width) * area.width();
+        const double to = area.x() + (shapes[std::size_t(i)].x + shapes[std::size_t(i)].width) * area.width();
+        // The last column on screen ends the view, with no line to move.
+        if (right > area.right() - 1.0 || std::abs(to - right) <= .002 * area.width()) continue;
+        const QPointF press(right + board->layout.gap() / 2.0, area.y() + (was.y + was.height / 2.0) * area.height());
+        QList<Board::Divider> lines = board->layout.dividersAt(press + QPointF(board->view.offset(), 0.0), BoardLineReach);
+        lines.removeIf([](const Board::Divider &line) { return line.axis != Board::Axis::Across; });
+        if (lines.isEmpty()) return false;
+        m_boardRail = BoardRail{key, {lines.first()}, {lines.first().at}, {}, board->layout.windows()};
+        boardUpdateRail(press + QPointF(to - right, 0.0));
+        boardFinishRail(true);
+    }
+    return true;
+}
+
 int DesktopStageController::boardLineAt(QPointF position) const
 {
     const auto board = m_boards.constFind(boardKeyAt(position));
