@@ -67,8 +67,8 @@ window is in `CARD-LIFECYCLE.md`.
   any repeat of the name; a Stack is one card with Spread's closed-stack edges
   behind it; rested on, its cards hang under it. Crowded rows shorten
   titles, then show icons, then slide to the chosen.
-- The rows float apart, unlined. What the finger is on lifts, lighter, larger
-  and softly shadowed, as does the tab whose cards hang. Cards rise to meet a
+- The rows float apart, unlined. What the finger is on lifts, larger
+  and lighter, with no shadow (Itasca), as does the tab whose cards hang. Cards rise to meet a
   nearing finger, the chosen one toward the lift line; the card in hand is the
   card itself; held on another, Spread's hold ring fills.
 - The depth and lift lines sit 25 px under the row above them, 5 mm on a

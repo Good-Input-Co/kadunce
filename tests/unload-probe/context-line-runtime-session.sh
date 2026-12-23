@@ -20,18 +20,7 @@ check() {
     if "$@" >/dev/null 2>&1; then echo "ok: $name"; else echo "FAIL: context line: $name" >&2; failures=$((failures + 1)); fi
 }
 is() { test "$1" = "$2"; }
-signals_during() {
-    local log; log=$(mktemp)
-    dbus-monitor --session "type='signal',interface='co.goodinput.Kadunce',member='workspaceContextChanged'" >"$log" 2>/dev/null &
-    local monitor=$!
-    sleep .3
-    : >"$log"
-    "$@"
-    sleep .4
-    kill "$monitor" 2>/dev/null; wait "$monitor" 2>/dev/null
-    grep -c 'member=workspaceContextChanged' "$log"
-    rm -f "$log"
-}
+source "$(dirname "${BASH_SOURCE[0]}")/context-signals.bash"
 for attempt in {1..40}; do
     if qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kadunce_unload_probe; then break; fi
     sleep .1

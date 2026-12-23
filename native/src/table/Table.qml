@@ -368,7 +368,7 @@ Item {
                 readonly property bool editing: entry.editing === true
                 readonly property bool numbersOnly: root.parts === "numbers" && !editing
                 // The tab under the finger, or whose cards hang, lifts from
-                // the row: a step lighter, a little larger, a soft shadow.
+                // the row: a step lighter and a little larger (Itasca casts no shadow).
                 readonly property bool touched: (entry.state === "hover" || entry.state === "locked" || editing) && !root.carrying
                 // The workspace the person is in is the brightest; the
                 // others' labels step back until the finger comes to them.
@@ -387,9 +387,6 @@ Item {
                 height: entry.height || 0
                 radius: height / 2
                 scale: 1 + lift * root.growth(width, 0.03, 4)
-                shadow.size: 12 * lift
-                shadow.yOffset: 3 * lift
-                shadow.color: Qt.rgba(0, 0, 0, 0.3 * lift)
                 color: target ? root.accent
                     : entry.state === "locked" || editing ? root.selectedFill
                     : entry.state === "hover" ? root.hoverFill
@@ -511,9 +508,6 @@ Item {
             height: entry.height || 0
             radius: height / 2
             scale: 1 + lift * root.growth(width, 0.03, 4)
-            shadow.size: 12 * lift
-            shadow.yOffset: 3 * lift
-            shadow.color: Qt.rgba(0, 0, 0, 0.3 * lift)
             color: target ? root.accent : entry.hover === true ? root.hoverFill : root.raised
             Behavior on color { ColorAnimation { duration: root.ms(160) } }
             Behavior on x { NumberAnimation { duration: root.ms(160); easing.type: root.ease } }
@@ -552,12 +546,11 @@ Item {
                 Accessible.role: Accessible.ListItem
                 Accessible.name: root.cardName(entry)
                 Accessible.selected: chosen
-                // How lifted the chosen card is, eased, so the dip, the size,
-                // the light and the shadow hand over from one card to its
+                // How lifted the chosen card is, eased, so the dip, the size
+                // and the light hand over from one card to its
                 // neighbour as the finger pages across; the
                 // finger's own depth still moves them directly. Pulled toward
-                // the lift line it rises further, its shadow growing toward
-                // the card in hand's.
+                // the lift line it rises further.
                 property real held: chosen ? 1 : 0
                 Behavior on held {
                     id: cardLift
@@ -581,9 +574,6 @@ Item {
                 height: (entry.height || 0) + (pictureHeight + 12) * rise
                 radius: 14
                 scale: (0.94 + 0.06 * root.approach) * (1 - held) + (1 + root.growth(entry.width || 0, 0.03 + 0.02 * root.lean, 8)) * held
-                shadow.size: held * (12 + 10 * root.lean)
-                shadow.yOffset: held * (3 + 4 * root.lean)
-                shadow.color: Qt.rgba(0, 0, 0, held * (0.3 + 0.15 * root.lean))
                 color: Qt.tint(root.surface, Qt.rgba(root.chosenCard.r, root.chosenCard.g, root.chosenCard.b, held))
                 // Asleep (minimized), it is dimmed, as Spread draws it.
                 opacity: entry.carried || arriving ? 0 : (0.45 + 0.55 * root.approach) * (entry.asleep === true ? 0.45 : 1)
@@ -684,9 +674,6 @@ Item {
                 height: entry.height || 0
                 radius: 14
                 scale: 1 + root.growth(width, 0.03 + 0.02 * root.lean, 8) * held
-                shadow.size: held * (12 + 10 * root.lean)
-                shadow.yOffset: held * (3 + 4 * root.lean)
-                shadow.color: Qt.rgba(0, 0, 0, held * (0.3 + 0.15 * root.lean))
                 color: Qt.tint(root.surface, Qt.rgba(root.selectedFill.r, root.selectedFill.g, root.selectedFill.b, held))
                 opacity: entry.carried === true ? 0 : root.approach * (entry.asleep === true ? 0.45 : 1)
                 CardFace { entry: member.entry }
@@ -743,9 +730,6 @@ Item {
             scale: pop
             radius: 14
             color: root.chosenCard
-            shadow.size: 24
-            shadow.yOffset: 8
-            shadow.color: Qt.rgba(0, 0, 0, 0.5)
             // Once it has popped up where it lifted, it may slide.
             property bool placed: false
             onVisibleChanged: {
@@ -781,9 +765,6 @@ Item {
             height: drop.height || 0
             radius: 14
             color: root.chosenCard
-            shadow.size: 24
-            shadow.yOffset: 8
-            shadow.color: Qt.rgba(0, 0, 0, 0.5)
             onSeqChanged: {
                 if (seq <= 0) return;
                 x = drop.x + stacked * root.sliverStep;
