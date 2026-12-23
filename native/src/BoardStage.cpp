@@ -464,6 +464,7 @@ void BoardStage::frameChanged(KWin::EffectWindow *window)
         found->resizing.reset();
         m_again.start();
     }
+    if (m_effect->m_desktopStage) m_effect->m_desktopStage->boardNeedGrew(window);
     // Only where it was drawn and where it stands now needs drawing again.
     repaint(Repaint::FrameChanged, frame.united(drawnNow(*found)));
 }

@@ -38,6 +38,7 @@ const char *kindName(DesktopStageController::BoardAim::Kind kind)
     case DesktopStageController::BoardAim::Kind::Swap: return "the middle";
     case DesktopStageController::BoardAim::Kind::Edge: return "the Board's edge";
     case DesktopStageController::BoardAim::Kind::Stack: return "the Stack";
+    case DesktopStageController::BoardAim::Kind::Alone: return "a view of its own";
     }
     return "nothing";
 }
@@ -166,7 +167,8 @@ double BoardStage::Room::given() const
 
 void BoardStage::aimRooms(const QString &output, const DesktopStageController::BoardAim &aim)
 {
-    KWin::EffectWindow *card = aim.kind == DesktopStageController::BoardAim::Kind::Beside && m_effect->m_desktopStage
+    const bool edge = aim.kind == DesktopStageController::BoardAim::Kind::Edge && !aim.lands.isEmpty();
+    KWin::EffectWindow *card = (edge || aim.kind == DesktopStageController::BoardAim::Kind::Beside) && m_effect->m_desktopStage
         ? m_effect->m_desktopStage->boardWindow(output, aim.target) : nullptr;
     const auto turn = [](Room &room, bool wanted) {
         if (room.wanted == wanted) return;
@@ -174,8 +176,9 @@ void BoardStage::aimRooms(const QString &output, const DesktopStageController::B
         room.wanted = wanted;
         room.since.start();
     };
-    QHash<const KWin::EffectWindow *, double> steps;
-    for (const auto &step : aim.steps) if (step.window) steps.insert(step.window, step.by);
+    QHash<const KWin::EffectWindow *, QRectF> steps;
+    for (const auto &step : aim.steps)
+        if (step.window) steps.insert(step.window, QRectF(step.to.topLeft() - step.card.topLeft(), step.to.size() - step.card.size()));
     bool known = !card;
     for (Room &room : m_rooms) {
         const bool here = card && room.card == card && room.side == aim.side && room.steps.isEmpty() == steps.isEmpty();
@@ -201,9 +204,11 @@ std::optional<BoardStage::InRoom> BoardStage::inRoom(const KWin::EffectWindow *w
         if (given <= 0.0) continue;
         gives = true;
         if (steps) {
-            const double by = given * room.steps.value(window);
-            left.shift.rx() += by;
-            left.seen.translate(by, 0.0);
+            // One that would be narrower or lower shows that part of itself.
+            const QRectF by = room.steps.value(window);
+            left.shift += given * by.topLeft();
+            left.seen.translate(given * by.topLeft());
+            left.seen.setSize(left.seen.size() + given * QSizeF(std::min(0.0, by.width()), std::min(0.0, by.height())));
             continue;
         }
         const double wide = given * (box.width() / 2.0 + RoomSeam);
@@ -432,11 +437,15 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
         fill(QRectF(aim.card.left(), aim.card.bottom() - risen, aim.card.width(), risen), 0.17f, 0.f);
         return;
     }
-    if (aim.kind == Kind::Edge) {
+    if (aim.kind == Kind::Alone) {
+        fill(aim.named, 0.17f, 0.9f);
+        return;
+    }
+    if (aim.kind == Kind::Edge && aim.lands.isEmpty()) {
         fill(aim.named, 0.85f, 0.f);
         return;
     }
-    if (aim.kind != Kind::Beside) return;
+    if (aim.kind != Kind::Beside && aim.kind != Kind::Edge) return;
     const QRectF f = aim.card;
     QRectF place = f;
     switch (aim.side) {

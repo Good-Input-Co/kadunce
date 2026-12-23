@@ -112,7 +112,12 @@ public:
             if (!s.screen.intersects(area.adjusted(Slack, Slack, -Slack, -Slack))) s.tier = Tier::Parked;
             else if (!fullyShown(layout, slot.rect)) s.tier = Tier::Picture;
             else if (size.width() + 1.0 >= slot.minimum.width() && size.height() + 1.0 >= slot.minimum.height()) s.tier = Tier::Live;
-            else {
+            else if (layout.books() && slot.rect.width() + layout.gap() + 1.0 >= area.width() && slot.rect.height() + layout.gap() + 1.0 >= area.height()) {
+                // An app too big for the whole display is used at its real
+                // size, from the top left. A picture of it could not be.
+                s.tier = Tier::Live;
+                s.screen.setSize(s.size);
+            } else {
                 s.tier = Tier::Picture;
                 s.size = Camera::keepShape(slot.rect.size(), slot.minimum);
             }

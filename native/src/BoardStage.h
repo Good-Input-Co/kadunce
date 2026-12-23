@@ -404,7 +404,8 @@ private:
         double from = 0.0;
         QElapsedTimer since;
         // For a column of its own, every card steps aside whole.
-        QHash<const KWin::EffectWindow *, double> steps;
+        // How far each other card moves, and how much wider and higher it is.
+        QHash<const KWin::EffectWindow *, QRectF> steps;
         [[nodiscard]] double given() const;
     };
     QList<Room> m_rooms;

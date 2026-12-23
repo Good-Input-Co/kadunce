@@ -1,0 +1,174 @@
+/*
+    SPDX-FileCopyrightText: 2026 Jared Carlson
+    SPDX-License-Identifier: GPL-2.0-or-later
+*/
+
+// A Board whose views are always whole (BoardBooks.h), on its display: the
+// places it names under a carried window, and what it keeps of one minimized.
+#include "DesktopStageInternal.h"
+
+#include "BoardStage.h"
+#include "PanePlaces.h"
+
+#include <KConfigGroup>
+#include <KSharedConfig>
+
+#include <QTimer>
+
+namespace Kadunce
+{
+bool DesktopStageController::boardWholeViews()
+{
+    return KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(QStringLiteral("Board")).readEntry("WholeViews", false);
+}
+
+bool DesktopStageController::boardPutAway(BoardOnDisplay &board, const QString &key, KWin::EffectWindow *window, Board::WindowId id)
+{
+    if (!board.layout.books()) return false;
+    m_boardAddresses.remove(window);
+    if (!board.layout.contains(id)) return true;
+    board.layout.putAway(id);
+    m_boardAway.insert(window, BoardAway{window, id, key});
+    qInfo() << "Kadunce" << Revision << "Board on" << key << "keeps the side and width of" << logNameOf(window);
+    return true;
+}
+
+void DesktopStageController::boardNeedGrew(KWin::EffectWindow *window)
+{
+    const KWin::Window *client = window && !window->isDeleted() ? window->window() : nullptr;
+    const Board::WindowId id = m_boardIds.value(window, Board::NoWindow);
+    if (!client || id == Board::NoWindow) return;
+    for (auto board = m_boards.cbegin(); board != m_boards.cend(); ++board) {
+        const Board::Node *place = board->windows.contains(id) ? board->layout.node(board->layout.placeOf(id)) : nullptr;
+        if (!place) continue;
+        const QSizeF least(client->minSize());
+        if (!board->layout.books() || (least.width() <= place->minimum.width() && least.height() <= place->minimum.height())) return;
+        qInfo() << "Kadunce" << Revision << "Board on" << board.key() << ":" << logNameOf(window) << "now needs" << least;
+        if (BoardStage *stage = m_host->boardStage()) QTimer::singleShot(0, stage, [this, key = board.key()] { boardSettle(key); });
+        return;
+    }
+}
+
+void DesktopStageController::boardForgetAway()
+{
+    m_boardAway.removeIf([this](const auto &entry) {
+        const BoardAway &away = entry.value();
+        if (away.window && !away.window->isDeleted()) return false;
+        if (auto board = m_boards.find(away.key); board != m_boards.end()) board->layout.forgetAway(away.id);
+        return true;
+    });
+}
+
+bool DesktopStageController::boardLand(Board::Layout &layout, Board::WindowId id, const BoardAim &aim)
+{
+    switch (aim.kind) {
+    case BoardAim::Kind::Beside: return layout.moveBeside(id, aim.target, aim.side);
+    case BoardAim::Kind::Edge: return layout.moveToEdge(id, aim.target, aim.side);
+    case BoardAim::Kind::Alone: return layout.moveAlone(id, aim.target);
+    default: return false;
+    }
+}
+
+DesktopStageController::BoardAim DesktopStageController::boardAimBooks(const BoardOnDisplay &board, const Board::Arrival &coming,
+                                                                       QPointF at, const BoardAim &previous) const
+{
+    BoardAim aim;
+    const Board::Layout &layout = board.layout;
+    const QRectF area = layout.area();
+    // The display's margin round the Board counts as its edge.
+    constexpr double Margin = 40.0;
+    constexpr double Band = 28.0;
+    if (!area.adjusted(-Margin, -Margin, Margin, Margin).contains(at)) return aim;
+    const QPointF p(std::clamp(at.x(), area.left(), area.right()), std::clamp(at.y(), area.top(), area.bottom()));
+    const bool spread = board.spread.has_value();
+    // Whom an edge is an edge of: the outermost in view, or pulled back, of
+    // the whole Board.
+    Board::WindowId first = Board::NoWindow, last = Board::NoWindow;
+    QRectF whole;
+    for (const Board::Slot &slot : layout.placed()) {
+        const bool shows = spread || board.view.fullyShown(layout, slot.rect);
+        if (shows) whole |= board.onScreen(slot.rect);
+        if (!shows || slot.window == coming.window) continue;
+        if (first == Board::NoWindow) first = slot.window;
+        last = slot.window;
+    }
+    if (first == Board::NoWindow) return aim;
+    const double left = spread ? whole.left() : area.left() + Band;
+    const double right = spread ? whole.right() : area.right() - Band;
+    const bool above = !spread && at.y() < area.top();
+    // At a side edge, or at that side of a window in a view that holds no more:
+    // the view's own edge is lit.
+    const auto edge = [&](Board::WindowId target, Board::Side side) {
+        BoardAim found;
+        found.kind = BoardAim::Kind::Edge;
+        found.target = target;
+        found.side = side;
+        const auto place = layout.books()->find(target);
+        for (const Board::Slot &slot : layout.placed())
+            if (place && layout.viewOf(slot.window) == place->view) found.card |= board.onScreen(slot.rect);
+        found.card = found.card.intersected(area);
+        found.named = side == Board::Side::Left ? QRectF(found.card.left(), found.card.top(), Band, found.card.height())
+                                                : QRectF(found.card.right() - Band, found.card.top(), Band, found.card.height());
+        return boardAimLandsBooks(board, coming, found) ? found : BoardAim{};
+    };
+    if (above) {
+        aim.kind = BoardAim::Kind::Alone;
+        aim.side = Board::Side::Right;
+        aim.target = last;
+        aim.card = whole.intersected(area);
+        const double inset = layout.gap() / 2.0;
+        aim.named = area.adjusted(inset, inset, -inset, -inset);
+        return boardAimLandsBooks(board, coming, aim) ? aim : BoardAim{};
+    }
+    if (p.x() < left) return edge(first, Board::Side::Left);
+    if (p.x() > right) return edge(last, Board::Side::Right);
+    for (const Board::Slot &slot : layout.placed()) {
+        const QRectF f = board.onScreen(slot.rect);
+        if (!f.contains(p)) continue;
+        const auto place = panePlaceAt(BentoRect{f.x(), f.y(), f.width(), f.height()}, p.x(), p.y(),
+                                       previous.target == slot.window ? previous.place : std::nullopt);
+        if (!place || slot.window == coming.window) return aim;
+        aim.target = slot.window;
+        aim.place = place;
+        aim.card = aim.named = f;
+        aim.kind = *place == PanePlace::Middle ? BoardAim::Kind::Swap : BoardAim::Kind::Beside;
+        aim.side = *place == PanePlace::Left ? Board::Side::Left : *place == PanePlace::Top ? Board::Side::Above
+            : *place == PanePlace::Bottom ? Board::Side::Below : Board::Side::Right;
+        if (aim.kind == BoardAim::Kind::Swap || boardAimLandsBooks(board, coming, aim)) return aim;
+        // A view with no room for another book gives it a view of its own on
+        // that side. A place above or below that is too low is not offered.
+        if (aim.side != Board::Side::Left && aim.side != Board::Side::Right) return {};
+        BoardAim own = edge(slot.window, aim.side);
+        if (own.kind != BoardAim::Kind::None) own.place = place;
+        return own;
+    }
+    return aim;
+}
+
+bool DesktopStageController::boardAimLandsBooks(const BoardOnDisplay &board, const Board::Arrival &coming, BoardAim &aim)
+{
+    // What the Board would be, tried on a copy: whether the drop is taken, and
+    // while the same view would show it, where everything in it would stand.
+    Board::Layout after = board.layout;
+    if (!after.contains(coming.window)) (void)after.add(coming, aim.target);
+    else after.update(coming.window, QString(), coming.minimum);
+    if (!boardLand(after, coming.window, aim)) return false;
+    if (aim.kind == BoardAim::Kind::Alone) return true;
+    const auto inView = [&](const Board::Layout &layout, Board::WindowId id) {
+        return board.spread || board.view.fullyShown(layout, layout.rectOf(layout.placeOf(id)));
+    };
+    const bool sameRow = after.books()->views().size() == board.layout.books()->views().size();
+    if (board.spread ? !sameRow : !inView(after, coming.window) || !inView(after, aim.target)) return true;
+    for (const Board::Slot &slot : after.placed()) {
+        if (slot.window == coming.window) {
+            aim.lands = board.onScreen(slot.rect);
+        } else if (inView(board.layout, slot.window)) {
+            const QRectF card = board.onScreen(board.layout.rectOf(board.layout.placeOf(slot.window)));
+            const double inset = after.gap() / 2.0;
+            const QRectF to = board.onScreen(slot.rect.adjusted(-inset, -inset, inset, inset));
+            aim.steps.append({card, board.windows.value(slot.window), to});
+        }
+    }
+    return true;
+}
+}

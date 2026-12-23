@@ -796,6 +796,9 @@ public:
     [[nodiscard]] bool boardLaidOut(const QString &outputName) const { return m_boards.contains(outputName); }
     void boardClearLayout(const QString &outputName) { if (!boardLaidOut(outputName)) restoreSession(outputName); }
     void boardSettle(const QString &outputName);
+    // A window on a Board whose views are whole asked for more than its place
+    // was given for: it is placed again.
+    void boardNeedGrew(KWin::EffectWindow *window);
     // Meta+wheel over a Board display: the next (+1) or previous (-1)
     // screenful. Returns whether the pointer was over a Board display.
     bool boardPage(QPointF at, int direction, bool asked = true);
@@ -950,6 +953,9 @@ private:
         bool stacked = false;
     };
     QHash<const KWin::EffectWindow *, BoardAddress> m_boardAddresses;
+    // Minimized off a Board of whole views, which knows it by its id there.
+    struct BoardAway { QPointer<KWin::EffectWindow> window; Board::WindowId id = Board::NoWindow; QString key; };
+    QHash<const KWin::EffectWindow *, BoardAway> m_boardAway;
     // The window an arrival opens beside.
     [[nodiscard]] Board::WindowId boardBeside(const BoardOnDisplay &board, const KWin::EffectWindow *arrival) const;
     // Adds an arrival to a Board, in its saved place where one waits for it;
@@ -1014,7 +1020,7 @@ public:
     // beside a card on one of its sides, in a card's place (swap), or along
     // the Board's own edge. None over its own card, or off the Board.
     struct BoardAim {
-        enum class Kind { None, Beside, Swap, Edge, Stack };
+        enum class Kind { None, Beside, Swap, Edge, Stack, Alone };
         Kind kind = Kind::None;
         Board::WindowId target = Board::NoWindow;
         Board::Side side = Board::Side::Right;
@@ -1023,15 +1029,23 @@ public:
         QRectF card;
         QRectF named;
         std::optional<PanePlace> place;
-        // Where it opens a column of its own: the place it would stand in,
-        // and how far each card steps aside for it, as the view would show it.
-        struct Step { QRectF card; KWin::EffectWindow *window = nullptr; double by = 0.0; };
+        // Where it opens a column of its own, or where views are whole: the
+        // place it would stand in, and where each card would then stand.
+        struct Step { QRectF card; KWin::EffectWindow *window = nullptr; QRectF to; };
         QRectF lands;
         QList<Step> steps;
     };
     [[nodiscard]] BoardAim boardAim(const QString &key, KWin::EffectWindow *carried, QPointF at,
                                     const BoardAim &previous, QSizeF need = {}) const;
     static void boardAimLands(const BoardOnDisplay &board, const Board::Arrival &coming, BoardAim &aim);
+    // Where every view is whole (DesktopStageBoardBooks.cpp).
+    [[nodiscard]] static bool boardWholeViews();
+    [[nodiscard]] BoardAim boardAimBooks(const BoardOnDisplay &board, const Board::Arrival &coming, QPointF at,
+                                         const BoardAim &previous) const;
+    static bool boardAimLandsBooks(const BoardOnDisplay &board, const Board::Arrival &coming, BoardAim &aim);
+    static bool boardLand(Board::Layout &layout, Board::WindowId id, const BoardAim &aim);
+    bool boardPutAway(BoardOnDisplay &board, const QString &key, KWin::EffectWindow *window, Board::WindowId id);
+    void boardForgetAway();
     bool boardDrop(const QString &key, KWin::EffectWindow *carried, const BoardAim &aim);
     // Beside the window it came out of, or beside the Stack that holds it.
     bool boardSetBeside(KWin::EffectWindow *window, KWin::EffectWindow *source, Board::Side side);

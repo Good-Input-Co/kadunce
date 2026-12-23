@@ -154,6 +154,11 @@ public:
         m_books->minimize(window);
         takeBooks();
     }
+    // One put away will not be back.
+    void forgetAway(WindowId window)
+    {
+        if (m_books && !contains(window)) m_books->close(window);
+    }
     // By hand: at a side edge of the view `anchor` is in, or in a view of its
     // own just after that one.
     bool moveToEdge(WindowId window, WindowId anchor, Side side)
@@ -287,10 +292,7 @@ public:
     bool remove(WindowId window)
     {
         const NodeId place = placeOf(window);
-        if (place == NoNode) {
-            if (m_books) m_books->close(window);
-            return false;
-        }
+        if (place == NoNode) return false;
         if (m_books) {
             m_books->close(window);
             takeBooks();
