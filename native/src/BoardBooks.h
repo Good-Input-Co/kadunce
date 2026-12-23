@@ -228,7 +228,7 @@ public:
         if (!at) return;
         const Keeps keeps(*this, window);
         BookView &view = m_views[at->view];
-        if (!view.home || !homeHolds(view.home))
+        if (!view.home || !homeHolds(view.home) || !homeStands(view.home))
             view.home = QSharedPointer<const BookHome>::create(BookHome{view.books, view.own, view.cut});
         const auto home = view.home;
         qsizetype first = at->view;
@@ -832,6 +832,20 @@ private:
             for (const Row &row : book.rows) {
                 const auto at = find(row.window);
                 if (at ? m_views[at->view].home != home : m_away.value(row.window).home != home) return false;
+            }
+        }
+        return true;
+    }
+    // Whether those of it who are here stand as it would have them. On a
+    // display that holds more or fewer, they stand as they were made there.
+    [[nodiscard]] bool homeStands(const QSharedPointer<const BookHome> &home) const
+    {
+        for (const Book &book : home->books) {
+            for (const Row &row : book.rows) {
+                if (!find(row.window)) continue;
+                Books again = *this;
+                again.rebuild(home, row.window, true, 0);
+                return again.standsAs(*this);
             }
         }
         return true;

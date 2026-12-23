@@ -221,7 +221,9 @@ void anything(quint32 seed, int runs)
         }
         for (int step = 0; step < 25; ++step) {
             const double op = chance();
-            const QList<WindowId> on = present.values();
+            // In one order every time, so that a run can be had again.
+            QList<WindowId> on = present.values();
+            std::sort(on.begin(), on.end());
             const WindowId any = 1 + below(10);
             const WindowId id = on.isEmpty() ? any : on[below(on.size())];
             const WindowId other = on.isEmpty() ? any : on[below(on.size())];
@@ -352,11 +354,31 @@ void arrivals()
 }
 }
 
+// One of a run put away, then a wider display: the rest keep their widths
+// when they are put away and come back there.
+void awayThenWider()
+{
+    Books b(QSizeF(1920, 1080), 10.0, 2);
+    for (WindowId id : {1, 2, 3}) b.setLeast(id, {200, 160});
+    b.deal({{0.3, {Row{1, 1.0}}}, {0.7, {Row{2, 1.0}}}, {0.3, {Row{3, 1.0}}}}, {3});
+    b.minimize(2);
+    const QString pair = shown(b);
+    b.resize(QSizeF(3430, 1354), 10.0, 3);
+    const QString was = shown(b);
+    check(was == pair, "a wider display leaves a pair as wide");
+    b.minimize(3);
+    b.open(3, NoWindow);
+    check(shown(b) == was, "and put away there and back it still is");
+    b.open(2, NoWindow);
+    check(inOrder(b) == QList<WindowId>{1, 2, 3}, "the one put away before returns to its side");
+}
+
 int main(int argc, char **argv)
 {
     measures();
     cases();
     arrivals();
+    awayThenWider();
     anything(argc > 1 ? quint32(std::atoi(argv[1])) : 1, argc > 2 ? std::atoi(argv[2]) : 400);
     std::cout << "Board books checks passed\n";
     return 0;

@@ -23,7 +23,8 @@ trap cleanup EXIT
 cmake -S "${project_dir}/native" -B "${build_dir}" \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo >/dev/null
 cmake --build "${build_dir}" -j2 >/dev/null
-ctest --test-dir "${build_dir}" --output-on-failure >/dev/null
+# A failure says which check it was.
+checks="$(ctest --test-dir "${build_dir}" --output-on-failure 2>&1)" || { printf '%s\n' "${checks}" >&2; exit 1; }
 DESTDIR="${stage_dir}" cmake --install "${build_dir}" --prefix /usr \
     >/dev/null
 
