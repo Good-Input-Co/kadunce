@@ -905,6 +905,8 @@ public:
     // A Board display's Spread is its Board pulled back (BoardSpread.h,
     // DesktopStageBoardSpread.cpp). `pulled` is how far: a gesture opens it
     // part way, and only a whole one stays.
+    // The size it had before the Board, for one given back to the desktop.
+    [[nodiscard]] QSizeF boardSizeBefore(const KWin::EffectWindow *window) const;
     [[nodiscard]] const Board::Spread *boardSpread(const QString &key) const;
     bool boardOpenSpread(const QString &key, double pulled = 1.0);
     // Closes onto `chosen`, brought on screen and into use, or back to the
@@ -951,6 +953,10 @@ private:
         double home = 0.0;
         bool slid = false;
         double out = 0.0;
+        // How far down the hand is now, and whether it was well down before:
+        // coming back up from there, a wide space around is its place.
+        double down = 0.0;
+        bool pulled = false;
     };
     struct BoardOnDisplay {
         Board::Layout layout;
@@ -1116,7 +1122,7 @@ public:
     struct BoardAim {
         // Whole: the display's top edge, which gives it the whole screen.
         // Home: the place it left on this display.
-        enum class Kind { None, Beside, Swap, Edge, Stack, Alone, Whole, Home };
+        enum class Kind { None, Beside, Swap, Edge, Stack, Alone, Whole, Home, Desktop };
         Kind kind = Kind::None;
         Board::WindowId target = Board::NoWindow;
         Board::Side side = Board::Side::Right;

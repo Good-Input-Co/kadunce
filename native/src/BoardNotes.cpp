@@ -26,10 +26,12 @@ QList<NotesCard> BoardStage::notesCards() const
     const auto order = KWin::effects->stackingOrder();
     for (auto each = order.crbegin(); each != order.crend(); ++each) {
         const auto drawn = m_drawn.constFind(*each);
-        if (drawn == m_drawn.cend() || !drawn->spread || drawn->behind || carries(*each) || (*each)->isDeleted()
+        if (drawn == m_drawn.cend() || !drawn->spread || drawn->behind || (*each)->isDeleted()
             || !m_effect->m_desktopStage->boardSpread(drawn->output)) continue;
-        const QRectF box = drawnNow(*drawn);
-        cards.append({(*each)->internalId(), box, QRectF((*each)->frameGeometry()).size(), box});
+        // One in the hand takes its notes along, over all the others.
+        const bool held = carries(*each);
+        const QRectF box = held ? carriedBox() : drawnNow(*drawn);
+        cards.insert(held ? 0 : cards.size(), {(*each)->internalId(), box, QRectF((*each)->frameGeometry()).size(), box});
     }
     return cards;
 }
@@ -100,11 +102,13 @@ void BoardStage::drawNotes(const KWin::RenderTarget &renderTarget, const KWin::R
     const QList<NotesCard> cards = notesCards();
     const auto carried = m_effect->m_stuckNotes.carriedNote();
     // No note of the row shows through a card in the hand.
+    const QUuid inHand = m_carry && !m_carry->asked && m_carry->window ? m_carry->window->internalId() : QUuid();
     const QRectF held = m_carry && m_carry->window && screen->name() == m_carry->output ? carriedBox() : QRectF();
     QList<QRectF> drawn;
     for (auto card = cards.crbegin(); card != cards.crend(); ++card)
         if (const auto *entry = card->rect.intersects(QRectF(screen->geometry())) ? m_effect->m_stuckNotes.entryFor(card->id) : nullptr)
-            m_effect->m_noteStackRenderer.renderCard(renderTarget, viewport, *card, *entry, carried ? carried->id : QString(), held, drawn);
+            m_effect->m_noteStackRenderer.renderCard(renderTarget, viewport, *card, *entry, carried ? carried->id : QString(),
+                card->id == inHand ? QRectF() : held, drawn);
     if (!carried || !QRectF(screen->geometry()).intersects(m_effect->m_stuckNotes.carriedRect())) return;
     const QUuid onto = m_effect->m_stuckNotes.dropTarget(cards);
     for (const NotesCard &card : cards)

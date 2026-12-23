@@ -76,7 +76,7 @@ void BoardStage::gather()
             QList<KWin::EffectWindow *> loose;
             for (KWin::EffectWindow *window : KWin::effects->stackingOrder())
                 if (here(window) && !effect.sessionHolding(window) && effect.isCardWindow(window)
-                    && !Effect::isDependentWindow(window)) {
+                    && !Effect::isDependentWindow(window) && !staysLoose(window)) {
                     if (opening(window)) waiting = true;
                     else loose.append(window);
                 }

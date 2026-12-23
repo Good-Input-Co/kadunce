@@ -187,6 +187,12 @@ public:
     // Everything a Board display holds some other way comes onto its Board,
     // from the next turn (BoardGather.cpp).
     void gatherSoon();
+    // A Board window given back to the desktop (BoardRelease.cpp): by the
+    // keys, or let go at `at` on the bottom edge. False for one on no Board.
+    bool giveToDesktop(KWin::EffectWindow *window, std::optional<QPointF> at = std::nullopt);
+    [[nodiscard]] bool isLoose(const KWin::EffectWindow *window) const;
+    // Where the window in hand would stand on the desktop, let go now.
+    [[nodiscard]] std::optional<QRectF> desktopAimOn(const KWin::LogicalOutput *output) const;
     // A Board window goes to another display, which holds it its own way.
     void sendAway(KWin::EffectWindow *window, KWin::LogicalOutput *there);
 
@@ -257,6 +263,25 @@ private:
     QHash<QString, QString> m_railsTold;
     bool m_railsDue = false;
     void gather();
+    struct Loose {
+        QPointer<KWin::EffectWindow> window;
+        QString output;
+        // Its title bar was taken since: let go elsewhere, it comes back.
+        bool taken = false;
+    };
+    QList<Loose> m_loose;
+    [[nodiscard]] bool staysLoose(KWin::EffectWindow *window);
+    void looseTaken(KWin::EffectWindow *window);
+    [[nodiscard]] QRectF looseBox(const KWin::EffectWindow *window, KWin::LogicalOutput *output, QPointF at) const;
+    [[nodiscard]] bool aimsAtDesktop();
+    // A held title bar shows its Stack (BoardLadder.cpp).
+    void armLadder();
+    void showLadder(bool still);
+    void foldLadder();
+    [[nodiscard]] bool ladderShown() const;
+    [[nodiscard]] bool ladderFollows(QPointF at);
+    [[nodiscard]] bool ladderTurns(double turned);
+    [[nodiscard]] bool ladderLetGo(bool commit);
     void giveBackToCards();
     // The last place a window from another display was held over.
     struct Visitor {
@@ -323,6 +348,10 @@ private:
         // Its place changed size while it stood there live: its picture keeps
         // its own size, cropped by the place, until its client has drawn it.
         bool cropped = false;
+        // The row it stands in made its place another shape with a card in
+        // the hand: its picture fills the place at the row's scale, cut or
+        // with the card's own backing, until its client has drawn the shape.
+        bool reshaped = false;
     };
     // Drawn as KWin has it: it fills the screen, or is being resized.
     [[nodiscard]] static bool asItIs(const Drawn &drawn);

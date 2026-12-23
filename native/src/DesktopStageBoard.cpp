@@ -832,6 +832,9 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
     if (!m_boardUnderFinger && !board->filled && live.size() != drawn.size())
         for (const auto &window : std::as_const(live))
             if (window && window->window()) KWin::workspace()->raiseWindow(window->window());
+    // One in use that floats over the Board stays over it.
+    if (KWin::EffectWindow *over = KWin::effects->activeWindow(); over && over->window() && over->isNormalWindow() && over->screen() == output && boardHolding(over).isEmpty())
+        KWin::workspace()->raiseWindow(over->window());
     if (board->filled && board->filled == KWin::effects->activeWindow() && board->filled->window()) KWin::workspace()->raiseWindow(board->filled->window());
     // One in hand stays in use, and over the rest, while the Board pages
     // under it; boardPutBack sees to the focus once it is let go.
@@ -1207,6 +1210,7 @@ bool DesktopStageController::boardDrop(const QString &key, KWin::EffectWindow *c
     switch (aim.kind) {
     case BoardAim::Kind::None:
     case BoardAim::Kind::Home:
+    case BoardAim::Kind::Desktop:
     case BoardAim::Kind::Whole: break;
     case BoardAim::Kind::Beside:
         done = layout.moveBeside(*id, aim.target, aim.side);

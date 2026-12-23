@@ -43,6 +43,14 @@ struct BoardCarry {
         return restsOn == Board::NoWindow || !rested.isValid() ? 0.0
             : std::clamp(double(rested.elapsed()) / std::max(1, dwell), 0.0, 1.0);
     }
+    // The front of a Stack, held still by its title bar: its Stack's title
+    // bars show, until it is drawn aside and carried after all.
+    enum class Ladder { None, Armed, Still, Moves };
+    Ladder ladder = Ladder::None;
+    QTimer hold;
+    QPointF ladderFrom;
+    QPointF travel;
+    double turned = 0.0;
     // Lifted in Spread, by any part of its card.
     bool fromSpread = false;
     // Carried on from there, over the rest closed up: where it leans the row

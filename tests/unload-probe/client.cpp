@@ -115,6 +115,31 @@ private:
  int m_band;
  bool m_reserving = true, m_yielded = false;
 };
+// A stand-in for Gooseberry on this private bus: one note stuck to one window,
+// in its corner stack, moved when asked, and every ask kept for the scene.
+class NotesStandIn : public QObject {
+ Q_OBJECT
+ Q_CLASSINFO("D-Bus Interface", "io.github.carlsonjm.Gooseberry.StuckNotes")
+public:
+ QString on;
+ QStringList asked;
+public Q_SLOTS:
+ Q_SCRIPTABLE QVariantList Windows() const {
+  if (on.isEmpty()) return {};
+  const QVariantMap note{{"id", "note-1"}, {"title", "Milk"}, {"colourHex", "#f7d774"}};
+  return {QVariantMap{{"windowIds", QStringList{on}}, {"caption", ""}, {"app", ""}, {"count", 1}, {"shown", true}, {"notes", QVariantList{note}}}};
+ }
+ Q_SCRIPTABLE void Pause(bool paused) { asked << (paused ? "pause" : "resume"); }
+ Q_SCRIPTABLE void Show(const QString &window, const QString &, const QString &) { asked << "show " + bare(window); }
+ Q_SCRIPTABLE void Write(const QString &note, const QString &window, const QString &, const QString &) { asked << "write " + note + " " + bare(window); }
+ Q_SCRIPTABLE void StickTo(const QString &note, const QString &window, const QString &, const QString &) {
+  asked << "stick " + note + " " + bare(window); on = bare(window); Q_EMIT WindowsChanged(Windows());
+ }
+Q_SIGNALS:
+ Q_SCRIPTABLE void WindowsChanged(const QVariantList &windows);
+private:
+ static QString bare(QString id) { return id.remove('{').remove('}'); }
+};
 // Takes as long to draw as a browser laying a page out again, so each size the
 // compositor asks for reaches the screen that much later.
 class SlowPaint : public QWidget {
@@ -368,6 +393,18 @@ public Q_SLOTS:
   Q_EMIT band_->dockExtentChanged("Virtual-0");
   QTimer::singleShot(500, band_, [this] { Q_EMIT band_->dockExtentChanged("Virtual-0"); });
  }
+ // One note stuck to a window, by Gooseberry's stand-in; then what it was asked.
+ void stickNote(const QString &window) {
+  if (!notes_) {
+   notes_ = new NotesStandIn;
+   QDBusConnection::sessionBus().registerObject("/StuckNotes", notes_,
+    QDBusConnection::ExportScriptableSlots | QDBusConnection::ExportScriptableSignals);
+  }
+  notes_->on = window; notes_->asked.clear();
+  if (!QDBusConnection::sessionBus().registerService("io.github.carlsonjm.gooseberry")) qWarning("no notes name");
+  Q_EMIT notes_->WindowsChanged(notes_->Windows());
+ }
+ QString notesAsked() { return notes_ ? notes_->asked.join(", ") : QString(); }
  QString bandState() { return band_ ? QString::fromUtf8(QJsonDocument(band_->state()).toJson(QJsonDocument::Compact)) : QString("{}"); }
  // A window that asks for text input and reports no cursor at all.
  void blindTextCompanion() {
@@ -592,7 +629,7 @@ void linesTextCompanion() {
  QString targetState() { return QString::fromUtf8(QJsonDocument(QJsonObject{{"press",targetPresses},{"release",targetReleases},{"click",targetClicks}}).toJson(QJsonDocument::Compact)); }
  QString state() { return QString::fromUtf8(QJsonDocument(QJsonObject{{"touchDown",downs},{"touchUp",ups},{"cancel",cancels},{"press",presses},{"release",releases}}).toJson(QJsonDocument::Compact)); }
  void reset() { downs=ups=cancels=presses=releases=0; }
-private: BandStandIn *band_ = nullptr;
+private: BandStandIn *band_ = nullptr; NotesStandIn *notes_ = nullptr;
  bool moveArmed = false, resizeArmed = false; int downs=0,ups=0,cancels=0,presses=0,releases=0;
  int targetPresses=0,targetReleases=0,targetClicks=0;
 };

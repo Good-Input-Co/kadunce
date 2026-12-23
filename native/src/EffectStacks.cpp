@@ -1191,7 +1191,7 @@ void Effect::refreshStackScrubShown()
     QSet<KWin::EffectWindow *> ladder;
     if (m_stackScrub.active() && m_stackScrubPane) {
         const auto order = stackScrubOrder(m_stackScrubPane.data(),
-            m_cardStage->paneStack(m_stackScrubPane), m_stackScrub.place);
+            behindPane(*m_desktopStage, m_cardStage, m_stackScrubPane), m_stackScrub.place);
         const int end = std::min<int>(order.size(), m_stackScrub.ladderStart() + m_stackScrub.ladderCount());
         for (int i = m_stackScrub.ladderStart(); i < end; ++i)
             if (order.at(i) && order.at(i) != m_stackScrubPane) ladder.insert(order.at(i));
@@ -1210,7 +1210,7 @@ std::optional<std::pair<QRectF, QRectF>> Effect::stackScrubRung(const KWin::Effe
     if (!window || !m_stackScrub.active() || !m_stackScrubPane || m_stackScrubPane->isDeleted())
         return std::nullopt;
     const auto order = stackScrubOrder(m_stackScrubPane.data(),
-        m_cardStage->paneStack(m_stackScrubPane), m_stackScrub.place);
+        behindPane(*m_desktopStage, m_cardStage, m_stackScrubPane), m_stackScrub.place);
     const int index = order.indexOf(const_cast<KWin::EffectWindow *>(window));
     const int rung = index - m_stackScrub.ladderStart();
     const int count = std::min<int>(m_stackScrub.ladderCount(), order.size() - m_stackScrub.ladderStart());

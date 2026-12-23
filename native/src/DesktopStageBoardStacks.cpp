@@ -172,6 +172,20 @@ bool DesktopStageController::boardStack(KWin::EffectWindow *window, KWin::Effect
     return boardShowFront(key, window, true);
 }
 
+QSizeF DesktopStageController::boardSizeBefore(const KWin::EffectWindow *window) const
+{
+    // KWin keeps a floating geometry only for a window it maximized, tiled or
+    // made full screen; any other's own size is the one it was taken with.
+    for (const Session &session : m_sessions)
+        for (const auto &saved : session.snapshots)
+            if (saved.window == window) {
+                const bool heldAside = saved.maximizeMode != KWin::MaximizeRestore || saved.quickTileMode != KWin::QuickTileMode{} || saved.fullScreen;
+                const QSizeF size = QRectF(heldAside ? saved.floatingGeometry : saved.geometry).size();
+                return size.isEmpty() ? QRectF(saved.floatingGeometry).size() : size;
+            }
+    return {};
+}
+
 bool DesktopStageController::boardOrderStack(KWin::EffectWindow *front, const QList<KWin::EffectWindow *> &order)
 {
     const QString key = boardHolding(front);

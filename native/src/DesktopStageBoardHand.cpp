@@ -17,6 +17,10 @@ namespace
 {
 // Let go this near where it was picked up, a card goes back to its place.
 constexpr double HomeReach = 28.0;
+// Pulled well down, so far, and pushed back up, it does this share of its
+// width around there; nobody finds the very spot again.
+constexpr double PulledBeyond = 0.35;
+constexpr double PulledHomeShare = 0.4;
 // The outer part of a card where one run of books ends: a card let go there
 // stands between the two, and one let go nearer the middle joins it.
 constexpr double SeamShare = 0.15;
@@ -154,6 +158,8 @@ double DesktopStageController::boardPull(const QString &key, double out, QPointF
     const double far = std::min(hand.scale, std::max(Board::Spread::whole(layout), Board::Spread::Farthest));
     const double scale = hand.scale * std::pow(far / hand.scale, std::clamp(out, 0.0, 1.0));
     hand.out = far < hand.scale ? out : 0.0;
+    hand.down = out;
+    hand.pulled = hand.pulled || out > PulledBeyond;
     if (std::abs(scale - board->spread->scale()) > 1e-6) {
         board->spread->zoomTo(layout, scale, about);
         board->spread->stand(rowOf(hand.row), board->spread->centre());
@@ -194,7 +200,11 @@ DesktopStageController::BoardAim DesktopStageController::boardAimInHand(const Bo
         const Board::Spread there = row.spread->shifted(found.shift);
         found.lands = found.named = there.cardAt(after, after.rectOf(after.placeOf(coming.window)));
     };
-    if (!hand.slid && hand.out <= 0.0 && QLineF(at, hand.from).length() <= HomeReach) {
+    // Straight down it is still at its place, until the row goes out with it.
+    const double wide = board.layout.rectOf(board.layout.placeOf(coming.window)).width() * hand.scale;
+    const double reach = hand.pulled ? std::max(HomeReach, wide * PulledHomeShare) : HomeReach;
+    const QPointF gone = at - hand.from;
+    if (!hand.slid && hand.down <= PulledBeyond && std::hypot(gone.x(), std::min(0.0, gone.y())) <= reach) {
         aim.kind = Kind::Home;
         aim.target = coming.window;
         shows(aim, board.layout, 0.0, hand.home);

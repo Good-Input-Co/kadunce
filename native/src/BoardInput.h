@@ -40,6 +40,10 @@ public:
     bool carrying = false;
     std::function<void(QPointF)> carryMove;
     std::function<void(bool)> carryEnd;
+    // The hand's own travel, which goes on where the pointer stops, and a
+    // wheel turned meanwhile, in notches toward the person; true takes it.
+    std::function<void(QPointF)> carryTravel;
+    std::function<bool(double)> carryWheel;
     // Leaves a line held between places where it was; whether one was held.
     std::function<bool()> dropLine;
     // The press was Spread's, so its lift is too.
@@ -69,6 +73,8 @@ public:
     }
     bool turn(KWin::PointerAxisEvent *event)
     {
+        if (carrying && carryWheel && event->orientation == Qt::Vertical
+            && carryWheel(event->deltaV120 != 0 ? event->deltaV120 / 120.0 : event->delta / 15.0)) return true;
         if (!carrying && spread.axis(event)) return true;
         const Qt::KeyboardModifiers held = event->modifiers & (Qt::MetaModifier | Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier);
         if (held != Qt::MetaModifier) {
@@ -109,6 +115,7 @@ public:
     bool pointerMotion(KWin::PointerMotionEvent *event) override
     {
         if (!carrying) return spread.motion(event->position);
+        if (carryTravel) carryTravel(event->delta);
         if (carryMove) carryMove(event->position);
         return true;
     }

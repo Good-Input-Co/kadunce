@@ -141,7 +141,7 @@ void Effect::prePaintScreen(KWin::ScreenPrePaintData &data)
     if (isTabletOutput(data.screen) && isInUseDisplay(data.screen)) {
         const bool wasShown = std::exchange(m_notesSpreadShown, m_cardStage->isActive()
             && m_cardStage->presentation() == CardPresentation::Spread);
-        if (!m_notesSpreadShown) m_stuckNotes.cancel();
+        if (!m_notesSpreadShown && !(m_board && m_board->notesAside())) m_stuckNotes.cancel();
         // Spread opening reads every entry again, so a missed signal cannot
         // leave a card's fan disagreeing with its window.
         if (m_notesSpreadShown && !wasShown && m_stuckNotesWatcher) m_stuckNotesWatcher->refresh();
@@ -1056,6 +1056,7 @@ bool Effect::paintOverScene(const KWin::RenderTarget &renderTarget, const KWin::
             if (!contextLineClaimed(screen)) m_detachLabel.render(renderTarget, viewport, box);
         }
     }
+    if (const auto box = m_board ? m_board->desktopAimOn(screen) : std::nullopt) { detachShown = true; if (!contextLineClaimed(screen)) m_detachLabel.render(renderTarget, viewport, *box); }
     if (screen && detachShown != (m_detachShownOn == screen))
         m_detachShownOn = detachShown ? screen : nullptr;
     drawStackLadderOutline(renderTarget, viewport, deviceRegion, screen);

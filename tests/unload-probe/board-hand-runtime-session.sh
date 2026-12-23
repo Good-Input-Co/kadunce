@@ -118,6 +118,15 @@ for on in Virtual-0 Virtual-1; do
     probe key 1 0 >/dev/null; sleep .8
     lift
     check "Escape puts it back" is "$(row)" "${names[0]}${names[2]}${names[3]}${names[1]}"
+    # Nobody finds the very spot again: near where it was picked up is home.
+    for by in "40 30" "-60 -40" "0 60"; do
+        read -r x y < <(at "$one"); was=$(others '')
+        press "$x" "$y"; move "$x" $((y - 24)); sleep .1
+        move "$x" $((y + 90)); sleep .2; move "$x" $((y + 230)); sleep .3
+        move $((x + ${by% *})) $((y + ${by#* })); sleep .9
+        lift
+        check "pulled down and back up to $by off, it is home" is "$(others '')" "$was"
+    done
 
     # A notch of the wheel is one book, whichever way, and stops on one.
     probe key 1 0 >/dev/null; sleep .8; use "$one"; probe key 31 125 >/dev/null; sleep 1

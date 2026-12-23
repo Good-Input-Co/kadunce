@@ -123,6 +123,7 @@ void Effect::sendFocusedToDesktop()
     KWin::LogicalOutput *output = window ? window->screen() : nullptr;
     if (!window || !output) return;
     const QPointer<KWin::EffectWindow> released = window;
+    if (m_board && m_board->giveToDesktop(window)) return;
     if (m_desktopStage->managesWindow(window)) {
         SessionScope scope(this, m_scopedSession, stageKeyOf(window));
         m_desktopStage->releaseWindow(window);

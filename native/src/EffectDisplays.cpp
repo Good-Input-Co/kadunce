@@ -94,7 +94,7 @@ bool Effect::floatsAsideForSpread(const KWin::EffectWindow *window) const
     // Spread's row and hide the cards a person is choosing from, so it steps
     // aside while its display shows Spread and stands where it was after.
     // Shuffle's own surfaces float by choice and keep to their own rules.
-    if (!m_currentSession || !floatsAtItsOwnSize(window) || window->isMinimized()
+    if (!m_currentSession || (!floatsAtItsOwnSize(window) && !(m_board && m_board->isLoose(window))) || window->isMinimized()
         || isShuffleSurface(window)) return false;
     if (m_board && m_board->spreadOpenOn(window->screen())) return true;
     const QString key = stageKeyFor(window->screen());

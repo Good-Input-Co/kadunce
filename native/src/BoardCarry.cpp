@@ -41,6 +41,7 @@ const char *kindName(DesktopStageController::BoardAim::Kind kind)
     case DesktopStageController::BoardAim::Kind::Alone: return "a view of its own";
     case DesktopStageController::BoardAim::Kind::Whole: return "the whole screen";
     case DesktopStageController::BoardAim::Kind::Home: return "the place it left";
+    case DesktopStageController::BoardAim::Kind::Desktop: return "the desktop";
     }
     return "nothing";
 }
@@ -50,6 +51,7 @@ bool BoardStage::beginCarry(KWin::EffectWindow *window)
 {
     if (!window || !window->window() || !window->isUserMove() || window->isUserResize() || !m_effect->m_desktopStage)
         return false;
+    looseTaken(window);
     // The title bar asks again while the carry still holds it: KWin's move
     // is ended again, and the carry goes on.
     if (m_carry && m_carry->asked) endAsked(false);
@@ -64,6 +66,7 @@ bool BoardStage::beginCarry(KWin::EffectWindow *window)
     });
     if (again) return true;
     startCarry(window, KWin::effects->cursorPos());
+    armLadder();
     qInfo() << "Kadunce" << Revision << "Board on" << found->output << "carries" << applicationIdentity(window)
             << "by its title bar onto its place map" << (touched ? "by touch" : "by the pointer");
     repaint(Repaint::Tick);
@@ -105,6 +108,7 @@ void BoardStage::carryMove(QPointF at)
         && QLineF(m_carry->now, at).length() > 200.0)
         m_carry->contact = at;
     m_carry->now = at;
+    if (ladderFollows(at)) return;
     if (m_carry->fromSpread) {
         carryUp();
         carryAim();
@@ -145,6 +149,7 @@ void BoardStage::carryAim()
         return;
     }
     if (!m_carry->asked && everywhere()) m_visitor.reset();
+    if (aimsAtDesktop()) return;
     auto aim = m_effect->m_desktopStage->boardAim(m_carry->output, as, m_carry->now, m_carry->aim, m_carry->need);
     // One that has no place here has none to trade: over a card's middle it
     // joins that card's Stack, where both fit.
@@ -467,6 +472,7 @@ void BoardStage::carryEnd(bool commit)
 {
     if (!m_carry) return;
     if (m_carry->asked) return endAsked(false);
+    if (ladderLetGo(commit)) return;
     const auto held = carriedBox();
     if (commit) carryAim();
     else m_visitor.reset();
@@ -518,6 +524,11 @@ void BoardStage::carryEnd(bool commit)
             return;
         }
         const auto &aim = carry->aim;
+        if (commit && aim.kind == DesktopStageController::BoardAim::Kind::Desktop) {
+            (void)giveToDesktop(carry->window, carry->now);
+            repaint(Repaint::Tick);
+            return;
+        }
         if (commit && aim.kind != DesktopStageController::BoardAim::Kind::None) {
             if (!m_effect->m_desktopStage->boardDrop(carry->output, carry->window, aim)) {
                 m_effect->m_desktopStage->boardPutBack(carry->output, carry->window, carry->offset, !commit);
@@ -547,6 +558,7 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
     // A window from another display gone from the hand asks for no room.
     if (!m_carry && (!m_visitor || !m_visitor->window || m_visitor->window != m_effect->m_carriedWindow)
         && std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.wanted; })) aimRooms(QString(), {});
+    if (ladderShown()) return;
     const bool own = m_carry && (m_carry->window || m_carry->asked) && screen->name() == m_carry->output;
     const bool visiting = m_visitor && m_visitor->window && m_visitor->window == (m_carry ? m_carry->window : m_effect->m_carriedWindow)
         && screen->name() == m_visitor->output && m_effect->m_desktopStage->boardCanHold(m_visitor->output, m_visitor->window);
@@ -588,7 +600,7 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
         fill(aim.named, 0.85f, 0.f);
         return;
     }
-    if (aim.kind == Kind::Whole) {
+    if (aim.kind == Kind::Whole || aim.kind == Kind::Desktop) {
         fill(aim.named, 0.17f, 0.9f);
         return;
     }
