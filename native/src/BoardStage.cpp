@@ -219,7 +219,7 @@ QString BoardStage::refusal(const KWin::LogicalOutput *output) const
 
 bool BoardStage::everywhere() const
 {
-    return m_anyDisplay && DesktopStageController::boardWholeViews();
+    return m_anyDisplay && switchedOn() && DesktopStageController::boardWholeViews();
 }
 
 Board::Books::Opens BoardStage::opensOn(const KWin::LogicalOutput *output) const
@@ -257,7 +257,7 @@ void BoardStage::reload()
     const KConfigGroup displays = config->group(BoardDisplaysGroup);
     const bool wasOn = switchedOn();
     m_switchedOn.clear();
-    m_anyDisplay = group.readEntry("AnyDisplay", false);
+    m_anyDisplay = group.readEntry("AnyDisplay", true);
     for (const QString &name : group.keyList())
         if (namesDisplay(name) && group.readEntry(name, false)) m_switchedOn.insert(name, displays.readEntry(name, QString()));
     QSet<QString> now;

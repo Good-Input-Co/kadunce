@@ -112,7 +112,7 @@ DesktopStageController::BoardOnDisplay &DesktopStageController::openBoard(const 
         board.kept->restore(was);
         // Read from the file: at sign-in a Board opens while its stage is
         // still being made, before boardEverywhere() can answer.
-        if (boardWholeViews() && config->group(QStringLiteral("Board")).readEntry("AnyDisplay", false)) boardStacksRead(board, was.value(QStringLiteral("stacks")).toArray());
+        if (boardWholeViews() && config->group(QStringLiteral("Board")).readEntry("AnyDisplay", true)) boardStacksRead(board, was.value(QStringLiteral("stacks")).toArray());
         qInfo() << "Kadunce" << Revision << "Board on" << key << "remembers"
                 << board.kept->waitingPlaces().size() << "places for windows that come back";
         if (board.kept->isEmpty()) board.kept.reset();

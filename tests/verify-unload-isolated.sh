@@ -119,6 +119,13 @@ case ${KADUNCE_PROBE_SESSION:-session.sh} in
     spread-pair-*-runtime-session.sh|solo-stack-halves-runtime-session.sh|bento-hidden-gap-runtime-session.sh|card-rail-runtime-session.sh|sleeping-pane-runtime-session.sh|side-runtime-session.sh|bento-motion-runtime-session.sh|spread-bento-top-runtime-session.sh)
         kwriteconfig6 --file "$unload_root/config/kaduncerc" --group Board --key Elsewhere true ;;
 esac
+# A Board's views fill the screen, on any display, by default. The Board's own
+# scenes begin without either; those about them turn on what they are about.
+case ${KADUNCE_PROBE_SESSION:-session.sh} in
+    board-*-runtime-session.sh)
+        kwriteconfig6 --file "$unload_root/config/kaduncerc" --group Board --key WholeViews false
+        kwriteconfig6 --file "$unload_root/config/kaduncerc" --group Board --key AnyDisplay false ;;
+esac
 xwayland_args=()
 xwayland_launcher=()
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == x11*runtime-session.sh ]]; then
