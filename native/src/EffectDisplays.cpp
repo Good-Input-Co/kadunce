@@ -1541,7 +1541,7 @@ void Effect::moveCardsToJoinedDisplay()
     int moved = 0;
     // Where both have a Board, the windows that stood on this one when it was
     // unplugged come back to it, and the other display keeps its own.
-    const bool boards = m_board && m_board->isOn(from) && m_board->isOn(to);
+    const bool boards = m_board && m_board->everywhere() && m_board->isOn(from) && m_board->isOn(to);
     for (DesktopSession *session : sessions) {
         const auto home = session->layouts->boardTakeUnplugged(join->to);
         if (boards) {

@@ -135,7 +135,7 @@ void BoardStage::carryAim()
         repaint(Repaint::Tick);
         return;
     }
-    if (!m_carry->asked) m_visitor.reset();
+    if (!m_carry->asked && everywhere()) m_visitor.reset();
     auto aim = m_effect->m_desktopStage->boardAim(m_carry->output, as, m_carry->now, m_carry->aim, m_carry->need);
     // One that has no place here has none to trade: over a card's middle it
     // joins that card's Stack, where both fit.
@@ -269,7 +269,7 @@ void BoardStage::carryPage()
 bool BoardStage::visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, QPointF at)
 {
     if (!window || !isOn(output) || !m_effect->m_desktopStage
-        || m_effect->m_desktopStage->boardHolding(window) == output->name()) {
+        || (everywhere() ? m_effect->m_desktopStage->boardHolding(window) == output->name() : holds(window))) {
         m_visitor.reset();
         aimRooms(QString(), {});
         return false;
@@ -381,7 +381,7 @@ void BoardStage::carryEnd(bool commit)
     if (m_carry->asked) return endAsked(false);
     const auto held = carriedBox();
     if (commit) carryAim();
-    else m_visitor.reset();
+    else if (everywhere()) m_visitor.reset();
     settleRooms(commit);
     std::unique_ptr<BoardCarry> carry = std::move(m_carry);
     m_input->carryOver();
