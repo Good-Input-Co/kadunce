@@ -404,6 +404,17 @@ void Effect::touchBeganForInput()
     m_heldPointer = HeldPointer::None;
     m_gapHeld = false;
     KWin::effects->stopMouseInterception(this);
+    // KWin aimed this touch at nothing while the hold stood, and aims once a
+    // touch: its title bar or window is given to it here, as KWin does.
+    KWin::TouchInputRedirection *touch = KWin::input() ? KWin::input()->touch() : nullptr;
+    if (!touch || touch->touchPointCount() != 1 || KWin::effects->isMouseInterception()) return;
+    touch->update();
+    KWin::Window *under = touch->hover();
+    if (!under || touch->decoration() || touch->focus()) return;
+    if (under->decoratedWindow() && !under->clientGeometry().contains(touch->position()))
+        touch->setDecoration(under->decoratedWindow());
+    else
+        touch->setFocus(under);
 }
 
 // Outside every window's frame, but inside the margin a card or pane keeps

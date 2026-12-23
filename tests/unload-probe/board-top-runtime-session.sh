@@ -62,6 +62,20 @@ done
 stood=$(places); echo "stood $stood"
 check "two places side by side" is "$(jq length <<<"$stood")" 2
 
+# A pointer left resting on the line between them keeps no touch from either.
+rest() { probe pointer "$((cx - 300))" "$cy"; sleep .3; probe pointer "$cx" "$cy"; sleep .5; }
+rest
+probe down 7 "$((cx - 300))" "$cy" >/dev/null; sleep .1; probe up 7 >/dev/null; sleep .5
+check "a tap in one brings it into use" is "$(active 'Mon A')" true
+rest
+read -r x y <<<"$(probe titleBarOf "$(idOf 'Mon B')" | jq -r '[.x, .y] | map(floor) | @tsv')"
+probe down 7 "$x" 30 >/dev/null; sleep .1
+for step in 1 2 3 4 5 6; do probe motion 7 "$x" $((30 + step * 60)) >/dev/null; sleep .05; done
+probe motion 7 "$cx" $((my + 1)) >/dev/null; sleep .6; probe up 7 >/dev/null; sleep 1.2
+check "and a finger takes the other by its title bar" is "$(whole 'Mon B')" true
+use 'Mon A'
+check "both stand where they stood" is "$(places)" "$stood"
+
 # 1. To the top edge: the whole screen, over places that stay as they were.
 take 'Mon B' "$cx" $((my + 1)); let_go
 echo "top $(fact 'Mon B' .)"
