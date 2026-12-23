@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# INPUT.md: a window carried to a display's top edge has the whole screen. On a
+# Board it fills the screen over the others, which keep their places, until
+# another is used or it is carried off again; an application carried there by
+# another program, and one from the other display, do the same.
+#
+# Needs the tablet fixture, whose second display can hold a Board. Every
+# check is reported, so a failure does not hide the ones after it.
+set -uo pipefail
+[[ ${XDG_RUNTIME_DIR:-} == /tmp/kadunce-unload-*/runtime ]] || exit 1
+probe() { qdbus6 org.kde.KWin /UnloadProbe "$@"; }
+client() { qdbus6 co.goodinput.UnloadClient /Client "$@"; }
+kad() { qdbus6 org.kde.KWin /Kadunce "$@"; }
+board() { qdbus6 org.kde.KWin /Kadunce/Board co.goodinput.Kadunce.Board."$@"; }
+failures=0
+check() {
+    local name=$1; shift
+    if "$@" >/dev/null 2>&1; then echo "ok: $name"; else
+        echo "FAIL: board top: $name: $*" >&2; failures=$((failures + 1))
+        echo "state $(board boardState | jq -c '[.[] | {id: .id[0:4], tier, frame, drawn, active}]')"
+    fi
+}
+is() { test "$1" = "$2"; }
+idOf() { probe windowIdByCaption "$1"; }
+fact() { probe windowFacts | jq -c --arg name "$1" "first(.[] | select(.caption == \$name)) | $2"; }
+whole() { fact "$1" ".width > $mw * .98 and .height > $mh * .9"; }
+active() { kad workspaceContext | jq -r --arg id "$(idOf "$1")" 'first(.applications[] | select(.windowId == $id)) | .focused'; }
+places() { board boardState | jq -c '[.[] | select(.output == "Virtual-1")] | map({(.id): (.drawn | map(round))}) | add'; }
+own() { board boardState | jq -c --arg id "$(idOf "$1")" 'first(.[] | select(.id == $id)) | .drawn | map(round)'; }
+use() { probe activateWindowId "$(idOf "$1")" >/dev/null; sleep .9; }
+# Takes a window by its title bar, over the points given, and lets go.
+take() {
+    local x y
+    read -r x y < <(probe titleBarOf "$(idOf "$1")" | jq -r '"\(.x | floor) \(.y | floor)"'); shift
+    probe pointer "$x" "$y" >/dev/null; sleep .2
+    probe contactButton true >/dev/null; sleep .15
+    probe contactMotion $((x + 40)) $((y + 60)) >/dev/null; sleep .15
+    while (($#)); do probe contactMotion "$1" "$2" >/dev/null; sleep .3; shift 2; done
+}
+let_go() { probe contactButton false >/dev/null; sleep 1.2; }
+for attempt in {1..40}; do
+    if qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kadunce_unload_probe; then break; fi
+    sleep .1
+done
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kwin4_effect_kadunce
+sleep .5
+read -r mx my mw mh < <(kad workspaceContext | jq -r '.displayContext.displays[] | select(.name == "Virtual-1") | .geometry | "\(.x) \(.y) \(.width) \(.height)"')
+cx=$((mx + mw / 2)) cy=$((my + mh / 2))
+"${KADUNCE_UNLOAD_PROBE_BUILD}/bin/unload-client" &
+client_pid=$!
+trap 'kill "$client_pid" 2>/dev/null || true' EXIT
+sleep 1
+client titledCompanion 'Tab A' 240 160; sleep .5
+board setBoard Virtual-1 true >/dev/null
+for title in 'Mon A' 'Mon B'; do
+    probe pointer "$cx" "$cy"
+    client titledCompanion "$title" 240 160; sleep .8
+    [[ $(fact "$title" .output) == '"Virtual-1"' ]] || probe sendCaptionToOutput "$title" Virtual-1
+    sleep .7
+    probe serverDecorate "$(idOf "$title")" >/dev/null; sleep .4
+done
+stood=$(places); echo "stood $stood"
+check "two places side by side" is "$(jq length <<<"$stood")" 2
+
+# 1. To the top edge: the whole screen, over places that stay as they were.
+take 'Mon B' "$cx" $((my + 1)); let_go
+echo "top $(fact 'Mon B' .)"
+check "let go at the top edge it has the whole screen" is "$(whole 'Mon B') $(active 'Mon B')" "true true"
+use 'Mon A'
+check "another used, both stand where they stood" is "$(places) $(whole 'Mon B')" "$stood false"
+
+# 2. Carried off again, onto its own place and onto another's side.
+use 'Mon B'
+take 'Mon B' "$cx" $((my + 1)); let_go
+check "and again" is "$(whole 'Mon B')" true
+take 'Mon B' "$cx" $((my + 1)) "$cx" "$cy"
+probe key 1 0 >/dev/null; sleep .1; let_go
+check "Escape leaves it filling the screen" is "$(whole 'Mon B')" true
+read -r x y < <(jq -r '"\(.[0] + .[2] * .5 | floor) \(.[1] + .[3] * .5 | floor)"' <<<"$(jq -c --arg id "$(idOf 'Mon B')" '.[$id]' <<<"$stood")")
+take 'Mon B' "$x" "$y"; let_go
+check "let go over its own place it is back in it" is "$(places) $(whole 'Mon B')" "$stood false"
+take 'Mon B' "$cx" $((my + 1)); let_go
+read -r x y < <(jq -r '"\(.[0] + .[2] * .5 | floor) \(.[1] + .[3] * .95 | floor)"' <<<"$(jq -c --arg id "$(idOf 'Mon A')" '.[$id]' <<<"$stood")")
+take 'Mon B' "$x" "$y"; let_go
+check "let go under the other, it stands there" jq -en --argjson a "$(own 'Mon A')" --argjson b "$(own 'Mon B')" \
+    '($a[0] - $b[0] | fabs) < 3 and $b[1] > $a[1] + $a[3] * .9'
+check "and fills the screen no more" is "$(whole 'Mon B')" false
+
+# 3. An application of a fixed size cannot fill it, and is not offered to.
+client fixedCompanion 'Fixed' 2c7a50 460 320; sleep 1.2
+probe serverDecorate "$(idOf Fixed)" >/dev/null; sleep .5
+size=$(fact Fixed '[.width, .height]')
+take Fixed "$cx" $((my + 1)); let_go
+check "one of a fixed size keeps it" is "$(fact Fixed '[.width, .height]')" "$size"
+
+# 4. Carried there by another program, as a dock does: open on the other
+# display, and not open yet.
+app=$(kad workspaceContext | jq -r --arg id "$(idOf 'Mon A')" 'first(.applications[] | select(.windowId == $id)) | .appId')
+board carryApplication "$app" "$(idOf 'Tab A')" >/dev/null
+check "asked for, the top edge is a place" is "$(kad aimPlacement "$cx" $((my + 1)))" place
+kad placeApplication "$app" "$(idOf 'Tab A')" "$cx" $((my + 1)) drop-1 >/dev/null; sleep 1.8
+check "from the other display it fills this one" is "$(whole 'Tab A') $(fact 'Tab A' .output)" 'true "Virtual-1"'
+use 'Mon A'
+check "and has a place on the Board" is "$(places | jq --arg id "$(idOf 'Tab A')" 'has($id)') $(whole 'Tab A')" "true false"
+board carryApplication "$app" '' >/dev/null
+kad aimPlacement "$cx" $((my + 1)) >/dev/null
+kad placeApplication "$app" '' "$cx" $((my + 1)) drop-2 >/dev/null
+client titledCompanion 'New' 240 160; sleep 1.8
+check "one just started opens filling the screen" is "$(whole New) $(active New)" "true true"
+check "none has two owners" test -z "$(kad ownershipViolations)"
+
+if ((failures)); then echo "FAIL: board top edge: $failures checks" >&2; exit 1; fi
+echo 'PASS: the top edge gives a window on a Board the whole screen'

@@ -38,6 +38,7 @@ const char *kindName(DesktopStageController::BoardAim::Kind kind)
     case DesktopStageController::BoardAim::Kind::Swap: return "the middle";
     case DesktopStageController::BoardAim::Kind::Edge: return "the Board's edge";
     case DesktopStageController::BoardAim::Kind::Stack: return "the Stack";
+    case DesktopStageController::BoardAim::Kind::Whole: return "the whole screen";
     }
     return "nothing";
 }
@@ -383,6 +384,7 @@ void BoardStage::carryEnd(bool commit)
                         << "changed nothing";
             }
         } else {
+            if (commit) m_effect->m_desktopStage->boardUnfill(carry->output, carry->window);
             m_effect->m_desktopStage->boardPutBack(carry->output, carry->window, carry->offset, !commit);
             qInfo() << "Kadunce" << Revision << "Board puts" << applicationIdentity(carry->window) << "back where it was:"
                     << (commit ? "let go over its own place" : "Escape");
@@ -434,6 +436,10 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
     }
     if (aim.kind == Kind::Edge) {
         fill(aim.named, 0.85f, 0.f);
+        return;
+    }
+    if (aim.kind == Kind::Whole) {
+        fill(aim.named, 0.17f, 0.9f);
         return;
     }
     if (aim.kind != Kind::Beside) return;

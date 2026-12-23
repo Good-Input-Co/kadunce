@@ -557,6 +557,8 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         // Carried here by hand, it goes where the place map said.
         if (const auto landing = stage->takeLanding(window)) {
             if (landing->kind == BoardAim::Kind::Stack) (void)boardJoin(*board, id, landing->target);
+            else if (landing->kind == BoardAim::Kind::Whole)
+                boardFill(window);
             else if (landing->kind == BoardAim::Kind::Edge)
                 (void)board->layout.move(id, board->layout.root(), landing->side);
             else if (landing->kind != BoardAim::Kind::None && board->layout.contains(landing->target))
@@ -938,6 +940,14 @@ DesktopStageController::BoardAim DesktopStageController::boardAim(const QString 
     const Board::Layout &layout = board->layout;
     const QRectF whole = board->onScreen(layout.rectOf(layout.root()));
     const QRectF area = layout.area();
+    // The display's top edge, a panel there included, gives it the whole
+    // screen, where its application can take that.
+    if (const auto *output = outputForKey(key); output && !board->spread && QRectF(output->geometry()).contains(at)
+        && at.y() < area.top() && (!carried || !carried->window() || carried->window()->isMaximizable())) {
+        aim.kind = BoardAim::Kind::Whole;
+        aim.card = aim.named = area;
+        return aim;
+    }
     // The display's margin round the Board counts as its edge.
     constexpr double Margin = 24.0;
     if (!area.adjusted(-Margin, -Margin, Margin, Margin).contains(at)) return aim;
@@ -948,9 +958,9 @@ DesktopStageController::BoardAim DesktopStageController::boardAim(const QString 
     constexpr double Band = 28.0;
     const bool spread = board->spread.has_value();
     const QRectF shown = whole.intersected(area);
-    // A row under or over them all is named from outside the Board, so a
-    // title bar carried along its top is not, and only while the display
-    // shows such a row whole.
+    // A row under or over them all is named from outside the Board, and only
+    // while the display shows such a row whole; over them all is the top
+    // edge's, but for an application that cannot fill the screen.
     const bool across = !spread && whole.width() <= area.width() + 1.0;
     struct Edge { Board::Side side; bool within; QRectF band; };
     const Edge edges[4] = {
@@ -1059,13 +1069,23 @@ bool DesktopStageController::boardDrop(const QString &key, KWin::EffectWindow *c
     const auto id = m_boardIds.constFind(carried);
     if (board == m_boards.end() || session == m_sessions.end() || id == m_boardIds.cend()) return false;
     Board::Layout &layout = board->layout;
+    if (aim.kind == BoardAim::Kind::Whole) {
+        // It keeps its place on the Board, brought on screen under it.
+        if (board->filled == carried) return applyBoard(session.value(), true, carried);
+        (void)board->view.reveal(layout, *id);
+        const bool shown = applyBoard(session.value(), true, carried);
+        boardFill(carried);
+        return shown;
+    }
+    boardUnfill(key, carried);
     // By what it needs now, as the map offered it.
     layout.update(*id, carried->caption(), boardNeed(*board, carried));
     static const char *const sides[] = {"left", "right", "top", "bottom"};
     const char *side = sides[int(aim.side)];
     bool done = false;
     switch (aim.kind) {
-    case BoardAim::Kind::None: break;
+    case BoardAim::Kind::None:
+    case BoardAim::Kind::Whole: break;
     case BoardAim::Kind::Beside:
         done = layout.moveBeside(*id, aim.target, aim.side);
         qInfo() << "Kadunce" << Revision << "Board on" << key << "sets" << logNameOf(carried) << "at the" << side << "of"
@@ -1231,6 +1251,27 @@ void DesktopStageController::boardDiscard(const QString &key)
         m_boardIds.remove(window);
         if (BoardStage *stage = m_host->boardStage()) stage->forget(window);
     }
+}
+
+void DesktopStageController::boardFill(KWin::EffectWindow *window)
+{
+    BoardStage *stage = m_host->boardStage();
+    if (!stage || !window) return;
+    // Next turn, once it stands on this display and in use.
+    QTimer::singleShot(0, stage, [this, guarded = QPointer<KWin::EffectWindow>(window)] {
+        KWin::Window *client = guarded && !guarded->isDeleted() ? guarded->window() : nullptr;
+        if (!client || boardHolding(guarded).isEmpty() || !client->isMaximizable()) return;
+        qInfo() << "Kadunce" << Revision << "Board gives" << logNameOf(guarded) << "the whole screen: let go at the top edge";
+        client->maximize(KWin::MaximizeFull);
+    });
+}
+
+void DesktopStageController::boardUnfill(const QString &key, KWin::EffectWindow *window)
+{
+    const auto board = m_boards.find(key);
+    if (board == m_boards.end() || !window || board->filled != window || !window->window()) return;
+    board->filled.clear();
+    window->window()->maximize(KWin::MaximizeRestore);
 }
 
 void DesktopStageController::boardFillChanged(KWin::EffectWindow *window)
