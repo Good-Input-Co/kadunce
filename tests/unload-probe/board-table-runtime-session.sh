@@ -69,8 +69,6 @@ take() {
     probe up 90 >/dev/null; sleep 1
     probe key 1 0 >/dev/null; sleep .6
 }
-kwriteconfig6 --file kaduncerc --group Board --key WholeViews true
-kwriteconfig6 --file kaduncerc --group Board --key AnyDisplay true
 for attempt in {1..40}; do
     if qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kadunce_unload_probe; then break; fi
     sleep .1

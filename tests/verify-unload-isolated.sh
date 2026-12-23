@@ -120,8 +120,10 @@ case ${KADUNCE_PROBE_SESSION:-session.sh} in
         kwriteconfig6 --file "$unload_root/config/kaduncerc" --group Board --key Elsewhere true ;;
 esac
 # A Board's views fill the screen, on any display, by default. The Board's own
-# scenes begin without either; those about them turn on what they are about.
+# scenes begin without either; those about them turn on what they are about,
+# and Table's runs as a person has it, with neither named.
 case ${KADUNCE_PROBE_SESSION:-session.sh} in
+    board-table-runtime-session.sh) ;;
     board-*-runtime-session.sh)
         kwriteconfig6 --file "$unload_root/config/kaduncerc" --group Board --key WholeViews false
         kwriteconfig6 --file "$unload_root/config/kaduncerc" --group Board --key AnyDisplay false ;;

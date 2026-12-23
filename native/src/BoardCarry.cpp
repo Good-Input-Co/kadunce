@@ -382,7 +382,7 @@ void BoardStage::carryEnd(bool commit)
     if (m_carry->asked) return endAsked(false);
     const auto held = carriedBox();
     if (commit) carryAim();
-    else if (everywhere()) m_visitor.reset();
+    else m_visitor.reset();
     settleRooms(commit);
     std::unique_ptr<BoardCarry> carry = std::move(m_carry);
     m_input->carryOver();
