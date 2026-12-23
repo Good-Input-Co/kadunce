@@ -169,7 +169,7 @@ bool BoardStage::landAsked(KWin::EffectWindow *window, KWin::LogicalOutput *outp
         return done;
     }
     // From its icon, or from another display, it lands as it arrives.
-    m_visitor = Visitor{window, placed.output, placed.aim, {}};
+    m_visitor = Visitor{window, placed.output, placed.aim, {}, {}};
     m_visitor->since.start();
     if (window->isMinimized()) window->unminimize();
     if (window->screen() != output) sendAway(window, output);

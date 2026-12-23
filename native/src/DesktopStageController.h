@@ -1073,7 +1073,8 @@ public:
     // the Board's own edge. None over its own card, or off the Board.
     struct BoardAim {
         // Whole: the display's top edge, which gives it the whole screen.
-        enum class Kind { None, Beside, Swap, Edge, Stack, Alone, Whole };
+        // Home: the place it left on this display.
+        enum class Kind { None, Beside, Swap, Edge, Stack, Alone, Whole, Home };
         Kind kind = Kind::None;
         Board::WindowId target = Board::NoWindow;
         Board::Side side = Board::Side::Right;
@@ -1090,6 +1091,8 @@ public:
     };
     // Whether that display could show the window at all.
     [[nodiscard]] bool boardCanHold(const QString &key, const KWin::EffectWindow *window) const;
+    // The place a window left on that display, where the view there shows it.
+    [[nodiscard]] BoardAim boardAimHome(const QString &key, const KWin::EffectWindow *window) const;
     [[nodiscard]] BoardAim boardAim(const QString &key, KWin::EffectWindow *carried, QPointF at,
                                     const BoardAim &previous, QSizeF need = {}) const;
     // Over the Board, as its maximize button does, until another is used.
@@ -1102,6 +1105,8 @@ public:
     [[nodiscard]] BoardAim boardAimBooks(const BoardOnDisplay &board, const Board::Arrival &coming, QPointF at,
                                          const BoardAim &previous) const;
     static bool boardAimLandsBooks(const BoardOnDisplay &board, const Board::Arrival &coming, BoardAim &aim);
+    // Where in view the window, and each card there, would stand in `after`.
+    static void boardAimShows(const BoardOnDisplay &board, const Board::Layout &after, Board::WindowId window, BoardAim &aim);
     static bool boardLand(Board::Layout &layout, Board::WindowId id, const BoardAim &aim);
     bool boardPutAway(BoardOnDisplay &board, const QString &key, KWin::EffectWindow *window, Board::WindowId id);
     void boardForgetAway();

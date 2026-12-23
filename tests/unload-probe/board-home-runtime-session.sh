@@ -102,6 +102,34 @@ use "$c"; read -r x y < <(spot "$c" .95 .5)
 drop "$a" "$x" "$y"
 echo "chosen: $(views)"
 check "a chosen place wins over the old one" is "$(views)" "B|C,A"
+# 5. Carried home by hand, its old place is offered first; carried on, others.
+title_carry() {
+    local x y at_x at_y
+    read -r x y <<<"$(probe titleBarOf "$1" | jq -r '[.x, .y] | map(floor) | @tsv')"
+    probe pointer "$x" "$y" >/dev/null; sleep .1
+    probe contactButton true >/dev/null; sleep .15
+    probe contactMotion $((x + 40)) $((y + 20)) >/dev/null; sleep .1
+    shift
+    for spot in "$@"; do read -r at_x at_y <<<"$spot"; probe contactMotion "$at_x" "$at_y" >/dev/null; sleep .3; done
+    probe contactButton false >/dev/null; sleep 1.6
+}
+use "$b"; drop "$a" $((mx + 4)) "$cy"
+if [[ $(views) != "A,B|C" ]]; then echo "FAIL: board home: the pair is not back: $(views)" >&2; failures=$((failures + 1)); fi
+use "$a"; read -r x y < <(spot "$a" 1 .5)
+probe pointer $((x + 5)) "$y" >/dev/null; sleep .3
+probe contactButton true >/dev/null; sleep .2
+probe contactMotion $((x + mw / 20)) "$y" >/dev/null; sleep .2
+probe contactMotion $((x + mw / 8)) "$y" >/dev/null; sleep .4
+probe contactButton false >/dev/null; sleep 1
+sized=$(widths)
+send A Virtual-0; use "$b"; use "$a"
+title_carry "$a" "$((mx + 60)) $cy"
+echo "let go as it came: $(views) $(widths), was $sized"
+check "let go as it comes home: its old place and width" is "$(views) $(widths)" "A,B|C $sized"
+send A Virtual-0; use "$b"; use "$a"
+title_carry "$a" "$((mx + 60)) $cy" "$((mx + mw * 9 / 10)) $cy"
+echo "carried on: $(views)"
+check "carried on: the place under the hand" is "$(views)" "B,A|C"
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board home: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: a window come home to its Board has its old place'

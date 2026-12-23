@@ -40,6 +40,7 @@ const char *kindName(DesktopStageController::BoardAim::Kind kind)
     case DesktopStageController::BoardAim::Kind::Stack: return "the Stack";
     case DesktopStageController::BoardAim::Kind::Alone: return "a view of its own";
     case DesktopStageController::BoardAim::Kind::Whole: return "the whole screen";
+    case DesktopStageController::BoardAim::Kind::Home: return "the place it left";
     }
     return "nothing";
 }
@@ -180,7 +181,8 @@ double BoardStage::Room::given() const
 void BoardStage::aimRooms(const QString &output, const DesktopStageController::BoardAim &aim)
 {
     const bool edge = aim.kind == DesktopStageController::BoardAim::Kind::Edge && !aim.lands.isEmpty();
-    KWin::EffectWindow *card = (edge || aim.kind == DesktopStageController::BoardAim::Kind::Beside) && m_effect->m_desktopStage
+    KWin::EffectWindow *card = (edge || aim.kind == DesktopStageController::BoardAim::Kind::Beside
+                                || aim.kind == DesktopStageController::BoardAim::Kind::Home) && m_effect->m_desktopStage
         ? m_effect->m_desktopStage->boardWindow(output, aim.target) : nullptr;
     const auto turn = [](Room &room, bool wanted) {
         if (room.wanted == wanted) return;
@@ -272,7 +274,8 @@ bool BoardStage::visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, 
         aimRooms(QString(), {});
         return false;
     }
-    Visitor next{window, output->name(), {}, {}};
+    const bool here = m_visitor && m_visitor->window == window && m_visitor->output == output->name();
+    Visitor next{window, output->name(), {}, {}, here ? m_visitor->came : at};
     // Let go on a display it is too big for, it goes back where it was.
     if (m_effect->m_carryRuntime && !m_effect->m_desktopStage->boardCanHold(next.output, window))
         m_effect->m_carryRuntime->handoff.withdrawDrop();
@@ -285,6 +288,11 @@ bool BoardStage::visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, 
             next.aim.kind = DesktopStageController::BoardAim::Kind::Stack;
         else if (DesktopStageController::boardWholeViews()) next.aim = {};
     }
+    // Come home, the place it left is offered first, until it is carried on.
+    constexpr double ComesHomeWithin = 0.25;
+    if (QLineF(next.came, at).length() < ComesHomeWithin * output->geometry().width())
+        if (auto home = m_effect->m_desktopStage->boardAimHome(next.output, window); home.kind != DesktopStageController::BoardAim::Kind::None)
+            next.aim = home;
     if (!m_visitor || next.aim.kind != m_visitor->aim.kind || next.aim.target != m_visitor->aim.target || next.aim.side != m_visitor->aim.side)
         qInfo() << "Kadunce" << Revision << "Board on" << next.output << "names" << kindName(next.aim.kind) << int(next.aim.side)
                 << "for" << applicationIdentity(window) << "carried there, at" << at;
@@ -316,7 +324,8 @@ std::optional<DesktopStageController::BoardAim> BoardStage::takeLanding(const KW
     }
     const auto aim = m_visitor->aim;
     m_visitor.reset();
-    if (aim.kind == DesktopStageController::BoardAim::Kind::None) return std::nullopt;
+    // With no place named, or the one it left, it goes where it stood.
+    if (aim.kind == DesktopStageController::BoardAim::Kind::None || aim.kind == DesktopStageController::BoardAim::Kind::Home) return std::nullopt;
     m_landed = window;
     return aim;
 }
@@ -478,7 +487,7 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
         fill(aim.named, 0.17f, 0.9f);
         return;
     }
-    if (aim.kind != Kind::Beside && aim.kind != Kind::Edge) return;
+    if (aim.kind != Kind::Beside && aim.kind != Kind::Edge && aim.kind != Kind::Home) return;
     const QRectF f = aim.card;
     QRectF place = f;
     switch (aim.side) {

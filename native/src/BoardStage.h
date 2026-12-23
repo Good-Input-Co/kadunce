@@ -78,6 +78,9 @@ public:
     // On for the display, by its name or by the lasting identity it was
     // switched on under. Never on the primary card display or a built-in panel.
     [[nodiscard]] bool isOn(const KWin::LogicalOutput *output) const;
+    // Whether a window opens beside what is in view there: as the display is
+    // sized, and by itself one taller than it is wide shares its height.
+    [[nodiscard]] bool opensBeside(const KWin::LogicalOutput *output) const;
     // Where the keys on screen begin, while they type into this window.
     [[nodiscard]] std::optional<double> keysTopFor(KWin::LogicalOutput *output, const KWin::EffectWindow *window) const;
     // Thrown out of Spread, it stays out of sight while its app closes.
@@ -255,6 +258,7 @@ private:
         QString output;
         DesktopStageController::BoardAim aim;
         QElapsedTimer since; // started as it is let go: in the hand it waits
+        QPointF came; // where the hand came onto the display
     };
     std::optional<Visitor> m_visitor;
     // What a requester carries, and where it was let go until its window is there.

@@ -216,6 +216,14 @@ QString BoardStage::refusal(const KWin::LogicalOutput *output) const
     return QString();
 }
 
+bool BoardStage::opensBeside(const KWin::LogicalOutput *output) const
+{
+    if (!output) return true;
+    const auto size = output->geometry().size();
+    return m_effect->sizingFor(output) == DisplaySizing::Connected
+        || (m_effect->chosenSizingFor(output).isEmpty() && size.height() > size.width());
+}
+
 bool BoardStage::isOn(const KWin::LogicalOutput *output) const
 {
     return output && m_onNow.contains(output->name()) && refusal(output).isEmpty();

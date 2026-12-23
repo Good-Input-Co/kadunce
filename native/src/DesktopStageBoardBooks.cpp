@@ -190,7 +190,35 @@ bool DesktopStageController::boardAimLandsBooks(const BoardOnDisplay &board, con
     (void)after.add(coming, aim.target);
     after.update(coming.window, QString(), coming.minimum);
     if (!after.landFrom(before, coming, [&](Board::Layout &layout) { return boardLand(layout, coming.window, aim); })) return false;
-    if (aim.kind == BoardAim::Kind::Alone) return true;
+    if (aim.kind != BoardAim::Kind::Alone) boardAimShows(board, after, coming.window, aim);
+    return true;
+}
+
+DesktopStageController::BoardAim DesktopStageController::boardAimHome(const QString &key, const KWin::EffectWindow *window) const
+{
+    BoardAim aim;
+    const auto board = m_boards.constFind(key);
+    const auto home = m_boardHomes.constFind({window, key});
+    if (board == m_boards.cend() || home == m_boardHomes.cend() || home->window != window || board->spread
+        || !board->layout.books() || !board->layout.books()->isAway(home->id)) return aim;
+    Board::Layout after = board->layout;
+    (void)after.add({home->id, boardNeed(*board, window), QString(), QString()}, Board::NoWindow);
+    for (const Board::Slot &slot : board->layout.placed()) {
+        if (!board->view.fullyShown(board->layout, slot.rect) || after.viewOf(slot.window) != after.viewOf(home->id)) continue;
+        aim.target = slot.window;
+        aim.card = board->onScreen(slot.rect);
+        aim.side = after.rectOf(after.placeOf(home->id)).left() < after.rectOf(after.placeOf(slot.window)).left()
+            ? Board::Side::Left : Board::Side::Right;
+        break;
+    }
+    if (aim.target == Board::NoWindow) return aim;
+    boardAimShows(*board, after, home->id, aim);
+    if (!aim.lands.isEmpty()) aim.kind = BoardAim::Kind::Home;
+    return aim;
+}
+
+void DesktopStageController::boardAimShows(const BoardOnDisplay &board, const Board::Layout &after, Board::WindowId window, BoardAim &aim)
+{
     Board::View then = board.view;
     then.settle(after, aim.target);
     const auto inView = [&](const Board::Layout &layout, Board::WindowId id) {
@@ -198,9 +226,9 @@ bool DesktopStageController::boardAimLandsBooks(const BoardOnDisplay &board, con
     };
     const auto onScreen = [&](const QRectF &rect) { return board.spread ? board.onScreen(rect) : then.toScreen(rect); };
     const bool sameRow = after.books()->views().size() == board.layout.books()->views().size();
-    if (board.spread ? !sameRow : !inView(after, coming.window) || !inView(after, aim.target)) return true;
+    if (board.spread ? !sameRow : !inView(after, window) || !inView(after, aim.target)) return;
     for (const Board::Slot &slot : after.placed()) {
-        if (slot.window == coming.window) {
+        if (slot.window == window) {
             aim.lands = onScreen(slot.rect);
         } else if (inView(board.layout, slot.window)) {
             const QRectF card = board.onScreen(board.layout.rectOf(board.layout.placeOf(slot.window)));
@@ -209,6 +237,5 @@ bool DesktopStageController::boardAimLandsBooks(const BoardOnDisplay &board, con
             aim.steps.append({card, board.windows.value(slot.window), to});
         }
     }
-    return true;
 }
 }
