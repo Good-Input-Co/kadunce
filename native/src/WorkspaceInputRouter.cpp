@@ -615,7 +615,7 @@ bool WorkspaceInputRouter::routeTouchDown(KWin::TouchDownEvent *event)
     if (m_observedTouchIds.size() == 1 && !m_railPointer && !m_pointerPressed
         && m_forwardedPointerButtons.isEmpty() && m_panelPointerButtons.isEmpty()
         && !m_target->nativeWindowInteractionForInput() && !m_target->launcherGuestActiveForInput()
-        && !m_target->isPanelPoint(event->pos) && m_target->beginRailFromInput(event->pos)) {
+        && !m_target->isPanelPoint(event->pos) && m_target->beginRailFromInput(event->pos, bottomBand)) {
         bottomNote("is a Bento divider's");
         m_railTouch = event->id;
         m_railStart = m_railPosition = event->pos;

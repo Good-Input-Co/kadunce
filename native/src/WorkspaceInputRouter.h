@@ -69,7 +69,7 @@ public:
     // event before routing it and lets it go after.
     virtual void enterInputScope(const QPointF &, InputReach, qint64) {}
     virtual void leaveInputScope(InputReach, qint64) {}
-    virtual bool beginRailFromInput(QPointF) { return false; }
+    virtual bool beginRailFromInput(QPointF, bool bottomSwipe = false) { Q_UNUSED(bottomSwipe) return false; }
     virtual void updateRailFromInput(QPointF) {}
     virtual void finishRailFromInput(bool) {}
 

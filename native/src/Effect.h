@@ -498,8 +498,8 @@ private:
     void displacedCardMayReturnForDesktopStage(KWin::EffectWindow *card, KWin::LogicalOutput *output) override;
     // On the card display a divider is taken only while Bento or a Board is
     // what it presents; the cards hidden behind either do not take it.
-    bool beginRailFromInput(QPointF p) override {
-        return !m_carriedWindow && !m_cardStage->cardGrabActive()
+    bool beginRailFromInput(QPointF p, bool bottomSwipe = false) override { // a finger from the bottom edge opens a Board's Spread, on a line too
+        return !(bottomSwipe && m_desktopStage->boardHoldsRailAt(p)) && !m_carriedWindow && !m_cardStage->cardGrabActive()
             && !(isTabletPoint(p) && m_cardStage->isActive() && !m_cardStage->presentsBento() && !m_desktopStage->boardHoldsRailAt(p))
             && m_desktopStage->beginRail(p);
     }

@@ -166,6 +166,9 @@ use "$a"
 drop "$a" $((mx + 3)) "$cy"
 check "the left edge, before the next one" is "$(views)" "A,C|B"
 check "whole after both" whole
+flick
+check "a quick swipe up on the line between two opens Spread" is "$(spread)" true
+probe key 1 0 >/dev/null; sleep 1
 
 # 4. Closed one by one, the desktop is left.
 for name in A B C; do client closeCompanion "$name" >/dev/null; sleep .9; done
