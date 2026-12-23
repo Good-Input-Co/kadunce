@@ -302,7 +302,7 @@ bool DesktopStageController::boardMinimizedChanged(KWin::EffectWindow *window)
     return true;
 }
 
-bool DesktopStageController::boardKeeps(Session &session, const char *path)
+void DesktopStageController::boardHolds(Session &session)
 {
     // The Board keeps its own places; the windows it shows are those the
     // session holds awake.
@@ -310,6 +310,11 @@ bool DesktopStageController::boardKeeps(Session &session, const char *path)
     for (const auto &saved : std::as_const(session.snapshots))
         if (saved.window && !saved.userMinimized && !saved.parked) session.windows.append(saved.window);
     session.rects.resize(std::size_t(session.windows.size()));
+}
+
+bool DesktopStageController::boardKeeps(Session &session, const char *path)
+{
+    boardHolds(session);
     if (!m_boardLogged.contains(QString::fromLatin1(path))) {
         m_boardLogged.insert(QString::fromLatin1(path));
         qInfo() << "Kadunce" << Revision << "Board on" << session.outputName << "keeps its places:" << path

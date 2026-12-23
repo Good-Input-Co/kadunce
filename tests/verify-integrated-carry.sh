@@ -132,6 +132,7 @@ scenes=(
     board-line-runtime tablet
     board-placement-runtime tablet
     board-tab-runtime tablet
+    board-sent-runtime tablet
     board-panel-runtime tablet
     board-return-runtime tablet
     board-spread-runtime tablet
