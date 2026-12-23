@@ -64,6 +64,9 @@ bool onAnyDisplay(const QRectF &frame)
     });
 }
 
+// How long the keys on screen stand still before the Board answers them.
+constexpr int KeysRestMs = 90;
+
 // How long an application has to draw the size its place has.
 constexpr int AskAgainMs = 400;
 
@@ -115,7 +118,10 @@ BoardStage::BoardStage(Effect *effect)
         const int side = m_effect->m_desktopStage ? m_effect->m_desktopStage->boardGutterSide(at) : 0;
         return side != 0 && boardUnder(at) ? side : 0;
     };
+    m_input->follow = [this](QPointF from, double by) { turnFollows(from, by); };
+    m_input->letTurn = [this](int side, double by, double speed) { turnEnds(side, by, speed); };
     wireSpreadInput();
+    watchKeys();
     m_input->carryMove = [this](QPointF at) { carryMove(at); };
     m_input->carryEnd = [this](bool commit) { carryEnd(commit); };
     m_input->dropLine = [this] {
@@ -137,6 +143,38 @@ BoardStage::BoardStage(Effect *effect)
     // has named its primary display.
     reload();
     QTimer::singleShot(0, this, [this] { reload(); });
+}
+
+void BoardStage::watchKeys()
+{
+    m_keysRest.setSingleShot(true);
+    m_keysRest.setInterval(KeysRestMs);
+    connect(&m_keysRest, &QTimer::timeout, this, [this] {
+        for (const QString &name : std::as_const(m_onNow))
+            if (m_effect->m_desktopStage) m_effect->m_desktopStage->boardSettle(name);
+    });
+    const auto moved = [this] {
+        if (!m_onNow.isEmpty()) m_keysRest.start();
+    };
+    const auto panel = [this, moved] {
+        disconnect(m_keysFrame);
+        KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
+        if (KWin::Window *keys = method ? method->panel() : nullptr)
+            m_keysFrame = connect(keys, &KWin::Window::frameGeometryChanged, this, moved);
+        moved();
+    };
+    connect(KWin::effects, &KWin::EffectsHandler::inputPanelChanged, this, panel);
+    if (KWin::InputMethod *method = KWin::kwinApp()->inputMethod()) {
+        connect(method, &KWin::InputMethod::visibleChanged, this, moved);
+        connect(method, &KWin::InputMethod::activeWindowChanged, this, moved);
+    }
+    panel();
+}
+
+std::optional<double> BoardStage::keysTopFor(KWin::LogicalOutput *output, const KWin::EffectWindow *window) const
+{
+    const auto top = m_effect->inputPanelTopForCardStage(output);
+    return top && m_effect->keyboardTypesIntoForCardStage(window) ? top : std::nullopt;
 }
 
 bool BoardStage::boardUnder(QPointF at) const
@@ -170,6 +208,7 @@ BoardStage::~BoardStage()
 QString BoardStage::refusal(const KWin::LogicalOutput *output) const
 {
     if (!output) return QStringLiteral("no such display");
+    if (m_anyDisplay && !m_effect->m_cardOutputName.isEmpty()) return QString();
     if (output->name().startsWith(QStringLiteral("eDP"))) return QStringLiteral("refused: built-in panel");
     if (output->name() == m_effect->m_cardOutputName) return QStringLiteral("refused: primary card display");
     if (m_effect->m_cardOutputName.isEmpty()) return QStringLiteral("refused: no primary display yet");
@@ -188,6 +227,7 @@ void BoardStage::reload()
     const KConfigGroup group = config->group(BoardGroup);
     const KConfigGroup displays = config->group(BoardDisplaysGroup);
     m_switchedOn.clear();
+    m_anyDisplay = group.readEntry("AnyDisplay", false);
     for (const QString &name : group.keyList())
         if (group.readEntry(name, false)) m_switchedOn.insert(name, displays.readEntry(name, QString()));
     QSet<QString> now;
@@ -227,6 +267,7 @@ QString BoardStage::setBoard(const QString &outputName, bool on)
     KWin::LogicalOutput *output = KWin::effects->findScreen(outputName);
     if (output && output->name() != outputName) output = nullptr;
     if (on) {
+        m_anyDisplay = KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(BoardGroup).readEntry("AnyDisplay", m_anyDisplay);
         if (const QString refused = refusal(output); !refused.isEmpty()) return refused;
     }
     const KSharedConfigPtr config = KSharedConfig::openConfig(QStringLiteral("kaduncerc"));
@@ -287,6 +328,12 @@ bool BoardStage::step(const QString &which)
 
 QRectF BoardStage::drawnNow(const Drawn &drawn) const
 {
+    const QRectF placed = placedNow(drawn);
+    return m_rises.isEmpty() ? placed : placed.translated(0.0, risenBy(drawn.window));
+}
+
+QRectF BoardStage::placedNow(const Drawn &drawn) const
+{
     if (!travelling(drawn)) return drawn.to;
     // A far slide starts gently too, so the columns it passes are seen to pass.
     const double t = QEasingCurve(drawn.travel > travelDuration() ? QEasingCurve::InOutCubic : QEasingCurve::OutCubic)
@@ -327,7 +374,7 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
     double furthest = 0.0;
     for (const BoardDrawn &next : drawn) {
         const auto found = m_drawn.constFind(next.window.data());
-        if (found != m_drawn.cend()) furthest = std::max(furthest, std::abs(next.screen.x() - drawnNow(*found).x()));
+        if (found != m_drawn.cend()) furthest = std::max(furthest, std::abs(next.screen.x() - placedNow(*found).x()));
     }
     const KWin::LogicalOutput *screen = KWin::effects->findScreen(output);
     const int travel = travelFor(furthest, screen ? outputRect(screen).width() : 0.0);
@@ -337,7 +384,7 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
         auto found = m_drawn.find(window);
         QRectF from;
         if (found != m_drawn.end()) {
-            from = drawnNow(*found);
+            from = placedNow(*found);
         } else {
             from = QRectF(window->frameGeometry());
             if (!onAnyDisplay(from)) from = next.screen;
@@ -397,7 +444,7 @@ void BoardStage::place(const QList<BoardDrawn> &drawn, bool travel)
     for (const BoardDrawn &next : drawn) {
         auto found = m_drawn.find(next.window.data());
         if (found == m_drawn.end()) continue;
-        found->from = travel ? drawnNow(*found) : next.screen;
+        found->from = travel ? placedNow(*found) : next.screen;
         found->to = next.screen;
         found->spread = next.spread;
         found->peeks = next.peeks;
@@ -506,7 +553,8 @@ void BoardStage::askAgain()
 void BoardStage::tick()
 {
     m_rooms.removeIf([](const Room &room) { return !room.card || (!room.wanted && room.given() <= 0.0); });
-    const bool moving = carryStirs() || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.given() != (room.wanted ? 1.0 : 0.0); })
+    const bool stirs = spreadStirs();
+    const bool moving = carryStirs() || stirs || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.given() != (room.wanted ? 1.0 : 0.0); })
         || std::any_of(m_drawn.cbegin(), m_drawn.cend(), [this](const Drawn &d) { return travelling(d); });
     repaint(Repaint::Tick);
     if (!moving) m_frames.stop();

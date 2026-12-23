@@ -107,7 +107,9 @@ DesktopStageController::BoardOnDisplay &DesktopStageController::openBoard(const 
     const QByteArray text = saved.readEntry(savedKey(key), QByteArray());
     if (!text.isEmpty()) {
         board.kept = board.layout;
-        board.kept->restore(QJsonDocument::fromJson(text).object());
+        const QJsonObject was = QJsonDocument::fromJson(text).object();
+        board.kept->restore(was);
+        boardStacksRead(board, was.value(QStringLiteral("stacks")).toArray());
         qInfo() << "Kadunce" << Revision << "Board on" << key << "remembers"
                 << board.kept->waitingPlaces().size() << "places for windows that come back";
         if (board.kept->isEmpty()) board.kept.reset();
@@ -125,7 +127,9 @@ void DesktopStageController::saveBoard(const QString &key) const
     }
     KConfigGroup saved = KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(QStringLiteral("BoardSaved"));
     const bool keeps = board->kept && board->keptAt == board->layout.changesByHand();
-    saved.writeEntry(savedKey(key), QJsonDocument((keeps ? *board->kept : board->layout).save()).toJson(QJsonDocument::Compact));
+    QJsonObject now = (keeps ? *board->kept : board->layout).save();
+    if (const QJsonArray stacks = boardStacksSaved(*board, keeps); !stacks.isEmpty()) now.insert(QStringLiteral("stacks"), stacks);
+    saved.writeEntry(savedKey(key), QJsonDocument(now).toJson(QJsonDocument::Compact));
     saved.sync();
 }
 
@@ -177,9 +181,13 @@ bool DesktopStageController::boardPlace(BoardOnDisplay &board, const Board::Arri
     kept.setGap(board.layout.gap());
     if (board.layout.books()) kept.setBooks(board.layout.books()->most());
     kept.setArea(board.layout.area());
-    const qsizetype waiting = kept.waitingPlaces().size();
+    QHash<Board::NodeId, QString> waited;
+    for (const Board::NodeId id : kept.waitingPlaces()) waited.insert(id, kept.node(id)->title);
     (void)kept.add(arrival, inUse);
-    const bool reclaimed = kept.waitingPlaces().size() < waiting;
+    const QList<Board::NodeId> waiting = kept.waitingPlaces();
+    const bool reclaimed = waiting.size() < waited.size();
+    for (const Board::NodeId id : waiting) waited.remove(id);
+    board.reclaimed = waited.isEmpty() ? QString() : waited.constBegin().value();
     board.layout = kept.withoutWaiting();
     for (const Board::WindowId id : board.layout.windows()) board.layout.makeRoomFor(id);
     board.keptAt = board.layout.changesByHand();
@@ -190,10 +198,11 @@ bool DesktopStageController::boardPlace(BoardOnDisplay &board, const Board::Arri
 bool DesktopStageController::boardForgetLate(const QString &key, bool shown)
 {
     auto board = m_boards.find(key);
-    if (board == m_boards.end() || !board->kept || !board->opened.isValid() || board->opened.elapsed() < BoardKeepsPlacesMs) return false;
+    if (board == m_boards.end() || (!board->kept && board->stacksKept.isEmpty()) || !board->opened.isValid() || board->opened.elapsed() < BoardKeepsPlacesMs) return false;
     qInfo() << "Kadunce" << Revision << "Board on" << key << "lets go of"
-            << board->kept->waitingPlaces().size() << "places whose windows did not come back";
+            << (board->kept ? board->kept->waitingPlaces().size() : 0) << "places whose windows did not come back";
     board->kept.reset();
+    board->stacksKept.clear();
     if (shown) saveBoard(key);
     return true;
 }
@@ -560,6 +569,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         const Board::WindowId inUse = board->gathering && arrived != Board::NoWindow ? arrived
             : board->gathering ? m_boardIds.value(active != window ? active : nullptr, Board::NoWindow) : boardBeside(*board, window);
         const Board::Arrival coming{id, minimum, boardAppOf(window), window->caption()};
+        if (boardBackBehind(*board, window, coming)) continue;
         const std::optional<Board::Books> before = board->layout.books() ? std::optional(*board->layout.books()) : std::nullopt;
         const bool reclaimed = boardPlace(*board, coming, inUse);
         board->windows.insert(id, window);
@@ -581,9 +591,10 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
                 (void)board->layout.moveBeside(id, landing->target,
                     landing->kind == BoardAim::Kind::Beside ? landing->side : Board::Side::Right);
         }
+        else boardBackInFront(*board, window, id, reclaimed);
         if (reclaimed || !board->opened.isValid()) {
             board->opened.start();
-            if (board->kept) stage->forgetPlacesIn(BoardKeepsPlacesMs + 100);
+            if (board->kept || !board->stacksKept.isEmpty()) stage->forgetPlacesIn(BoardKeepsPlacesMs + 100);
         }
         qInfo() << "Kadunce" << Revision << "Board on" << key << (reclaimed ? "gives back its saved place to" : "places")
                 << logNameOf(window) << "at" << board->layout.rectOf(board->layout.placeOf(id)) << "minimum" << minimum;
@@ -669,6 +680,16 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
             next.frame = parked(kept.isEmpty() || !stage->asked(window, size) ? size : kept);
         } else if (next.tier == Board::Tier::Live) {
             next.frame = QRectF(QPointF(std::round(screen.x()), std::round(screen.y())), size);
+            // Typed into by the keys on screen, it ends a gutter above them,
+            // or stands higher where it cannot be that short.
+            if (const auto keys = board->spread ? std::nullopt : stage->keysTopFor(output, window)) {
+                const double foot = *keys - board->layout.gap();
+                if (next.frame.bottom() > foot) {
+                    const double height = std::max({foot - next.frame.top(), window->window()->minSize().height(), Board::Layout::LeastRow});
+                    next.frame = QRectF(next.frame.left(), std::max(area.top(), foot - height), next.frame.width(), std::min(height, next.frame.height()));
+                    next.screen = next.frame;
+                }
+            }
             live.append(window);
             if (!firstLive) firstLive = window;
         } else {
@@ -797,6 +818,19 @@ bool DesktopStageController::boardPage(QPointF at, int direction, bool asked)
         (void)applyBoard(session.value(), next != nullptr, next, false);
     }
     return true;
+}
+
+bool DesktopStageController::boardUsesViews(const QString &key) const
+{
+    const auto board = m_boards.constFind(key);
+    return board != m_boards.cend() && !board->spread && !board->filled;
+}
+
+void DesktopStageController::boardTurned(const QString &key)
+{
+    auto board = m_boards.find(key);
+    if (board == m_boards.end()) return;
+    ++board->paged;
 }
 
 bool DesktopStageController::boardCanPage(QPointF at, int direction) const

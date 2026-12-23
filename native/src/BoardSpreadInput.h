@@ -1,14 +1,18 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #pragma once
 
+#include "SpreadStroke.h"
+
 #include <input_event.h>
 
+#include <QElapsedTimer>
 #include <QPointF>
 #include <QTimer>
 
 #include <cmath>
 #include <functional>
 #include <optional>
+#include <utility>
 
 namespace Kadunce
 {
@@ -16,7 +20,8 @@ namespace Kadunce
 // it, or leaves Spread beside them; a wheel or a touchpad's scroll slides the
 // Board, and with Ctrl, as a pinch does, zooms it about the pointer. A card
 // dragged by the pointer, or held by a finger, is lifted onto the place map;
-// dragging the room between them slides. Fed by BoardInput, which holds the
+// dragging the room between them slides. A finger's stroke up or down takes the
+// card with it, and one let go while sliding lets the Board slide on. Fed by BoardInput, which holds the
 // carry once a card is lifted.
 class BoardSpreadInput
 {
@@ -28,6 +33,14 @@ public:
     std::function<void(QPointF, double)> zoom;
     // Lifts the card under the hand; false over none.
     std::function<bool(QPointF)> lift;
+    // A stroke up or down on a card: whether there is one, how far it has
+    // gone, and the speed it is let go at, in pixels per millisecond.
+    std::function<bool(QPointF)> rise;
+    std::function<void(double)> risen;
+    std::function<void(double)> letRise;
+    // Let go sliding at a speed; a touch stops it, true when it was fast.
+    std::function<void(QPointF, double)> coast;
+    std::function<bool()> halt;
     // Where the pointer is, for a touchpad pinch, which names no place.
     std::function<QPointF()> pointer;
 
@@ -94,6 +107,7 @@ public:
     bool down(qint32 id, QPointF at)
     {
         if (m_touch && !m_second) {
+            if (m_rising) return true;
             m_second = Finger{id, at, at};
             m_travelled = true;
             m_hold.stop();
@@ -101,8 +115,12 @@ public:
         }
         if (m_touch || !takes || !takes(at)) return m_touch.has_value();
         m_touch = Finger{id, at, at};
-        m_travelled = false;
-        m_hold.start();
+        m_travelled = halt();
+        m_rising = false;
+        m_speed.clear();
+        m_clock.start();
+        m_speed.add(0.0, at.x(), at.y());
+        if (!m_travelled) m_hold.start();
         return true;
     }
     bool moved(qint32 id, QPointF at)
@@ -119,8 +137,21 @@ public:
             if (was > 20.0 && is > 20.0) zoom(now, is / was);
             return true;
         }
+        m_speed.add(double(m_clock.elapsed()), at.x(), at.y());
+        if (m_rising) {
+            finger->now = at;
+            risen(at.y() - finger->start.y());
+            return true;
+        }
         if (!m_travelled && length(at - finger->start) < TouchStart) return true;
         m_hold.stop();
+        const QPointF gone = at - finger->start;
+        if (!m_travelled && lockStroke(gone.x(), gone.y(), false, 0.0) == StrokeAxis::Lift && rise(finger->start)) {
+            m_travelled = m_rising = true;
+            finger->now = at;
+            risen(gone.y());
+            return true;
+        }
         slide(at, m_travelled ? at.x() - finger->now.x() : at.x() - finger->start.x());
         m_travelled = true;
         finger->now = at;
@@ -137,12 +168,15 @@ public:
         const QPointF at = m_touch->start;
         m_touch = m_second;
         m_second.reset();
-        if (!m_travelled) tap(at);
+        if (std::exchange(m_rising, false)) letRise(m_speed.speed().y);
+        else if (!m_travelled) tap(at);
+        else if (!m_touch) coast(at, m_speed.speed().x);
         return true;
     }
     void cancel()
     {
         m_hold.stop();
+        if (std::exchange(m_rising, false)) letRise(0.0);
         m_touch.reset();
         m_second.reset();
     }
@@ -186,6 +220,10 @@ private:
     std::optional<Finger> m_touch;
     std::optional<Finger> m_second;
     bool m_travelled = false;
+    // It has a card with it, up or down.
+    bool m_rising = false;
+    StrokeVelocity m_speed;
+    QElapsedTimer m_clock;
     QTimer m_hold;
     // A touchpad pinch's scale so far; none under way at 0.
     double m_pinched = 0.0;

@@ -28,6 +28,10 @@ public:
     // 1 right, 0 elsewhere. A click or tap there pages that way, and the
     // press is the Board's, so no window's border behind it takes it.
     std::function<int(QPointF)> gutterSide;
+    // A finger drawn in from there: how far it has gone, and then the side it
+    // began at, how far it went and its speed, in pixels per millisecond.
+    std::function<void(QPointF, double)> follow;
+    std::function<void(int, double, double)> letTurn;
     // A window carried by its title bar onto the Board's map: the hand
     // moves, then lets go (true) or Escape puts it back (false).
     bool carrying = false;
@@ -119,15 +123,26 @@ public:
         if (side == 0) return false;
         m_gutterTouch = event->id;
         m_gutterSide = side;
-        m_gutterStart = event->pos;
+        m_gutterStart = m_gutterAt = event->pos;
+        m_gutterDrawn = false;
+        m_gutterClock.start();
+        m_gutterSpeed.clear();
+        m_gutterSpeed.add(0.0, event->pos.x(), event->pos.y());
         return true;
     }
     bool touchMotion(KWin::TouchMotionEvent *event) override
     {
         if (gutterHolds(event->id)) {
-            // A tap pages on its lift; a finger that travels pages nothing.
-            if (std::hypot(event->pos.x() - m_gutterStart.x(), event->pos.y() - m_gutterStart.y()) > 12.0)
-                m_gutterSide = 0;
+            // A tap pages on its lift. A finger drawn in takes the Board with
+            // it; one that travels another way pages nothing.
+            m_gutterAt = event->pos;
+            m_gutterSpeed.add(double(m_gutterClock.elapsed()), event->pos.x(), event->pos.y());
+            const QPointF gone = event->pos - m_gutterStart;
+            if (m_gutterSide != 0 && !m_gutterDrawn && std::hypot(gone.x(), gone.y()) > 12.0) {
+                if (follow && -m_gutterSide * gone.x() > std::abs(gone.y())) m_gutterDrawn = true;
+                else m_gutterSide = 0;
+            }
+            if (m_gutterDrawn) follow(m_gutterStart, gone.x());
             return true;
         }
         if (!carrying && spread.moved(event->id, event->pos)) return true;
@@ -140,7 +155,8 @@ public:
     {
         if (gutterHolds(event->id)) {
             m_gutterTouch = -1;
-            if (m_gutterSide != 0 && page) (void)page(m_gutterStart, m_gutterSide);
+            if (std::exchange(m_gutterDrawn, false)) letTurn(m_gutterSide, m_gutterAt.x() - m_gutterStart.x(), m_gutterSpeed.speed().x);
+            else if (m_gutterSide != 0 && page) (void)page(m_gutterStart, m_gutterSide);
             return true;
         }
         if (!carrying) return spread.up(event->id);
@@ -150,6 +166,7 @@ public:
     bool touchCancel() override
     {
         m_gutterTouch = -1;
+        if (std::exchange(m_gutterDrawn, false)) letTurn(m_gutterSide, 0.0, 0.0);
         spread.cancel();
         if (carrying && ownPress) return finish(false);
         return false;
@@ -211,6 +228,9 @@ private:
     bool m_gutterButton = false;
     qint32 m_gutterTouch = -1;
     int m_gutterSide = 0;
-    QPointF m_gutterStart;
+    QPointF m_gutterStart, m_gutterAt;
+    bool m_gutterDrawn = false;
+    QElapsedTimer m_gutterClock;
+    StrokeVelocity m_gutterSpeed;
 };
 }

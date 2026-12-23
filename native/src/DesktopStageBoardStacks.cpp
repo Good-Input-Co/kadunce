@@ -229,6 +229,33 @@ bool DesktopStageController::boardPullOut(KWin::EffectWindow *front)
     return boardShowFront(key, front, true);
 }
 
+KWin::EffectWindow *DesktopStageController::boardNeighbour(const KWin::EffectWindow *window, Board::Side side) const
+{
+    const auto board = m_boards.constFind(boardHolding(window));
+    if (board == m_boards.cend()) return nullptr;
+    return board->windows.value(board->layout.neighbour(m_boardIds.value(window, Board::NoWindow), side)).data();
+}
+
+bool DesktopStageController::boardCanPart(const KWin::EffectWindow *window) const
+{
+    const auto board = m_boards.constFind(boardHolding(window));
+    const Board::WindowId id = m_boardIds.value(window, Board::NoWindow);
+    if (board == m_boards.cend() || id == Board::NoWindow) return false;
+    return board->behind.contains(id) || board->layout.sharesView(id) != Board::NoWindow;
+}
+
+bool DesktopStageController::boardPart(KWin::EffectWindow *window)
+{
+    const QString key = boardHolding(window);
+    auto board = m_boards.find(key);
+    if (board == m_boards.end()) return false;
+    const Board::WindowId id = boardId(window);
+    if (board->behind.contains(id)) return boardPullOut(window);
+    if (!board->layout.moveAlone(id, board->layout.sharesView(id))) return false;
+    qInfo() << "Kadunce" << Revision << "Board on" << key << "gives" << logNameOf(window) << "a view of its own";
+    return boardShowFront(key, window, true);
+}
+
 void DesktopStageController::boardFollow(KWin::EffectWindow *front, const QList<KWin::EffectWindow *> &members)
 {
     m_boardFollows.removeIf([](const auto &follow) { return !follow.value().front || follow.value().since.elapsed() > FollowsWithinMs; });
@@ -237,6 +264,122 @@ void DesktopStageController::boardFollow(KWin::EffectWindow *front, const QList<
     for (auto *member : members)
         if (member && member != front) follow.order.append(member);
     for (qsizetype at = 1; at < follow.order.size(); ++at) m_boardFollows.insert(follow.order.at(at).data(), follow);
+}
+
+QJsonArray DesktopStageController::boardStacksSaved(const BoardOnDisplay &board, bool keeps) const
+{
+    QJsonArray stacks;
+    QSet<Board::WindowId> written;
+    const auto write = [&stacks](const QList<BoardOnDisplay::KeptCard> &cards) {
+        QJsonArray stack;
+        for (const auto &card : cards)
+            stack.append(QJsonObject{{QStringLiteral("app"), card.app}, {QStringLiteral("title"), card.title}});
+        stacks.append(stack);
+    };
+    // While places wait for their windows, so do the cards of a Stack.
+    if (keeps)
+        for (const auto &stack : board.stacksKept) {
+            write(stack);
+            for (const auto &card : stack) written.insert(card.id);
+        }
+    for (auto stack = board.behind.cbegin(); stack != board.behind.cend(); ++stack) {
+        QList<QPointer<KWin::EffectWindow>> all = stack.value();
+        all.prepend(board.windows.value(stack.key()));
+        QList<BoardOnDisplay::KeptCard> cards;
+        bool known = false;
+        for (const auto &window : std::as_const(all)) {
+            if (!window) continue;
+            known = known || (keeps && written.contains(m_boardIds.value(window, Board::NoWindow)));
+            cards.append({boardAppOf(window), window->caption()});
+        }
+        if (!known && cards.size() > 1) write(cards);
+    }
+    return stacks;
+}
+
+void DesktopStageController::boardStacksRead(BoardOnDisplay &board, const QJsonArray &saved)
+{
+    for (const auto &each : saved) {
+        QList<BoardOnDisplay::KeptCard> stack;
+        for (const auto &card : each.toArray())
+            stack.append({card.toObject().value(QStringLiteral("app")).toString(), card.toObject().value(QStringLiteral("title")).toString()});
+        if (stack.size() > 1) board.stacksKept.append(stack);
+    }
+}
+
+bool DesktopStageController::boardBackBehind(BoardOnDisplay &board, KWin::EffectWindow *window, const Board::Arrival &coming)
+{
+    BoardOnDisplay::KeptCard *card = nullptr;
+    QList<BoardOnDisplay::KeptCard> *stack = nullptr;
+    // By app and title, or by app alone where no place waits for that app.
+    const auto placeWaits = [&](bool titled) {
+        if (!board.kept) return false;
+        for (const Board::NodeId id : board.kept->waitingPlaces())
+            if (const auto *place = board.kept->node(id); place && place->app == coming.app && (!titled || place->title == coming.title)) return true;
+        return false;
+    };
+    for (const bool titled : {true, false}) {
+        if (card || coming.app.isEmpty() || placeWaits(titled)) break;
+        for (auto &each : board.stacksKept)
+            for (auto &one : each)
+                if (!card && one.id == Board::NoWindow && one.app == coming.app && (!titled || one.title == coming.title)) {
+                    card = &one;
+                    stack = &each;
+                }
+    }
+    if (!card) return false;
+    card->id = coming.window;
+    // Behind the last of those ahead of it that are here.
+    KWin::EffectWindow *ahead = nullptr;
+    for (const auto &one : std::as_const(*stack)) {
+        if (one.id == card->id) break;
+        if (KWin::EffectWindow *here = board.windows.value(one.id).data()) ahead = here;
+    }
+    if (!ahead) return false;
+    KWin::EffectWindow *front = boardFrontOf(ahead) ? boardFrontOf(ahead) : ahead;
+    auto &behind = board.behind[boardId(front)];
+    behind.insert(behind.indexOf(ahead) + 1, window);
+    board.windows.insert(coming.window, window);
+    qInfo() << "Kadunce" << Revision << "Board gives" << logNameOf(window) << "back its place behind" << logNameOf(front);
+    return true;
+}
+
+void DesktopStageController::boardBackInFront(BoardOnDisplay &board, KWin::EffectWindow *window, Board::WindowId id, bool reclaimed)
+{
+    for (auto &stack : board.stacksKept) {
+        // One whose saved place took it in is the front of the Stack that
+        // stood there.
+        auto mine = std::find_if(stack.begin(), stack.end(), [id](const auto &card) { return card.id == id; });
+        if (mine == stack.end() && reclaimed && stack.first().id == Board::NoWindow && stack.first().app == boardAppOf(window)
+            && stack.first().title == board.reclaimed)
+            mine = stack.begin();
+        if (mine == stack.end()) continue;
+        mine->id = id;
+        for (auto card = mine + 1; card != stack.end(); ++card) {
+            const QPointer<KWin::EffectWindow> other = board.windows.value(card->id);
+            if (!other || board.waits(other)) continue;
+            QList<QPointer<KWin::EffectWindow>> members = board.behind.take(card->id);
+            members.prepend(other);
+            board.layout.remove(card->id);
+            board.behind[id].append(members);
+            qInfo() << "Kadunce" << Revision << "Board puts" << logNameOf(other) << "back behind" << logNameOf(window);
+        }
+        return;
+    }
+}
+
+void DesktopStageController::boardStackCardCame(BoardOnDisplay &board, const KWin::EffectWindow *window) const
+{
+    const Board::WindowId id = m_boardIds.value(window, Board::NoWindow);
+    const QString app = boardAppOf(window);
+    for (const bool titled : {true, false})
+        for (auto &stack : board.stacksKept)
+            for (auto &card : stack) {
+                if (card.id == id) return;
+                if (card.id != Board::NoWindow || card.app != app || (titled && card.title != window->caption())) continue;
+                card.id = id;
+                return;
+            }
 }
 
 bool DesktopStageController::boardTakesFollower(BoardOnDisplay &board, const Session &session, KWin::EffectWindow *window)
@@ -263,6 +406,8 @@ bool DesktopStageController::boardTakesFollower(BoardOnDisplay &board, const Ses
     behind.insert(at, window);
     behind.append(board.behind.take(id));
     board.windows.insert(id, window);
+    boardStackCardCame(board, front);
+    boardStackCardCame(board, window);
     qInfo() << "Kadunce" << Revision << "Board on" << session.outputName << "keeps" << logNameOf(window) << "behind" << logNameOf(front);
     return true;
 }

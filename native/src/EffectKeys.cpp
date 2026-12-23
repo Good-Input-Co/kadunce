@@ -879,6 +879,18 @@ void Effect::focusToward(KeyDirection direction)
     if (!from) return;
     QList<KWin::EffectWindow *> targets = keyTargets();
     targets.removeAll(from);
+    // On a Board the neighbour is the one whose place is next, in view or
+    // not: those out of view all wait at one spot off the display.
+    if (const QString board = m_desktopStage->boardHolding(from); !board.isEmpty()) {
+        const Board::Side side = direction == KeyDirection::Left ? Board::Side::Left
+            : direction == KeyDirection::Right ? Board::Side::Right
+            : direction == KeyDirection::Up ? Board::Side::Above : Board::Side::Below;
+        if (KWin::EffectWindow *next = m_desktopStage->boardNeighbour(from, side)) {
+            KWin::effects->activateWindow(next);
+            return;
+        }
+        targets.removeIf([&](const KWin::EffectWindow *target) { return m_desktopStage->boardHolding(target) == board; });
+    }
     QList<QRectF> rects;
     for (auto *target : std::as_const(targets)) rects.append(QRectF(target->frameGeometry()));
     const int to = keyNeighbour(QRectF(from->frameGeometry()), rects, direction);

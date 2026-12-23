@@ -77,6 +77,10 @@ public:
     // On for the display, by its name or by the lasting identity it was
     // switched on under. Never on the primary card display or a built-in panel.
     [[nodiscard]] bool isOn(const KWin::LogicalOutput *output) const;
+    // Where the keys on screen begin, while they type into this window.
+    [[nodiscard]] std::optional<double> keysTopFor(KWin::LogicalOutput *output, const KWin::EffectWindow *window) const;
+    // Thrown out of Spread, it stays out of sight while its app closes.
+    [[nodiscard]] bool thrownAway(const KWin::EffectWindow *window) const;
     // A finished screenshot stands over the Board's windows at its own size:
     // a place of its own would move the person's work out of view.
     [[nodiscard]] bool floatsOver(const KWin::EffectWindow *window, const QString &identity) const;
@@ -306,6 +310,9 @@ private:
     };
     // Drawn as KWin has it: it fills the screen, or is being resized.
     [[nodiscard]] static bool asItIs(const Drawn &drawn);
+    // Where it is on its way to its place, and where it is drawn: as much
+    // higher or lower as a finger holds it.
+    [[nodiscard]] QRectF placedNow(const Drawn &drawn) const;
     [[nodiscard]] QRectF drawnNow(const Drawn &drawn) const;
     [[nodiscard]] bool boardUnder(QPointF at) const;
     [[nodiscard]] bool travelling(const Drawn &drawn) const;
@@ -325,6 +332,9 @@ private:
 
     Effect *m_effect;
     KConfigWatcher::Ptr m_watcher;
+    // Whether the primary display and a built-in panel may have a Board too
+    // ([Board] AnyDisplay).
+    bool m_anyDisplay = false;
     // Display name to whether its switch reads on, and the lasting identity
     // it was switched on under.
     QHash<QString, QString> m_switchedOn;
@@ -366,6 +376,11 @@ private:
     QHash<QString, QTimer *> m_settles;
     QTimer m_frames;
     QTimer m_again;
+    // The keys came, went, changed height or type into another window: once
+    // they rest, the Board under them makes room or takes it back.
+    void watchKeys();
+    QTimer m_keysRest;
+    QMetaObject::Connection m_keysFrame;
     std::unique_ptr<BoardInput> m_input;
     void carryMove(QPointF at);
     void carryEnd(bool commit);
@@ -376,6 +391,48 @@ private:
     [[nodiscard]] bool carryStirs() const;
     [[nodiscard]] KWin::LogicalOutput *displayHere() const;
     void wireSpreadInput();
+    // A finger drawn in from the outer gutter takes the Board with it, a
+    // view's width at the most, and let go it turns or goes back.
+    void turnFollows(QPointF from, double by);
+    void turnEnds(int side, double by, double speed);
+    struct Turn {
+        QString output;
+        double offset = 0.0;
+        double width = 0.0;
+    };
+    std::optional<Turn> m_turn;
+    // A finger in Spread (BoardSpreadTouch.cpp): a card lifted off the Board
+    // by a stroke up or down, and a Board that slides on once let go. Speeds
+    // from the hand are pixels per millisecond.
+    struct Rise {
+        enum class Phase { Held, Returning, Thrown };
+        QPointer<KWin::EffectWindow> window;
+        double y = 0.0;
+        double speed = 0.0;
+        // Whether it has a Stack or a neighbour to come away from.
+        bool parts = false;
+        Phase phase = Phase::Held;
+        // Thrown past the display's edge, out of sight while its app closes.
+        bool gone = false;
+        QElapsedTimer asked, drew;
+    };
+    struct Coast {
+        QString output;
+        double speed = 0.0;
+    };
+    [[nodiscard]] bool riseBegins(QPointF at);
+    void riseMoves(double travel);
+    void riseEnds(double speed);
+    void throwCard(KWin::EffectWindow *window, double speed);
+    [[nodiscard]] double risenBy(const KWin::EffectWindow *window) const;
+    void coastFrom(QPointF at, double speed);
+    // Whether it was sliding too fast for the touch that stops it to be a tap.
+    bool coastStops();
+    // Moves them on; whether any still moves.
+    bool spreadStirs();
+    QList<Rise> m_rises;
+    std::optional<Coast> m_coast;
+    QElapsedTimer m_stirred;
     // Tells the panels when a display's Spread opened or closed.
     void noteSpread();
     QSet<QString> m_spreadTold;

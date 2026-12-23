@@ -1514,7 +1514,7 @@ PaintResult Effect::paintWindow(const KWin::RenderTarget &renderTarget,
         data.setOpacity(1.0);
     } if (slideKeysSentDown(window, data)) mask |= PAINT_WINDOW_TRANSFORMED; // keys Kadunce put away slide down
     // A card flicked closed stays out of sight while its app closes.
-    if (m_cardStage->thrownAway(window)) return paintResult(true);
+    if (m_cardStage->thrownAway(window) || (m_board && m_board->thrownAway(window))) return paintResult(true);
     // A card a Stack steps to waits unseen until it stands in its place, and
     // a window opened into a layout until it has drawn its pane.
     if (steppingInUnseen(window) || openingUnseen(window)) return paintResult(true);

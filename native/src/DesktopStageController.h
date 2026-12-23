@@ -23,6 +23,7 @@
 
 #include <QElapsedTimer>
 #include <QHash>
+#include <QJsonArray>
 #include <QList>
 #include <QPointer>
 #include <QSet>
@@ -840,6 +841,10 @@ public:
     // Lets every waiting place go, Spread and a window filling the screen end,
     // and the window in use is brought into view.
     void boardTidy(const QString &key);
+    // Whether a Board shows views to turn there: not pulled back, nor under a
+    // window that fills the screen. And one turned by a person's own hand.
+    [[nodiscard]] bool boardUsesViews(const QString &key) const;
+    void boardTurned(const QString &key);
     // The Board there lets its windows go and is no longer kept in memory.
     void boardDiscard(const QString &key);
     // Meta+Shift+Left or Right: the window in use trades places with its
@@ -857,6 +862,12 @@ public:
     bool boardStepStack(KWin::EffectWindow *front, int delta);
     bool boardCallForward(KWin::EffectWindow *window);
     bool boardPullOut(KWin::EffectWindow *front);
+    // The window whose place on its Board is next to this one's on that side.
+    [[nodiscard]] KWin::EffectWindow *boardNeighbour(const KWin::EffectWindow *window, Board::Side side) const;
+    // Whether a window shares its place or its view, and it leaving them for
+    // a view of its own just after.
+    [[nodiscard]] bool boardCanPart(const KWin::EffectWindow *window) const;
+    bool boardPart(KWin::EffectWindow *window);
     // `members` wait behind `front` once both are on its Board.
     void boardFollow(KWin::EffectWindow *front, const QList<KWin::EffectWindow *> &members);
     void boardLeaves(const QList<KWin::EffectWindow *> &members);
@@ -932,9 +943,26 @@ private:
         std::optional<Board::Layout> kept;
         int keptAt = 0;
         QElapsedTimer opened;
+        // The Stacks of the saved Board, each front to back. Those that have
+        // come back stand together again as the rest do.
+        struct KeptCard {
+            QString app, title;
+            Board::WindowId id = Board::NoWindow;
+        };
+        QList<QList<KeptCard>> stacksKept;
+        QString reclaimed; // the title kept for the place taken last
         // Several windows arrive together: each goes beside the one before it.
         bool gathering = false;
     };
+    // The Stacks a saved Board keeps, and one of their cards coming back:
+    // behind those of its Stack that are ahead of it, or, given a place of
+    // its own, in front of those that belong behind it.
+    [[nodiscard]] QJsonArray boardStacksSaved(const BoardOnDisplay &board, bool keeps) const;
+    static void boardStacksRead(BoardOnDisplay &board, const QJsonArray &saved);
+    bool boardBackBehind(BoardOnDisplay &board, KWin::EffectWindow *window, const Board::Arrival &coming);
+    void boardBackInFront(BoardOnDisplay &board, KWin::EffectWindow *window, Board::WindowId id, bool reclaimed);
+    // One that came back with its Stack another way is waited for no longer.
+    void boardStackCardCame(BoardOnDisplay &board, const KWin::EffectWindow *window) const;
     // The window to take over when the one in use is no longer whole in view:
     // the whole one nearest the middle; none when nothing need change.
     KWin::EffectWindow *boardTakesOver(const BoardOnDisplay &board) const;

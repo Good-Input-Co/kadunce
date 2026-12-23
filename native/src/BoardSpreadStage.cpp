@@ -202,7 +202,7 @@ bool BoardStage::answerSpreadKey(int key, Qt::KeyboardModifiers modifiers)
         } else if (key == Qt::Key_Escape) {
             (void)stage->boardCloseSpread(name);
         } else if (key == Qt::Key_Delete) {
-            if (KWin::EffectWindow *chosen = stage->boardSpreadSelected(name)) chosen->closeWindow();
+            if (KWin::EffectWindow *chosen = stage->boardSpreadSelected(name)) throwCard(chosen, 0.0);
         } else {
             (void)stage->boardCloseSpread(name, stage->boardSpreadSelected(name));
         }
@@ -236,6 +236,11 @@ void BoardStage::wireSpreadInput()
     spread.zoom = [this, displayAt](QPointF at, double factor) {
         if (m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardZoomSpread(displayAt(at), factor, at);
     };
+    spread.rise = [this](QPointF at) { return riseBegins(at); };
+    spread.risen = [this](double travel) { riseMoves(travel); };
+    spread.letRise = [this](double speed) { riseEnds(speed); };
+    spread.coast = [this](QPointF at, double speed) { coastFrom(at, speed); };
+    spread.halt = [this] { return coastStops(); };
     spread.lift = [this](QPointF at) { return liftInSpread(at); };
     // On the next turn, never inside the input filter's own callback.
     spread.tap = [this, displayAt](QPointF at) {

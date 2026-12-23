@@ -144,6 +144,16 @@ public:
         const auto at = m_books ? m_books->find(window) : std::nullopt;
         return at ? at->view : -1;
     }
+    // Another window in the same view; none for one alone there.
+    [[nodiscard]] WindowId sharesView(WindowId window) const
+    {
+        const auto at = m_books ? m_books->find(window) : std::nullopt;
+        if (!at) return NoWindow;
+        for (const Book &book : m_books->views().at(at->view).books)
+            for (const Row &row : book.rows)
+                if (row.window != window) return row.window;
+        return NoWindow;
+    }
     // A window is put away, and finds its place again when it is added.
     void putAway(WindowId window)
     {
