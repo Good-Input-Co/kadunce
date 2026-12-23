@@ -111,6 +111,7 @@ BoardStage::BoardStage(Effect *effect)
         if (m_frames.isActive() || !m_effect->m_desktopStage) return true;
         return m_effect->m_desktopStage->boardPage(at, direction);
     };
+    m_input->sliding = [this] { return m_frames.isActive(); };
     m_input->gutterSide = [this](QPointF at) {
         const int side = m_effect->m_desktopStage ? m_effect->m_desktopStage->boardGutterSide(at) : 0;
         return side != 0 && boardUnder(at) ? side : 0;

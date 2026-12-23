@@ -533,18 +533,22 @@ public:
         return keepsRoom(before, held, {pa, pb});
     }
 
-    // `window` takes the very place `instead` has, which leaves the Board.
-    void put(WindowId window, WindowId instead, QSizeF minimum)
+    // An arrival takes the very place `instead` has, which leaves the Board;
+    // the place is saved as the new one's.
+    void put(const Arrival &arrival, WindowId instead)
     {
         const NodeId place = placeOf(instead);
-        if (place == NoNode || contains(window)) return;
+        if (place == NoNode || contains(arrival.window)) return;
         if (m_books) {
-            m_books->put(window, instead);
+            m_books->put(arrival.window, instead);
             m_books->close(instead);
-            m_books->setLeast(window, minimum);
+            m_books->setLeast(arrival.window, arrival.minimum);
         }
-        m_nodes[place].window = window;
-        m_nodes[place].minimum = minimum;
+        Node &taken = m_nodes[place];
+        taken.window = arrival.window;
+        taken.minimum = arrival.minimum;
+        taken.app = arrival.app;
+        taken.title = arrival.title;
         ++m_byHand;
     }
     // Whether a window's place gives its app what it needs.
