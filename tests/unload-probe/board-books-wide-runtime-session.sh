@@ -57,6 +57,8 @@ read -r mx my mw mh < <(kad workspaceContext | jq -r '.displayContext.displays[]
 client_pid=$!
 trap 'kill "$client_pid" 2>/dev/null || true' EXIT
 sleep 1
+# On the other display, for later.
+open W
 board setBoard Virtual-1 true >/dev/null
 cx=$((mx + mw / 2)) cy=$((my + mh / 2))
 probe pointer "$cx" "$cy"
@@ -84,6 +86,30 @@ check "back between them" is "$(views) $(widths)" "A,D,B|C [33,33,33,67]"
 use "$b"; probe keyHeld 106 1 125 42 >/dev/null; sleep 1
 check "a key trades places with one alone in the next view" is "$(views)" "A,D,C|B"
 check "every view is whole" whole
+
+# One from the other display let go onto a card makes a Stack there, and one
+# minimized out of a Stack goes back into it: the widths beside it stay.
+for name in C D; do client closeCompanion "$name" >/dev/null; sleep 1; done
+use "$a"; drop "$b" $((mx + mw - 4)) "$cy"
+probe key 48 125 >/dev/null; sleep 1
+check "two are left, even" is "$(views) $(widths)" "A,B [50,50]"
+use "$a"; read -r x y < <(at "$a" 1 .5)
+probe pointer $((x + 5)) "$y" >/dev/null; sleep .3
+probe contactButton true >/dev/null; sleep .2
+probe contactMotion $((x + mw / 20)) "$y" >/dev/null; sleep .2
+probe contactMotion $((x + mw / 10)) "$y" >/dev/null; sleep .4
+probe contactButton false >/dev/null; sleep 1
+uneven=$(widths)
+check "the line moved" test "$(jq '.[0]' <<<"$uneven")" -gt 55
+w=$(idOf W)
+use "$a"; read -r x y < <(at "$b" .5 .5)
+carry "$w"; aim "$x" "$y" >/dev/null; sleep 1.2; aim "$x" "$y" >/dev/null
+kad placeApplication "$app" "$w" "$x" "$y" "drop-$RANDOM"; sleep 1.5
+check "onto a card from the other display: a Stack, the widths kept" is "$(widths) $(of "$w" .stack)" "$uneven 2"
+probe minimizeWindow "$w" true >/dev/null; sleep 1.2
+check "minimized out of it: the widths kept" is "$(widths)" "$uneven"
+probe minimizeWindow "$w" false >/dev/null; sleep 1.5
+check "back in its Stack: the widths kept" is "$(widths) $(of "$w" .stack)" "$uneven 2"
 
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board books wide: $failures checks failed" >&2; exit 1; fi

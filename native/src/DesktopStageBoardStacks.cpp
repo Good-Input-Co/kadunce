@@ -120,6 +120,13 @@ bool DesktopStageController::boardJoin(BoardOnDisplay &board, Board::WindowId id
     return true;
 }
 
+bool DesktopStageController::boardJoinFrom(BoardOnDisplay &board, const std::optional<Board::Books> &before,
+                                           const Board::Arrival &coming, Board::WindowId onto)
+{
+    const auto join = [&](Board::Layout &) { return boardJoin(board, coming.window, onto); };
+    return before ? board.layout.landFrom(*before, coming, join) : join(board.layout);
+}
+
 bool DesktopStageController::boardStacksOn(const QString &key, const KWin::EffectWindow *window, Board::WindowId onto,
                                            QSizeF need) const
 {

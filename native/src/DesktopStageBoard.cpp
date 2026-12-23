@@ -569,10 +569,10 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         // Where every view is whole that is its only place: not first the one
         // it was minimized from.
         if (before && landing && landing->kind != BoardAim::Kind::None) m_boardAddresses.remove(window);
-        else (void)boardReturn(*board, window, id);
+        else (void)boardReturn(*board, window, coming, before);
         stage->noteNeed(window, minimum);
         if (landing) {
-            if (landing->kind == BoardAim::Kind::Stack) (void)boardJoin(*board, id, landing->target);
+            if (landing->kind == BoardAim::Kind::Stack) (void)boardJoinFrom(*board, before, coming, landing->target);
             else if (before)
                 (void)board->layout.landFrom(*before, coming, [&](Board::Layout &layout) { return boardLand(layout, id, *landing); });
             else if (landing->kind == BoardAim::Kind::Edge)
@@ -908,8 +908,10 @@ void DesktopStageController::boardRemember(const QString &key, KWin::EffectWindo
     m_boardAddresses.remove(window);
 }
 
-bool DesktopStageController::boardReturn(BoardOnDisplay &board, KWin::EffectWindow *window, Board::WindowId id)
+bool DesktopStageController::boardReturn(BoardOnDisplay &board, KWin::EffectWindow *window, const Board::Arrival &coming,
+                                         const std::optional<Board::Books> &before)
 {
+    const Board::WindowId id = coming.window;
     const auto found = m_boardAddresses.constFind(window);
     if (found == m_boardAddresses.cend()) return false;
     const BoardAddress address = *found;
@@ -918,7 +920,7 @@ bool DesktopStageController::boardReturn(BoardOnDisplay &board, KWin::EffectWind
     if (address.stacked) {
         KWin::EffectWindow *mate = board.windows.value(address.beside);
         KWin::EffectWindow *front = mate ? boardFrontOf(mate) : nullptr;
-        return mate && boardJoin(board, id, boardId(front ? front : mate));
+        return mate && boardJoinFrom(board, before, coming, boardId(front ? front : mate));
     }
     const Board::NodeId beside = layout.placeOf(address.beside);
     if (beside == Board::NoNode || !layout.move(id, beside, address.side)) return false;

@@ -964,7 +964,8 @@ private:
     // The saved Board as it still holds beside what is on the Board now.
     static void boardTrimKept(BoardOnDisplay &board);
     void boardRemember(const QString &key, KWin::EffectWindow *window);
-    bool boardReturn(BoardOnDisplay &board, KWin::EffectWindow *window, Board::WindowId id);
+    bool boardReturn(BoardOnDisplay &board, KWin::EffectWindow *window, const Board::Arrival &coming,
+                     const std::optional<Board::Books> &before);
     Board::WindowId m_nextBoardWindow = 1;
     QSet<QString> m_boardLogged;
     // Stacks on a Board (DesktopStageBoardStacks.cpp).
@@ -974,6 +975,10 @@ private:
     // returned; alone, its place closes.
     KWin::EffectWindow *boardTakeOut(BoardOnDisplay &board, Board::WindowId id);
     bool boardJoin(BoardOnDisplay &board, Board::WindowId id, Board::WindowId onto);
+    // The same for one that has only just come: where every view is whole, the
+    // rest stand as they did `before` it.
+    bool boardJoinFrom(BoardOnDisplay &board, const std::optional<Board::Books> &before, const Board::Arrival &coming,
+                       Board::WindowId onto);
     bool boardShowFront(const QString &key, KWin::EffectWindow *front, bool use);
     // Members on their way to a front window's Board, and off this one.
     struct BoardFollow {
