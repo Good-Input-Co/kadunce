@@ -76,6 +76,7 @@ void BoardStage::startCarry(KWin::EffectWindow *window, QPointF at)
     m_carry = std::make_unique<BoardCarry>();
     m_carry->window = window;
     m_carry->output = found->output;
+    m_carry->filled = m_effect->m_desktopStage->boardFills(window);
     m_carry->offset = m_effect->m_desktopStage->boardOffset(found->output);
     m_carry->lifted = drawnNow(*found);
     m_carry->contact = m_carry->now = at;
@@ -429,6 +430,8 @@ void BoardStage::carryEnd(bool commit)
         } else {
             if (commit) m_effect->m_desktopStage->boardUnfill(carry->output, carry->window);
             m_effect->m_desktopStage->boardPutBack(carry->output, carry->window, carry->offset, !commit);
+            if (!commit && carry->filled && !m_effect->m_desktopStage->boardFills(carry->window))
+                m_effect->m_desktopStage->boardFill(carry->window);
             qInfo() << "Kadunce" << Revision << "Board puts" << applicationIdentity(carry->window) << "back where it was:"
                     << (commit ? "let go over its own place" : "Escape");
         }

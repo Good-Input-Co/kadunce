@@ -26,6 +26,9 @@ struct BoardCarry {
     // Where it was drawn when taken up; it follows the hand from there.
     QRectF lifted;
     DesktopStageController::BoardAim aim;
+    // It filled the screen when taken up. KWin's own move can end that before
+    // it is itself ended, so Escape gives it back.
+    bool filled = false;
     // Held near the display's left or right edge, the view pages that way.
     QTimer edge;
     int edgeDirection = 0;

@@ -1333,12 +1333,18 @@ void DesktopStageController::boardFill(KWin::EffectWindow *window)
     QTimer::singleShot(0, stage, [this, guarded = QPointer<KWin::EffectWindow>(window)] {
         KWin::Window *client = guarded && !guarded->isDeleted() ? guarded->window() : nullptr;
         if (!client || boardHolding(guarded).isEmpty() || !client->isMaximizable()) return;
-        qInfo() << "Kadunce" << Revision << "Board gives" << logNameOf(guarded) << "the whole screen: let go at the top edge";
+        qInfo() << "Kadunce" << Revision << "Board gives" << logNameOf(guarded) << "the whole screen";
         // Known to fill it from now on: its place is not asked of it again
         // while its application is still answering.
         if (auto board = m_boards.find(boardHolding(guarded)); board != m_boards.end()) board->filled = guarded;
         client->maximize(KWin::MaximizeFull);
     });
+}
+
+bool DesktopStageController::boardFills(const KWin::EffectWindow *window) const
+{
+    const auto board = m_boards.constFind(boardHolding(window));
+    return window && board != m_boards.cend() && board->filled == window;
 }
 
 void DesktopStageController::boardUnfill(const QString &key, KWin::EffectWindow *window)

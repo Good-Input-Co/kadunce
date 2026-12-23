@@ -1102,6 +1102,7 @@ public:
                                     const BoardAim &previous, QSizeF need = {}) const;
     // Over the Board, as its maximize button does, until another is used.
     void boardFill(KWin::EffectWindow *window);
+    [[nodiscard]] bool boardFills(const KWin::EffectWindow *window) const;
     // Carried off the top edge again, one that fills the screen has its place back.
     void boardUnfill(const QString &key, KWin::EffectWindow *window);
     static void boardAimLands(const BoardOnDisplay &board, const Board::Arrival &coming, BoardAim &aim);

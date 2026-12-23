@@ -76,6 +76,15 @@ check "and again" is "$(whole 'Mon B')" true
 take 'Mon B' "$cx" $((my + 1)) "$cx" "$cy"
 probe key 1 0 >/dev/null; sleep .1; let_go
 check "Escape leaves it filling the screen" is "$(whole 'Mon B')" true
+# By finger the same: Escape while it is held, and then the finger lifts.
+read -r x y <<<"$(probe titleBarOf "$(idOf 'Mon B')" | jq -r '[.x, .y] | map(floor) | @tsv')"
+y=30 # below the band Table is pulled down from
+probe down 8 "$x" "$y" >/dev/null; sleep .4
+for step in 1 2 3 4 5 6; do probe motion 8 "$x" $((y + step * (cy - y) / 6)) >/dev/null; sleep .05; done
+sleep .3; probe key 1 0 >/dev/null; sleep .3
+check "Escape under a finger leaves it filling the screen" is "$(whole 'Mon B')" true
+probe up 8 >/dev/null; sleep 1.2
+check "and so does the finger's lift" is "$(whole 'Mon B')" true
 read -r x y < <(jq -r '"\(.[0] + .[2] * .5 | floor) \(.[1] + .[3] * .5 | floor)"' <<<"$(jq -c --arg id "$(idOf 'Mon B')" '.[$id]' <<<"$stood")")
 take 'Mon B' "$x" "$y"; let_go
 check "let go over its own place it is back in it" is "$(places) $(whole 'Mon B')" "$stood false"
