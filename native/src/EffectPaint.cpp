@@ -1416,12 +1416,10 @@ PaintResult Effect::drawWindow(const KWin::RenderTarget &renderTarget,
         m_fanApertureShader.get());
     m_fanApertureShader->setUniform(
         m_fanPaintSizeLocation,
-        QVector2D(static_cast<float>(m_fanPaintSize.width()),
-                  static_cast<float>(m_fanPaintSize.height())));
+        QVector2D(float(m_fanPaintSize.width()), float(m_fanPaintSize.height())));
     m_fanApertureShader->setUniform(
         m_fanApertureOriginLocation,
-        QVector2D(static_cast<float>(m_fanApertureOrigin.x()),
-                  static_cast<float>(m_fanApertureOrigin.y())));
+        QVector2D(float(m_fanApertureOrigin.x()), float(m_fanApertureOrigin.y())));
     m_fanApertureShader->setUniform(
         m_fanApertureSizeLocation,
         QVector2D(static_cast<float>(m_fanApertureSize.width()),
@@ -1429,7 +1427,12 @@ PaintResult Effect::drawWindow(const KWin::RenderTarget &renderTarget,
     m_fanApertureShader->setUniform(
         m_fanApertureRadiusLocation, m_fanApertureRadius);
     m_fanApertureShader->setUniform("tiltedSampling", qFuzzyIsNull(data.rotationAngle()) ? 0.0F : 1.0F);
-    m_fanApertureShader->setUniform("settledEdges", 0.0F); m_fanApertureShader->setUniform("outline", QVector4D());
+    m_fanApertureShader->setUniform("settledEdges", 0.0F);
+    // The keyboard's card keeps its outline while the Board moves or sizes it.
+    const QColor ink = keyboardOutlineInk();
+    const float rim = m_board && m_board->standsLive(window) && !m_board->carries(window) && !bentoMotionRect(window) ? keyboardOutlineOpacity(window, data) * float(ink.alphaF()) : 0.0F;
+    m_fanApertureShader->setUniform("outline", QVector4D(ink.redF(), ink.greenF(), ink.blueF(), rim));
+    m_fanApertureShader->setUniform("outlineWidth", float(keyboardOutlineWidth() * viewport.scale()));
     glActiveTexture(GL_TEXTURE0);
 
     const bool drawn = painted([&] { return KWin::OffscreenEffect::drawWindow(
