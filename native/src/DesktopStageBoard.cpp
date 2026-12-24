@@ -675,6 +675,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         arrived = id;
         // Carried here by hand, it goes where the place map said.
         const auto landing = stage->takeLanding(window);
+        stage->forgetOpenedFrom(window);
         // Where every view is whole that is its only place: not first the one
         // it was minimized from.
         if (before && landing && landing->kind != BoardAim::Kind::None) m_boardAddresses.remove(window);

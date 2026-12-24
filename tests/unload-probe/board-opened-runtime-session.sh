@@ -99,6 +99,21 @@ client titledCompanion D 240 160; sleep 1.5; d=$(idOf D)
 check "a new app takes the empty half" is "$(of "$d" '.frame[1]') $(share "$d")" "$(of "$c" '.frame[1]') $(share "$c")"
 check "and the card stays there too" is "$(of "$c" .frame)" "$stood"
 check "the new one in use" is "$(app "$d" .focused)" true
+
+# 5. One whose ticket comes only once it stands: moved to where it was chosen.
+for lands in beside front alone; do
+    kad setOpenedWindows pairs "$own>org.example.$lands.late=$lands" >/dev/null
+    client titledCompanion "E$lands" 240 160; sleep 1.2; e=$(idOf "E$lands")
+    press "E$lands" "org.example.$lands.late" "Late $lands"
+    late=$(idOf "Late $lands"); echo "late $lands: $(books) $(of "$late" .frame)"
+    case $lands in
+    beside) check "late, beside: the two share the view" about "$(share "$e")" 50 2
+        check "late, beside: and the new one takes the other half" about "$(share "$late")" 50 2 ;;
+    front) check "late, in front: one Stack" is "$(of "$late" .stack) $(of "$e" .behind)" "2 true" ;;
+    alone) check "late, apart: a view of its own" about "$(share "$late")" 99 1 ;;
+    esac
+    check "late, $lands: in use" is "$(app "$late" .focused)" true
+done
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board opened: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: what a card opens lands where it was chosen, and a new app takes an empty half'

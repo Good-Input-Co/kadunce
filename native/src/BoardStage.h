@@ -121,7 +121,8 @@ public:
     };
     // A window about to be placed was opened from that card, and lands where
     // the person chose for the two applications (OpenedFrom.h).
-    void openedFrom(const KWin::EffectWindow *window, KWin::EffectWindow *card, OpenedFrom::Lands lands) { m_openedFrom = {window, card, lands}; }
+    void openedFrom(const KWin::EffectWindow *window, KWin::EffectWindow *card, OpenedFrom::Lands lands);
+    void forgetOpenedFrom(const KWin::EffectWindow *window);
     [[nodiscard]] std::optional<Beside> takeBeside(const KWin::EffectWindow *window);
     [[nodiscard]] Board::Books::Opens opensOn(const KWin::LogicalOutput *output) const;
     // Where the keys on screen begin, while they type into this window.
@@ -635,8 +636,11 @@ private:
         QPointer<const KWin::EffectWindow> window;
         QPointer<KWin::EffectWindow> card;
         OpenedFrom::Lands lands = OpenedFrom::Lands::AsBefore;
+        QElapsedTimer since;
     };
-    Opened m_openedFrom;
+    // Taken once, as the window is placed: in front of the card, or otherwise.
+    std::optional<Opened> takeOpenedFrom(const KWin::EffectWindow *window, bool inFront);
+    QList<Opened> m_openedFrom;
     std::optional<Beside> m_beside;
     std::unique_ptr<MakesWay> m_makesWay;
     // The marks on the card under the hand (BoardMarks.cpp): which of its five

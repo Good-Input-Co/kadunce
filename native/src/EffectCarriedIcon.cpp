@@ -14,7 +14,7 @@ namespace Kadunce
 {
 bool Effect::isCarriedIcon(const KWin::EffectWindow *window)
 {
-    return window && !window->isDeleted() && window->caption() == QLatin1String("Shuffle carried icon");
+    return window && window->isTooltip() && !window->isDeleted() && window->caption() == QLatin1String("Shuffle carried icon");
 }
 
 bool Effect::cancelCarriedIcon()

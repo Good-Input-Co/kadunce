@@ -557,10 +557,10 @@ std::optional<DesktopStageController::BoardAim> BoardStage::takeLanding(const KW
         return m_placed->aim;
     }
     // Opened from a card it is to stand in front of.
-    if (window && m_openedFrom.window == window && m_openedFrom.card && m_openedFrom.lands == OpenedFrom::Lands::InFront) {
+    if (const auto from = takeOpenedFrom(window, true)) {
         DesktopStageController::BoardAim aim;
         aim.kind = DesktopStageController::BoardAim::Kind::Stack;
-        aim.target = m_effect->m_desktopStage->boardPlaceOf(std::exchange(m_openedFrom, {}).card);
+        aim.target = m_effect->m_desktopStage->boardPlaceOf(from->card);
         return aim;
     }
     if (!m_visitor || m_visitor->window != window) return std::nullopt;

@@ -1092,7 +1092,7 @@ private:
     // stands at one side, where the window fits in it. That book stays.
     bool takeEmpty(WindowId window, qsizetype view)
     {
-        if (!m_sizesAlone || m_most == 1 || !given(view)) return false;
+        if (!m_sizesAlone || m_most == 1 || !isAlone(view) || !given(view)) return false;
         const Stand has = stand(view);
         const bool left = has.x < Slack;
         if (has.size.width() > 1.0 - Slack || has.size.height() < 1.0 - Slack || (!left && has.x < 1.0 - Slack)) return false;

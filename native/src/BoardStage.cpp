@@ -665,6 +665,7 @@ void BoardStage::tick()
 void BoardStage::forget(KWin::EffectWindow *window)
 {
     if (m_landed == window) m_landed = nullptr;
+    forgetOpenedFrom(window);
     m_drawn.remove(window);
     m_icons.remove(window);
     m_names.remove(window);

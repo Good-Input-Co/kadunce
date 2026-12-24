@@ -144,12 +144,35 @@ bool BoardStage::openBeside(const QStringList &applicationIds)
     return true;
 }
 
+// A window the Board has not taken by then is not placed by its card later on.
+constexpr int OpenedKeptMs = 5000;
+
+void BoardStage::openedFrom(const KWin::EffectWindow *window, KWin::EffectWindow *card, OpenedFrom::Lands lands)
+{
+    forgetOpenedFrom(window);
+    m_openedFrom.append({window, card, lands, {}});
+    m_openedFrom.last().since.start();
+}
+
+void BoardStage::forgetOpenedFrom(const KWin::EffectWindow *window)
+{
+    m_openedFrom.removeIf([window](const Opened &one) { return !one.window || !one.card || one.window == window || one.since.hasExpired(OpenedKeptMs); });
+}
+
+std::optional<BoardStage::Opened> BoardStage::takeOpenedFrom(const KWin::EffectWindow *window, bool inFront)
+{
+    const auto kept = std::find_if(m_openedFrom.cbegin(), m_openedFrom.cend(), [window](const Opened &one) { return window && one.window == window; });
+    if (kept == m_openedFrom.cend() || (kept->lands == OpenedFrom::Lands::InFront) != inFront) return std::nullopt;
+    const Opened from = *kept;
+    const bool late = !from.card || from.since.hasExpired(OpenedKeptMs);
+    forgetOpenedFrom(window);
+    return late ? std::nullopt : std::optional(from);
+}
+
 std::optional<BoardStage::Beside> BoardStage::takeBeside(const KWin::EffectWindow *window)
 {
-    if (window && m_openedFrom.window == window && m_openedFrom.card && m_openedFrom.lands != OpenedFrom::Lands::InFront) {
-        const Opened from = std::exchange(m_openedFrom, {});
-        return Beside{{}, from.card, {}, from.lands == OpenedFrom::Lands::Alone ? Board::Books::Opens::Apart : Board::Books::Opens::Beside};
-    }
+    if (const auto from = takeOpenedFrom(window, false))
+        return Beside{{}, from->card, {}, from->lands == OpenedFrom::Lands::Alone ? Board::Books::Opens::Apart : Board::Books::Opens::Beside};
     if (!m_beside || m_beside->since.elapsed() > Effect::PlacementLaunchTimeoutMs
         || !m_beside->application.matches(applicationIdentity(window))) return std::nullopt;
     return std::exchange(m_beside, std::nullopt);

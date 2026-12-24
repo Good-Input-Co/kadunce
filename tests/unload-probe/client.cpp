@@ -733,12 +733,16 @@ static int fadeOnly() {
  return qApp->exec();
 }
 // A program another opens: one window, of the application and title named.
-static int openedOnly(const QString &app, const QString &title) {
+static int openedOnly(const QString &app, const QString &title, const QString &ticket) {
  QGuiApplication::setDesktopFileName(app);
- const QString ticket = qEnvironmentVariable("XDG_ACTIVATION_TOKEN");
  auto *w = new QWidget; w->setWindowTitle(title); w->setMinimumSize(240, 160); w->resize(240, 160); w->show();
- KWindowSystem::setCurrentXdgActivationToken(ticket); KWindowSystem::activateWindow(w->windowHandle());
+ // One that shows its ticket only once it is up.
+ if (!ticket.isEmpty()) QTimer::singleShot(500, w, [w, ticket] { KWindowSystem::setCurrentXdgActivationToken(ticket); KWindowSystem::activateWindow(w->windowHandle()); });
  return qApp->exec();
 }
-int main(int argc,char**argv) { QApplication a(argc,argv); if (argc > 3 && QByteArray(argv[1]) == "--opened") return openedOnly(QString::fromUtf8(argv[2]), QString::fromUtf8(argv[3])); if (argc > 1 && QByteArray(argv[1]) == "--fade") return fadeOnly(); if (argc > 2 && QByteArray(argv[1]) == "--surface") return surfaceOnly(QString::fromUtf8(argv[2]), argc > 3 && QByteArray(argv[3]) == "--frost"); Client w; w.showMaximized(); QDBusConnection::sessionBus().registerService("co.goodinput.UnloadClient"); QDBusConnection::sessionBus().registerObject("/Client",&w,QDBusConnection::ExportAllSlots); return a.exec(); }
+int main(int argc,char**argv) {
+ // Kept from Qt, which would show it as the window opens.
+ QString late;
+ if (argc > 3 && QByteArray(argv[2]).endsWith(".late")) { late = qEnvironmentVariable("XDG_ACTIVATION_TOKEN"); qunsetenv("XDG_ACTIVATION_TOKEN"); }
+ QApplication a(argc,argv); if (argc > 3 && QByteArray(argv[1]) == "--opened") return openedOnly(QString::fromUtf8(argv[2]), QString::fromUtf8(argv[3]), late); if (argc > 1 && QByteArray(argv[1]) == "--fade") return fadeOnly(); if (argc > 2 && QByteArray(argv[1]) == "--surface") return surfaceOnly(QString::fromUtf8(argv[2]), argc > 3 && QByteArray(argv[3]) == "--frost"); Client w; w.showMaximized(); QDBusConnection::sessionBus().registerService("co.goodinput.UnloadClient"); QDBusConnection::sessionBus().registerObject("/Client",&w,QDBusConnection::ExportAllSlots); return a.exec(); }
 #include "client.moc"

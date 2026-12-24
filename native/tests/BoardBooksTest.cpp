@@ -381,7 +381,7 @@ void emptyHalf()
             const BookList &books = b.views().first().books;
             check(std::abs(books[x == 0.0 ? 0 : 1].width - 0.4) < 1e-6, "and the card as wide as it was");
             b.close(2);
-            check(std::abs(b.stand(0).size.width() - 0.4) < 1e-6 && b.stand(0).x == x, "that stands as before once the new one closes");
+            check(b.views().size() == 1 && b.standAlone(1, Stand{QSizeF(0.4, 1.0), x, 0.5}), "alone again once the new one closes");
             // One too wide for what is left, and one that is to stand apart.
             b.setLeast(3, {1500, 160});
             if (opens == Books::Opens::Alone) {
