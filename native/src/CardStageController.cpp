@@ -699,7 +699,7 @@ bool CardStageController::enterActive()
         m_activeRestore = *retained;
         m_parkedRestores.erase(retained);
     } else m_activeRestore = ActiveRestoreSnapshot{
-        placeOf(client, effectWindow->frameGeometry(), effectWindow->screen()), effectWindow, true};
+        placeOf(client, ownFrame(client), effectWindow->screen()), effectWindow, true};
     // §2, A card that sizes itself keeps its full screen and its maximize.
     const bool ownSize = m_host->sizesItselfForCardStage(effectWindow);
     if (!ownSize && client->isFullScreen()) {
@@ -1186,7 +1186,7 @@ bool CardStageController::admitTransferredWindowToTablet(
     QPointer<KWin::EffectWindow> arrival = window;
     QPointer<KWin::Window> client = window->window();
     const ActiveRestoreSnapshot incoming{restore ? restore->place()
-        : placeOf(client.data(), window->frameGeometry(), window->screen()), window, true};
+        : placeOf(client.data(), ownFrame(client.data()), window->screen()), window, true};
     const KWin::RectF target(activeTarget(tablet));
     const auto ticket = m_transferGuard.issue();
     if (!target.isValid() || !KWin::effects->screens().contains(tablet.data())
