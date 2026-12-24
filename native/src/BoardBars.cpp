@@ -174,6 +174,17 @@ bool BoardStage::paintBarred(const KWin::RenderTarget &renderTarget, const KWin:
     return done;
 }
 
+void BoardStage::drawCarriedEdge(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::Region &deviceRegion, const QRectF &box)
+{
+    if (!KWin::effects->isOpenGLCompositing() || !m_effect->m_destinationShader) return;
+    QList<QRectF> parts;
+    for (const auto &dirty : deviceRegion.rects())
+        if (const QRectF part = QRectF(viewport.mapFromDeviceCoordinates(KWin::RectF(dirty))).intersected(box); !part.isEmpty()) parts.append(part);
+    const double lifted = m_carry ? m_carry->lifted.width() : 0.0;
+    const float corner = float(cardTuning().cornerRadius * (lifted > 0.0 ? std::min(1.0, box.width() / lifted) : 1.0));
+    m_effect->fillDestinationParts(renderTarget, viewport, parts, box, 0.f, 0.3f, inkOf(SurfaceTone::current().text), corner);
+}
+
 std::optional<BoardStage::BarSpot> BoardStage::barSpot(const Drawn &drawn, const Barred &card) const
 {
     const BoardBar &bar = *drawn.bar;

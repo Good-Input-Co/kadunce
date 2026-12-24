@@ -595,6 +595,8 @@ private:
     void homeStands(bool travel);
     [[nodiscard]] QRectF homeNow() const;
     // Held near a side of the display it is drawn smaller, and stays on it.
+    // A fine line round it, to tell it from a card of its own colour.
+    void drawCarriedEdge(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::Region &deviceRegion, const QRectF &box);
     [[nodiscard]] double carryNear() const;
     [[nodiscard]] double carryOver() const;
     [[nodiscard]] bool carryTucks() const;

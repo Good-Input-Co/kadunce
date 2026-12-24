@@ -990,10 +990,12 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
         m_effect->m_fanApertureSize = {};
         m_effect->m_fanApertureRadius = 0.0F;
     });
-    return painted([&] {
+    const bool done = painted([&] {
         return KWin::effects->paintWindow(renderTarget, viewport, window,
                                           mask | KWin::Effect::PAINT_WINDOW_TRANSFORMED, clip, data);
     });
+    if (carried) drawCarriedEdge(renderTarget, viewport, deviceRegion, box);
+    return done;
 }
 
 void BoardStage::drawIcon(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
