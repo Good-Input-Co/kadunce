@@ -705,7 +705,22 @@ void BoardStage::sendAway(KWin::EffectWindow *window, KWin::LogicalOutput *there
     // parked one would land off the other too: it starts from its own display.
     if (const auto *own = window->screen(); own && !own->geometry().intersects(window->frameGeometry().toRect()))
         window->window()->move(QPointF(own->geometry().topLeft()));
+    if (auto held = m_drawn.find(window); held != m_drawn.end() && window->screen() != there) {
+        QElapsedTimer since;
+        since.start();
+        held->sent = since;
+        held->sentTo = there;
+    }
     window->window()->sendToOutput(there);
+}
+
+bool BoardStage::leaving(const KWin::EffectWindow *window) const
+{
+    // One that never answers is the Board's to place again.
+    constexpr qint64 AnswersWithinMs = 3000;
+    const auto found = m_drawn.constFind(window);
+    return found != m_drawn.cend() && found->sent && found->sentTo && window->screen() != found->sentTo
+        && found->sent->elapsed() < AnswersWithinMs;
 }
 
 void BoardStage::settleRooms(bool commit, const QString &going)

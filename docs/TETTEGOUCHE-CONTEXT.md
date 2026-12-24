@@ -317,8 +317,7 @@ display.
 
 ## Window menu
 
-A shell can draw the menu of a window's title bar itself, on an object of its
-own:
+A shell can draw the title bar's menu:
 
 ```text
 path:      /Kadunce/WindowMenu
@@ -327,19 +326,21 @@ claim() -> bool
 release()
 perform(windowId, action, argument) -> bool
 signal wanted(window)
+signal over(windowId)
 ```
 
-One caller holds the claim until it leaves the bus. Meanwhile KWin's menu never
-shows: each way it opens (a right-click on the title bar, the application's icon
-there, an application asking, `Alt+F3`) sends `wanted`, as does
-a finger held on a title bar and lifted without moving. Spread and Table send
-nothing. The claimant's next popup gets the keys.
+One caller holds the claim until it leaves the bus. Meanwhile each way KWin's
+menu opens (right-click, the application's icon, an application asking,
+`Alt+F3`) sends `wanted`, as does a finger held on the bar. Table and a display
+in Spread send nothing. The claimant's next popup gets the keys; if none comes
+in 1.5 seconds, KWin's opens. `over` ends a menu: its window closed, displays
+changed, or KWin's opened.
 
 `window` is JSON: `windowId`, `application`, `title`; `x`, `y` for the menu's
 corner, `opened` (`pointer`, `hold`, `icon`, `keys`) and `sincePress` in
 milliseconds; `output` and `area`; `card`, false for a loose window;
 `displays` and `workspaces` it can go to; what it can do (`canMaximize`) and is
-(`maximized`). `src/WindowMenu.cpp` lists them and what `perform` takes.
+(`maximized`). `src/WindowMenu.cpp` lists these and `perform`'s actions.
 
 ## Typing in Spread
 

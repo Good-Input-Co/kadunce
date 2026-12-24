@@ -9,6 +9,7 @@
 #include <QPointF>
 #include <QPointer>
 #include <QString>
+#include <QTimer>
 
 #include <memory>
 #include <optional>
@@ -49,6 +50,9 @@ public Q_SLOTS:
 Q_SIGNALS:
     // A menu is wanted; `window` is a JSON object.
     Q_SCRIPTABLE void wanted(const QString &window);
+    // What the last menu was told no longer holds: its window or a display is
+    // gone, or KWin's own menu came in its place.
+    Q_SCRIPTABLE void over(const QString &windowId);
 
 private:
     struct Hands;
@@ -57,6 +61,11 @@ private:
     void open(KWin::Window *window);
     void held(KWin::Window *window, QPointF at);
     void tell(KWin::Window *window, Opened opened, QPointF at);
+    // Table, and Spread on its own display, put a window in the hand, where it
+    // has no menu.
+    [[nodiscard]] bool inHand(const KWin::Window *window) const;
+    void unanswered();
+    void outdated();
     [[nodiscard]] QJsonObject describe(KWin::Window *window) const;
     [[nodiscard]] bool isCard(KWin::EffectWindow *window) const;
     // The way Meta+Shift and an arrow would send it to that display from where
@@ -73,5 +82,12 @@ private:
     std::unique_ptr<Hands> m_hands;
     // The claimant's menu, on its way since then, gets the keys as it opens.
     QElapsedTimer m_told;
+    // A claimant that opens nothing, frozen say, leaves the person to KWin's menu.
+    QTimer m_patience;
+    QPointer<KWin::Window> m_askedFor;
+    QString m_askedId;
+    QPointF m_askedAt;
+    bool m_letThrough = false;
+    QPointer<KWin::EffectWindow> m_kwinsMenu;
 };
 }
