@@ -4,8 +4,9 @@
 # edge gives it a view of its own, the lines size a view inside itself, and
 # one minimized comes back to its side and its width.
 #
-# Needs the tablet fixture, whose second display can hold a Board. Every
-# check is reported, so a failure does not hide the ones after it.
+# Needs the tablet fixture, whose first display stands for the built-in one:
+# there a card alone in its view pairs at a side edge, as on a monitor it
+# takes a half (board-alone). Every check is reported, so a failure does not hide the ones after it.
 set -uo pipefail
 [[ ${XDG_RUNTIME_DIR:-} == /tmp/kadunce-unload-*/runtime ]] || exit 1
 probe() { qdbus6 org.kde.KWin /UnloadProbe "$@"; }
