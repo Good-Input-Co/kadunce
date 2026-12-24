@@ -398,7 +398,11 @@ void Effect::sendSignInHome()
         windows.append(held.window);
         back.append({applicationIdentity(held.window), held.openedOn, named ? named->name() : QString()});
     }
-    const QList<int> places = Memory::matchCameBack(m_memory.offered->windows, back);
+    // By the display each name stands for now, which is what `back` names.
+    QList<Memory::RememberedWindow> remembered = m_memory.offered->windows;
+    for (auto &was : remembered)
+        if (const auto *home = displayRememberedAs(was.output)) was.output = home->name();
+    const QList<int> places = Memory::matchCameBack(remembered, back);
     m_signInPlaces.clear();
     for (qsizetype i = 0; i < windows.size(); ++i) {
         if (places.at(i) < 0) continue;
