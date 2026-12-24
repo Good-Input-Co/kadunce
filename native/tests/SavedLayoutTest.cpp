@@ -6,6 +6,7 @@
 #include "SavedLayout.h"
 #include "WheelSpin.h"
 
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
@@ -132,6 +133,24 @@ void workspaceFlicks()
     require(spun(1, 0ms, 5.0) == 1, "nor do notches told all at once");
     require(spun(3, 300ms, 1.0) == 3, "notches turned apart go one each");
     require(spun(40, 10ms, 0.125) == 1 && spun(7, 300ms, 0.125) == 0 && spun(8, 300ms, 0.125) == 1, "a fine wheel's steps add up to a notch");
+    // Let spin, a wheel slows to a stop: `speed` notches a second, `drag` less
+    // each second, told every `step` of a notch.
+    const auto coasted = [](double step, double speed, double drag) {
+        Kadunce::WorkspaceFlick wheel;
+        int gone = 0;
+        const double far = speed * speed / (2.0 * drag);
+        for (double turned = step; turned < far; turned += step)
+            gone += wheel.moves(step, false, false, 5s + std::chrono::microseconds(std::llround(
+                (speed - std::sqrt(speed * speed - 2.0 * drag * turned)) / drag * 1e6)));
+        return gone;
+    };
+    for (const double step : {1.0, 0.125, 1.0 / 120.0})
+        for (const double speed : {8.0, 15.0, 40.0})
+            for (const double drag : {2.0, 4.0, 10.0})
+                require(coasted(step, speed, drag) == 1, "a wheel coasting to a stop has gone once");
+    Kadunce::WorkspaceFlick again;
+    require(again.moves(1.0, false, false, 5s) == 1 && again.moves(1.0, false, false, 5s + 100ms) == 0
+            && again.moves(1.0, false, false, 5s + 500ms) == 1, "a notch after a pause is a flick of its own");
     Kadunce::WorkspaceFlick wheel;
     require(wheel.moves(1.0, false, false, 5s) == 1 && wheel.moves(-1.0, false, false, 5s + 60ms) == -1, "turned back, it comes back at once");
     require(wheel.moves(1.0, true, false, 6s) == 1 && wheel.moves(1.0, true, false, 6s + 50ms) == 0, "a tilted wheel held goes one");

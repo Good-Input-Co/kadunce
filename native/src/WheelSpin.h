@@ -43,9 +43,12 @@ private:
 // A wheel or a touchpad goes one workspace a flick, however fast or far it
 // turns: a workspace is a whole screen, and a spin would run past the one
 // wanted. Notches apart from each other are flicks of their own, and turning
-// back is one too. Two fingers on a touchpad are one flick until they lift.
+// back is one too. Two fingers on a touchpad are one flick until they lift. A
+// wheel left to spin freely slows to a stop, its notches ever further apart:
+// they are still its flick until one waits far longer than the one before.
 struct WorkspaceFlick {
-    static constexpr std::chrono::milliseconds Within = WheelSpin::Within;
+    static constexpr std::chrono::milliseconds Within{250};
+    static constexpr std::chrono::milliseconds Coasts{1500};
 
     // One step of `by` notches, right or down positive, and whether it came
     // from fingers on a touchpad, whose lift is a step of nothing: +1 for the
@@ -55,8 +58,13 @@ struct WorkspaceFlick {
         const auto since = at - m_at;
         const bool begins = fingers != m_fingers || since.count() < 0 || since > std::chrono::seconds(1)
             || (fingers && m_still && since > std::chrono::milliseconds(40));
+        // Slowing evenly, a wheel's last wait is at most 2.4 times the one before.
+        const auto rest = std::clamp<std::chrono::microseconds>(m_wait * 5 / 2, Within, Coasts);
+        const bool rested = fingers != m_fingers || since.count() < 0 || (fingers ? begins : since > rest);
         if (begins) m_turned = {};
-        if (begins || (!fingers && since > Within)) m_gone = 0;
+        if (rested) m_gone = 0;
+        // Only notches quick on each other make a spin that can coast.
+        m_wait = rested || fingers ? std::chrono::microseconds{0} : since;
         m_fingers = fingers;
         m_at = at;
         m_still = by == 0.0;
@@ -78,6 +86,7 @@ private:
     bool m_fingers = false;
     bool m_still = false;
     std::chrono::microseconds m_at{0};
+    std::chrono::microseconds m_wait{0};
 };
 
 // What a wheel in Spread turns: the Stack under the pointer, or the row. Once
