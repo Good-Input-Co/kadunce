@@ -1565,6 +1565,7 @@ void Effect::moveCardsToJoinedDisplay()
     // unplugged come back to it, and the other display keeps its own.
     const bool boards = m_board && m_board->everywhere() && m_board->isOn(from) && m_board->isOn(to);
     const QList<KWin::EffectWindow *> reopened = takeSignInAway(to);
+    const QPointer<KWin::EffectWindow> inUseBefore = KWin::effects->activeWindow();
     const auto before = m_leftPlaces ? m_leftPlaces->takeCameFrom(to->uuid()) : QList<KWin::Window *>{};
     for (DesktopSession *session : sessions) {
         auto home = session->layouts->boardTakeUnplugged(join->to);
@@ -1591,6 +1592,9 @@ void Effect::moveCardsToJoinedDisplay()
         }
     }
     if (boards) {
+        // The app in use as the session started stays the one in use.
+        if (join->signIn && inUseBefore && !inUseBefore->isDeleted() && KWin::effects->activeWindow() != inUseBefore)
+            KWin::effects->activateWindow(inUseBefore);
         qInfo() << "Kadunce" << Revision << "gave" << moved << "windows back to the Board on" << join->to;
         if (moved > 0) {
             observeCardOwnership();

@@ -197,6 +197,11 @@ scenes=(
     notes-focus-runtime tablet
     adopt-reach-runtime tablet
     signin-reach-runtime tablet
+    signin-displays-runtime tablet
+    signin-displays-back-runtime tablet
+    signin-displays-cards-runtime tablet
+    signin-displays-late-runtime tablet
+    signin-displays-late-cards-runtime tablet
     late-maximize-runtime tablet
     late-maximize-active-runtime tablet
     late-maximize-signin-runtime tablet
