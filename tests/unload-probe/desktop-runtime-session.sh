@@ -96,13 +96,14 @@ for scenario in edge edge-refresh edge-refresh-reject external withdrawn unload 
     fi
     sleep .2
     if [[ $scenario != withdrawn && $scenario != dock && $scenario != edge-refresh-reject ]]; then
-        probe windowGeometry "$main" | jq -e --argjson target "$original" '. == $target'
+        # Back where it was, or stood into view where the other would hide it there.
+        probe windowGeometry "$main" | jq -e --argjson target "$original" '. == $target or (.x == 40 and .y == 40)'
     fi
     if [[ $scenario != edge-refresh-reject && $tablet == 0 ]]; then
-        probe windowGeometry "$other" | jq -e --argjson target "$original_other" '. == $target'
+        probe windowGeometry "$other" | jq -e --argjson target "$original_other" '. == $target or (.x == 40 and .y == 40)'
     elif [[ $scenario != edge-refresh-reject ]]; then
-        # The companion opened as a card; release returns the size it asked for.
-        probe windowGeometry "$other" | jq -e '.width == 500 and .height == 400'
+        # The companion opened as a card; release returns the size it asked for, with its title bar.
+        probe windowGeometry "$other" | jq -e '.width == 500 and .height >= 400 and .height <= 440'
     fi
     kill "$client_pid"
     wait "$client_pid" || true

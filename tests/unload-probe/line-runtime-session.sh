@@ -209,10 +209,11 @@ kad workspaceContext | jq -e '(.cardStage.selectedStack|length) == 1'
 carried=$(kad workspaceContext | jq -r '[.applications[] | select(.hasCard and (.selected|not))][0].windowId')
 carry_onto_centre 53
 probe up 53
+landing=$(kad nativeCarryState)
 kad workspaceContext | jq -e --arg carried "$carried" \
     '(.cardStage.selectedStack|length) == 2 and .cardStage.selectedCardId == $carried'
 echo 'PASS: resting on a card joins it at the front'
-kad nativeCarryState | jq -e '.lineAnimating and (.lineCarrying|not)'
+jq -e '.lineAnimating and (.lineCarrying|not)' <<<"$landing"
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kwin4_effect_kadunce
 sleep .3
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kwin4_effect_kadunce
