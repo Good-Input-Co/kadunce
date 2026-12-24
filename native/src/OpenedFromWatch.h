@@ -88,6 +88,15 @@ public:
         }
         return !m_pressed || !m_pressed->isNormalWindow();
     }
+    // Whether the person had a hand in `window` opening: it carries the ticket
+    // of what they used, or the latest press or key was in a window of its own
+    // application. What a session reopens has neither.
+    [[nodiscard]] bool personOpened(const KWin::EffectWindow *window) const
+    {
+        if (window->window() && OpenedFrom::ticketNumber(window->window()->activationToken().toStdString()) >= 0) return true;
+        const KWin::EffectWindow *pressed = m_pressed ? m_pressed->effectWindow() : nullptr;
+        return pressed && !pressed->isDeleted() && pressed != window && pressed->windowClass() == window->windowClass();
+    }
     // The latest press, named for the journal.
     [[nodiscard]] QString latestPress() const { return pressedWords(pressedNow(nullptr)); }
     void keepApart(KWin::EffectWindow *window) { m_apart.append(window); }

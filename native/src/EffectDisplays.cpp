@@ -7,6 +7,7 @@
 // the card book, cards moving between displays, and displays coming and going.
 #include "BoardStage.h"
 #include "EffectInternal.h"
+#include "OpenedFromWatch.h"
 #include "SizesItself.h"
 #include <QFile>
 
@@ -1057,9 +1058,11 @@ void Effect::openWhereLastUsed(KWin::EffectWindow *window)
     if (!window || !window->window() || !isApplicationWindow(window) || !window->isNormalWindow()
         || dependentLead(window) || m_placementLaunch || m_bringBack || anySpreadShown()
         || m_launcherGuestLaunchPending || !m_launcherGuestOwner.isEmpty()) return;
+    if (sendLateSignInHome(window)) return;
     // One that comes back as the person signs in goes to the display whose
     // Board kept its place.
-    const bool comesBack = steadyMs() - m_sessionStartedMs < ComesBackMs && window->isOnCurrentDesktop();
+    const bool comesBack = steadyMs() - m_sessionStartedMs < ComesBackMs && window->isOnCurrentDesktop()
+        && !(m_openedFrom && m_openedFrom->personOpened(window));
     if (comesBack) m_desktopStage->boardReadSaved();
     KWin::LogicalOutput *kept = comesBack
         ? m_desktopStage->boardWaitingFor(window) : nullptr;

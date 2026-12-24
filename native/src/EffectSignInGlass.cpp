@@ -61,12 +61,11 @@ bool isSplash(const KWin::EffectWindow *window)
 }
 } // namespace
 
-bool compositorJustBegun()
+bool compositorJustBegun(qint64 withinMs)
 {
     // One older than this is not starting a session.
-    constexpr qint64 FreshMs = 15000;
     const qint64 age = compositorAgeMs();
-    return age >= 0 && age <= FreshMs;
+    return age >= 0 && age <= withinMs;
 }
 
 // Any press, tap or key clears the glass at once, as a person reaching for

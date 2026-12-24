@@ -10,6 +10,7 @@
 // docs/REQUESTS.md § Bringing apps back).
 #include "BoardStage.h"
 #include "EffectInternal.h"
+#include "OpenedFromWatch.h"
 #include "SavedLayout.h"
 
 #include <QDateTime>
@@ -358,7 +359,11 @@ bool Effect::holdForSignIn(KWin::EffectWindow *window, const std::function<void(
     if (m_bringBack || m_layoutRun || !window->window() || !rememberedAtSignOut(window)) return false;
     // Only behind the glass: once it has gone, an app is never kept out of
     // sight on an open desktop, and comes up as any app opening does.
-    if (!m_signInGlass.on || m_signInGlass.clearing) return false;
+    if (!m_signInGlass.on || m_signInGlass.clearing) {
+        // One added as the glass went goes home all the same.
+        (void)sendLateSignInHome(window);
+        return !window->isOnCurrentDesktop();
+    }
     if (!m_signInBurst.arrive(steadyMs() - m_sessionStartedMs)) return false;
     window->window()->setHidden(true);
     traceSignInDraws(window);
@@ -415,7 +420,7 @@ void Effect::sendSignInHome()
         if (desktop && !windows.at(i)->isOnDesktop(desktop)) KWin::effects->windowToDesktops(windows.at(i), {desktop});
         KWin::LogicalOutput *home = displayRememberedAs(was.output);
         if (!home) {
-            if (!was.output.isEmpty()) m_signInAway.append({windows.at(i), was.output});
+            if (!was.output.isEmpty()) m_signInAway.append({windows.at(i), was.output, back.at(i).openedOn});
             continue;
         }
         KWin::Window *client = windows.at(i)->window();
@@ -426,13 +431,52 @@ void Effect::sendSignInHome()
     }
 }
 
+bool Effect::sendLateSignInHome(KWin::EffectWindow *window)
+{
+    // The glass goes at the first click or key, and an app can show a small
+    // window of its own and close it before its real one. What the session
+    // reopens after that opens in sight, on whichever display is in use, and
+    // goes to the place no window has yet come back to. Only as it opens, and
+    // never one the person opened.
+    if (m_signInPlaces.contains(window)) return true;
+    constexpr qint64 LateMs = 60000;
+    if (!m_memory.hasOffer() || m_bringBack || m_layoutRun || !compositorJustBegun(LateMs)
+        || (m_signInGlass.on && !m_signInGlass.clearing) || !window->window() || !isApplicationWindow(window)
+        || (m_openedFrom && m_openedFrom->personOpened(window))
+        || (m_launchOrigin && m_launchOrigin->launch.matches(applicationIdentity(window)))) return false;
+    QList<Memory::RememberedWindow> left = m_memory.offered->windows;
+    for (const auto &filled : std::as_const(m_signInPlaces)) left.removeOne(filled);
+    QList<Memory::RememberedWindow> now = left;
+    for (auto &was : now)
+        if (const auto *home = displayRememberedAs(was.output)) was.output = home->name();
+    m_desktopStage->boardReadSaved();
+    const KWin::LogicalOutput *named = m_desktopStage->boardWaitingFor(window, true);
+    const QString openedOn = window->screen() ? window->screen()->name() : QString();
+    const int place = Memory::matchCameBack(now, {{applicationIdentity(window), openedOn, named ? named->name() : QString()}}).constFirst();
+    if (place < 0) return false;
+    const Memory::RememberedWindow was = left.at(place);
+    m_signInPlaces.insert(window, was);
+    KWin::VirtualDesktop *desktop = was.desktopId.isEmpty() ? nullptr : KWin::VirtualDesktopManager::self()->desktopForId(was.desktopId);
+    if (desktop && !window->isOnDesktop(desktop)) KWin::effects->windowToDesktops(window, {desktop});
+    KWin::LogicalOutput *home = displayRememberedAs(was.output);
+    qInfo() << "Kadunce" << Revision << logNameOf(window) << "comes back after the sign-in glass and goes to" << was.output
+            << "where it stood at sign-out, not" << openedOn << (home ? "" : "; that display is not here");
+    if (!home) {
+        if (!was.output.isEmpty()) m_signInAway.append({window, was.output, openedOn});
+        return true;
+    }
+    if (window->window()->moveResizeOutput() != home) window->window()->sendToOutput(home);
+    return true;
+}
+
 QList<KWin::EffectWindow *> Effect::takeSignInAway(const KWin::LogicalOutput *joined)
 {
     QList<KWin::EffectWindow *> theirs;
     m_signInAway.removeIf([&](const SignInAway &away) {
         if (!away.window || away.window->isDeleted()) return true;
         if (displayRememberedAs(away.output) != joined) return false;
-        theirs.append(away.window);
+        const KWin::LogicalOutput *at = away.window->screen();
+        if (at == joined || !at || at->name() == away.stands) theirs.append(away.window);
         return true;
     });
     return theirs;

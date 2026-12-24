@@ -22,6 +22,8 @@ struct SignInHeld {
 struct SignInAway {
     QPointer<KWin::EffectWindow> window;
     QString output;
+    // Where it stands meanwhile: moved from there, it is the person's.
+    QString stands = QString();
 };
 
 // A display that joined, and the one with the dock beside it.

@@ -208,6 +208,8 @@ scenes=(
     signin-workspaces-cards-runtime tablet
     signin-books-runtime tablet
     signin-elsewhere-runtime tablet
+    signin-touched-runtime tablet
+    signin-touched-cards-runtime tablet
     lid-runtime tablet
     lid-monitor-runtime tablet
     late-maximize-runtime tablet
