@@ -40,7 +40,7 @@ DesktopStageController::BoardBars DesktopStageController::boardBars(const BoardO
     return bars;
 }
 
-QRectF DesktopStageController::boardPlaceOf(const BoardOnDisplay &board, Board::WindowId front)
+QRectF DesktopStageController::boardPlaceOf(const BoardOnDisplay &board, Board::WindowId front) const
 {
     const BoardOnDisplay shown = board.hand && board.spread ? boardAsShown(board) : board;
     const Board::NodeId place = shown.row().placeOf(front);

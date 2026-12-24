@@ -839,8 +839,10 @@ public:
     // Where the view rests next on that side of `offset`.
     [[nodiscard]] double boardOffsetBeside(const QString &key, double offset, int side) const;
     // Where a window stands in a place: all of it, or its middle when the
-    // window cannot be as large.
-    [[nodiscard]] static QRectF boardStanding(const QRectF &place, const KWin::EffectWindow *window);
+    // window cannot be as large, or sizes itself and is smaller.
+    [[nodiscard]] QRectF boardStanding(const QRectF &place, const KWin::EffectWindow *window) const;
+    // An application whose window has one size only.
+    [[nodiscard]] static bool keepsOneSize(const KWin::EffectWindow *window);
     // The last window a Board held has left it for another display.
     void boardEmptied(const QString &key);
     // How long a saved Board keeps places for windows after the last that
@@ -1209,7 +1211,7 @@ private:
         int start = 0, held = -1, open = -1;
     };
     [[nodiscard]] static BoardBars boardBars(const BoardOnDisplay &board, Board::WindowId front);
-    [[nodiscard]] static QRectF boardPlaceOf(const BoardOnDisplay &board, Board::WindowId front);
+    [[nodiscard]] QRectF boardPlaceOf(const BoardOnDisplay &board, Board::WindowId front) const;
     [[nodiscard]] std::optional<BoardAim> boardAimRung(const BoardOnDisplay &board, const Board::Layout &closed, const Board::Arrival &coming,
                                                        Board::WindowId target, QPointF at, bool front) const;
     static bool boardOpenRungs(BoardOnDisplay &board, const BoardAim &aim);
@@ -1325,8 +1327,6 @@ public:
     // Beside the window it came out of, or beside the Stack that holds it.
     bool boardSetBeside(KWin::EffectWindow *window, KWin::EffectWindow *source, Board::Side side);
     [[nodiscard]] KWin::EffectWindow *boardWindow(const QString &key, Board::WindowId id) const;
-    // An application whose window has one size only.
-    [[nodiscard]] static bool keepsOneSize(const KWin::EffectWindow *window);
     // What a hand can pull there: the lines between windows, and the edges of
     // one alone in its view that has another size.
     [[nodiscard]] QList<Board::Divider> boardLines(const BoardOnDisplay &board, const Board::View &view, const Board::Layout &layout) const;

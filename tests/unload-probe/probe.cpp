@@ -647,6 +647,14 @@ public Q_SLOTS:
         }
         return false;
     }
+    bool restoreCaption(const QString &caption) {
+        for (auto *w : KWin::effects->stackingOrder()) {
+            if (w->isDeleted() || !w->window() || w->caption() != caption) continue;
+            w->window()->maximize(KWin::MaximizeRestore);
+            return true;
+        }
+        return false;
+    }
     bool maximizeCaption(const QString &caption) {
         for (auto *w : KWin::effects->stackingOrder()) {
             if (w->isDeleted() || !w->window() || w->caption() != caption) continue;

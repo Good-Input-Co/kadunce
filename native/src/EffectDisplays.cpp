@@ -1032,6 +1032,7 @@ void Effect::applySizingChoices()
         const bool sizes = sizesItselfForCardStage(window);
         if (sizes == before.value(window, false)) continue;
         forEachStage([this, window] { m_cardStage->sizingChanged(window); });
+        if (m_board) m_board->sizingChanged(window);
     }
     KWin::effects->addRepaintFull();
     Q_EMIT workspaceContextChanged();

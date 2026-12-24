@@ -4,6 +4,7 @@
 #include <array>
 #include <QElapsedTimer>
 #include "BoardCamera.h"
+#include "CardStageController.h"
 #include "DesktopStageController.h"
 #include "OpenedFrom.h"
 #include "PendingLaunch.h"
@@ -176,6 +177,11 @@ public:
     // Some display's cards hold it, so the Board takes it from them (BoardGather.cpp).
     // A window whose application alone says how large it is, as a game does.
     [[nodiscard]] bool sizesItself(const KWin::EffectWindow *window) const;
+    // §4, Apps that size themselves: the size one of them has in its place,
+    // first the one it had before the Board, then what it or a person gives it.
+    [[nodiscard]] std::optional<QSizeF> ownSize(const KWin::EffectWindow *window) const;
+    void learnOwnSize(const KWin::EffectWindow *window, const WindowPlace &before);
+    void sizingChanged(KWin::EffectWindow *window);
     [[nodiscard]] bool heldAsCard(const KWin::EffectWindow *window) const;
     // Whether a window is shown at its own size, not as a picture or in Spread.
     [[nodiscard]] bool standsLive(const KWin::EffectWindow *window) const;
@@ -531,6 +537,9 @@ private:
     bool m_popupHadKeys = false;
     QHash<const KWin::EffectWindow *, Drawn> m_drawn;
     QSet<const KWin::EffectWindow *> m_watched;
+    void noteOwnFrame(KWin::EffectWindow *window, bool byHand = false);
+    QHash<const KWin::EffectWindow *, OwnSizeRecord> m_ownSizes;
+    QElapsedTimer m_ownClock;
     QHash<const KWin::EffectWindow *, std::shared_ptr<KWin::GLTexture>> m_icons;
     QHash<QString, QTimer *> m_settles;
     QTimer m_frames;

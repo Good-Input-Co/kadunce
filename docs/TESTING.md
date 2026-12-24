@@ -64,6 +64,8 @@ probe once, and runs:
 - same-output Bento exchange, return-home, dock exclusion, and restoration;
 - ordinary monitor entry, edge withdrawal, cancellation, unload, and restoration,
   and a monitor pane let go at the bottom edge landing at its own size;
+- an app that sizes itself, smaller and larger than its place, full screen by
+  itself, and beside another app;
 - what Settings offers for cards on a Board, and an unplugged display's cards on
   the primary one;
 - tablet Active departure and Bento return into Spread, a pane leaving Bento

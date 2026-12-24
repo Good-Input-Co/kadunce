@@ -472,6 +472,7 @@ public:
     // §2, A card that sizes itself: the window's answer changed, by a choice
     // made for it or its launcher; placed anew if it is the Active card.
     void sizingChanged(KWin::EffectWindow *window);
+    [[nodiscard]] static OwnFill ownFillOf(const KWin::Window *client);
     // §11, Solo: the place the Active card `window` holds while the half
     // beside it offers sleeping cards; none gives it its own place back.
     // Whether that changed what it holds.
@@ -771,7 +772,6 @@ public:
     void keepOwnSizeInPlace(KWin::EffectWindow *window);
     void lookAtOwnSize(KWin::EffectWindow *window);
     void settleOwnSize(const QPointer<KWin::EffectWindow> &window);
-    [[nodiscard]] static OwnFill ownFillOf(const KWin::Window *client);
     [[nodiscard]] std::optional<KWin::RectF> ownPlaceOf(KWin::LogicalOutput *output,
                                                         const KWin::EffectWindow *window) const;
     // The window that has just opened, maximizing or tiling itself as its

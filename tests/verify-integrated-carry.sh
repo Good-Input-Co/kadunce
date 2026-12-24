@@ -156,6 +156,7 @@ scenes=(
     board-leave-runtime tablet
     board-release-runtime tablet
     board-settings-runtime tablet
+    board-own-size-runtime tablet
     board-asleep-runtime tablet
     board-table-runtime tablet
     board-home-runtime tablet

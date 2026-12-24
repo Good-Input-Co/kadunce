@@ -577,17 +577,20 @@ void BoardStage::watch(KWin::EffectWindow *window)
     connect(window, &KWin::EffectWindow::windowFrameGeometryChanged, this, [this, guarded] {
         if (guarded) frameChanged(guarded.data());
     });
-    // Resized by its own edge, it goes back to its place's size; the line
-    // between two windows is what changes a place.
+    // Resized by its own edge, it goes back to its place's size, unless it
+    // sizes itself; the line between two windows is what changes a place.
     connect(window, &KWin::EffectWindow::windowFinishUserMovedResized, this, [this, guarded] {
         const auto found = guarded ? m_drawn.constFind(guarded.data()) : m_drawn.cend();
         if (found == m_drawn.cend()) return;
+        if (std::abs(guarded->frameGeometry().width() - found->frame.width()) > 1.5 || std::abs(guarded->frameGeometry().height() - found->frame.height()) > 1.5)
+            noteOwnFrame(guarded, true);
         QTimer::singleShot(0, this, [this, output = found->output] {
             if (m_effect->m_desktopStage) m_effect->m_desktopStage->boardSettle(output);
         });
     });
     connect(window, &QObject::destroyed, this, [this, window] {
         m_watched.remove(window);
+        m_ownSizes.remove(window);
         if (m_landed == window) m_landed = nullptr;
         m_drawn.remove(window);
         m_icons.remove(window);
@@ -609,6 +612,7 @@ void BoardStage::frameChanged(KWin::EffectWindow *window)
         window->window()->move(found->frame.topLeft());
         return;
     }
+    noteOwnFrame(window);
     if (found->resizing && frame.size() == found->frame.size()) {
         qInfo().nospace() << "Kadunce " << Revision << " Board " << logNameOf(window) << " drew its new size "
                           << frame.size() << " " << found->resizing->elapsed() << " ms after it was asked";
@@ -637,6 +641,8 @@ void BoardStage::askAgain()
             || drawn.behind || window->isUserMove() || window->isUserResize() || carries(window)) continue;
         const QSizeF size = QRectF(window->frameGeometry()).size();
         if (std::abs(size.width() - drawn.frame.width()) < 1.5 && std::abs(size.height() - drawn.frame.height()) < 1.5) continue;
+        // Its own new size, which its place is about to be given.
+        if (const auto own = ownSize(window); own && *own == size) continue;
         if (drawn.again >= Times) {
             // Drawn as it stands from now on, where it takes its clicks.
             if (drawn.resizing) repaint(Repaint::FrameChanged, drawn.to);
@@ -725,6 +731,60 @@ bool BoardStage::parkedAtHome(const KWin::EffectWindow *window) const
 bool BoardStage::sizesItself(const KWin::EffectWindow *window) const
 {
     return m_effect->sizesItselfForCardStage(window);
+}
+
+std::optional<QSizeF> BoardStage::ownSize(const KWin::EffectWindow *window) const
+{
+    // One that cannot be resized is fitted by the sizes it allows.
+    const auto known = m_ownSizes.constFind(window);
+    if (known == m_ownSizes.cend() || !known->hasSize() || !sizesItself(window) || DesktopStageController::keepsOneSize(window)) return std::nullopt;
+    return QSizeF(known->width, known->height);
+}
+
+void BoardStage::learnOwnSize(const KWin::EffectWindow *window, const WindowPlace &before)
+{
+    if (!window || !window->window() || m_ownSizes.contains(window) || !sizesItself(window)) return;
+    const KWin::RectF own = before.floating() ? before.geometry : before.floatingGeometry;
+    OwnSizeRecord record;
+    record.seen = true;
+    record.fill = CardStageController::ownFillOf(window->window());
+    record.width = own.width();
+    record.height = own.height();
+    record.changedAt = -OwnSizeSettleMs - 1;
+    m_ownSizes.insert(window, record);
+}
+
+void BoardStage::sizingChanged(KWin::EffectWindow *window)
+{
+    m_ownSizes.remove(window);
+    const auto found = m_drawn.constFind(window);
+    if (found == m_drawn.cend()) return;
+    QTimer::singleShot(0, this, [this, output = found->output] {
+        if (m_effect->m_desktopStage) m_effect->m_desktopStage->boardSettle(output);
+    });
+}
+
+void BoardStage::noteOwnFrame(KWin::EffectWindow *window, bool byHand)
+{
+    const auto known = m_ownSizes.find(window);
+    const auto found = m_drawn.constFind(window);
+    if (known == m_ownSizes.end() || found == m_drawn.cend() || !window->window() || !sizesItself(window)) return;
+    const OwnFill fill = CardStageController::ownFillOf(window->window());
+    const QRectF frame(window->frameGeometry());
+    // What the Board asked for, or has yet to be answered, is no size of its own.
+    const bool answers = found->resizing || (std::abs(frame.width() - found->frame.width()) < 1.5 && std::abs(frame.height() - found->frame.height()) < 1.5);
+    if (fill == OwnFill::None && known->fill == OwnFill::None
+        && (found->tier != Board::Tier::Live || found->spread || found->behind || found->fills || carries(window)
+            || window->isUserMove() || window->isUserResize() || (answers && !byHand))) return;
+    if (!m_ownClock.isValid()) m_ownClock.start();
+    const QSizeF had(known->width, known->height);
+    noteOwnSize(*known, fill, {frame.x(), frame.y(), frame.width(), frame.height()}, m_ownClock.elapsed(), byHand);
+    if (fill != OwnFill::None || QSizeF(known->width, known->height) == had) return;
+    qInfo() << "Kadunce" << Revision << "Board stands" << logNameOf(window) << "at its own size" << frame.size();
+    // Once it has finished, for one that sizes itself step by step.
+    QTimer::singleShot(ownSizeWaitMs(*known, m_ownClock.elapsed()), this, [this, output = found->output] {
+        if (m_effect->m_desktopStage) m_effect->m_desktopStage->boardSettle(output);
+    });
 }
 
 bool BoardStage::heldAsCard(const KWin::EffectWindow *window) const
