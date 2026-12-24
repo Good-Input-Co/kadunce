@@ -39,6 +39,13 @@ struct Target : WorkspaceInputTarget {
     std::function<void()> onPage;
     WorkspacePresentation presentationForInput() const override { return presentation; }
     bool nativeWindowInteractionForInput() const override { return nativeInteraction; }
+    // A finger's resize, which a swipe from the bottom edge may end.
+    bool resizing = false;
+    int resizesEnded = 0;
+    bool endTouchResizeForInput() override {
+        if (!nativeInteraction || !resizing) return false;
+        ++resizesEnded; nativeInteraction = resizing = false; return true;
+    }
     bool cancelForwardedTouchForInput() override { ++cancellations; return canCancel; }
     WorkspaceInputGeometry geometryForInput() const override { return {{0,0,1000,800},{200,100,600,500},799,799}; }
     bool cardGrabActiveForInput() const override { return grabbed; }
@@ -714,6 +721,31 @@ int main(int argc, char **argv) {
         KWin::TouchUpEvent aboveUp{14,{}};
         require(!router.touchDown(&above) && !router.touchUp(&aboveUp),
                 "A frame above the bezel lost its touch");
+    }
+    for (auto presentation : {WorkspacePresentation::Active, WorkspacePresentation::Inactive}) {
+        // An app whose edge the finger landed on asks KWin for a resize, before
+        // the swipe has risen far enough to be one or after: it opens Spread
+        // all the same. A move, or a resize by the pointer, stays KWin's.
+        for (bool late : {false, true}) for (bool resize : {true, false}) {
+            Target target; target.presentation = presentation;
+            WorkspaceInputRouter router(&target);
+            KWin::TouchDownEvent down{15,{500,799},{}};
+            KWin::TouchMotionEvent little{15,{500,785},{}}, far{15,{501,745},{}}, further{15,{501,600},{}};
+            KWin::TouchUpEvent up{15,{}};
+            require(!router.touchDown(&down), "An app at the bezel lost its touch before the swipe rose");
+            const auto begins = [&] { target.nativeInteraction = true; target.resizing = resize; };
+            if (!late) begins();
+            const bool kept = router.touchMotion(&little);
+            require(!kept, "A small movement at the bezel was taken");
+            (void)router.touchMotion(&far);
+            if (late) begins();
+            (void)router.touchMotion(&further);
+            (void)router.touchUp(&up);
+            require(target.resizesEnded == (resize ? 1 : 0), "Not a finger's resize alone gave way to the swipe");
+            if (resize) require(target.bezelBegins == 1 && target.bezelFinishes == 1 && !target.bezelCancelled,
+                                "A resize kept a swipe from the bezel from opening Spread");
+            else require(target.bezelBegins == (late ? 1 : 0), "A move under a swipe from the bezel was taken from KWin");
+        }
     }
     for (auto presentation : {WorkspacePresentation::Active, WorkspacePresentation::Inactive}) {
         // A swipe that starts on the dock, or in the gutter above it, is not an

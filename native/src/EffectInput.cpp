@@ -96,6 +96,18 @@ bool Effect::nativeWindowInteractionForInput() const
     return KWin::workspace()->moveResizeWindow() != nullptr;
 }
 
+bool Effect::endTouchResizeForInput()
+{
+    KWin::Window *window = KWin::workspace()->moveResizeWindow();
+    // The pointer's own, or one that may be a second finger's, is not the swipe's.
+    const auto *input = KWin::input();
+    if (!window || !window->isInteractiveResize() || !input || !input->touch() || input->touch()->touchPointCount() != 1
+        || (input->pointer() && input->pointer()->areButtonsPressed())) return false;
+    qInfo() << "Kadunce ends a resize of" << logNameOf(window) << "that began under a swipe from the bottom edge";
+    StaleTouchRelease::cancel(window, true);
+    return !nativeWindowInteractionForInput();
+}
+
 bool Effect::centerCardContainsForInput(const QPointF &position) const
 {
     KWin::LogicalOutput *tablet = tabletOutput();

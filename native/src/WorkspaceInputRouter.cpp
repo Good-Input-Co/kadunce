@@ -1191,6 +1191,11 @@ void WorkspaceInputRouter::forgetLiftedTouches(qint32 arriving)
 bool WorkspaceInputRouter::reconcileNativeInteraction()
 {
     if (!m_target->nativeWindowInteractionForInput()) return false;
+    // A finger down at the bottom edge is on its way to Spread. An app asks
+    // for a resize only after it has the contact, by its own edge there, so
+    // KWin can begin one under a swipe already rising: the swipe keeps it.
+    if ((m_bottomCandidateId >= 0 || (m_touchId >= 0 && m_touchMode == TouchMode::BottomEdge))
+        && m_target->endTouchResizeForInput()) return false;
     m_bottomCandidateId = -1;
     m_sideCandidateId = -1;
     if (m_pointerPressed || m_touchId >= 0 || m_launcherGuestNavigationPointer || notesHeld()

@@ -1100,7 +1100,7 @@ private:
     void settleChosenCardForInput(const QPointF &position) override; bool leaveEmptySpreadNow();
     [[nodiscard]] WorkspaceInputGeometry geometryForInput() const override;
     [[nodiscard]] bool cardGrabActiveForInput() const override;
-    [[nodiscard]] bool nativeWindowInteractionForInput() const override;
+    [[nodiscard]] bool nativeWindowInteractionForInput() const override; [[nodiscard]] bool endTouchResizeForInput() override;
     [[nodiscard]] bool centerCardContainsForInput(
         const QPointF &position) const override;
     [[nodiscard]] bool launcherGuestActiveForInput() const override;

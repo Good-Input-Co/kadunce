@@ -368,7 +368,10 @@ bool Effect::clientReceivesTouchAt(const QPointF &position) const
                 << "waiting behind the Active card" << logNameOf(cards->selectedWindow());
         return false;
     }
-    return !window->decoration() || QRectF(window->clientGeometry()).contains(position);
+    // An app drawing its own frame keeps an unseen resize border beyond it. It
+    // would be given the contact, and answer a swipe from the edge below it
+    // with a resize: that border is nobody's either.
+    return QRectF(window->clientGeometry()).contains(position);
 }
 
 QString Effect::describeTitleTouch(const QPointF &position) const

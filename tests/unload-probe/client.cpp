@@ -228,6 +228,21 @@ private:
  QSize m_size;
  int m_left;
 };
+class Bordered : public QWidget {
+public:
+ Bordered(int outside, int inside) : m_outside(outside), m_inside(inside) { setAttribute(Qt::WA_AcceptTouchEvents); setAttribute(Qt::WA_TranslucentBackground); setWindowFlag(Qt::FramelessWindowHint); }
+ bool event(QEvent *e) override {
+  if (e->type() == QEvent::TouchBegin) {
+   const double y = static_cast<QTouchEvent *>(e)->points().first().position().y();
+   if (y >= height() - m_outside - m_inside) windowHandle()->startSystemResize(Qt::BottomEdge);
+   e->accept(); return true;
+  }
+  return QWidget::event(e);
+ }
+ void paintEvent(QPaintEvent *) override { QPainter(this).fillRect(rect().adjusted(m_outside, m_outside, -m_outside, -m_outside), QColor(0x33, 0x55, 0x77)); }
+private:
+ int m_outside, m_inside;
+};
 class Client : public QWidget {
  Q_OBJECT
 public:
@@ -318,6 +333,14 @@ public Q_SLOTS:
  // application restoring its saved state does at sign-in.
  void lateMaximizedCompanion(const QString &title, const QString &hex, int delayMs) { auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle(title); tint(w, QColor(QLatin1Char('#') + hex)); w->resize(560, 420); w->show(); QTimer::singleShot(delayMs, w, [w] { w->showMaximized(); }); }
  void crossCompanion() { auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Cross ownership probe"); tint(w, QColor(0x2e, 0x8b, 0x57)); w->resize(400,300); w->show(); }
+ // An app that draws its own frame: an unseen border of `outside` px around
+ // it, and the last `inside` px of it, ask for a resize when touched.
+ void borderedCompanion(const QString &title, int width, int height, int outside, int inside) {
+  auto *w = new Bordered(outside, inside); w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle(title);
+  w->setMinimumSize(300, 200); w->resize(width, height); w->winId();
+  if (auto *wayland = w->windowHandle()->nativeInterface<QNativeInterface::Private::QWaylandWindow>()) wayland->setCustomMargins({outside, outside, outside, outside});
+  w->show();
+ }
  // A person closes the window of that name.
  void closeTitled(const QString &title) {
   for (auto *w : QApplication::topLevelWidgets())
