@@ -670,7 +670,8 @@ void BoardStage::askAgain()
 void BoardStage::tick()
 {
     m_rooms.removeIf([](const Room &room) { return !room.card || (!room.wanted && room.given() <= 0.0); });
-    const bool stirs = spreadStirs() || barsStir();
+    const bool leaves = leavingStirs();
+    const bool stirs = spreadStirs() || barsStir() || leaves;
     notePointed();
     const bool leans = carryTuck();
     const bool moving = asleepComesIn() || carryStirs() || leans || stirs || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.given() != (room.wanted ? 1.0 : 0.0) || room.resizes(); })
@@ -683,6 +684,7 @@ void BoardStage::forget(KWin::EffectWindow *window)
 {
     if (m_landed == window) m_landed = nullptr;
     forgetOpenedFrom(window);
+    if (window->isDeleted()) leavesSpread(window);
     m_drawn.remove(window);
     m_icons.remove(window);
     m_names.remove(window);
@@ -770,6 +772,7 @@ bool BoardStage::standsLive(const KWin::EffectWindow *window) const
 
 bool BoardStage::transforms(const KWin::EffectWindow *window) const
 {
+    if (leaving(window)) return true;
     const auto found = m_drawn.constFind(window);
     if (found == m_drawn.cend()) return false;
     if (!carries(window) && asItIs(*found)) return false;
@@ -778,6 +781,7 @@ bool BoardStage::transforms(const KWin::EffectWindow *window) const
 
 bool BoardStage::drawsWhole(const KWin::EffectWindow *window) const
 {
+    if (leaving(window)) return KWin::effects->isOpenGLCompositing();
     const auto found = m_drawn.constFind(window);
     return found != m_drawn.cend() && (found->spread || (found->barLeaves && barShown(*found) > 0.0) || carries(window)) && KWin::effects->isOpenGLCompositing();
 }
@@ -786,8 +790,15 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
                                             const KWin::RenderViewport &viewport, KWin::EffectWindow *window,
                                             int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data)
 {
-    const auto found = m_drawn.find(window);
-    if (found == m_drawn.end() || !window->window()) return std::nullopt;
+    const Leaving *leaves = leavingOf(window);
+    const auto drawn = m_drawn.find(window);
+    const Drawn *found = leaves ? &leaves->drawn : drawn == m_drawn.end() ? nullptr : &*drawn;
+    if (!found || !window->window()) return std::nullopt;
+    if (leaves) {
+        const double left = leaves->shown();
+        if (left <= 0.0) return true;
+        data.multiplyOpacity(left);
+    }
     // Its Stack shown under a held title bar is drawn as a pane's is.
     if (m_effect->m_stackScrub.active() && m_effect->m_stackScrubPane && !m_effect->m_stackScrubPane->isDeleted() && (window == m_effect->m_stackScrubPane || m_effect->m_stackScrubShown.contains(window))) return std::nullopt;
     // A Board window is drawn on its own display only.
@@ -806,7 +817,7 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     if (!carried && asItIs(*found)) return std::nullopt;
     // Let go of a line, it travels as a layout's pane (animateBentoLayout).
     if (!carried && standsLive(window) && m_effect->bentoMotionRect(window)) return std::nullopt;
-    QRectF box = carried ? carriedBox() : found->behind ? peekBox(*found) : drawnNow(*found);
+    QRectF box = leaves ? leaves->now() : carried ? carriedBox() : found->behind ? peekBox(*found) : drawnNow(*found);
     if (carried || (found->behind && carries(found->front))) data.multiplyOpacity(0.8);
     if (!carried && !covered && !found->spread && found->tier == Board::Tier::Parked && !travelling(*found)) return true;
     if (!carried && !found->spread && found->tier == Board::Tier::Icon && !travelling(*found)) {
@@ -827,7 +838,7 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     const auto *row = otherShape && !carried && !roomed && m_effect->m_desktopStage ? m_effect->m_desktopStage->boardSpread(found->output) : nullptr;
     // One that keeps its own shape after all is shown whole again.
     constexpr qint64 RedrawsWithinMs = 1500;
-    if (row && m_effect->m_desktopStage->boardInHand(found->output)) found->reshaped.start();
+    if (row && !leaves && m_effect->m_desktopStage->boardInHand(found->output)) drawn->reshaped.start();
     const bool reshaped = row && found->reshaped.isValid() && found->reshaped.elapsed() < RedrawsWithinMs;
     if (!reshaped && (found->tier == Board::Tier::Picture || otherShape)) {
         sx = sy = std::min(sx, sy);

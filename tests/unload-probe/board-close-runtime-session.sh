@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# A card thrown up in a Board's Spread closes on its way: it goes on up at the
+# size Spread shows it and fades, never seen at its window's own size and
+# place, while the card beside it slides over. Filmed, with KDE's animations
+# slowed so that every stage of it is in a picture. The last card closes alike.
+set -uo pipefail
+[[ ${XDG_RUNTIME_DIR:-} == /tmp/kadunce-unload-*/runtime ]] || exit 1
+probe() { qdbus6 org.kde.KWin /UnloadProbe "$@"; }
+client() { qdbus6 co.goodinput.UnloadClient /Client "$@"; }
+board() { qdbus6 org.kde.KWin /Kadunce/Board co.goodinput.Kadunce.Board."$@"; }
+failures=0
+check() {
+    local name=$1; shift
+    if "$@" >/dev/null 2>&1; then echo "ok: $name"; else
+        echo "FAIL: board close: $name: $*" >&2; failures=$((failures + 1))
+    fi
+}
+idOf() { probe windowIdByCaption "$1"; }
+of() { board boardState | jq -r --arg id "$1" "first(.[] | select(.id == \$id)) | $2"; }
+kwriteconfig6 --file kaduncerc --group Board --key WholeViews true
+for attempt in {1..40}; do
+    if qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kadunce_unload_probe; then break; fi
+    sleep .1
+done
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kwin4_effect_kadunce
+sleep .5
+"${KADUNCE_UNLOAD_PROBE_BUILD}/bin/unload-client" &
+client_pid=$!
+trap 'kill "$client_pid" 2>/dev/null || true' EXIT
+sleep 1
+client hideMain; sleep .6
+kwriteconfig6 --file kaduncerc --group Board --key AnyDisplay true
+board setBoard Virtual-0 true >/dev/null
+client colouredCompanion Red c01010 500 400; sleep 3
+client colouredCompanion Green 10a010 500 400; sleep 3
+red=$(idOf Red) green=$(idOf Green)
+film() { python3 "$(dirname "$0")/film-colours.py" 0 0 1280 800 "$1" c01010 10a010; }
+# From the middle of a card, thrown up as a finger does it.
+throw() {
+    local x y step
+    read -r x y < <(of "$1" '.drawn | "\(.[0] + .[2] / 2 | floor) \(.[1] + .[3] / 2 | floor)"')
+    probe down 3 "$x" "$y" >/dev/null; sleep .04
+    for step in 1 2 3 4 5; do probe motion 3 "$x" $((y - 40 * step)) >/dev/null; sleep .015; done
+    probe up 3 >/dev/null
+}
+# The film of card `$1`, its colour in column `$2`: how many pictures show it,
+# the widest it is, and how far it ever comes back down, in pixels.
+told() { awk -v c="$2" '$c != "-" { split($c, b, ","); n++; w = b[3] - b[1]; if (w > most) most = w
+    if (n > 1 && b[4] - low > down) down = b[4] - low; if (n == 1 || b[4] < low) low = b[4] } END { print n + 0, most + 0, down + 0 }' "$1"; }
+probe key 31 125 >/dev/null; sleep 3
+check "Spread is open" test "$(board rail Virtual-0 | jq .spread)" = true
+for turn in Green Red; do
+    id=$green column=3; [[ $turn == Red ]] && id=$red column=2
+    if [[ $turn == Green ]]; then probe activateWindowId "$green" >/dev/null; sleep .1; fi
+    size=$(of "$id" '.drawn[2] | floor')
+    shots=$XDG_RUNTIME_DIR/../film-$turn.txt
+    film 4 >"$shots" & filming=$!
+    sleep .4
+    throw "$id"
+    wait "$filming"
+    echo "film of $turn, $size wide in Spread"; uniq -f1 "$shots"
+    read -r pictures widest back < <(told "$shots" "$column")
+    check "$turn: its app closed" test -z "$(idOf $turn)"
+    check "$turn: filmed on its way ($pictures pictures)" test "$pictures" -ge 5
+    check "$turn: never wider than Spread shows it ($widest of $size)" test "$widest" -le $((size + 16))
+    check "$turn: never back down ($back)" test "$back" -le 16
+    if [[ $turn == Green ]]; then
+        check "the card beside it slides over" test "$(cut -d' ' -f2 "$shots" | uniq | wc -l)" -ge 4
+        check "Spread stays" test "$(board rail Virtual-0 | jq .spread)" = true
+    fi
+done
+kill -0 "$client_pid"
+((failures == 0)) || { echo "FAIL: board close: $failures checks failed" >&2; exit 1; }
+echo 'PASS: a card thrown up in Spread goes on up at its size there and fades, and the card beside it slides over'
