@@ -27,6 +27,7 @@
 #include "SizesItself.h"
 #include "SessionEndHold.h"
 #include "SignInBurst.h"
+#include "SignInPlaces.h"
 #include "TypedKeyboards.h"
 #include "WorkspaceMemory.h"
 #include "SavedLayout.h"
@@ -825,16 +826,20 @@ private:
     // the last sign-in left open is kept out of sight as it comes, and once
     // they settle all become cards at once, in the order they stood, the one
     // in use then shown. Nothing is shown full screen and then replaced.
-    struct SignInHeld {
-        QPointer<KWin::EffectWindow> window;
-        std::function<void()> admit;
-    }; void traceSignInDraws(KWin::EffectWindow *window);
+    void traceSignInDraws(KWin::EffectWindow *window);
     SignInBurst m_signInBurst;
     QList<SignInHeld> m_signInHeld;
     QTimer m_signInSettle;
     qint64 m_sessionStartedMs = 0;
     [[nodiscard]] const Memory::RememberedWindow *rememberedAtSignOut(const KWin::EffectWindow *window) const;
     bool holdForSignIn(KWin::EffectWindow *window, const std::function<void()> &admit);
+    // Still out of sight, each goes to the display it stood on at sign-out;
+    // one whose display is not here goes to it when it is plugged in.
+    void sendSignInHome();
+    [[nodiscard]] KWin::LogicalOutput *displayRememberedAs(const QString &saved) const;
+    QHash<const KWin::EffectWindow *, Memory::RememberedWindow> m_signInPlaces;
+    QList<SignInAway> m_signInAway;
+    [[nodiscard]] QList<KWin::EffectWindow *> takeSignInAway(const KWin::LogicalOutput *joined);
     void settleSignIn(); [[nodiscard]] bool signInStillExpected() const; void restoreSignInPair(const QList<SignInHeld> &held); void placeSignInPane(QList<Memory::ReadyPlacement> pair, int index);
     void completeBringBackForWindow(KWin::EffectWindow *window);
     void placeBroughtBack(QList<Memory::ReadyPlacement> ready);
@@ -1917,11 +1922,6 @@ private:
     bool m_cardDisplayMoved = false;
     QElapsedTimer m_displaysChanged; class LeftPlaces *m_leftPlaces = nullptr; [[nodiscard]] QHash<KWin::Window *, QString> unpluggedHomes() const; [[nodiscard]] bool onABoard(KWin::Window *window) const;
     int m_cardDisplaySettleRounds = 0;
-    struct DisplayJoin {
-        QString from;
-        QString to;
-        bool returned = false;
-    };
     std::optional<DisplayJoin> m_displayJoined;
     QHash<QString, QElapsedTimer> m_displayLeft;
     bool m_holdingDependents = false;

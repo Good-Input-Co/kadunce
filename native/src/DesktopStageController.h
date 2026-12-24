@@ -912,7 +912,11 @@ public:
     [[nodiscard]] QList<BoardStands> boardViewOf(KWin::EffectWindow *window, bool wholeRun = false) const;
     // The display whose Board keeps a saved place for this window, none where
     // two might: one it is on already comes first.
-    [[nodiscard]] KWin::LogicalOutput *boardWaitingFor(KWin::EffectWindow *window) const;
+    // With `titledOnly`, by its title too.
+    [[nodiscard]] KWin::LogicalOutput *boardWaitingFor(KWin::EffectWindow *window, bool titledOnly = false) const;
+    // Reads what every Board kept, as the session starts: one is otherwise
+    // opened by the first window to stand on it, and until then waits for none.
+    void boardReadSaved();
     // They come here from another workspace, and stand together again.
     void boardKeepTogether(const QList<BoardStands> &view);
     // The windows a Board showed when its display was unplugged, from the

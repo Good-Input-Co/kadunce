@@ -534,11 +534,20 @@ void DesktopStageController::boardStacksRead(BoardOnDisplay &board, const QJsonA
     }
 }
 
-KWin::LogicalOutput *DesktopStageController::boardWaitingFor(KWin::EffectWindow *window) const
+void DesktopStageController::boardReadSaved()
+{
+    const BoardStage *stage = m_host->boardStage();
+    if (!stage || !boardEverywhere()) return;
+    for (const KWin::LogicalOutput *output : KWin::effects->screens())
+        if (output && stage->isOn(output) && !m_sessions.contains(outputKey(output))) (void)openBoard(outputKey(output));
+}
+
+KWin::LogicalOutput *DesktopStageController::boardWaitingFor(KWin::EffectWindow *window, bool titledOnly) const
 {
     const QString app = window && boardEverywhere() ? boardAppOf(window) : QString();
     if (app.isEmpty()) return nullptr;
     for (const bool titled : {true, false}) {
+        if (titledOnly && !titled) break;
         KWin::LogicalOutput *found = nullptr;
         bool several = false;
         for (auto board = m_boards.cbegin(); board != m_boards.cend(); ++board) {

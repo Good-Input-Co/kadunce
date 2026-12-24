@@ -12,6 +12,10 @@
 
 namespace
 {
+// How long after a session starts its apps and displays may still be coming
+// back.
+constexpr qint64 ComesBackMs = 60000;
+
 // Longer than KWin's own animations of a window going to the dock.
 constexpr int MinimizingAbove = 600;
 }
@@ -1055,8 +1059,9 @@ void Effect::openWhereLastUsed(KWin::EffectWindow *window)
         || m_launcherGuestLaunchPending || !m_launcherGuestOwner.isEmpty()) return;
     // One that comes back as the person signs in goes to the display whose
     // Board kept its place.
-    constexpr qint64 ComesBackMs = 60000;
-    KWin::LogicalOutput *kept = steadyMs() - m_sessionStartedMs < ComesBackMs && window->isOnCurrentDesktop()
+    const bool comesBack = steadyMs() - m_sessionStartedMs < ComesBackMs && window->isOnCurrentDesktop();
+    if (comesBack) m_desktopStage->boardReadSaved();
+    KWin::LogicalOutput *kept = comesBack
         ? m_desktopStage->boardWaitingFor(window) : nullptr;
     if (kept) {
         if (kept == window->screen()) return;
@@ -1530,8 +1535,14 @@ void Effect::noteDisplayJoined(KWin::LogicalOutput *output)
     constexpr qint64 ShortAbsence = 10000;
     const auto left = m_displayLeft.constFind(output->name());
     const bool returned = left != m_displayLeft.cend() && left->isValid() && left->elapsed() < ShortAbsence;
-    m_displayJoined = DisplayJoin{dock->name(), output->name(), returned};
-    qInfo() << "Kadunce" << Revision << output->name() << (returned ? "came back" : "was plugged in")
+    // One that wakes late as the session starts was not plugged in either: it
+    // takes the windows it had at sign-out, and the rest keep their display.
+    const bool signIn = !returned && steadyMs() - m_sessionStartedMs < ComesBackMs && m_memory.hasOffer()
+        && std::any_of(m_memory.offered->windows.cbegin(), m_memory.offered->windows.cend(),
+                       [&](const auto &was) { return displayRememberedAs(was.output) == output; });
+    m_displayJoined = DisplayJoin{dock->name(), output->name(), returned || signIn, signIn};
+    qInfo() << "Kadunce" << Revision << output->name()
+            << (returned ? "came back" : signIn ? "woke as the session started" : "was plugged in")
             << "beside the dock on" << dock->name();
 }
 
@@ -1553,12 +1564,16 @@ void Effect::moveCardsToJoinedDisplay()
     // Where both have a Board, the windows that stood on this one when it was
     // unplugged come back to it, and the other display keeps its own.
     const bool boards = m_board && m_board->everywhere() && m_board->isOn(from) && m_board->isOn(to);
+    const QList<KWin::EffectWindow *> reopened = takeSignInAway(to);
+    const QPointer<KWin::EffectWindow> inUseBefore = KWin::effects->activeWindow();
     const auto before = m_leftPlaces ? m_leftPlaces->takeCameFrom(to->uuid()) : QList<KWin::Window *>{};
     for (DesktopSession *session : sessions) {
         auto home = session->layouts->boardTakeUnplugged(join->to);
         for (KWin::Window *window : before)
             if (window->effectWindow() && !home.contains(window->effectWindow()) && session->layouts->boardHolding(window->effectWindow()) == join->from) home.append(window->effectWindow());
         if (boards) {
+            for (auto *window : reopened)
+                if (!home.contains(window) && session->layouts->boardHolding(window) == join->from) home.append(window);
             SessionScope here(this, session, join->from);
             QList<KWin::EffectWindow *> gone;
             for (const auto &window : home) {
@@ -1577,6 +1592,9 @@ void Effect::moveCardsToJoinedDisplay()
         }
     }
     if (boards) {
+        // The app in use as the session started stays the one in use.
+        if (join->signIn && inUseBefore && !inUseBefore->isDeleted() && KWin::effects->activeWindow() != inUseBefore)
+            KWin::effects->activateWindow(inUseBefore);
         qInfo() << "Kadunce" << Revision << "gave" << moved << "windows back to the Board on" << join->to;
         if (moved > 0) {
             observeCardOwnership();
@@ -1584,6 +1602,9 @@ void Effect::moveCardsToJoinedDisplay()
         }
         return;
     }
+    if (join->signIn)
+        for (auto *window : reopened)
+            if (window->window()) window->window()->sendToOutput(to);
     for (DesktopSession *session : sessions) {
         const auto found = session->displays.find(join->from);
         if (found == session->displays.end()) continue;
