@@ -569,6 +569,7 @@ private:
     [[nodiscard]] QRectF homeNow() const;
     // Held near a side of the display it is drawn smaller, and stays on it.
     [[nodiscard]] double carryNear() const;
+    [[nodiscard]] double carryOver() const;
     [[nodiscard]] bool carryTucks() const;
     bool carryTuck();
     [[nodiscard]] QRectF tucked(const QRectF &box) const;

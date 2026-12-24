@@ -116,16 +116,23 @@ void BoardStage::drawMarks(const KWin::RenderTarget &renderTarget, const KWin::R
     // One that has nothing to trade joins the Stack at once.
     const double held = !m_marks.offers.stacks ? 0.0 : own && !m_carry->asked && !m_carry->apart() ? (stacked ? 1.0 : markFilled(m_carry->held(stackRestMs()), stackRestMs())) : waited;
 
+    // Over the card in the hand they are but a tint, so it can be read.
+    constexpr float OnTheCard = 0.35F;
+    const KWin::Region inHand = own && m_carry->window ? KWin::Region(viewport.mapToDeviceCoordinatesAligned(KWin::RectF(carriedBox()))) : KWin::Region();
     const QColor accent = QGuiApplication::palette().color(QPalette::Highlight);
     const QVector3D ink(float(accent.redF()), float(accent.greenF()), float(accent.blueF()));
     const auto fill = [&](const QRectF &box, float surface, float ring, std::optional<float> radius) {
         if (box.width() <= 0.0 || box.height() <= 0.0) return;
-        QList<QRectF> parts;
-        for (const auto &dirty : deviceRegion.rects()) {
-            const QRectF part = QRectF(viewport.mapFromDeviceCoordinates(KWin::RectF(dirty))).intersected(box).intersected(area);
-            if (!part.isEmpty()) parts.append(part);
-        }
-        m_effect->fillDestinationParts(renderTarget, viewport, parts, box, surface * up, ring * up, ink, radius);
+        const auto within = [&](const KWin::Region &region, float share) {
+            QList<QRectF> parts;
+            for (const auto &dirty : region.rects()) {
+                const QRectF part = QRectF(viewport.mapFromDeviceCoordinates(KWin::RectF(dirty))).intersected(box).intersected(area);
+                if (!part.isEmpty()) parts.append(part);
+            }
+            if (!parts.isEmpty()) m_effect->fillDestinationParts(renderTarget, viewport, parts, box, surface * share * up, ring * up, ink, radius);
+        };
+        within(deviceRegion - inHand, 1.0F);
+        within(deviceRegion & inHand, OnTheCard);
     };
     // Smaller on a card pulled back in Spread, never too thin to see.
     const double thick = std::clamp(std::min(card.width(), card.height()) * 0.018, 8.0, 14.0);

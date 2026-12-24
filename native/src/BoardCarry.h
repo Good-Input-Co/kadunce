@@ -176,6 +176,8 @@ struct BoardCarry {
     // Near a side it is drawn smaller and kept on screen, 0 to 1.
     double tuck = 0.0;
     QElapsedTimer tucks;
+    // Over a card it can be let go on, likewise.
+    double over = 0.0;
     // How much smaller the row is drawn than as it was lifted.
     double drawn = 1.0;
     // An application another program carries, as the dock does (BoardPlacement.cpp):
