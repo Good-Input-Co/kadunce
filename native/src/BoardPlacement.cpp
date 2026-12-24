@@ -164,7 +164,7 @@ std::optional<BoardStage::Opened> BoardStage::takeOpenedFrom(const KWin::EffectW
     const auto kept = std::find_if(m_openedFrom.cbegin(), m_openedFrom.cend(), [window](const Opened &one) { return window && one.window == window; });
     if (kept == m_openedFrom.cend() || (kept->lands == OpenedFrom::Lands::InFront) != inFront) return std::nullopt;
     const Opened from = *kept;
-    const bool late = !from.card || from.since.hasExpired(OpenedKeptMs);
+    const bool late = !from.card || from.card->isDeleted() || from.since.hasExpired(OpenedKeptMs);
     forgetOpenedFrom(window);
     return late ? std::nullopt : std::optional(from);
 }
