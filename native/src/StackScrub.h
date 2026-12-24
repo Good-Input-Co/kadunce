@@ -12,6 +12,14 @@ namespace Kadunce
 inline constexpr int StackLadderShown = 4;
 // Upward travel, in logical pixels, that passes one card.
 inline constexpr double StackScrubStep = 56.0;
+// A finger ends at the screen's edge, where a mouse's travel counts on: with
+// `room` above it, the cards behind share that room, each at least this much.
+inline constexpr double StackScrubLeastStep = 14.0;
+inline constexpr double StackScrubEdge = 6.0;
+inline double stackScrubStepWithin(double room, int size)
+{
+    return std::clamp((room - StackScrubEdge) / std::max(1, size - 1), StackScrubLeastStep, StackScrubStep);
+}
 // How much of each card's top the ladder shows above the card in front of it:
 // the height of a Good Input app's own top bar, icon and buttons whole.
 inline constexpr double StackLadderRung = 44.0;
@@ -57,6 +65,7 @@ struct StackScrub {
     int place = 0;
     double startY = 0.0;
     int stepped = 0;
+    double step = StackScrubStep;
     // A card taken up from deeper in the Stack comes forward as it is drawn down.
     bool bothWays = false;
 
@@ -66,6 +75,7 @@ struct StackScrub {
         from = place = std::clamp(depth, 0, std::max(stackSize - 1, 0));
         startY = y;
         stepped = 0;
+        step = StackScrubStep;
     }
     [[nodiscard]] bool active() const { return size > 1; }
     // The hand at `y`: every step of upward travel is one card passed, plus
@@ -73,7 +83,7 @@ struct StackScrub {
     int follow(double y)
     {
         const double up = startY - y;
-        const int travelled = int((bothWays ? up : std::max(0.0, up)) / StackScrubStep);
+        const int travelled = int((bothWays ? up : std::max(0.0, up)) / step);
         place = std::clamp(from + travelled + stepped, 0, size - 1);
         return place;
     }
