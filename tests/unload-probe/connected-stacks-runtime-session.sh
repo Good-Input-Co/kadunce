@@ -244,10 +244,12 @@ title_drag() {
     sleep .1
     probe contactMotion "$tx" "$ty" >/dev/null
     sleep "$rest"
+    # To be let go at once, it is: asked about first, it would rest too long.
+    [[ $rest == .1 ]] && probe contactButton false >/dev/null
     kad nativeCarryState >"$XDG_RUNTIME_DIR/carry"
     echo "state title-drag-$id $(jq -c '{stackOnto, destinationRect, lineCarrying}' "$XDG_RUNTIME_DIR/carry")"
     echo "state trace-title-drag-$id $(kad nativeMoveTrace | jq -Rsc 'split("\n") | map(select(length > 0)) | .[-6:]')"
-    probe contactButton false >/dev/null
+    [[ $rest == .1 ]] || probe contactButton false >/dev/null
     sleep 1.2
 }
 # Every window is a pane or a card, never an ordinary window left over.
