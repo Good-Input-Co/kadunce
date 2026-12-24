@@ -101,7 +101,8 @@ DesktopStageController::BoardOnDisplay &DesktopStageController::openBoard(const 
     // Halves first: an arrival splits a place only while both halves stay
     // useful, else it opens a half-screen column and the Board grows.
     board.layout.setUseful(Board::Layout::UsefulSize);
-    // Measured for its display as it is laid out (boardMeasure).
+    // Measured for its display as it is laid out, or first asked what it can
+    // hold (boardMeasure).
     if (boardWholeViews()) board.layout.setBooks(2);
     const KSharedConfigPtr config = KSharedConfig::openConfig(QStringLiteral("kaduncerc"));
     const KConfigGroup saved = config->group(QStringLiteral("BoardSaved"));
@@ -260,7 +261,9 @@ void DesktopStageController::boardStandDown(KWin::EffectWindow *window)
 bool DesktopStageController::boardAdmits(KWin::EffectWindow *window, bool returning)
 {
     BoardStage *stage = m_host->boardStage();
-    KWin::LogicalOutput *output = window ? window->screen() : nullptr;
+    // One just sent to another display is still on the old one until its
+    // application answers: the Board there takes it, not the one it left.
+    KWin::LogicalOutput *output = window && window->window() ? window->window()->moveResizeOutput() : nullptr;
     if (!stage || !output || !stage->isOn(output)) return false;
     const QString key = outputKey(output);
     if (!m_boards.contains(key) && m_sessions.contains(key)) {

@@ -137,11 +137,13 @@ scenes=(
     board-close-runtime tablet
     board-lift-runtime tablet
     board-whole-runtime tablet
+    board-empty-runtime tablet
     board-hand-runtime tablet
     board-bars-runtime tablet
     board-wheel-runtime tablet
     board-share-runtime tablet
     board-layout-runtime tablet
+    board-layout-displays-runtime tablet
     board-bottom-swipe-runtime tablet
     board-put-back-runtime tablet
     board-line-stop-runtime tablet

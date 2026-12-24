@@ -233,14 +233,13 @@ void main(void)
 }
 )GLSL";
 
-// KWin's Scripting is not an installed class. It is a child of the
-// workspace, reached through its invokable methods.
+// KWin's Scripting is not an installed class, and no child of the workspace
+// from 6.8 on. It is found where KWin offers it, and reached through its
+// invokable methods.
 QObject *kwinScripting()
 {
-    for (QObject *child : KWin::workspace()->children()) {
-        if (child->inherits("KWin::Scripting")) return child;
-    }
-    return nullptr;
+    QObject *scripting = QDBusConnection::sessionBus().objectRegisteredAt(QStringLiteral("/Scripting"));
+    return scripting && scripting->inherits("KWin::Scripting") ? scripting : nullptr;
 }
 
 const QString DesktopPopupScript = QStringLiteral("desktopchangeosd");
