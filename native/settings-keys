@@ -3,6 +3,9 @@ CardCornerRadius
 SleepingDimmed
 StackPauseMs
 CardShadow
+HoldPlaceMs
+HoldStackMs
+HoldEdgeMs
 EdgeSwipeLeft
 EdgeSwipeRight
 PulledOutTab

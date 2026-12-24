@@ -132,7 +132,7 @@ void BoardStage::carryMove(QPointF at)
     if (direction != m_carry->edgeDirection || (direction && !stillAt(at, m_carry->edgeAt))) {
         m_carry->edgeDirection = direction;
         m_carry->edgeAt = at;
-        if (direction) m_carry->edge.start(holdOnMs());
+        if (direction) m_carry->edge.start(edgeRestMs());
         else m_carry->edge.stop();
     }
     repaint(Repaint::Tick);
@@ -172,21 +172,21 @@ void BoardStage::carryAim()
     // Let go soon over a card's middle, the two trade places; held still
     // there for twice the hold, it joins its Stack.
     const Board::WindowId over = aim.kind == Kind::Swap ? aim.target : Board::NoWindow;
-    if (over != m_carry->restsOn || (over != Board::NoWindow && m_carry->rested.elapsed() < holdOnMs() && !stillAt(m_carry->now, m_carry->restedAt))) {
+    if (over != m_carry->restsOn || (over != Board::NoWindow && m_carry->rested.elapsed() < stackRestMs() && m_carry->restPace.hurries(m_carry->now))) {
         m_carry->restsOn = over;
-        m_carry->restedAt = m_carry->now;
+        m_carry->restPace.start(m_carry->now);
         if (over == Board::NoWindow) {
             m_carry->rest.stop();
         } else {
             m_carry->rested.start();
-            m_carry->rest.start(holdOnMs());
+            m_carry->rest.start(stackRestMs());
             m_frames.start();
         }
     }
     // Asked a little early, or for a hold made longer since, it asks again.
-    if (over != Board::NoWindow && !m_carry->rest.isActive() && m_carry->rested.elapsed() < holdOnMs())
-        m_carry->rest.start(int(holdOnMs() - m_carry->rested.elapsed()) + 1);
-    if (over != Board::NoWindow && m_carry->rested.elapsed() >= holdOnMs()
+    if (over != Board::NoWindow && !m_carry->rest.isActive() && m_carry->rested.elapsed() < stackRestMs())
+        m_carry->rest.start(int(stackRestMs() - m_carry->rested.elapsed()) + 1);
+    if (over != Board::NoWindow && m_carry->rested.elapsed() >= stackRestMs()
         && m_effect->m_desktopStage->boardStacksOn(m_carry->output, as, over)) aim.kind = Kind::Stack;
     if (aim.kind != m_carry->aim.kind || aim.target != m_carry->aim.target || aim.side != m_carry->aim.side
         || aim.stand != m_carry->aim.stand)
@@ -242,7 +242,10 @@ void BoardStage::carryUp()
 
 void BoardStage::carryParts()
 {
-    (void)partsAt(m_carry->output, m_carry->sliding ? DesktopStageController::BoardAim{} : m_carry->aim, m_carry->now);
+    // While the row slides its places pass under the hand, all but the one that
+    // has opened for it, which stays as it is and lit.
+    const bool stands = !m_carry->sliding || m_effect->m_desktopStage->boardOpenAt(m_carry->output, m_carry->aim);
+    (void)partsAt(m_carry->output, stands ? m_carry->aim : DesktopStageController::BoardAim{}, m_carry->now);
 }
 
 bool BoardStage::partsAt(const QString &output, const DesktopStageController::BoardAim &aim, QPointF at)
@@ -264,7 +267,8 @@ bool BoardStage::carryLeans()
     // row slides for a hand that stays there.
     if (speed == 0.0) m_carry->leans.invalidate();
     else if (!m_carry->leans.isValid()) m_carry->leans.start();
-    if (speed != 0.0 && m_carry->leans.elapsed() < placeRestMs()) return true;
+    // The place under it opens first, if it is about to.
+    if (speed != 0.0 && m_carry->leans.elapsed() < placeRestMs() * (m_makesWay->rest.isActive() ? 2 : 1)) return true;
     const bool moved = speed != 0.0 && m_effect->m_desktopStage->boardLean(m_carry->output, speed * seconds);
     const bool slides = moved && std::abs(speed) > CarrySlideShown;
     if (moved || slides != m_carry->sliding) {
@@ -439,7 +443,7 @@ QRectF BoardStage::carriedBox() const
     if (m_carry->aim.kind != DesktopStageController::BoardAim::Kind::Stack) return box;
     constexpr double Shrunk = 0.8;
     constexpr double LeansWithinMs = 150.0;
-    const double t = std::clamp(double(m_carry->rested.elapsed() - holdOnMs()) / LeansWithinMs, 0.0, 1.0);
+    const double t = std::clamp(double(m_carry->rested.elapsed() - stackRestMs()) / LeansWithinMs, 0.0, 1.0);
     const double scale = 1.0 - (1.0 - Shrunk) * QEasingCurve(QEasingCurve::OutQuad).valueForProgress(t);
     return QRectF(m_carry->now + (box.topLeft() - m_carry->now) * scale, box.size() * scale);
 }
@@ -448,7 +452,7 @@ bool BoardStage::carryStirs() const
 {
     if (m_carry && m_carry->light.stirs()) return true;
     if (m_visitor && m_visitorLight && !m_visitor->since.isValid() && m_visitorLight->stirs()) return true;
-    return m_carry && m_carry->restsOn != Board::NoWindow && m_carry->rested.elapsed() < holdOnMs() + 200;
+    return m_carry && m_carry->restsOn != Board::NoWindow && m_carry->rested.elapsed() < stackRestMs() + 200;
 }
 
 void BoardStage::carryPage()
@@ -459,7 +463,7 @@ void BoardStage::carryPage()
     (void)m_effect->m_desktopStage->boardPage(m_carry->now, m_carry->edgeDirection, false);
     carryAim();
     // Held there, it pages on once the slide has settled.
-    m_carry->edge.start(placeRestMs() + travelDuration());
+    m_carry->edge.start(edgeRestMs() / 2 + travelDuration());
 }
 
 bool BoardStage::visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, QPointF at)

@@ -953,6 +953,8 @@ public:
     bool boardTakeUp(const QString &key, KWin::EffectWindow *window, QPointF from);
     [[nodiscard]] bool boardInHand(const QString &key) const;
     [[nodiscard]] bool boardParted(const QString &key) const;
+    // Whether that is the place the row has already opened.
+    [[nodiscard]] bool boardOpenAt(const QString &key, const BoardAim &aim) const;
     bool boardLean(const QString &key, double distance);
     double boardPull(const QString &key, double out, QPointF about);
     void boardLetGo(const QString &key, bool lands, QPointF at);

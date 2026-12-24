@@ -25,6 +25,11 @@ namespace
 using Kind = DesktopStageController::BoardAim::Kind;
 
 constexpr int ComesUpMs = 120;
+// How full a mark is, and its outline: one offered, the one aimed at, and what
+// the hand's rest has filled of that.
+constexpr float MarkOffered = 0.16F, MarkOfferedRing = 0.6F;
+constexpr float MarkNamed = 0.22F, MarkNamedRing = 0.95F;
+constexpr float MarkHeld = 0.4F;
 
 // The place of its target's card an aim is at; none where it is at no card's.
 std::optional<PanePlace> markOf(const DesktopStageController::BoardAim &aim)
@@ -115,54 +120,54 @@ void BoardStage::drawMarks(const KWin::RenderTarget &renderTarget, const KWin::R
     if (up <= 0.0F) return;
     const double waited = light ? light->waited() : 1.0;
     // One that has nothing to trade joins the Stack at once.
-    const double held = !m_marks.offers.stacks ? 0.0 : own && !m_carry->asked ? (stacked ? 1.0 : m_carry->held(holdOnMs())) : waited;
+    const double held = !m_marks.offers.stacks ? 0.0 : own && !m_carry->asked ? (stacked ? 1.0 : m_carry->held(stackRestMs())) : waited;
 
     const QColor accent = QGuiApplication::palette().color(QPalette::Highlight);
     const QVector3D ink(float(accent.redF()), float(accent.greenF()), float(accent.blueF()));
-    const auto fill = [&](const QRectF &box, float surface, float ring, std::optional<float> radius, std::optional<QVector3D> in = std::nullopt) {
+    const auto fill = [&](const QRectF &box, float surface, float ring, std::optional<float> radius) {
         if (box.width() <= 0.0 || box.height() <= 0.0) return;
         QList<QRectF> parts;
         for (const auto &dirty : deviceRegion.rects()) {
             const QRectF part = QRectF(viewport.mapFromDeviceCoordinates(KWin::RectF(dirty))).intersected(box).intersected(area);
             if (!part.isEmpty()) parts.append(part);
         }
-        m_effect->fillDestinationParts(renderTarget, viewport, parts, box, surface * up, ring * up, in.value_or(ink), radius);
+        m_effect->fillDestinationParts(renderTarget, viewport, parts, box, surface * up, ring * up, ink, radius);
     };
     // Smaller on a card pulled back in Spread, never too thin to see.
-    const double thick = std::clamp(std::min(card.width(), card.height()) * 0.014, 6.0, 10.0);
-    const double inset = thick * 1.75;
+    const double thick = std::clamp(std::min(card.width(), card.height()) * 0.018, 8.0, 14.0);
+    const double inset = thick * 1.25;
     const double share = PanePlaceMiddleShare;
     const double wide = card.width() * share, high = card.height() * share;
+    // Half as long as the middle is.
+    const double across = wide / 2.0, along = high / 2.0;
     const QPointF centre = card.center();
     struct Mark { PanePlace place; bool offered; QRectF box; };
     const Mark sides[] = {
-        {PanePlace::Left, m_marks.offers.left, QRectF(card.left() + inset, centre.y() - high / 2.0, thick, high)},
-        {PanePlace::Right, m_marks.offers.right, QRectF(card.right() - inset - thick, centre.y() - high / 2.0, thick, high)},
-        {PanePlace::Top, m_marks.offers.top, QRectF(centre.x() - wide / 2.0, card.top() + inset, wide, thick)},
-        {PanePlace::Bottom, m_marks.offers.bottom, QRectF(centre.x() - wide / 2.0, card.bottom() - inset - thick, wide, thick)}};
+        {PanePlace::Left, m_marks.offers.left, QRectF(card.left() + inset, centre.y() - along / 2.0, thick, along)},
+        {PanePlace::Right, m_marks.offers.right, QRectF(card.right() - inset - thick, centre.y() - along / 2.0, thick, along)},
+        {PanePlace::Top, m_marks.offers.top, QRectF(centre.x() - across / 2.0, card.top() + inset, across, thick)},
+        {PanePlace::Bottom, m_marks.offers.bottom, QRectF(centre.x() - across / 2.0, card.bottom() - inset - thick, across, thick)}};
     for (const Mark &mark : sides) {
         const bool lit = mark.place == *named;
         if (!lit && (!mark.offered || stacked)) continue;
-        // Plain, as the middle is. The one aimed at stands out thicker, and
-        // fills bright from its middle to both its ends.
-        const bool tall = mark.box.height() > mark.box.width();
-        const double more = lit ? thick * 0.3 : 0.0;
-        const QRectF bar = tall ? mark.box.adjusted(-more, 0.0, more, 0.0) : mark.box.adjusted(0.0, -more, 0.0, more);
+        // Drawn as the middle is. The one aimed at stands out, and fills from
+        // its middle to both its ends.
+        const QRectF &bar = mark.box;
+        const bool tall = bar.height() > bar.width();
         const float round = float(std::min(bar.width(), bar.height()) / 2.0);
-        fill(bar, 0.85F, 0.0F, round);
+        fill(bar, lit ? MarkNamed : MarkOffered, lit ? MarkNamedRing : MarkOfferedRing, round);
         if (!lit) continue;
-        const QSizeF full = bar.size();
-        QRectF done(QPointF(), QSizeF(tall ? full.width() : full.width() * waited, tall ? full.height() * waited : full.height()));
+        QRectF done(QPointF(), QSizeF(tall ? bar.width() : bar.width() * waited, tall ? bar.height() * waited : bar.height()));
         done.moveCenter(bar.center());
-        fill(done, 1.0F, 0.0F, round, ink * 0.35F + QVector3D(0.65F, 0.65F, 0.65F));
+        fill(done, MarkHeld, 0.0F, round);
     }
     if (!m_marks.offers.middle && !middle) return;
     const QRectF block(centre.x() - wide / 2.0, centre.y() - high / 2.0, wide, high);
-    fill(block, middle ? 0.16F : 0.1F, middle ? 0.95F : 0.4F, std::nullopt);
+    fill(block, middle ? MarkNamed : MarkOffered, middle ? MarkNamedRing : MarkOfferedRing, std::nullopt);
     // From its foot, until the Stack takes it.
     if (middle && held > 0.0) {
         const double risen = block.height() * held;
-        fill(QRectF(block.left(), block.bottom() - risen, block.width(), risen), 0.3F, 0.0F, std::nullopt);
+        fill(QRectF(block.left(), block.bottom() - risen, block.width(), risen), MarkHeld, 0.0F, std::nullopt);
     }
 }
 }

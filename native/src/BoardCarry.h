@@ -16,20 +16,40 @@
 
 namespace Kadunce
 {
-// One hold, chosen in Settings, times everything a card in the hand waits for.
-// Rested that long over a place, it is lit and the cards make way for it. Held
-// on as long again it goes further: over a card's middle it joins that one's
-// Stack, and at the display's edge the view turns.
-inline int placeRestMs() { return cardTuning().stackPauseMs; }
-inline int holdOnMs() { return 2 * placeRestMs(); }
-// A hand that has gone further than this since is on its way, not at rest.
+// What a card in the hand waits for, chosen in Settings (CardTuning.h). Rested
+// over a place, it is lit and the cards make way for it. Held on it goes
+// further: over a card's middle it joins that one's Stack, and at the
+// display's edge the view turns.
+inline int placeRestMs() { return cardTuning().placeMs(); }
+inline int stackRestMs() { return cardTuning().stackMs(); }
+inline int edgeRestMs() { return cardTuning().edgeMs(); }
 inline bool stillAt(QPointF hand, QPointF from) { return std::hypot(hand.x() - from.x(), hand.y() - from.y()) <= 24.0; }
+// A hand over one place is never quite still. It rests there as long as it
+// does not hurry on across it, now, however long it was still before.
+struct HandPace {
+    QPointF at;
+    QElapsedTimer since;
+    void start(QPointF hand)
+    {
+        at = hand;
+        since.start();
+    }
+    [[nodiscard]] bool hurries(QPointF hand)
+    {
+        constexpr double Strays = 40.0, Hurries = 0.6; // px, and px a ms
+        constexpr qint64 Lately = 100;
+        const double way = std::hypot(hand.x() - at.x(), hand.y() - at.y());
+        const bool quick = !since.isValid() || (way > Strays && way > Hurries * double(std::min(since.elapsed(), Lately)));
+        if (quick || since.elapsed() >= Lately) start(hand);
+        return quick;
+    }
+};
 // How long the hand has rested on the place named, and how long the light
 // takes to come up. A window let go sooner lands there all the same.
 struct NamedLight {
     static constexpr int RisesMs = 120;
     QElapsedTimer since;
-    QPointF at;
+    HandPace pace;
     // Asked for by the wheel, a place waits for no rest.
     bool asked = false;
     void named(const DesktopStageController::BoardAim &was, const DesktopStageController::BoardAim &now, QPointF hand)
@@ -39,9 +59,9 @@ struct NamedLight {
         const auto middle = [](Kind kind) { return kind == Kind::Swap || kind == Kind::Stack; };
         const bool same = was.target == now.target && was.side == now.side && was.stand == now.stand
             && (was.kind == now.kind || (middle(was.kind) && middle(now.kind)));
-        if (same && since.isValid() && (asked || since.elapsed() >= placeRestMs() || stillAt(hand, at))) return;
+        if (same && since.isValid() && (asked || since.elapsed() >= placeRestMs() || !pace.hurries(hand))) return;
         since.start();
-        at = hand;
+        pace.start(hand);
         asked = false;
     }
     // How far that wait has come, which is what the place's mark fills with.
@@ -59,6 +79,7 @@ struct MakesWay {
     QString output;
     DesktopStageController::BoardAim aim;
     QPointF at;
+    HandPace pace;
     // A row in Spread parts for it, rather than cards on the Board.
     bool row = false;
     bool made = false;
@@ -69,13 +90,14 @@ struct MakesWay {
         const bool same = (made || rest.isActive()) && row == parts && output == on && aim.kind == next.kind
             && aim.target == next.target && aim.side == next.side && aim.stand == next.stand;
         made = made && same;
-        const bool waits = !made && (!same || !stillAt(hand, at));
+        const bool waits = !made && (!same || pace.hurries(hand));
         output = on;
         aim = next;
         row = parts;
         if (made) rest.stop();
-        if (!waits) return made;
         at = hand;
+        if (!waits) return made;
+        pace.start(hand);
         rest.start(placeRestMs());
         return made;
     }
@@ -116,7 +138,7 @@ struct BoardCarry {
     // instead of trading places with it, and leans in to say so.
     QTimer rest;
     QElapsedTimer rested;
-    QPointF restedAt;
+    HandPace restPace;
     Board::WindowId restsOn = Board::NoWindow;
     [[nodiscard]] double held(int dwell) const
     {

@@ -19,10 +19,17 @@ struct CardTuning {
     // SleepingDimmed: whether Spread dims a sleeping card. Unset, it is dimmed
     // unless a context line says it sleeps (CARD-LIFECYCLE.md § Sleeping).
     std::optional<bool> sleepingDimmed;
-    // StackPauseMs: the one hold of a card in the hand, 100 to 2000 ms. On a
-    // Board the first shows a place, a second goes on from it (BoardCarry.h).
-    // Off one it is how long a card rests on another before they stack.
+    // StackPauseMs: the hold of a card in the hand, 100 to 2000 ms. On a Board
+    // the first shows a place, and a second goes on from it: a Stack, or the
+    // view turning at the display's edge. Off one it is how long a card rests
+    // on another before they stack.
     int stackPauseMs = DefaultStackPauseMs;
+    // HoldPlaceMs, HoldStackMs, HoldEdgeMs: one of those by itself, as long as
+    // it is set, whatever the hold is.
+    std::optional<int> holdPlaceMs, holdStackMs, holdEdgeMs;
+    [[nodiscard]] int placeMs() const { return holdPlaceMs.value_or(stackPauseMs); }
+    [[nodiscard]] int stackMs() const { return holdStackMs.value_or(2 * stackPauseMs); }
+    [[nodiscard]] int edgeMs() const { return holdEdgeMs.value_or(2 * stackPauseMs); }
     // StackBehind: "hairline" shows the cards behind a Stack's front card at
     // their edges in Spread; "none" shows its front card alone.
     bool stackBehindShown = true;

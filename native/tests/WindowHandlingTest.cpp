@@ -330,7 +330,10 @@ int main(int argc, char **argv)
     tune("StackPauseMs", "50", [] { return Kadunce::cardTuning().stackPauseMs == 100; });
     tune("StackPauseMs", "2500", [] { return Kadunce::cardTuning().stackPauseMs == 2000; });
     tune("StackPauseMs", "800", [] { return Kadunce::cardTuning().stackPauseMs == 800; });
-    // Spread's own shorter rest keeps its share of the pause.
+    // Each wait follows the hold until it has a time of its own.
+    require(Kadunce::cardTuning().placeMs() == 800 && Kadunce::cardTuning().stackMs() == 1600 && Kadunce::cardTuning().edgeMs() == 1600);
+    tune("HoldStackMs", "300", [] { return Kadunce::cardTuning().stackMs() == 300 && Kadunce::cardTuning().edgeMs() == 1600; });
+    tune("HoldStackMs", "0", [] { return Kadunce::cardTuning().stackMs() == 1600; });
     require(Kadunce::paneStackDwell() == 800);
     require(Kadunce::carryJoinDwell() == std::lround(Kadunce::CarryJoinDwell * 800.0 / Kadunce::CardTuning::DefaultStackPauseMs));
     // How a row of cards draws a Stack and its neighbours; a Board has its own.

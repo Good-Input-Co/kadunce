@@ -90,11 +90,12 @@ for on in Virtual-0 Virtual-1; do
     lit() { board boardState | jq --arg id "$two" 'first(.[] | select(.id == $id)) | .lit'; }
     press "$x" "$y"; move "$x" $((y - 30)); seen=
     for step in 1 2 3 4 5 6; do move $((cx + (step % 2 * 2 - 1) * mw / 6)) $((y - 40)); [ $((step % 3)) = 0 ] && seen+=$(lit); done
-    # In the middle, where the row does not lean.
-    move "$cx" $((y - 40))
     check "crossing the cards lights nothing" is "$seen" falsefalse
-    sleep .8
-    check "rested, its place is lit" is "$(lit)" true
+    # A hand that drifts about over the place rests there all the same. In the
+    # middle, where the row does not lean.
+    for step in 0 1 2 3 4 5 6 7 8 9 10 11; do move $((cx + step * 3)) $((y - 40 + step % 3 * 4)); sleep .05; done
+    check "drifting over it, its place is lit" is "$(lit)" true
+    move "$cx" $((y - 40)); sleep .4
     # Held there, with a hand that is never quite still, the row stands.
     stood=$(frames_ "$two"); moved=
     for step in 1 2 3 4 5 6 7 8 9 10 11 12; do
@@ -102,6 +103,13 @@ for on in Virtual-0 Virtual-1; do
         [ "$(frames_ "$two")" = "$stood" ] || moved+="$(frames_ "$two") "
     done
     check "held over it, the row stands still" is "$moved" ""
+    probe key 1 0 >/dev/null; sleep .8; lift
+
+    # Rested where the row leans too, the place opened is lit while it slides.
+    press "$x" "$y"; move "$x" $((y - 30)); sleep .1; move $((cx + mw / 4)) $((y - 40)); seen=
+    for step in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do sleep .05; seen+="$(lit) "; done
+    check "once lit it stays lit, the row sliding or not" grep -qxE '(false )*(true )+' <<<"$seen"
+    check "and that is soon" grep -qE '^(false ){0,9}true' <<<"$seen"
     probe key 1 0 >/dev/null; sleep .8; lift
 
     # Leaned to the right, the row slides under it, and stops as its end shows.

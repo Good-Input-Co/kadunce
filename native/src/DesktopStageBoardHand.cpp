@@ -164,6 +164,14 @@ bool DesktopStageController::boardParted(const QString &key) const
     return board != m_boards.cend() && board->hand && board->hand->parted;
 }
 
+bool DesktopStageController::boardOpenAt(const QString &key, const BoardAim &aim) const
+{
+    const auto board = m_boards.constFind(key);
+    if (board == m_boards.cend() || !board->hand || !board->hand->open || !aim.after) return false;
+    // After one card or before the next, it is the same place.
+    return aim.kind != BoardAim::Kind::Swap && aim.kind != BoardAim::Kind::Stack && standsSo(board->hand->row, *aim.after);
+}
+
 bool DesktopStageController::boardInHand(const QString &key) const
 {
     const auto board = m_boards.constFind(key);
