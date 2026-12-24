@@ -434,11 +434,11 @@ QRectF BoardStage::drawnNow(const Drawn &drawn) const
 
 QRectF BoardStage::placedNow(const Drawn &drawn) const
 {
-    if (!travelling(drawn)) return drawn.waits && drawn.clock.isValid() ? Board::beforeItGrows(drawn.from, drawn.to, 1.0, false) : drawn.to;
+    if (!travelling(drawn)) return drawn.waits && !drawn.covered && drawn.clock.isValid() ? Board::beforeItGrows(drawn.from, drawn.to, 1.0, false, drawn.own) : drawn.to;
     // A far slide starts gently too, so the columns it passes are seen to pass.
     const double t = QEasingCurve(drawn.travel > travelDuration() ? QEasingCurve::InOutCubic : QEasingCurve::OutCubic)
                          .valueForProgress(std::clamp(double(drawn.clock.elapsed()) / drawn.travel, 0.0, 1.0));
-    if (drawn.waits) return Board::beforeItGrows(drawn.from, drawn.to, t, drawn.stays);
+    if (drawn.waits) return Board::beforeItGrows(drawn.from, drawn.to, t, drawn.stays, drawn.own);
     return QRectF(drawn.from.topLeft() + (drawn.to.topLeft() - drawn.from.topLeft()) * t,
                   drawn.from.size() + (drawn.to.size() - drawn.from.size()) * t);
 }
@@ -527,9 +527,17 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
             entry.frame = next.frame;
             if (next.tier == Board::Tier::Live && !next.spread) m_again.start();
         }
-        entry.waits = entry.cropped && entry.resizing && next.tier == Board::Tier::Live && !next.behind
-            && Board::grows(from.size(), next.screen.size()) && Board::grows(QRectF(window->frameGeometry()).size(), next.frame.size());
-        entry.stays = entry.waits && entry.resizing->elapsed() < StaysWithinMs;
+        entry.own = QRectF(window->frameGeometry()).size();
+        const bool larger = Board::grows(from.size(), next.screen.size());
+        const bool drawsLater = larger && Board::grows(entry.own, next.frame.size()) && next.tier == Board::Tier::Live && !next.behind && !next.spread;
+        const bool still = entry.cropped && entry.resizing;
+        // One let go by the hand goes to its place at once, no larger than its
+        // window. The one it is set down in front of slides under it as it is:
+        // grown, it would stand out beside that one and then be gone.
+        const bool letGo = m_landed && next.window == m_landed && found != m_drawn.end();
+        entry.stays = drawsLater && still && !letGo && entry.resizing->elapsed() < StaysWithinMs;
+        entry.waits = (drawsLater && (still || letGo || entry.waits)) || (larger && entry.covered);
+        entry.cropped = entry.cropped || (larger && entry.covered);
         if (next.tier != Board::Tier::Parked) entry.asked = {};
         entry.travel = travel;
         entry.clock.start();
@@ -623,7 +631,10 @@ void BoardStage::goOn(Drawn &drawn, bool grows)
 {
     drawn.from = placedNow(drawn);
     drawn.stays = false;
-    if (grows) drawn.waits = false;
+    if (grows) {
+        drawn.waits = false;
+        drawn.cropped = drawn.cropped || drawn.tier == Board::Tier::Live;
+    }
     if (!drawn.clock.isValid()) return;
     drawn.travel = travelDuration();
     drawn.clock.start();
@@ -658,7 +669,7 @@ void BoardStage::frameChanged(KWin::EffectWindow *window)
         m_again.start();
     }
     // However late, it grows from where it is.
-    if (found->waits && Board::grows(found->from.size(), frame.size())) goOn(*found, true);
+    if (found->waits && !found->covered && Board::grows(found->own, frame.size())) goOn(*found, true);
     if (m_effect->m_desktopStage) m_effect->m_desktopStage->boardNeedGrew(window);
     // Only where it was drawn and where it stands now needs drawing again.
     repaint(Repaint::FrameChanged, frame.united(drawnNow(*found)));

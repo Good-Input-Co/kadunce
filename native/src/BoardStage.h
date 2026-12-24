@@ -433,6 +433,8 @@ private:
         // take to; after that it goes to its place no larger than it is.
         bool waits = false;
         bool stays = false;
+        // The size its window had as it set off.
+        QSizeF own;
         // Let go by the hand: it sets off at its window's own scale, and so is
         // cropped too.
         bool ownScale = false;

@@ -28,18 +28,19 @@ namespace Kadunce::Board
 
 // Where a card is as it goes from one place to another, `t` of the way, while
 // its window has yet to draw a larger size: it moves and narrows as any card
-// does, but gets no wider or higher. Where the new place only reaches further
+// does, but gets no wider or higher than its window, `own`: one let go smaller
+// than that comes to it on the way. Where the new place only reaches further
 // out from the old one, a card that `stays` keeps where it is.
-[[nodiscard]] inline QRectF beforeItGrows(const QRectF &from, const QRectF &to, double t, bool stays)
+[[nodiscard]] inline QRectF beforeItGrows(const QRectF &from, const QRectF &to, double t, bool stays, QSizeF own = {})
 {
     constexpr double Same = 1.5;
-    const auto axis = [t, stays](double at, double length, double toAt, double toLength) {
+    const auto axis = [t, stays](double at, double length, double toAt, double toLength, double most) {
         const bool grows = toLength > length + Same;
         const bool around = toAt <= at + Same && toAt + toLength >= at + length - Same;
-        return QPair<double, double>(grows && around && stays ? at : at + (toAt - at) * t, grows ? length : length + (toLength - length) * t);
+        return QPair<double, double>(grows && around && stays ? at : at + (toAt - at) * t, length + ((grows ? std::clamp(most, length, toLength) : toLength) - length) * t);
     };
-    const auto [x, width] = axis(from.x(), from.width(), to.x(), to.width());
-    const auto [y, height] = axis(from.y(), from.height(), to.y(), to.height());
+    const auto [x, width] = axis(from.x(), from.width(), to.x(), to.width(), own.width());
+    const auto [y, height] = axis(from.y(), from.height(), to.y(), to.height(), own.height());
     return QRectF(x, y, width, height);
 }
 [[nodiscard]] inline bool grows(QSizeF from, QSizeF to)

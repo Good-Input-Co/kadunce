@@ -211,6 +211,8 @@ void aCardGrowsOnceItsWindowHas()
     require(beforeItGrows({1300, 29, 625, 704}, whole, 1, true) == QRectF(5, 29, 625, 704), "A card from another view waited there");
     // Long enough waited for, it goes to its place as it is.
     require(beforeItGrows({650, 29, 625, 704}, whole, 1, false) == QRectF(5, 29, 625, 704), "A card whose window never grew stayed away from its place");
+    // Let go smaller than its window, it comes to that size and no further.
+    require(beforeItGrows({400, 300, 500, 564}, whole, 1, false, {625, 704}) == QRectF(5, 29, 625, 704), "A card set down did not take its window's size");
     require(grows({625, 704}, {1270, 352}) && !grows({1270, 704}, {625, 704}), "What grows was mistaken");
 }
 }

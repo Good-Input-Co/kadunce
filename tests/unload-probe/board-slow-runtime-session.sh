@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # A card whose place grows while its application is slow to draw, or has
 # stopped: it stays where it is for a moment, goes to its place no larger than
-# it is, and grows from there once its window has, however late.
+# it is, and grows from there once its window has, however late. One set down in
+# front of its neighbour does the same, and that one never stretches behind it.
 #
 # Needs the tablet fixture, whose second display can hold a Board. Every
 # check is reported, so a failure does not hide the ones after it.
@@ -84,6 +85,43 @@ for on in Virtual-0 Virtual-1; do
             check "its application stopped, it goes to its place as it is" jq -e --argjson x "$left" --argjson w "$wide" 'map(select(.[0] > 1000 and .[0] < 1900)) | length > 0 and all(.[1] < $x - 100 and (.[2] - $w | fabs) < 3)' <<<"$way"
         fi
         kill "$slow_pid"; wait "$slow_pid" 2>/dev/null; slow_pid=; sleep .8
+        for hand in Slow Near; do
+            other=Near; [[ $hand == Slow ]] || other=Slow
+            open Near
+            "${KADUNCE_UNLOAD_PROBE_BUILD}/bin/unload-client" --opened slow.app Slow &
+            slow_pid=$!; sleep 1.6
+            id=$(idOf Slow) near=$(idOf Near)
+            probe activateWindowId "$near" >/dev/null; sleep .8
+            read -r x y < <(board boardState | jq -r --arg id "$near" 'first(.[] | select(.id == $id)) | .drawn | "\(.[0] + .[2] * .92 | floor) \(.[1] + .[3] / 2 | floor)"')
+            app=$(kad workspaceContext | jq -r --arg id "$id" 'first(.applications[] | select(.windowId == $id)) | .appId')
+            board carryApplication "$app" "$id" >/dev/null; kad aimPlacement "$x" "$y" >/dev/null; sleep .1
+            kad placeApplication "$app" "$id" "$x" "$y" "drop-$RANDOM" >/dev/null; sleep 1.4
+            read -r x y < <(probe titleBarOf "$(idOf "$hand")" | jq -r '"\(.x | floor) \(.y | floor)"')
+            read -r ox oy < <(at "$(idOf "$other")")
+            probe pointer "$x" "$y" >/dev/null; sleep .2
+            probe contactButton true >/dev/null; sleep .15
+            probe contactMotion $((x + 40)) $((y + 20)) >/dev/null; sleep .15
+            probe contactMotion $(((x + ox) / 2)) $(((y + oy) / 2)) >/dev/null; sleep .1
+            probe contactMotion "$ox" "$oy" >/dev/null; sleep .05
+            probe contactMotion $((ox + 2)) "$oy" >/dev/null; sleep 1
+            kill -STOP "$slow_pid"
+            (sleep "$pause"; kill -CONT "$slow_pid") &
+            waits=$!
+            probe contactButton false >/dev/null
+            began=$(date +%s%3N)
+            while now=$(($(date +%s%3N) - began)); ((now < 3600)); do
+                board boardState | jq -c --arg id "$id" --argjson t "$now" 'first(.[] | select(.id == $id)) | [$t, (.drawn[0] | round), (.drawn[2] | round), (.frame[2] | round), .behind]'
+            done >"$XDG_RUNTIME_DIR/under"
+            wait "$waits"
+            way=$(jq -sc . "$XDG_RUNTIME_DIR/under")
+            echo "$on: $hand set down in front, stopped for $pause s: $(jq -c 'reduce .[] as $s ([]; if last[1:] == $s[1:] then . else . + [$s] end)' <<<"$way")"
+            check "$hand set down: the slow one is drawn no wider than its window" jq -e 'map(select(.[4] | not)) | all(.[2] <= .[3] + 2)' <<<"$way"
+            [[ $hand == Slow ]] || check "set down in front of, it slides under as it is" jq -e --argjson w "$mw" 'map(select(.[0] < 150)) | length > 1 and all(.[2] < $w * .55)' <<<"$way"
+            check "$hand set down: and has all of the view in the end" jq -e --argjson w "$mw" --arg hand "$hand" 'last | .[2] > $w * .9 and .[4] == ($hand != "Slow")' <<<"$way"
+            [[ $hand == Near ]] || check "set down, it grows once drawn, and does not jump" jq -e --argjson w "$mw" 'map(.[2]) | any(. > $w * .55 and . < $w * .9)' <<<"$way"
+            client closeCompanion Near
+            kill "$slow_pid"; wait "$slow_pid" 2>/dev/null; slow_pid=; sleep .8
+        done
     done
 done
 check "no window has two owners" test -z "$(kad ownershipViolations)"
