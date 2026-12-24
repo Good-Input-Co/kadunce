@@ -111,7 +111,7 @@ client titledCompanion Own 240 160; sleep 1.2
 [[ $(screen_of Own) == Virtual-0 ]] || send Own Virtual-0
 own=$(idOf Own)
 send A Virtual-0; stack_on "$a" "$own"
-check "A stands in a Stack there" is "$(calls read | jq '[.[] | select(.display == "Virtual-0")][0] | .stack')" true
+check "A stands in a Stack there" is "$(of "$a" "[.output, .stack]") $(of "$own" .behind)" '["Virtual-0",2] true'
 reopen
 check "A comes out of the Stack to its place" is "$(kept)" "$saved"
 check "and the one it was stacked with stays" is "$(screen_of Own) $(board boardState | jq -r --arg id "$own" 'first(.[] | select(.id == $id)) | "\(.tier) \(.behind)"')" "Virtual-0 live false"
