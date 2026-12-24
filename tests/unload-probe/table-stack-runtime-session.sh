@@ -80,7 +80,12 @@ slide "$(at '.layout.tabs[0][0]')" "$(cards_row)"
 slide "$(at ".layout.tray[$at_deck][0]")" "$(cards_row)"
 sleep .3
 shot 0 0 1280 220 deck
-slide "$(at ".layout.tray[$at_deck][0]")" "$(below_cards)"
+# Rested on, its cards hang under it, and a pull down from there takes one of
+# them: the whole Stack goes with a pull that does not stop on it.
+slide "$(at '.layout.tabs[0][0]')" "$(row)"
+deck_x=$(at ".layout.tray[$at_deck][0]") deck_y=$(cards_row) deck_below=$(below_cards)
+probe motion 90 "$deck_x" "$deck_y"
+slide "$deck_x" "$deck_below"
 test "$(table '.carrying')" = true
 slide "$(at '.layout.tabs[1][0]')" 140
 slide "$(at '.layout.tabs[1][0]')" "$(row)"
