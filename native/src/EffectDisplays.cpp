@@ -1592,8 +1592,8 @@ void Effect::moveCardsToJoinedDisplay()
         }
     }
     if (boards) {
-        // The app in use as the session started stays the one in use.
-        if (join->signIn && inUseBefore && !inUseBefore->isDeleted() && KWin::effects->activeWindow() != inUseBefore)
+        // The app in use stays the one in use, whichever display it is on.
+        if (inUseBefore && !inUseBefore->isDeleted() && KWin::effects->activeWindow() != inUseBefore)
             KWin::effects->activateWindow(inUseBefore);
         qInfo() << "Kadunce" << Revision << "gave" << moved << "windows back to the Board on" << join->to;
         if (moved > 0) {
