@@ -446,6 +446,51 @@ bool DesktopStageController::boardStandBy(KWin::EffectWindow *window, KWin::Effe
     return together || (board->layout.moveBeside(id, by, Board::Side::Right) && boardShowFront(key, window, true));
 }
 
+bool DesktopStageController::boardTakeView(KWin::EffectWindow *window)
+{
+    if (KWin::EffectWindow *front = boardFrontOf(window)) window = front;
+    const QString key = boardHolding(window);
+    auto board = m_boards.find(key);
+    const Board::WindowId id = m_boardIds.value(window, Board::NoWindow);
+    if (board == m_boards.end() || board->filled || !board->layout.books() || !board->layout.contains(id)) return false;
+    const Board::WindowId mate = board->layout.sharesView(id);
+    if (mate == Board::NoWindow) return false;
+    const QRectF its = board->layout.rectOf(board->layout.placeOf(id)), other = board->layout.rectOf(board->layout.placeOf(mate));
+    const bool across = its.right() <= other.left() || its.left() >= other.right();
+    const Board::Side side = across ? (its.x() < other.x() ? Board::Side::Left : Board::Side::Right)
+                                    : (its.y() < other.y() ? Board::Side::Above : Board::Side::Below);
+    const Board::Books before = *board->layout.books();
+    if (!board->layout.moveAlone(id, mate, side == Board::Side::Left ? Board::Side::Left : Board::Side::Right)) return true;
+    // All of the view, whatever part of one it was last given by hand.
+    (void)board->layout.standAlone(id, Board::Stand{});
+    board->whole = BoardOnDisplay::Whole{window, board->windows.value(mate), id, side, before, *board->layout.books()};
+    qInfo() << "Kadunce" << Revision << "Board on" << key << "gives" << logNameOf(window) << "a whole view by the keys";
+    return boardShowFront(key, window, true);
+}
+
+bool DesktopStageController::boardGiveViewBack(KWin::EffectWindow *window)
+{
+    if (KWin::EffectWindow *front = boardFrontOf(window)) window = front;
+    const QString key = boardHolding(window);
+    auto board = m_boards.find(key);
+    const Board::WindowId id = m_boardIds.value(window, Board::NoWindow);
+    if (board == m_boards.end() || !board->whole || board->filled || !board->layout.contains(id)) return false;
+    // Its Stack may have stepped since.
+    const auto stack = board->behind.value(id);
+    if (board->whole->window != window && !stack.contains(board->whole->window)) return false;
+    const auto whole = std::exchange(board->whole, std::nullopt);
+    if (!board->layout.putBack(whole->before, whole->after, whole->id, id)) {
+        // The Board has changed: beside the same card, where both still stand
+        // in views of their own.
+        const Board::WindowId mate = whole->mate ? boardPlaceOf(whole->mate) : Board::NoWindow;
+        const auto alone = [&board](Board::WindowId of) { return board->layout.contains(of) && board->layout.sharesView(of) == Board::NoWindow; };
+        if (!alone(id) || !alone(mate) || board->layout.books()->stand(board->layout.viewOf(id)).size != QSizeF(1.0, 1.0)
+            || !board->layout.moveBeside(id, mate, whole->side)) return false;
+    }
+    qInfo() << "Kadunce" << Revision << "Board on" << key << "puts" << logNameOf(window) << "back in the view it shared";
+    return boardShowFront(key, window, true);
+}
+
 bool DesktopStageController::boardPairOrPart(KWin::EffectWindow *window)
 {
     if (KWin::EffectWindow *front = boardFrontOf(window)) window = front;

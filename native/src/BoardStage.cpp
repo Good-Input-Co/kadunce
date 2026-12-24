@@ -392,7 +392,8 @@ bool BoardStage::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat
         QTimer::singleShot(0, this, [this, window, up = key == Qt::Key_Up] {
             auto *stage = m_effect->m_desktopStage;
             const QString now = stage && window ? stage->boardHolding(window) : QString();
-            if (now.isEmpty() || stage->boardStepAlone(window, up ? Board::Side::Above : Board::Side::Below)) return;
+            if (now.isEmpty() || (up ? stage->boardTakeView(window) : stage->boardGiveViewBack(window))
+                || stage->boardStepAlone(window, up ? Board::Side::Above : Board::Side::Below)) return;
             DesktopStageController::BoardAim whole;
             whole.kind = DesktopStageController::BoardAim::Kind::Whole;
             if (!up) stage->boardUnfill(now, window);
