@@ -16,12 +16,14 @@ interface: co.goodinput.Kadunce
 | --- | --- |
 | `placementProtocolVersion()` | `1` |
 | `aimPlacement(x, y)` | `card`, `left`, `right`, `top`, `place`, `display` or `none`, and the destination outline is shown there |
+| `placementAim()` | the outlined place as `x, y, width, height`, or empty |
 | `clearPlacementAim()` | the outline goes |
 | `placeApplication(applicationIds, windowId, x, y, requestToken)` | `true` when the request is accepted |
 | `cancelPlacement(requestToken)` | a waiting launch is dropped |
 | `noteLaunchOrigin(applicationIds, x, y, width, height)` | the icon launched from |
 | `openBeside(applicationIds)` | true; its next window opens beside the front card, where both fit |
 | signal `placementSettled(requestToken, windowId, placed)` | where the request ended |
+| signal `carryCancelled()` | Escape was pressed over the carried icon |
 
 Points are global logical pixels. `applicationIds` names the application,
 desktop file first; `windowId` is its KWin internal id, or empty if not running.
@@ -40,21 +42,23 @@ desktop file first; `windowId` is its KWin internal id, or empty if not running.
   layout as a carried window would (§ 10, § 11), and anywhere else opens the
   application there.
 
+A requester may show what it carries in a tooltip window titled
+`Shuffle carried icon`. It is never a card, and the outline is drawn beneath
+it. Escape while it is open clears the aim and emits `carryCancelled`.
+
 ## Placing
 
-Kadunce places a request only where it was last aimed. It returns `false` for
-a point that aims anywhere else, and for a request with no aim.
+Kadunce places a request only where it was last aimed, and otherwise returns
+`false`.
 
-A running application's window is placed at once, as `placementSettled` reports. With an empty `windowId`, Kadunce waits up to 10 seconds for the
-application's first window and returns `true`; the requester launches it.
-Kadunce admits it like any arrival, places it, and `placementSettled` reports
-it. A wait that times out, is cancelled or
-replaced settles with `placed` false.
+A running application's window is placed at once. With an empty `windowId`,
+Kadunce returns `true` and waits up to 10 seconds for the application's first
+window, which the requester launches, then places it. A wait that times out, is
+cancelled or replaced settles with `placed` false.
 
 A card asked onto another display goes there as the Active card carried there
-would, from where it was before it was a card. An ordinary window on another
-display asked onto the card display becomes a card there, and is then placed
-as a card already there would be. Kadunce refuses, with `false`, a Bento pane
+would. An ordinary window asked onto the card display becomes a card, then is
+placed as one. Kadunce refuses, with `false`, a Bento pane
 asked anywhere but its own display.
 
 ## Launch origin
@@ -64,9 +68,9 @@ as the only card within 10 s grows from it.
 
 ## Bringing apps back
 
-Kadunce remembers where every application stood, and puts the applications
-back there after the next sign-in when a driving program asks. Shuffle Core
-asks the person and launches the applications; Kadunce never launches one.
+Kadunce remembers where every application stood, and puts them back after the
+next sign-in when a driving program asks. Shuffle Core asks the person and
+launches them; Kadunce never does.
 
 | Call | Result |
 | --- | --- |
@@ -82,12 +86,11 @@ asks the person and launches the applications; Kadunce never launches one.
 
 `apps`, `missing`, `launch` and `alreadyOpen` are desktop ids, `missing` the
 apps of `apps` not running when asked; `when` and `lastSeen` are
-Unix seconds; `clean` is false when the record is the last periodic one, as
-after a crash.
+Unix seconds; `clean` is false after a crash.
 
 ### What is remembered
 
-Every minute, and once more as the session ends, Kadunce writes `$XDG_DATA_HOME/kadunce/workspace-memory.json`. For
+Every minute, and as the session ends, Kadunce writes `$XDG_DATA_HOME/kadunce/workspace-memory.json`. For
 each window of an application with a desktop file it keeps the desktop id, the
 display's name, the workspace's id, whether it was a card or a pane, its side
 or row position, its size class and whether it was in use: no title, document
@@ -106,8 +109,8 @@ waits up to 60 seconds for each application's first window:
 - On another workspace, it goes there and onto its display, and becomes a card
   when that workspace is shown.
 - A display that is gone falls back to the display in use, and a workspace
-  that is gone to the one shown. An application already running stays where
-  it is; its later windows open as any does.
+  that is gone to the one shown. An application already running stays put;
+  its later windows open as any does.
 
 While offered or coming back, its workspaces stay (`TABLE.md`).
 
@@ -145,6 +148,9 @@ any. With `pairs`, applications in no pair open as any window does; with
 - `alone`: it opens as its own card and nothing stands it beside the card, on
   a Connected display too. From a pane it opens as any window does.
 
+On a Board, `front` joins the card's Stack, `beside` shares its view,
+`alone` has its own, even beside a half left empty.
+
 Kadunce reads where a window opened from only from what the desktop knows. An
 application that opens another asks the compositor for a launch ticket (an
 xdg-activation token), which the compositor gives only for your latest press,
@@ -153,7 +159,7 @@ presents a ticket the compositor gave, and the press that ticket was given
 for landed on a card: read as the ticket is given where the compositor
 announces that, and otherwise as the window opens. A ticket a later one was
 seen before that press is for an earlier press, and names no card. How soon a
-window opens after another never counts, nor which process started it.
+window opens, or which process started it, never counts.
 
 A window is not placed by its pair when:
 
@@ -177,10 +183,9 @@ Where a window in front stands (`CARD-LIFECYCLE.md` §6, §5):
 - From a pane of any other layout it opens as any window does (§8).
 
 A window whose ticket follows it by up to a second joins once the ticket
-comes; it has stood as its own card or pane until then. Taking it out of the
-Stack (`INPUT.md`) undoes the join, and nothing joins it again. An
-application showing the link in a window it has opens none, so nothing joins. Each window's origin is in the journal on a
-line beginning `window origin:`, switched on or off.
+comes. Taking it out of the
+Stack (`INPUT.md`) undoes the join, and nothing joins it again. Each
+window's origin is in the journal on a line beginning `window origin:`.
 
 ## Saved layouts
 

@@ -328,9 +328,6 @@ bool BoardStage::carrySizes(double turned)
     return true;
 }
 
-// The gap two cards made of one would keep between them.
-constexpr double RoomSeam = 3.0;
-
 double BoardStage::Room::given() const
 {
     const double to = wanted ? 1.0 : 0.0;
@@ -559,6 +556,13 @@ std::optional<DesktopStageController::BoardAim> BoardStage::takeLanding(const KW
                 << "where it was let go:" << kindName(m_placed->aim.kind) << int(m_placed->aim.side);
         return m_placed->aim;
     }
+    // Opened from a card it is to stand in front of.
+    if (window && m_openedFrom.window == window && m_openedFrom.card && m_openedFrom.lands == OpenedFrom::Lands::InFront) {
+        DesktopStageController::BoardAim aim;
+        aim.kind = DesktopStageController::BoardAim::Kind::Stack;
+        aim.target = m_effect->m_desktopStage->boardPlaceOf(std::exchange(m_openedFrom, {}).card);
+        return aim;
+    }
     if (!m_visitor || m_visitor->window != window) return std::nullopt;
     if (m_visitor->since.isValid() && m_visitor->since.elapsed() > LandsWithinMs) {
         qInfo() << "Kadunce" << Revision << "Board on" << m_visitor->output << "takes" << applicationIdentity(window)
@@ -784,14 +788,7 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
         return;
     }
     if (aim.kind != Kind::Beside && aim.kind != Kind::Edge && aim.kind != Kind::Home && aim.kind != Kind::Alone) return;
-    const QRectF f = aim.card;
-    QRectF place = f;
-    switch (aim.side) {
-    case Board::Side::Left: place.setRight(f.center().x() - RoomSeam); break;
-    case Board::Side::Right: place.setLeft(f.center().x() + RoomSeam); break;
-    case Board::Side::Above: place.setBottom(f.center().y() - RoomSeam); break;
-    case Board::Side::Below: place.setTop(f.center().y() + RoomSeam); break;
-    }
+    QRectF place = sideOf(aim);
     if (!aim.lands.isEmpty()) {
         place = aim.lands.intersected(QRectF(screen->geometry()));
         for (const auto &step : aim.steps)

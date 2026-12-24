@@ -67,6 +67,19 @@ bool Effect::joinStackOpenedFrom(KWin::EffectWindow *opened, bool late)
     // Where the pair of the two applications says it lands.
     const OpenedFrom::Lands lands = m_openedFrom->landsFor(applicationIdentity(opener), applicationIdentity(opened));
     if (lands == OpenedFrom::Lands::AsBefore) return leaves("no pair names these two applications");
+    if (const QString on = m_board ? m_desktopStage->boardHolding(opener) : QString(); !on.isEmpty()) {
+        if (opened->screen() != opener->screen()) return leaves("it opened on another display");
+        if (m_carriedWindow || m_nativeCarry || m_releasing) return leaves("a window is being carried");
+        // Not placed yet, it goes there as the Board takes it.
+        const bool placed = m_desktopStage->boardHolding(opened) == on;
+        if (!placed) m_board->openedFrom(opened, opener, lands);
+        else if (!m_desktopStage->boardStandBy(opened, opener, lands)) return leaves("there is no room there for the two");
+        m_openedFrom->forget(opened);
+        qInfo() << "Kadunce" << Revision << "window origin: stands" << logNameOf(opened) << (lands == OpenedFrom::Lands::InFront ? "in front of"
+                       : lands == OpenedFrom::Lands::Beside ? "beside" : "apart from")
+                << logNameOf(opener) << "which it opened from" << (late ? "once its ticket came" : "as it opens");
+        return placed;
+    }
     if (lands == OpenedFrom::Lands::Alone) {
         // Nothing stands it beside the card either (handleWindowAdded).
         m_openedFrom->keepApart(opened);

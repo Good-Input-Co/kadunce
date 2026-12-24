@@ -27,6 +27,13 @@
 #include <QThread>
 #include <QTimer>
 #include <LayerShellQt/Window>
+#include <QtGui/qpa/qplatformwindow_p.h>
+#include <QtWaylandClient/QWaylandClientExtension>
+#include "qwayland-plasma-shell.h"
+#include <KWaylandExtras>
+#include <KWindowSystem>
+#include <QFutureWatcher>
+#include <QProcess>
 // Accepts text but never says where its cursor is, the way a terminal or a
 // canvas-drawn editor can: the rectangle it reports is empty.
 class BlindText : public QWidget {
@@ -480,6 +487,49 @@ void linesTextCompanion() {
  // A tooltip over this window: a popup that no layout ever holds.
  void tooltip() { auto *w = new QWidget(this, Qt::ToolTip); w->setAttribute(Qt::WA_DeleteOnClose); w->setObjectName("tooltip"); w->setGeometry(40,40,160,32); w->show(); }
  void closeTooltip() { for (auto *w : findChildren<QWidget *>("tooltip", Qt::FindDirectChildrenOnly)) w->close(); }
+ // A press in the window of that title opens a window of another application,
+ // a program of its own, with the ticket the compositor gives for the press.
+ void opensOnPress(const QString &title, const QString &app, const QString &opened) {
+  struct Opens : QObject {
+   QString app, opened;
+   Opens(QObject *parent, const QString &a, const QString &o) : QObject(parent), app(a), opened(o) {}
+   bool eventFilter(QObject *on, QEvent *event) override {
+    if (event->type() != QEvent::MouseButtonPress) return false;
+    auto *watcher = new QFutureWatcher<QString>(this);
+    connect(watcher, &QFutureWatcher<QString>::finished, this, [this, watcher] {
+     auto env = QProcessEnvironment::systemEnvironment();
+     env.insert("XDG_ACTIVATION_TOKEN", watcher->result());
+     auto *program = new QProcess(qApp); program->setProcessEnvironment(env); program->setProcessChannelMode(QProcess::ForwardedChannels);
+     program->start(QCoreApplication::applicationFilePath(), {"--opened", app, opened});
+     watcher->deleteLater(); deleteLater();
+    });
+    watcher->setFuture(KWaylandExtras::xdgActivationToken(static_cast<QWidget *>(on)->windowHandle(), app));
+    return false;
+   }
+  };
+  for (auto *w : QApplication::topLevelWidgets())
+   if (w->isWindow() && w->windowTitle() == title) w->installEventFilter(new Opens(w, app, opened));
+ }
+ // The icon a dock carries: a small window of a known title that Plasma's
+ // shell calls a tooltip, as the dock's own is, taking no focus and no input.
+ void carriedIcon(int x, int y, int side) {
+  struct Shell : QWaylandClientExtensionTemplate<Shell>, QtWayland::org_kde_plasma_shell {
+   Shell() : QWaylandClientExtensionTemplate(8) { initialize(); }
+  };
+  static Shell shell;
+  auto *w = new QWidget(nullptr, Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput);
+  w->setAttribute(Qt::WA_DeleteOnClose); w->setAttribute(Qt::WA_ShowWithoutActivating); w->setAttribute(Qt::WA_QuitOnClose, false);
+  w->setObjectName("carriedIcon"); w->setWindowTitle("Shuffle carried icon"); tint(w, QColor(0xe0, 0x90, 0x20)); w->resize(side, side);
+  w->winId(); w->windowHandle()->create();
+  auto *on = w->windowHandle()->nativeInterface<QNativeInterface::Private::QWaylandWindow>();
+  const auto say = [=] {
+   QtWayland::org_kde_plasma_surface placed(shell.get_surface(on->surface()));
+   placed.set_role(QtWayland::org_kde_plasma_surface::role_tooltip); placed.set_position(x, y);
+  };
+  if (on && shell.isActive()) { if (on->surface()) say(); else connect(on, &QNativeInterface::Private::QWaylandWindow::surfaceCreated, w, say); }
+  w->show();
+ }
+ void closeCarriedIcon() { for (auto *w : QApplication::topLevelWidgets()) if (w->objectName() == "carriedIcon") w->close(); }
  // A name on the session bus, as a program of the session holds one.
  bool ownName(const QString &name) { return QDBusConnection::sessionBus().registerService(name); }
  bool dropName(const QString &name) { return QDBusConnection::sessionBus().unregisterService(name); }
@@ -682,5 +732,13 @@ static int fadeOnly() {
  w->show();
  return qApp->exec();
 }
-int main(int argc,char**argv) { QApplication a(argc,argv); if (argc > 1 && QByteArray(argv[1]) == "--fade") return fadeOnly(); if (argc > 2 && QByteArray(argv[1]) == "--surface") return surfaceOnly(QString::fromUtf8(argv[2]), argc > 3 && QByteArray(argv[3]) == "--frost"); Client w; w.showMaximized(); QDBusConnection::sessionBus().registerService("co.goodinput.UnloadClient"); QDBusConnection::sessionBus().registerObject("/Client",&w,QDBusConnection::ExportAllSlots); return a.exec(); }
+// A program another opens: one window, of the application and title named.
+static int openedOnly(const QString &app, const QString &title) {
+ QGuiApplication::setDesktopFileName(app);
+ const QString ticket = qEnvironmentVariable("XDG_ACTIVATION_TOKEN");
+ auto *w = new QWidget; w->setWindowTitle(title); w->setMinimumSize(240, 160); w->resize(240, 160); w->show();
+ KWindowSystem::setCurrentXdgActivationToken(ticket); KWindowSystem::activateWindow(w->windowHandle());
+ return qApp->exec();
+}
+int main(int argc,char**argv) { QApplication a(argc,argv); if (argc > 3 && QByteArray(argv[1]) == "--opened") return openedOnly(QString::fromUtf8(argv[2]), QString::fromUtf8(argv[3])); if (argc > 1 && QByteArray(argv[1]) == "--fade") return fadeOnly(); if (argc > 2 && QByteArray(argv[1]) == "--surface") return surfaceOnly(QString::fromUtf8(argv[2]), argc > 3 && QByteArray(argv[3]) == "--frost"); Client w; w.showMaximized(); QDBusConnection::sessionBus().registerService("co.goodinput.UnloadClient"); QDBusConnection::sessionBus().registerObject("/Client",&w,QDBusConnection::ExportAllSlots); return a.exec(); }
 #include "client.moc"

@@ -28,8 +28,6 @@ QRectF shadowExtent(const QRectF &card)
     return card.adjusted(-shape.reachSides(), -shape.reachAbove(), shape.reachSides(), shape.reachBelow());
 }
 constexpr qint64 FrameStallMs = 50;
-// The keyboard outline fades in over the Visual sheet's micro transition.
-constexpr int KeyboardOutlineFadeMs = 140;
 // The frost behind Shuffle Settings fades in over the same step.
 constexpr int SettingsFrostFadeMs = 140;
 constexpr int SettingsFrostDissolveMs = 300;
@@ -559,89 +557,6 @@ void Effect::traceSpreadPaint(const QJsonObject &entry)
     m_spreadPaintOrderDrawing.append(entry);
 }
 
-KWin::EffectWindow *Effect::keyboardOutlineWindow(KWin::LogicalOutput *screen)
-{
-    if (!m_showsKeyboardOutline || !m_keyboardOutlineShader || !m_keyboardEdgeShader || !screen || m_previewDesktop)
-        return nullptr;
-    // Nothing is outlined while a window is in hand, or while Spread, Table or
-    // an open room's offer stands on the display.
-    if (m_carriedWindow || grabStageKey()) return nullptr;
-    if ((m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread) || (m_board && m_board->spreadOpenOn(screen))) return nullptr;
-    if (m_tablePresenter && m_tablePresenter->visible() && m_tablePresenterOutput == screen) return nullptr;
-    if (m_roomOffer && m_roomOffer->output == screen) return nullptr;
-    KWin::EffectWindow *active = KWin::effects->activeWindow();
-    if (!active || active->isDeleted() || active->isMinimized() || active->isFullScreen()
-        || !(active->isNormalWindow() || active->isDialog()) || active->screen() != screen
-        || !active->isOnCurrentDesktop() || !paintedAsItStands(active)) return nullptr;
-    // A lone window needs no marker: it is outlined only while another shows beside it on the display.
-    const QRectF frame(active->frameGeometry());
-    const auto order = KWin::effects->stackingOrder();
-    for (KWin::EffectWindow *other : order) {
-        if (!other || other == active || other->isDeleted() || other->isMinimized()
-            || !(other->isNormalWindow() || other->isDialog()) || other->screen() != screen
-            || !other->isOnCurrentDesktop() || !paintedAsItStands(other)) continue;
-        // A dialog and the window it belongs to are one thing.
-        if (other->mainWindows().contains(active) || active->mainWindows().contains(other)) continue;
-        if (frame.contains(QRectF(other->frameGeometry()))) continue;
-        return active;
-    }
-    return nullptr;
-}
-
-float Effect::keyboardOutlineOpacity(KWin::EffectWindow *window, const KWin::WindowPaintData &data) const
-{
-    if (!m_paintingOutput || window->screen() != m_paintingOutput) return 0.0F;
-    const auto found = m_keyboardOutlines.constFind(m_paintingOutput->name());
-    if (found == m_keyboardOutlines.cend() || found->window != window) return 0.0F;
-    const int duration = motionDuration(KeyboardOutlineFadeMs, KWin::effects->animationTimeFactor());
-    const double progress = std::clamp(double(found->since.elapsed()) / duration, 0.0, 1.0);
-    return float((1.0 - std::pow(1.0 - progress, 3.0)) * data.opacity());
-}
-
-void Effect::paintKeyboardOutline(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
-    KWin::EffectWindow *window, const KWin::Region &deviceRegion, const KWin::WindowPaintData &data)
-{
-    // A window's outline is drawn with its picture (drawWindow), in the trim or along its own corners.
-    // This one lies over a trimmed window while a kept or offered picture stands in its place.
-    if (!m_keyboardOutlineShader || !trimsCorners(window)) return;
-    const float opacity = keyboardOutlineOpacity(window, data);
-    if (opacity <= 0.0F) return;
-    const QRectF frame(window->frameGeometry());
-    const QRectF box(frame.x() + data.xTranslation(), frame.y() + data.yTranslation(),
-                     frame.width() * data.xScale(), frame.height() * data.yScale());
-    if (box.isEmpty()) return;
-    QList<QVector2D> vertices;
-    for (const auto &dirty : deviceRegion.rects()) {
-        const auto part = QRectF(viewport.mapFromDeviceCoordinates(KWin::RectF(dirty))).intersected(box);
-        if (part.isEmpty()) continue;
-        vertices << QVector2D(part.topLeft()) << QVector2D(part.topRight()) << QVector2D(part.bottomLeft())
-                 << QVector2D(part.bottomLeft()) << QVector2D(part.topRight()) << QVector2D(part.bottomRight());
-    }
-    if (vertices.isEmpty()) return;
-    const QColor ink = keyboardOutlineInk();
-    KWin::ShaderBinder binder(m_keyboardOutlineShader.get());
-    auto matrix = viewport.projectionMatrix();
-    matrix.scale(viewport.scale(), viewport.scale());
-    m_keyboardOutlineShader->setUniform(KWin::GLShader::Mat4Uniform::ModelViewProjectionMatrix, matrix);
-    m_keyboardOutlineShader->setUniform("destinationBox", QVector4D(box.x(), box.y(), box.width(), box.height()));
-    m_keyboardOutlineShader->setUniform("outlineRadius", float(cardCornerRadius()));
-    m_keyboardOutlineShader->setUniform("outlineInk", QVector3D(ink.redF(), ink.greenF(), ink.blueF()));
-    m_keyboardOutlineShader->setUniform("outlineOpacity", float(opacity * ink.alphaF()));
-    m_keyboardOutlineShader->setUniform("outlineWidth", float(keyboardOutlineWidth()));
-    m_keyboardOutlineShader->setColorspaceUniforms(KWin::ColorDescription::sRGB,
-        renderTarget.colorDescription(), KWin::RenderingIntent::Perceptual);
-    const bool blended = glIsEnabled(GL_BLEND);
-    GLint srcRgb, dstRgb, srcAlpha, dstAlpha;
-    glGetIntegerv(GL_BLEND_SRC_RGB, &srcRgb); glGetIntegerv(GL_BLEND_DST_RGB, &dstRgb);
-    glGetIntegerv(GL_BLEND_SRC_ALPHA, &srcAlpha); glGetIntegerv(GL_BLEND_DST_ALPHA, &dstAlpha);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    auto *buffer = KWin::GLVertexBuffer::streamingBuffer();
-    buffer->reset(); buffer->setVertices(vertices); buffer->render(GL_TRIANGLES);
-    glBlendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
-    if (!blended) glDisable(GL_BLEND);
-}
-
 void Effect::drawDestinationOutline(const KWin::RenderTarget &renderTarget,
     const KWin::RenderViewport &viewport, const KWin::Region &deviceRegion,
     KWin::LogicalOutput *screen, const QRectF &box, const QRectF &hole)
@@ -939,7 +854,7 @@ PaintResult Effect::paintScreen(const KWin::RenderTarget &renderTarget,
         if (!m_spreadPaintOrderDrawing.isEmpty())
             m_spreadPaintOrder = std::exchange(m_spreadPaintOrderDrawing, {});
     }
-    m_heldBoxDrawnOn = m_placeMapDrawnOn = nullptr;
+    m_heldBoxDrawnOn = m_placeMapDrawnOn = m_placementDrawnOn = nullptr;
     HeldDrawScope::beginFrame(this, screen);
     m_stackHoldCentre.reset();
     m_settingsFrostDrawnOn = nullptr; m_signInGlassDrawnOn = nullptr;
@@ -1061,14 +976,14 @@ bool Effect::paintOverScene(const KWin::RenderTarget &renderTarget, const KWin::
         m_detachShownOn = detachShown ? screen : nullptr;
     drawStackLadderOutline(renderTarget, viewport, deviceRegion, screen);
     if (m_placeMapDrawnOn != screen) drawPlaceMap(renderTarget, viewport, deviceRegion, screen);
-    if (m_board) m_board->drawMarks(renderTarget, viewport, deviceRegion, screen);
+    if (m_board && m_placementDrawnOn != screen) m_board->drawMarks(renderTarget, viewport, deviceRegion, screen);
     // The hold ring reads above the card in hand, which covers the pane's middle.
     if (const auto centre = std::exchange(m_stackHoldCentre, std::nullopt))
         m_stackHoldLabel.render(renderTarget, viewport, *centre, stackHoldFilled());
     drawRoomOffer(renderTarget, viewport, deviceRegion, screen, overlaid);    if (const auto bar = carryBarOn(screen)) paintCardSurface(m_destinationShader.get(), renderTarget, viewport, deviceRegion, *bar, 0.0, 1.0F, 0.25F, SurfaceTone::current().cardBacking(), 1.0F, carryBarRadius()); // a pulled-out tab's bar, where its application cannot draw its piece
     // Where a placement request is aimed, as a carried card's destination is.
-    if (m_destinationShader && screen && m_placementPreview && m_placementPreviewOutput == screen) {
-        drawDestinationOutline(renderTarget, viewport, deviceRegion, screen, QRectF(*m_placementPreview));
+    if (screen && m_placementPreview && m_placementPreviewOutput == screen) {
+        if (m_placementDrawnOn != screen) drawPlacementPreview(renderTarget, viewport, deviceRegion, screen);
         overlaid.append(QRectF(*m_placementPreview));
     }
     if (screen && screen == tabletOutput() && m_cardStage->isActive()
@@ -1483,6 +1398,7 @@ PaintResult Effect::paintWindow(const KWin::RenderTarget &renderTarget,
     traceSpreadPaint(QJsonObject{{QStringLiteral("title"), window->caption()},
         {QStringLiteral("layer"), window->window() ? int(window->window()->layer()) : -1},
         {QStringLiteral("card"), m_cardStage->liveCardIndex(window) >= 0}});
+    layPlaceUnderIcon(renderTarget, viewport, window);
     drawSettingsFrostUnder(renderTarget, viewport, window);
     drawSignInGlass(renderTarget, viewport, window);
     if (waitsBehindSignInGlass(window, data)) return paintResult(true);

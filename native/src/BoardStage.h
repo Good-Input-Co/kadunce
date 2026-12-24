@@ -5,6 +5,7 @@
 #include <QElapsedTimer>
 #include "BoardCamera.h"
 #include "DesktopStageController.h"
+#include "OpenedFrom.h"
 #include "PendingLaunch.h"
 #include "PlacementAim.h"
 #include "StuckNotes.h"
@@ -83,6 +84,9 @@ struct BoardDrawn {
     bool fills = false;
 };
 
+// The gap two cards made of one would keep between them.
+constexpr double RoomSeam = 3.0;
+
 // The Board's side of the effect: the per-display switch (kaduncerc [Board]),
 // its keys, and drawing each window of a Board where its place is on screen.
 // Which window goes where is the desktop stage's (DesktopStageBoard.cpp).
@@ -113,7 +117,11 @@ public:
         PendingLaunch application;
         QPointer<KWin::EffectWindow> front;
         QElapsedTimer since;
+        Board::Books::Opens opens = Board::Books::Opens::Beside;
     };
+    // A window about to be placed was opened from that card, and lands where
+    // the person chose for the two applications (OpenedFrom.h).
+    void openedFrom(const KWin::EffectWindow *window, KWin::EffectWindow *card, OpenedFrom::Lands lands) { m_openedFrom = {window, card, lands}; }
     [[nodiscard]] std::optional<Beside> takeBeside(const KWin::EffectWindow *window);
     [[nodiscard]] Board::Books::Opens opensOn(const KWin::LogicalOutput *output) const;
     // Where the keys on screen begin, while they type into this window.
@@ -198,6 +206,8 @@ public:
     // Place where the map names one, None where it offers none, and nothing
     // where no Board answers.
     std::optional<PlacementAimKind> aimAsked(QPointF at);
+    // The box it would land in there, lit yet or not; nothing where none is offered.
+    [[nodiscard]] std::optional<QRectF> askedPlace() const;
     // Its carry is over, with nothing done.
     void dropAsked();
     // Let go where it was last aimed: the place is kept for its window.
@@ -213,6 +223,8 @@ public:
     bool escapeAsked();
     // The least size an application's window needs, told as one arrives.
     void noteNeed(const KWin::EffectWindow *window, QSizeF need);
+    // The half of a card an aim beside it takes.
+    static QRectF sideOf(const DesktopStageController::BoardAim &aim);
     // Over the windows: the place map of a carry on `screen`.
     // Over the window in hand, which would hide them.
     void drawMarks(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
@@ -619,6 +631,12 @@ private:
     void makeRooms(const QString &output, const DesktopStageController::BoardAim &aim);
     // The row in Spread parts for a place the hand has rested on.
     bool partsAt(const QString &output, const DesktopStageController::BoardAim &aim, QPointF at);
+    struct Opened {
+        QPointer<const KWin::EffectWindow> window;
+        QPointer<KWin::EffectWindow> card;
+        OpenedFrom::Lands lands = OpenedFrom::Lands::AsBefore;
+    };
+    Opened m_openedFrom;
     std::optional<Beside> m_beside;
     std::unique_ptr<MakesWay> m_makesWay;
     // The marks on the card under the hand (BoardMarks.cpp): which of its five

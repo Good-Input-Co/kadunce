@@ -148,7 +148,7 @@ BoardStage::BoardStage(Effect *effect)
     m_input->carryWheel = [this](double turned) { return ladderTurns(turned) || rungsTurn(turned) || carrySizes(turned); };
     m_input->dropLine = [this] {
         if (m_input->spread.dropBar()) return true;
-        if (escapeAsked()) return true;
+        if (m_effect->cancelCarriedIcon() || escapeAsked()) return true;
         if (!m_effect->m_desktopStage->boardLineHeld() || !m_effect->m_inputRouter) return false;
         m_effect->m_inputRouter->cancelWorkspaceInteraction();
         return true;

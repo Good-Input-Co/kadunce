@@ -98,8 +98,10 @@ public:
     [[nodiscard]] int most() const { return m_most; }
     // How a window opens: beside what is in view while there is useful room,
     // beside it down to an even share, or in a view of its own. Nothing
-    // already in place moves for it.
-    enum class Opens { AsFits, Beside, Alone };
+    // already in place moves for it, and the part of the view a person left
+    // empty beside the only book there is taken first, but not by one that is
+    // to stand apart.
+    enum class Opens { AsFits, Beside, Alone, Apart };
     void setOpens(Opens opens) { m_opens = opens; }
     [[nodiscard]] Opens opens() const { return m_opens; }
     [[nodiscard]] QSizeF view() const { return m_view; }
@@ -288,11 +290,12 @@ public:
         }
         m_opened.insert(window);
         if (m_views.isEmpty()) {
-            insertView(0, window, m_opens == Opens::Alone);
+            insertView(0, window, m_opens >= Opens::Alone);
             return;
         }
         const At here = find(beside).value_or(At{m_views.size() - 1, m_views.last().books.size() - 1, 0});
-        if (m_opens == Opens::Alone) {
+        if (m_opens != Opens::Apart && takeEmpty(window, here.view)) return;
+        if (m_opens >= Opens::Alone) {
             placeAlone(window, here, true, true);
             return;
         }
@@ -742,8 +745,8 @@ public:
                 sum += books[n - 1].width;
                 if (std::abs(sum - 1.0) < 0.01) filled = n;
             }
-            qsizetype count = filled > 0 ? filled : m_opens == Opens::Alone ? 1 : std::min<qsizetype>(m_most, books.size());
-            if (count == m_most && m_opens != Opens::Alone)
+            qsizetype count = filled > 0 ? filled : m_opens >= Opens::Alone ? 1 : std::min<qsizetype>(m_most, books.size());
+            if (count == m_most && m_opens < Opens::Alone)
                 while (count < books.size() && books[count].width < 0.99) ++count;
             BookList run = books.first(count);
             double total = 0.0;
@@ -1084,6 +1087,23 @@ private:
     [[nodiscard]] BookView changed(qsizetype view, const BookList &books) const
     {
         return BookView{books, {}, m_views[view].own && books.size() == 1, m_views[view].cut};
+    }
+    // What is left of a view whose only book was made narrower by hand and
+    // stands at one side, where the window fits in it. That book stays.
+    bool takeEmpty(WindowId window, qsizetype view)
+    {
+        if (!m_sizesAlone || m_most == 1 || !given(view)) return false;
+        const Stand has = stand(view);
+        const bool left = has.x < Slack;
+        if (has.size.width() > 1.0 - Slack || has.size.height() < 1.0 - Slack || (!left && has.x < 1.0 - Slack)) return false;
+        BookList joined = m_views[view].books;
+        joined.first().width = has.size.width();
+        Book taken = single(window);
+        taken.width = 1.0 - has.size.width();
+        joined.insert(left ? 1 : 0, taken);
+        if (!valid(joined)) return false;
+        m_views[view] = changed(view, joined);
+        return true;
     }
     // A book of its own in a run, whose widths go on as they were.
     bool insertBook(WindowId window, qsizetype view, qsizetype at)

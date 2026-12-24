@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "OpenedFrom.h"
 #include "BentoLayout.h"
 #include "BoardCamera.h"
 #include "BoardSpread.h"
@@ -886,6 +887,14 @@ public:
     // Which of its Stack's cards the front is, from 1.
     [[nodiscard]] int boardStackPosition(const KWin::EffectWindow *front) const;
     [[nodiscard]] KWin::EffectWindow *boardFrontOf(const KWin::EffectWindow *window) const;
+    // Whose place on its Board a window stands in: its own, or its front's.
+    [[nodiscard]] Board::WindowId boardPlaceOf(const KWin::EffectWindow *window) const
+    {
+        const KWin::EffectWindow *front = boardFrontOf(window);
+        return m_boardIds.value(front ? front : window, Board::NoWindow);
+    }
+    // One already in its place goes where a window opened from `card` does.
+    bool boardStandBy(KWin::EffectWindow *window, KWin::EffectWindow *card, OpenedFrom::Lands lands);
     // A window goes in front of another's Stack, its own behind it coming
     // too. Refused where the place cannot give one of them its size.
     [[nodiscard]] bool boardStacksOn(const QString &key, const KWin::EffectWindow *window, Board::WindowId onto, QSizeF need = {}) const;

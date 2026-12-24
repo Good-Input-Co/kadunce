@@ -102,6 +102,8 @@
 
 namespace Kadunce
 {
+// The keyboard outline fades in over the Visual sheet's micro transition.
+constexpr int KeyboardOutlineFadeMs = 140;
 // A card's plain backing in `box`, for room its window has not drawn into.
 void paintCardBacking(KWin::GLShader *shader, const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                       const KWin::Region &clip, const QRectF &box, float opacity);
@@ -269,7 +271,7 @@ struct Effect::AreaPaint {
     struct Part {
         KWin::LogicalOutput *output = nullptr;
         QPointer<KWin::LogicalOutput> heldBoxDrawnOn;
-        QPointer<KWin::LogicalOutput> placeMapDrawnOn;
+        QPointer<KWin::LogicalOutput> placeMapDrawnOn, placementDrawnOn;
         QPointer<KWin::LogicalOutput> settingsFrostDrawnOn;
         QPointer<KWin::LogicalOutput> signInGlassDrawnOn;
         std::optional<QPointF> stackHoldCentre;

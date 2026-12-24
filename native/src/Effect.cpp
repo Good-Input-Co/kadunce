@@ -1221,10 +1221,7 @@ void Effect::centreFloatingWindow(KWin::EffectWindow *window, KWin::LogicalOutpu
 
 bool Effect::isApplicationWindow(const KWin::EffectWindow *window, bool anyDesktop) const
 {
-    if (!window) {
-        return false;
-    }
-    if (window->isDeleted()) {
+    if (!window || window->isDeleted() || isCarriedIcon(window)) {
         return false;
     }
     // KWin types a layer surface by the scope it asks for, and any scope it
@@ -1378,6 +1375,9 @@ void Effect::handleWindowAdded(KWin::EffectWindow *window)
     // of the desktop's plays on them.
     if ((m_notesSpreadShown || m_notesHandover || (m_board && m_board->notesAside())) && isNotesSurface(window))
         window->setData(KWin::WindowAddedGrabRole, QVariant::fromValue(static_cast<void *>(this)));
+    // In the hand, the dock's icon neither fades in nor out.
+    if (isCarriedIcon(window))
+        for (const int role : {KWin::WindowAddedGrabRole, KWin::WindowClosedGrabRole}) window->setData(role, QVariant::fromValue(static_cast<void *>(this)));
     endCarryFor(window, "opened");
     // A window just opened, from the dock or anywhere, appears in its pane.
     appearInPlace(window);

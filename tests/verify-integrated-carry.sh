@@ -141,6 +141,8 @@ scenes=(
     board-share-runtime tablet
     board-layout-runtime tablet
     board-alone-runtime tablet
+    carried-icon-runtime tablet
+    board-opened-runtime tablet
     board-notes-runtime tablet
     board-edges-runtime tablet
     board-fresh-runtime tablet

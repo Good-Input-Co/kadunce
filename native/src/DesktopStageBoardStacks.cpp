@@ -411,6 +411,19 @@ bool DesktopStageController::boardPart(KWin::EffectWindow *window)
     return boardShowFront(key, window, true);
 }
 
+bool DesktopStageController::boardStandBy(KWin::EffectWindow *window, KWin::EffectWindow *card, OpenedFrom::Lands lands)
+{
+    if (lands == OpenedFrom::Lands::InFront) return boardStack(window, card);
+    const QString key = boardHolding(window);
+    auto board = m_boards.find(key);
+    const Board::WindowId id = m_boardIds.value(window, Board::NoWindow);
+    const Board::WindowId by = boardPlaceOf(card);
+    if (board == m_boards.end() || !board->layout.contains(id) || !board->layout.contains(by) || id == by) return false;
+    const bool together = board->layout.viewOf(id) == board->layout.viewOf(by);
+    if (lands == OpenedFrom::Lands::Alone) return !together || boardPart(window);
+    return together || (board->layout.moveBeside(id, by, Board::Side::Right) && boardShowFront(key, window, true));
+}
+
 bool DesktopStageController::boardPairOrPart(KWin::EffectWindow *window)
 {
     if (KWin::EffectWindow *front = boardFrontOf(window)) window = front;

@@ -43,7 +43,6 @@
 #include "HeldPointer.h"
 #include "HeldCardDraw.h"
 #include <options.h>
-
 #include <effect/effectwindow.h>
 #include <effect/offscreeneffect.h>
 #include "DesktopExitLabel.h"
@@ -73,8 +72,7 @@
 #include <array>
 #include <optional>
 
-class QAction;
-class QDBusServiceWatcher;
+class QAction; class QDBusServiceWatcher;
 
 namespace KWin
 {
@@ -84,8 +82,7 @@ class SurfaceInterface;
 namespace Kadunce
 {
 
-class StuckNotesWatcher;
-class SearchTyping;
+class StuckNotesWatcher; class SearchTyping;
 
 class Effect final : public KWin::OffscreenEffect,
                      protected QDBusContext,
@@ -236,9 +233,8 @@ public Q_SLOTS:
     // Placement requests: docs/REQUESTS.md.
     Q_SCRIPTABLE int placementProtocolVersion() const;
     Q_SCRIPTABLE QString aimPlacement(double x, double y);
-    Q_SCRIPTABLE void clearPlacementAim();
-    Q_SCRIPTABLE bool placeApplication(const QStringList &applicationIds, const QString &windowId,
-                                       double x, double y, const QString &requestToken);
+    Q_SCRIPTABLE QList<double> placementAim(); Q_SCRIPTABLE void clearPlacementAim();
+    Q_SCRIPTABLE bool placeApplication(const QStringList &applicationIds, const QString &windowId, double x, double y, const QString &requestToken);
     Q_SCRIPTABLE void cancelPlacement(const QString &requestToken);
     Q_SCRIPTABLE void noteLaunchOrigin(const QStringList &applicationIds, double x, double y, double width, double height); Q_SCRIPTABLE bool openBeside(const QStringList &applicationIds); // the next window of one of them opens beside the card in front
     // Workspace memory (docs/REQUESTS.md § Bringing apps back): the session
@@ -323,7 +319,7 @@ public Q_SLOTS:
 
 Q_SIGNALS:
     Q_SCRIPTABLE void workspaceContextChanged();
-    Q_SCRIPTABLE void bridgeUnavailable(); Q_SCRIPTABLE void keysSentAway(); // the Keyboard puts its keys away
+    Q_SCRIPTABLE void bridgeUnavailable(); Q_SCRIPTABLE void keysSentAway(); Q_SCRIPTABLE void carryCancelled(); // the Keyboard puts its keys away; the dock its icon
     Q_SCRIPTABLE void placementSettled(const QString &requestToken, const QString &windowId, bool placed);
     Q_SCRIPTABLE void appBroughtBack(const QString &requestToken, const QString &appId,
                                      const QString &windowId, bool placed);
@@ -1673,7 +1669,7 @@ private:
     KWin::Region m_paintingRegion;
     QPointer<KWin::LogicalOutput> m_heldBoxDrawnOn;
     // The place map drawn under the card in hand; the hold ring, drawn last.
-    QPointer<KWin::LogicalOutput> m_placeMapDrawnOn;
+    QPointer<KWin::LogicalOutput> m_placeMapDrawnOn, m_placementDrawnOn;
     std::optional<QPointF> m_stackHoldCentre;
     [[nodiscard]] std::optional<QRectF> heldDestinationOn(KWin::LogicalOutput *screen);
     // The stage of this desktop holding a card in its Spread, or carrying this window, by key; what became of it on each display.
@@ -1976,6 +1972,10 @@ private:
     // over; admitCardToDesktopStage reads it as it reads a carry's.
     std::optional<DesktopStageController::PreparedDrop> m_placementDrop;
     void completePlacementForWindow(KWin::EffectWindow *window);
+    // The icon a dock carries (EffectCarriedIcon.cpp).
+    [[nodiscard]] static bool isCarriedIcon(const KWin::EffectWindow *window); bool cancelCarriedIcon();
+    void layPlaceUnderIcon(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::EffectWindow *window);
+    void drawPlacementPreview(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::Region &deviceRegion, KWin::LogicalOutput *screen);
     void drawDestinationOutline(const KWin::RenderTarget &renderTarget,
                                 const KWin::RenderViewport &viewport, const KWin::Region &deviceRegion,
                                 KWin::LogicalOutput *screen, const QRectF &box,

@@ -87,6 +87,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/BoardRelease.cpp
         src/LeftPlaces.cpp
         src/BoardPlacement.cpp
+        src/EffectCarriedIcon.cpp
         src/CardRail.cpp
         src/BoardSpreadStage.cpp
         src/BoardSpreadTouch.cpp
@@ -127,6 +128,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/EffectOpenedFrom.cpp
         src/EffectLeaving.cpp
         src/EffectPageSlide.cpp
+        src/EffectKeyboardOutline.cpp
         src/EffectReveal.cpp
         src/EffectPaint.cpp
         src/EffectAreaPaint.cpp

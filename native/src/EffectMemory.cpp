@@ -477,7 +477,7 @@ void Effect::placeSignInPane(QList<Memory::ReadyPlacement> pair, int index)
         }
         const QRectF area(output->geometry());
         const QPointF point = Memory::bringBackPoint(next, area, ownsCards);
-        const PlacementAim aim = placementAim({{output->name(), area, ownsCards}}, point);
+        const PlacementAim aim = Kadunce::placementAim({{output->name(), area, ownsCards}}, point);
         placed = aim.kind != PlacementAimKind::None && placeWindow(window, aim, point);
     }
     qInfo() << "Kadunce" << Revision << (placed ? "puts back" : "could not put back") << logNameOf(window)
@@ -611,7 +611,7 @@ void Effect::placeBroughtBack(QList<Memory::ReadyPlacement> ready)
             }
             const QRectF area(output->geometry());
             const QPointF point = Memory::bringBackPoint(next, area, ownsCards);
-            const PlacementAim aim = placementAim({{output->name(), area, ownsCards}}, point);
+            const PlacementAim aim = Kadunce::placementAim({{output->name(), area, ownsCards}}, point);
             placed = aim.kind != PlacementAimKind::None && placeWindow(window, aim, point);
         }
     }

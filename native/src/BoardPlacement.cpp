@@ -104,6 +104,35 @@ std::optional<PlacementAimKind> BoardStage::aimAsked(QPointF at)
                                                                                          : PlacementAimKind::None;
 }
 
+QRectF BoardStage::sideOf(const DesktopStageController::BoardAim &aim)
+{
+    QRectF place = aim.card;
+    switch (aim.side) {
+    case Board::Side::Left: place.setRight(place.center().x() - RoomSeam); break;
+    case Board::Side::Right: place.setLeft(place.center().x() + RoomSeam); break;
+    case Board::Side::Above: place.setBottom(place.center().y() - RoomSeam); break;
+    case Board::Side::Below: place.setTop(place.center().y() + RoomSeam); break;
+    }
+    return place;
+}
+
+std::optional<QRectF> BoardStage::askedPlace() const
+{
+    using Kind = DesktopStageController::BoardAim::Kind;
+    const KWin::LogicalOutput *output = m_carry && m_carry->asked && m_effect->m_desktopStage ? screenNamed(m_carry->output) : nullptr;
+    if (!output || m_carry->aim.kind == Kind::None) return std::nullopt;
+    // What lights there once the hand rests, though it may not have yet.
+    const auto &aim = m_carry->aim;
+    QRectF place = sideOf(aim);
+    if (aim.rung) place = m_effect->m_desktopStage->boardOpenRung(m_carry->output);
+    else if (aim.kind == Kind::Swap || aim.kind == Kind::Stack) place = aim.card;
+    else if (aim.kind == Kind::Whole || aim.kind == Kind::Desktop || aim.kind == Kind::Stand) place = aim.named;
+    else if (!aim.lands.isEmpty()) place = aim.lands;
+    else if (aim.kind == Kind::Alone || aim.kind == Kind::Edge) place = aim.named;
+    place = place.intersected(QRectF(output->geometry()));
+    return place.isEmpty() ? std::nullopt : std::optional(place);
+}
+
 bool BoardStage::openBeside(const QStringList &applicationIds)
 {
     m_beside.reset();
@@ -117,6 +146,10 @@ bool BoardStage::openBeside(const QStringList &applicationIds)
 
 std::optional<BoardStage::Beside> BoardStage::takeBeside(const KWin::EffectWindow *window)
 {
+    if (window && m_openedFrom.window == window && m_openedFrom.card && m_openedFrom.lands != OpenedFrom::Lands::InFront) {
+        const Opened from = std::exchange(m_openedFrom, {});
+        return Beside{{}, from.card, {}, from.lands == OpenedFrom::Lands::Alone ? Board::Books::Opens::Apart : Board::Books::Opens::Beside};
+    }
     if (!m_beside || m_beside->since.elapsed() > Effect::PlacementLaunchTimeoutMs
         || !m_beside->application.matches(applicationIdentity(window))) return std::nullopt;
     return std::exchange(m_beside, std::nullopt);

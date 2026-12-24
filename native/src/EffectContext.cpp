@@ -746,7 +746,7 @@ QList<PlacementOutput> Effect::placementOutputs() const
 
 PlacementAim Effect::placementAimAt(QPointF point) const
 {
-    auto aim = placementAim(placementOutputs(), point);
+    auto aim = Kadunce::placementAim(placementOutputs(), point);
     // CARD-LIFECYCLE.md §3: a side snap on a display Kadunce does not yet own
     // gives an Active card, as the middle does. On Connected (§11) the edge
     // still names a place, the card alone there.

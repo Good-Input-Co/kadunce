@@ -364,6 +364,49 @@ void arrivals()
 }
 }
 
+// A card made narrower by hand and stood at a side leaves the rest of its view
+// to the next app, which takes that and moves nothing, however apps open.
+void emptyHalf()
+{
+    for (const Books::Opens opens : {Books::Opens::Beside, Books::Opens::Alone, Books::Opens::AsFits}) {
+        for (const double x : {0.0, 1.0}) {
+            Books b(QSizeF(2185, 1453), 10.0, 2);
+            b.setOpens(opens);
+            b.setSizesAlone(true);
+            for (WindowId id : {1, 2, 3}) b.setLeast(id, {240, 160});
+            b.open(1, NoWindow);
+            check(b.standAlone(1, Stand{QSizeF(0.4, 1.0), x, 0.5}), "stood at a side");
+            b.open(2, 1);
+            check(b.views().size() == 1 && inOrder(b) == (x == 0.0 ? QList<WindowId>{1, 2} : QList<WindowId>{2, 1}), "the new one beside it, where it was empty");
+            const BookList &books = b.views().first().books;
+            check(std::abs(books[x == 0.0 ? 0 : 1].width - 0.4) < 1e-6, "and the card as wide as it was");
+            b.close(2);
+            check(std::abs(b.stand(0).size.width() - 0.4) < 1e-6 && b.stand(0).x == x, "that stands as before once the new one closes");
+            // One too wide for what is left, and one that is to stand apart.
+            b.setLeast(3, {1500, 160});
+            if (opens == Books::Opens::Alone) {
+                b.open(3, 1);
+                check(b.views().size() == 2, "too wide: a view of its own");
+                b.close(3);
+            }
+            b.setOpens(Books::Opens::Apart);
+            b.open(2, 1);
+            check(b.views().size() == 2, "apart: a view of its own");
+        }
+    }
+    // In the middle, or as a quarter, it leaves no half.
+    for (const Stand &stand : {Stand{QSizeF(0.5, 1.0), 0.5, 0.5}, Stand{QSizeF(0.5, 0.5), 0.0, 0.0}}) {
+        Books b(QSizeF(2185, 1453), 10.0, 2);
+        b.setOpens(Books::Opens::Alone);
+        b.setSizesAlone(true);
+        for (WindowId id : {1, 2}) b.setLeast(id, {240, 160});
+        b.open(1, NoWindow);
+        check(b.standAlone(1, stand), "stood");
+        b.open(2, 1);
+        check(b.views().size() == 2, "no half beside it: a view of its own");
+    }
+}
+
 // One of a run put away, then a wider display: the rest keep their widths
 // when they are put away and come back there.
 void awayThenWider()
@@ -437,6 +480,7 @@ int main(int argc, char **argv)
     arrivals();
     asleep();
     awayThenWider();
+    emptyHalf();
     anything(argc > 1 ? quint32(std::atoi(argv[1])) : 1, argc > 2 ? std::atoi(argv[2]) : 400);
     std::cout << "Board books checks passed\n";
     return 0;

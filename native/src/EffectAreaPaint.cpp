@@ -42,6 +42,7 @@ private:
     {
         std::swap(m_effect->m_heldBoxDrawnOn, m_part.heldBoxDrawnOn);
         std::swap(m_effect->m_placeMapDrawnOn, m_part.placeMapDrawnOn);
+        std::swap(m_effect->m_placementDrawnOn, m_part.placementDrawnOn);
         std::swap(m_effect->m_settingsFrostDrawnOn, m_part.settingsFrostDrawnOn);
         std::swap(m_effect->m_signInGlassDrawnOn, m_part.signInGlassDrawnOn);
         std::swap(m_effect->m_stackHoldCentre, m_part.stackHoldCentre);
