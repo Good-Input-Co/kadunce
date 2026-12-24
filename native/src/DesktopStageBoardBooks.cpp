@@ -221,9 +221,13 @@ DesktopStageController::BoardAim DesktopStageController::boardAimBooks(const Boa
         aim.side = *place == PanePlace::Left ? Board::Side::Left : *place == PanePlace::Top ? Board::Side::Above
             : *place == PanePlace::Bottom ? Board::Side::Below : Board::Side::Right;
         if (aim.kind == BoardAim::Kind::Swap || boardAimLandsBooks(board, coming, aim)) return aim;
+        // Too low above or below, it goes beside, on the nearer side.
+        if (aim.side == Board::Side::Above || aim.side == Board::Side::Below) {
+            aim.side = p.x() < f.center().x() ? Board::Side::Left : Board::Side::Right;
+            if (boardAimLandsBooks(board, coming, aim)) return aim;
+        }
         // A view with no room for another book gives it a view of its own on
-        // that side. A place above or below that is too low is not offered.
-        if (aim.side != Board::Side::Left && aim.side != Board::Side::Right) return {};
+        // that side.
         BoardAim own = edge(slot.window, aim.side);
         if (own.kind != BoardAim::Kind::None) own.place = place;
         return own;

@@ -265,9 +265,9 @@ public:
         for (const Row &row : book.rows) need = std::max(need, m_least.value(row.window).width() + m_gap);
         return need / m_view.width();
     }
-    [[nodiscard]] double needsHeight(WindowId window, bool byItself = false) const
+    [[nodiscard]] double needsHeight(WindowId window, double least = LeastHeight) const
     {
-        return std::max(byItself ? Useful.height() : LeastHeight, m_least.value(window).height() + m_gap) / m_view.height();
+        return std::max(least, m_least.value(window).height() + m_gap) / m_view.height();
     }
     // Whether the display can show it at all.
     [[nodiscard]] bool canHold(WindowId window) const { return canHold(m_least.value(window)); }
@@ -308,7 +308,7 @@ public:
             }
         } else if (m_most == 1 && joined.first().rows.size() == 1) {
             joined.first().rows.append(Row{window, 0.0});
-            if (share(joined.first(), true)) {
+            if (share(joined.first(), Useful.height())) {
                 m_views[here.view] = changed(here.view, joined);
                 return;
             }
@@ -489,16 +489,12 @@ public:
         if (window == target) return false;
         const Keeps keeps(*this, window);
         const Books before = *this;
-        // Taken from beside a book to go into it, it leaves that one as wide
-        // as it is and on the side it is on.
-        const auto had = find(target);
-        const bool pair = had && m_views[had->view].books.size() == 2;
-        const auto [left, width] = had ? standing(had->view, had->book) : QPair<double, double>(0.0, 1.0);
         forget(window);
         if (const auto at = find(target); at && canHold(window) && joinRows(window, *at, below)) {
             m_alone.remove(window);
-            if (pair && isLone(at->view)) (void)standAlone(target, Stand{QSizeF(width, 1.0), left > Slack ? 1.0 : 0.0, 0.5});
-            else if (const auto has = given(at->view); has && isLone(at->view)) (void)standAlone(target, Stand{QSizeF(has->size.width(), 1.0), has->x, 0.5});
+            // A book with a view to itself keeps the size it was given there.
+            // Taken from beside the only other, it leaves that one the view.
+            if (const auto has = given(at->view); has && isLone(at->view)) (void)standAlone(target, Stand{QSizeF(has->size.width(), 1.0), has->x, 0.5});
             return true;
         }
         *this = before;
@@ -764,6 +760,9 @@ private:
     static constexpr QSizeF Useful = QSizeF(720.0, 480.0);
     static constexpr double LeastWidth = 200.0;
     static constexpr double LeastHeight = 120.0;
+    // Windows set one above another each keep this much, or half of a lower
+    // display. Only the line between them, pulled by hand, goes further.
+    static constexpr double DroppedHeight = 300.0;
     static constexpr double Pull = 24.0;
     static constexpr double Slack = 1e-6;
 
@@ -962,7 +961,7 @@ private:
     }
     // Windows one above another share their book evenly, one that needs more
     // given what it needs. A book holds as many as fit, and always one.
-    bool share(Book &book, bool byItself = false) const
+    bool share(Book &book, double least = LeastHeight) const
     {
         if (book.rows.size() == 1) {
             book.rows.first().height = 1.0;
@@ -971,7 +970,7 @@ private:
         QList<double> needs;
         double sum = 0.0;
         for (const Row &row : std::as_const(book.rows)) {
-            needs.append(needsHeight(row.window, byItself));
+            needs.append(needsHeight(row.window, least));
             sum += needs.last();
         }
         if (sum > 1.0 + Slack) return false;
@@ -1001,14 +1000,12 @@ private:
         }
         return std::abs(sum - 1.0) < 1e-3;
     }
-    bool settleRows(BookList &books) const
-    {
-        return std::all_of(books.begin(), books.end(), [this](Book &book) { return stands(book) || share(book); });
-    }
+    [[nodiscard]] double droppedHeight() const { return std::min(DroppedHeight + m_gap, m_view.height() / 2.0); }
     // Keeps what stands, and shares again what does not.
     bool settle(BookList &books) const
     {
-        return settleRows(books) && arrange(books, books.size() > m_most ? pattern(books) : QList<double>());
+        return std::all_of(books.begin(), books.end(), [&](Book &book) { return stands(book) || share(book); })
+            && arrange(books, books.size() > m_most ? pattern(books) : QList<double>());
     }
 
     // While everyone the run was made of is here, or put away from here.
@@ -1203,7 +1200,7 @@ private:
     {
         BookList joined = m_views[at.view].books;
         joined[at.book].rows.insert(at.row + (below ? 1 : 0), Row{window, 0.0});
-        if (!share(joined[at.book]) || !settle(joined)) return false;
+        if (!share(joined[at.book], droppedHeight()) || !settle(joined)) return false;
         m_views[at.view] = changed(at.view, joined);
         return true;
     }

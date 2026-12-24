@@ -80,7 +80,7 @@ shares it side by side.
 
 | Input | What happens |
 | --- | --- |
-| Drag a window by its title bar, from a Stack only the front one, to the left or right edge of a card | It stands beside it, sharing its view where both fit; at the top or bottom, one above the other. Marks show each place it can take; the one aimed at fills before cards make way. |
+| Drag a window by its title bar, from a Stack only the front one, to the left or right edge of a card | It stands beside it, sharing its view where both fit; at the top or bottom, one above the other, unless too low. Marks show its places; the one aimed at fills before cards make way. |
 | Let it go over another card's middle | They trade places; held there first, they become a Stack. |
 | Hold it at the display's left or right edge | The view turns that way. |
 | Hold it at the top or bottom edge | It fills the screen; it returns to the Plasma desktop. |
@@ -94,7 +94,7 @@ shares it side by side.
 | Drag the line between two cards, or `Meta+[`, `Meta+]` | Both resize, down to what each app needs. |
 | On a monitor, drag a lone card's edge or corner | It resizes, pausing at halves, thirds and quarters. |
 | Drop it at a side, or `Meta+Shift+arrows` | That half; near a corner, that quarter. A new app takes the empty half. |
-| Turn the wheel while holding a card on a Board | It gets narrower or wider. |
+| Turn the wheel while holding a card | It narrows or widens. |
 | `Meta+Shift+B` | The card parts from the one beside it, or a neighbour joins it. |
 | `Meta+B` | Evens out the cards in view; rests in Spread. |
 | Minimize a card | The row closes up; it sleeps in Spread, where a tap wakes it in its place. |

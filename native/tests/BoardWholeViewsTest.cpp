@@ -465,10 +465,28 @@ void stands()
     require(b.edges().size() == 1, "by the one side that is not at the display's edge");
     require(b.widen(2, .5) && b.remove(1) && is(2, 0, 0, .5, 1), "the one left keeps the half");
 
-    // And one of a pair that goes under the other leaves it where it is.
+    // Set over or under another each keeps a useful height, and a third that
+    // cannot goes beside.
+    Layout low = board(QRectF(5, 29, 1270, 766));
+    (void)low.add(window(1));
+    (void)low.add(window(2), 1);
+    (void)low.add(window(3), 2);
+    require(low.moveBeside(2, 1, Side::Below) && near(at(low, 1).height(), at(low, 2).height()), "two high");
+    require(!low.moveBeside(3, 1, Side::Below), "not three on a low display");
+    low.update(3, QString(), QSizeF(300, 600));
+    require(!low.moveBeside(1, 3, Side::Below) && low.moveBeside(1, 3, Side::Right), "nor a strip under one that needs the height, but beside it");
+    Layout tall = board();
+    for (int i = 1; i <= 3; ++i) (void)tall.add(window(i), WindowId(i - 1));
+    require(tall.moveBeside(2, 1, Side::Below) && tall.moveBeside(3, 1, Side::Below), "three on a high one");
+
+    // And one of a pair that goes over the other leaves it no empty half.
     (void)b.add(window(3), 2);
     require(b.moveBeside(3, 2, Side::Left) && is(3, 0, 0, .5, 1) && is(2, .5, 0, .5, 1), "a pair");
-    require(b.moveBeside(3, 2, Side::Above) && is(3, .5, 0, .5, .5) && is(2, .5, .5, .5, .5), "over the other, on the side that one has");
+    require(b.moveBeside(3, 2, Side::Above) && is(3, 0, 0, 1, .5) && is(2, 0, .5, 1, .5), "over the other, the two have the view");
+    b.putAway(2);
+    require(is(3, 0, 0, 1, 1), "and the one left has all of it");
+    (void)b.add(window(2));
+    require(b.standAlone(2, Stand{QSizeF(.5, 1.0), 1.0, .5}) && is(3, .5, 0, .5, .5), "sized by hand, the book keeps that");
     b.putAway(2);
     require(is(3, .5, 0, .5, 1), "one of the two put away, the other keeps the half");
     (void)b.add(window(2));

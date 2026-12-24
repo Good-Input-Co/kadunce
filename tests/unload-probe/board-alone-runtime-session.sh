@@ -196,13 +196,12 @@ carry_to "$b" $((mx + mw - 6)) "$cy" .1
 stands "at the right edge: that half" "$b" 50 0 50 98
 probe minimizeWindow "$a" false >/dev/null; sleep 1.2
 use "$b"; echo "with the other back: $(views) $(widths)"
-read -r x y had h < <(part "$b")
 read -r x y < <(at "$b" .5 .9)
 carry_to "$a" "$x" "$y" .1
 echo "one under the other: $(views)"
 check "the two share a book" test "$(views | tr -cd / | wc -c)" = 1
 read -r x y w h < <(part "$b"); echo "it has $x $y $w $h"
-check "which stays as wide as it was" about "$w" "$had" 1
+check "which has all of the view" about "$w" 99 1
 probe minimizeWindow "$a" true >/dev/null; sleep 1.2
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board alone: $failures checks failed" >&2; exit 1; fi
