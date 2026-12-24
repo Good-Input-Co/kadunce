@@ -101,7 +101,8 @@ DesktopStageController::BoardOnDisplay &DesktopStageController::openBoard(const 
     // Halves first: an arrival splits a place only while both halves stay
     // useful, else it opens a half-screen column and the Board grows.
     board.layout.setUseful(Board::Layout::UsefulSize);
-    // Measured for its display as it is laid out (boardMeasure).
+    // Measured for its display as it is laid out, or first asked what it can
+    // hold (boardMeasure).
     if (boardWholeViews()) board.layout.setBooks(2);
     const KSharedConfigPtr config = KSharedConfig::openConfig(QStringLiteral("kaduncerc"));
     const KConfigGroup saved = config->group(QStringLiteral("BoardSaved"));

@@ -1328,8 +1328,9 @@ public:
         // In Spread, the place among a Stack's title bars it goes in at.
         std::optional<int> rung;
     };
-    // Whether that display could show the window at all.
-    [[nodiscard]] bool boardCanHold(const QString &key, const KWin::EffectWindow *window) const;
+    // Whether that display could show the window at all. Asked before a window
+    // goes there, so one with no cards is measured now.
+    [[nodiscard]] bool boardCanHold(const QString &key, const KWin::EffectWindow *window);
     [[nodiscard]] static std::optional<Board::Spread> boardHandTurned(const BoardOnDisplay &board, int direction);
     // The place a window left on that display, where the view there shows it.
     [[nodiscard]] BoardAim boardAimHome(const QString &key, const KWin::EffectWindow *window) const;
