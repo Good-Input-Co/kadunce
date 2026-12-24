@@ -841,6 +841,9 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
     for (const BoardDrawn &next : std::as_const(drawn)) {
         const QPointer<KWin::EffectWindow> window = next.window;
         if (!window || window->isDeleted() || !window->window()) continue;
+        // Asked into its place again, one on its way to another display
+        // would never leave.
+        if (stage->leaving(window)) continue;
         const QRectF frame(window->frameGeometry());
         if (next.fills || (frame == next.frame && QRectF(window->window()->moveResizeGeometry()) == next.frame)) continue;
         // While the view slides, only a window coming out of its park is

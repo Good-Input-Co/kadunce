@@ -19,7 +19,6 @@
 #include <QDBusConnectionInterface>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QTimer>
 
 namespace Kadunce
 {
@@ -29,8 +28,11 @@ namespace
 // opens, so that the hand does not cover it.
 constexpr double BelowBar = 8.0;
 constexpr double LeftOfFinger = 160.0;
+constexpr double UnderFinger = 24.0;
 // How long the claimant's window may take to come and still get the keys.
 constexpr qint64 AwaitMs = 2000;
+// How long it may take to come at all before KWin's menu does.
+constexpr int PatienceMs = 1500;
 
 const QHash<QString, KWin::Options::WindowOperation> &operations()
 {
@@ -74,6 +76,20 @@ bool onTitleBar(const KWin::Window *window, QPointF at)
         && QRectF(window->frameGeometry()).contains(at) && at.y() < QRectF(window->clientGeometry()).top();
 }
 
+// KWin's own search finds nothing while an effect holds the pointer, as it is
+// when a mouse was left at an edge that turns the view.
+KWin::Window *windowUnder(QPointF at)
+{
+    if (!KWin::effects->isMouseInterception() || KWin::effects->isScreenLocked()) return KWin::input()->findToplevel(at);
+    const auto stacking = KWin::workspace()->stackingOrder();
+    for (auto each = stacking.crbegin(); each != stacking.crend(); ++each) {
+        KWin::Window *window = *each;
+        if (!window->isDeleted() && window->isOnCurrentActivity() && window->isOnCurrentDesktop() && !window->isMinimized()
+            && !window->isHidden() && !window->isHiddenByShowDesktop() && window->readyForPainting() && window->hitTest(at)) return window;
+    }
+    return nullptr;
+}
+
 // Under the title bar, or under the top edge of a window with none.
 double underBar(const KWin::Window *window)
 {
@@ -103,9 +119,12 @@ struct WindowMenu::Hands final : KWin::InputEventSpy {
         qint32 id = -1;
         QPointF start;
         QPointer<KWin::Window> window;
-        bool still = true;
+        // On a title bar, or the window's own, which only its client knows:
+        // that one tells itself by asking KWin to move the window.
+        bool onBar = false;
     };
     std::optional<Finger> finger;
+    QMetaObject::Connection begins;
     int down = 0;
 
     explicit Hands(WindowMenu *owner) : menu(owner) { KWin::input()->installInputEventSpy(this); }
@@ -133,9 +152,17 @@ struct WindowMenu::Hands final : KWin::InputEventSpy {
         pressed = steadyMs();
         finger.reset();
         if (++down > 1) return;
-        KWin::Window *window = KWin::input()->findToplevel(event->pos);
-        if (onTitleBar(window, event->pos) && !buttonAt(window, event->pos))
+        KWin::Window *window = windowUnder(event->pos);
+        if (onTitleBar(window, event->pos)) {
+            if (!buttonAt(window, event->pos)) finger = Finger{event->id, event->pos, window, true};
+        } else if (window && !window->decoration() && window->isNormalWindow() && window->effectWindow()) {
             finger = Finger{event->id, event->pos, window};
+            QObject::disconnect(begins);
+            begins = QObject::connect(window->effectWindow(), &KWin::EffectWindow::windowStartUserMovedResized, menu,
+                                      [this](KWin::EffectWindow *moved) {
+                if (finger && finger->window && moved->window() == finger->window && moved->isUserMove()) finger->onBar = true;
+            });
+        }
     }
     void touchMotion(KWin::TouchMotionEvent *event) override
     {
@@ -146,7 +173,8 @@ struct WindowMenu::Hands final : KWin::InputEventSpy {
     {
         down = std::max(0, down - 1);
         const auto lifted = std::exchange(finger, std::nullopt);
-        if (!lifted || lifted->id != event->id || !lifted->window || steadyMs() - pressed < StackScrubHoldMs) return;
+        QObject::disconnect(begins);
+        if (!lifted || lifted->id != event->id || !lifted->window || !lifted->onBar || steadyMs() - pressed < StackScrubHoldMs) return;
         // Once whatever the hold began has let go of the window.
         QTimer::singleShot(0, menu, [owner = menu, window = lifted->window, start = lifted->start] {
             if (window) owner->held(window, start);
@@ -170,6 +198,14 @@ WindowMenu::WindowMenu(Effect *effect)
         qWarning() << "Kadunce" << Revision << "could not publish the window menu interface";
     if (KWin::input()) m_hands = std::make_unique<Hands>(this);
     connect(KWin::effects, &KWin::EffectsHandler::windowAdded, this, &WindowMenu::windowAdded);
+    connect(KWin::effects, &KWin::EffectsHandler::windowClosed, this, [this](KWin::EffectWindow *window) {
+        if (m_askedFor && window->window() == m_askedFor) outdated();
+    });
+    connect(KWin::effects, &KWin::EffectsHandler::screenAdded, this, &WindowMenu::outdated);
+    connect(KWin::effects, &KWin::EffectsHandler::screenRemoved, this, &WindowMenu::outdated);
+    m_patience.setSingleShot(true);
+    m_patience.setInterval(PatienceMs);
+    connect(&m_patience, &QTimer::timeout, this, &WindowMenu::unanswered);
 }
 
 WindowMenu::~WindowMenu()
@@ -207,6 +243,9 @@ void WindowMenu::windowAdded(KWin::EffectWindow *window)
     if (m_claimant.isEmpty() || !window) return;
     KWin::UserActionsMenu *menu = KWin::workspace()->userActionsMenu();
     if (window->internalWindow() && menu && menu->hasWindow()) {
+        if (std::exchange(m_letThrough, false)) m_kwinsMenu = window;
+        // Its own submenus come with it.
+        if (m_kwinsMenu && !m_kwinsMenu->isDeleted()) return;
         // KWin's menu is on its way up: never drawn, and gone by the next turn.
         const auto windows = KWin::workspace()->windows();
         const auto target = std::find_if(windows.cbegin(), windows.cend(),
@@ -226,6 +265,7 @@ void WindowMenu::windowAdded(KWin::EffectWindow *window)
     if (m_told.isValid() && m_told.elapsed() < AwaitMs && window->window() && window->isAppletPopup()
         && window->window()->pid() == m_claimantPid) {
         m_told.invalidate();
+        m_patience.stop();
         const QPointer<KWin::EffectWindow> popup(window);
         QTimer::singleShot(0, this, [popup] {
             if (popup && !popup->isDeleted()) KWin::effects->activateWindow(popup);
@@ -255,14 +295,26 @@ void WindowMenu::held(KWin::Window *window, QPointF at)
     tell(window, Opened::Hold, at);
 }
 
+bool WindowMenu::inHand(const KWin::Window *window) const
+{
+    if (m_effect->tableOpenForInput() || KWin::effects->isScreenLocked()) return true;
+    if (m_effect->m_board && m_effect->m_board->spreadOpenOn(window->output())) return true;
+    if (!m_effect->m_currentSession) return false;
+    const QString key = m_effect->stageKeyFor(window->output());
+    for (const auto &display : m_effect->m_currentSession->displays)
+        if (display.first == key && display.second->cards->isActive()
+            && display.second->cards->presentation() == CardPresentation::Spread) return true;
+    return false;
+}
+
 void WindowMenu::tell(KWin::Window *window, Opened opened, QPointF at)
 {
-    // Spread and Table put every window in the hand; none has a menu there.
-    if (m_effect->anySpreadShown() || m_effect->tableOpenForInput() || KWin::effects->isScreenLocked()) return;
+    if (inHand(window)) return;
     if (!window->effectWindow() || window->isDesktop() || window->isDock()) return;
     const QRectF frame(window->frameGeometry());
     QPointF point = at;
-    if (opened == Opened::Hold) point = {at.x() - LeftOfFinger, underBar(window)};
+    // How tall a window's own bar is, only its client knows: under the finger.
+    if (opened == Opened::Hold) point = {at.x() - LeftOfFinger, window->decoration() ? underBar(window) : at.y() + UnderFinger};
     else if (opened != Opened::Pointer) point = {frame.x(), underBar(window)};
     QJsonObject facts = describe(window);
     facts.insert(QStringLiteral("x"), point.x());
@@ -273,9 +325,37 @@ void WindowMenu::tell(KWin::Window *window, Opened opened, QPointF at)
     // What it does next is about this window, whoever had the keys.
     if (KWin::workspace()->activeWindow() != window) KWin::workspace()->activateWindow(window);
     m_told.start();
+    m_askedFor = window;
+    m_askedId = windowIdentity(window->effectWindow());
+    m_askedAt = point;
+    // The icon again closes a menu, which opens nothing.
+    if (opened == Opened::Icon) m_patience.stop();
+    else m_patience.start();
     qInfo() << "Kadunce asks for the menu of" << logNameOf(window) << "opened by"
             << names[int(opened)] << "at" << point;
     Q_EMIT wanted(QString::fromUtf8(QJsonDocument(facts).toJson(QJsonDocument::Compact)));
+}
+
+void WindowMenu::unanswered()
+{
+    KWin::Window *window = m_askedFor;
+    if (m_claimant.isEmpty() || !window || window->isDeleted() || KWin::workspace()->activeWindow() != window || inHand(window)) return;
+    qInfo() << "Kadunce shows KWin's own menu:" << m_claimant << "opened none for" << logNameOf(window);
+    m_told.invalidate();
+    // One that wakes up late keeps its own shut.
+    Q_EMIT over(m_askedId);
+    m_letThrough = true;
+    const QPoint at = m_askedAt.toPoint();
+    KWin::workspace()->showWindowMenu(KWin::Rect(at, at), window);
+    QTimer::singleShot(0, this, [this] { m_letThrough = false; });
+}
+
+void WindowMenu::outdated()
+{
+    if (m_askedId.isEmpty()) return;
+    m_patience.stop();
+    m_askedFor = nullptr;
+    Q_EMIT over(std::exchange(m_askedId, {}));
 }
 
 bool WindowMenu::isCard(KWin::EffectWindow *window) const
@@ -340,7 +420,9 @@ QJsonObject WindowMenu::describe(KWin::Window *window) const
         {QStringLiteral("canMaximize"), window->isMaximizable()},
         {QStringLiteral("maximized"), window->maximizeMode() == KWin::MaximizeFull},
         {QStringLiteral("canMinimize"), window->isMinimizable()},
-        {QStringLiteral("canFullScreen"), window->isFullScreenable()},
+        // KWin lets a window of one size go full screen: it stays that size, in
+        // the display's corner with no title bar.
+        {QStringLiteral("canFullScreen"), window->isFullScreen() || (window->isFullScreenable() && window->isResizable())},
         {QStringLiteral("fullScreen"), window->isFullScreen()},
         {QStringLiteral("canClose"), window->isCloseable()},
         {QStringLiteral("canMove"), window->isMovable()},

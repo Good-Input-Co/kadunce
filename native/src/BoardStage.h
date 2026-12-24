@@ -234,6 +234,8 @@ public:
     [[nodiscard]] std::optional<QRectF> desktopAimOn(const KWin::LogicalOutput *output) const;
     // A Board window goes to another display, which holds it its own way.
     void sendAway(KWin::EffectWindow *window, KWin::LogicalOutput *there);
+    // Sent, and its client has yet to draw the size that takes it there.
+    [[nodiscard]] bool leaving(const KWin::EffectWindow *window) const;
 
     // Spread on Board displays (BoardSpreadStage.cpp). The display meant is
     // the one the effect's calls are scoped to; nothing, where its Board is off.
@@ -377,6 +379,9 @@ private:
         int travel = travelDuration();
         // The frame was changed and its client has not yet drawn it.
         std::optional<QElapsedTimer> resizing;
+        // Sent to another display, and when.
+        std::optional<QElapsedTimer> sent;
+        QPointer<KWin::LogicalOutput> sentTo;
         QSizeF before;
         // How often it was asked again for that frame, having kept a size of
         // its own.
