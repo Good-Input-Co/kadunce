@@ -158,6 +158,7 @@ struct BoardCarry {
     Ladder ladder = Ladder::None;
     QTimer hold;
     QPointF ladderFrom;
+    bool byFinger = false;
     QPointF travel;
     double turned = 0.0;
     // Lifted in Spread, by any part of its card.

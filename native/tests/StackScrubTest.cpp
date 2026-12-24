@@ -32,6 +32,18 @@ int main()
     require(scrub.ladderStart() == 1, "The card last passed shows above the held one");
     require(scrub.wheel(-5, 600.0) == 0, "The wheel stops at the front");
 
+    // A finger high on the screen still passes every card of a Stack of four.
+    using Kadunce::stackScrubStepWithin;
+    StackScrub finger;
+    finger.begin(4, 0, 0.0);
+    finger.step = stackScrubStepWithin(54.0, 4);
+    require(finger.follow(-17.0) == 1 && finger.follow(-49.0) == 3, "The room above a finger is shared by the cards behind");
+    require(stackScrubStepWithin(54.0, 2) == 48.0, "Two in a Stack take most of that room");
+    require(stackScrubStepWithin(900.0, 4) == Kadunce::StackScrubStep, "With room enough a step is the usual one");
+    require(stackScrubStepWithin(20.0, 9) == Kadunce::StackScrubLeastStep, "A step is never too fine to stop on");
+    finger.begin(4, 0, 0.0);
+    require(finger.follow(-49.0) == 0, "The next hold starts with the usual step");
+
     StackScrub keys;
     keys.begin(3, 0, 0.0);
     require(keys.stepKey(1) == 1 && keys.stepKey(1) == 2, "Each key press passes one card");

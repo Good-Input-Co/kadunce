@@ -72,6 +72,7 @@ bool BoardStage::beginCarry(KWin::EffectWindow *window)
     if (again) return true;
     // The pointer stays where the mouse left it while a finger carries.
     startCarry(window, touched ? touch->position() : KWin::effects->cursorPos());
+    if (m_carry) m_carry->byFinger = touched;
     armLadder();
     qInfo() << "Kadunce" << Revision << "Board on" << found->output << "carries" << applicationIdentity(window)
             << "by its title bar onto its place map" << (touched ? "by touch" : "by the pointer");

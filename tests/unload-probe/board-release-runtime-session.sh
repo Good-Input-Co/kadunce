@@ -123,6 +123,10 @@ for on in Virtual-0 Virtual-1; do
         check "a finger held $near px from the pointer shows the Stack" is "$(ladder)" 0
         probe motion 7 $((x + 1)) $((y - 12)) >/dev/null; sleep .05; probe motion 7 $((x + 1)) $((y > 24 ? 2 : y - 20)) >/dev/null; sleep .2
         check "and still does as it moves on" test "$(ladder)" -ge 0
+        probe motion 7 "$x" "$my" >/dev/null; sleep .2
+        check "at the screen's edge it has passed the other" is "$(ladder)" 1
+        probe motion 7 "$x" "$y" >/dev/null; sleep .2
+        check "back where it was held, it has passed none" is "$(ladder)" 0
         probe motion 7 $((x + 10)) $((y + 40)) >/dev/null; sleep .1
         probe up 7 >/dev/null; sleep 1
     done
