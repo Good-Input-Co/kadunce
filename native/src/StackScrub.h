@@ -12,8 +12,9 @@ namespace Kadunce
 inline constexpr int StackLadderShown = 4;
 // Upward travel, in logical pixels, that passes one card.
 inline constexpr double StackScrubStep = 56.0;
-// Height of each title bar the ladder shows above the card in front of it.
-inline constexpr double StackLadderRung = 30.0;
+// How much of each card's top the ladder shows above the card in front of it:
+// the height of a Good Input app's own top bar, icon and buttons whole.
+inline constexpr double StackLadderRung = 44.0;
 
 // How long the title bar is held before the hand moves for the drag to scrub
 // rather than carry the pane, and how far the hand moves before that is told.
@@ -35,14 +36,19 @@ inline StackScrubStart stackScrubStart(double dx, double dy, long long heldMs)
 // Each card behind stands one rung higher and a little narrower, so its
 // title bar shows above the card in front of it.
 struct StackRungBox { double x = 0, y = 0, width = 0, height = 0; };
+// One step of the ladder; in a short pane less, so the card in front keeps half of it.
+inline double stackLadderStep(double height, int count)
+{
+    return count > 1 ? std::clamp(height / (2.0 * (count - 1)), 0.0, StackLadderRung) : 0.0;
+}
 inline StackRungBox stackLadderRung(double x, double y, double width, double height,
                                     int rung, int count)
 {
     const int n = std::max(count, 1);
     const int r = std::clamp(rung, 0, n - 1);
     const double inset = width * 0.01 * r;
-    return {x + inset, y + (n - 1 - r) * StackLadderRung, width - 2 * inset,
-            std::max(0.0, height - (n - 1) * StackLadderRung)};
+    const double step = stackLadderStep(height, n);
+    return {x + inset, y + (n - 1 - r) * step, width - 2 * inset, height - (n - 1) * step};
 }
 
 struct StackScrub {

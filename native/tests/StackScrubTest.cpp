@@ -75,5 +75,7 @@ int main()
     require(front.height == back.height && front.y + front.height == 650, "Every rung ends at the pane's foot");
     const auto lone = Kadunce::stackLadderRung(0, 0, 400, 300, 0, 2);
     require(lone.y == Kadunce::StackLadderRung, "Two shown take one rung");
+    const auto low = Kadunce::stackLadderRung(0, 0, 400, 180, 0, 4);
+    require(low.y == 90 && low.height == 90, "In a short pane the card in front keeps half");
     return EXIT_SUCCESS;
 }
