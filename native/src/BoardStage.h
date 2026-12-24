@@ -458,6 +458,8 @@ private:
     static void setBar(Drawn &drawn, const std::optional<BoardBar> &bar);
     [[nodiscard]] double barShown(const Drawn &drawn) const;
     struct Barred { QRectF box; QRectF bar; QRectF picture; QRectF seen; double scale = 1.0, shown = 0.0; };
+    // Whether the card before it is where it hides all but its top.
+    [[nodiscard]] bool barCovered(const Drawn &drawn, const QRectF &box) const;
     [[nodiscard]] std::optional<Barred> barred(const Drawn &drawn, const QRectF &box) const;
     // Whether it is the card a place in Spread shows whole.
     [[nodiscard]] static bool facesUp(const Drawn &drawn) { return drawn.bar && drawn.spread ? drawn.bar->rung == 0 : !drawn.behind; }

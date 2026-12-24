@@ -137,6 +137,7 @@ scenes=(
     board-any-runtime tablet
     board-close-runtime tablet
     board-lift-runtime tablet
+    board-whole-runtime tablet
     board-hand-runtime tablet
     board-bars-runtime tablet
     board-wheel-runtime tablet
