@@ -260,7 +260,9 @@ void DesktopStageController::boardStandDown(KWin::EffectWindow *window)
 bool DesktopStageController::boardAdmits(KWin::EffectWindow *window, bool returning)
 {
     BoardStage *stage = m_host->boardStage();
-    KWin::LogicalOutput *output = window ? window->screen() : nullptr;
+    // One just sent to another display is still on the old one until its
+    // application answers: the Board there takes it, not the one it left.
+    KWin::LogicalOutput *output = window && window->window() ? window->window()->moveResizeOutput() : nullptr;
     if (!stage || !output || !stage->isOn(output)) return false;
     const QString key = outputKey(output);
     if (!m_boards.contains(key) && m_sessions.contains(key)) {
