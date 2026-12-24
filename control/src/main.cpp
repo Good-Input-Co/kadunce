@@ -351,9 +351,9 @@ private:
         config->reparseConfiguration();
         gutter->setValue(KConfigGroup(config, QStringLiteral("Effect-kadunce"))
             .readEntry("ActiveCardGutter", 10));
-        layout->addRow(i18n("Active card gutter"), gutter);
-        auto *hint = new QLabel(i18n("Default: 10 px. Applies at once, and Bento's panes stand as far apart.\n"
-            "0–48 px. The gutter preserves room for edge swipes."), dialog);
+        layout->addRow(i18n("Space between"), gutter);
+        auto *hint = new QLabel(i18n("Between cards and around them. Default: 10 px.\n"
+            "Below 10 px, edge swipes may not always work."), dialog);
         hint->setWordWrap(true);
         layout->addRow(hint);
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, dialog);
@@ -484,7 +484,7 @@ private:
         setBusy(false);
         m_notifier.showMessage(
             i18n("Cards on"),
-            i18n("Spread and Bento are ready."),
+            i18n("Spread is ready."),
             QStringLiteral("dialog-information"));
     }
 

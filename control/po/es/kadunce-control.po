@@ -69,16 +69,16 @@ msgid " px"
 msgstr " px"
 
 #: control/src/main.cpp
-msgid "Active card gutter"
-msgstr "Margen de la tarjeta activa"
+msgid "Space between"
+msgstr "Espacio entre"
 
 #: control/src/main.cpp
 msgid ""
-"Default: 10 px. Applies at once, and Bento's panes stand as far apart.\n"
-"0–48 px. The gutter preserves room for edge swipes."
+"Between cards and around them. Default: 10 px.\n"
+"Below 10 px, edge swipes may not always work."
 msgstr ""
-"Predeterminado: 10 px. Se aplica al momento, y los paneles de Bento quedan igual de separados.\n"
-"0–48 px. El margen deja espacio para deslizar desde el borde."
+"Entre las tarjetas y a su alrededor. Predeterminado: 10 px.\n"
+"Por debajo de 10 px, los gestos desde el borde pueden no funcionar siempre."
 
 #: control/src/main.cpp
 msgid "KWin %1 → %2: rebuild needed"
@@ -125,8 +125,8 @@ msgid "KWin did not accept the workspace effect. The previous disabled state was
 msgstr "KWin no aceptó el efecto del espacio de trabajo. Se conservó el estado desactivado anterior."
 
 #: control/src/main.cpp
-msgid "Spread and Bento are ready."
-msgstr "Abanico y Bento están listos."
+msgid "Spread is ready."
+msgstr "El Abanico está listo."
 
 #: control/src/main.cpp
 msgid "Cards stayed on"
