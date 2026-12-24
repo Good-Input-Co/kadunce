@@ -676,6 +676,9 @@ bool DesktopStageController::boardTakesFollower(BoardOnDisplay &board, const Ses
     const Board::WindowId id = boardId(window);
     // It may have a place already, having come before the front did.
     board.layout.remove(id);
+    // Nor does it stay behind another that came before it, or was left there.
+    for (auto &stack : board.behind) stack.removeAll(window);
+    board.behind.removeIf([](const auto &stack) { return stack.value().isEmpty(); });
     // Behind the nearest of those that stood ahead of it.
     auto &behind = board.behind[boardId(front)];
     qsizetype at = 0;
@@ -684,7 +687,11 @@ bool DesktopStageController::boardTakesFollower(BoardOnDisplay &board, const Ses
         at = std::max(at, qsizetype(behind.indexOf(ahead)) + 1);
     }
     behind.insert(at, window);
-    behind.append(board.behind.take(id));
+    // take() may move what `behind` names.
+    const auto brought = board.behind.take(id);
+    auto &whole = board.behind[boardId(front)];
+    for (const auto &other : brought)
+        if (!whole.contains(other)) whole.append(other);
     board.windows.insert(id, window);
     boardStackCardCame(board, front);
     boardStackCardCame(board, window);
