@@ -360,8 +360,8 @@ DesktopStageController::BoardAim DesktopStageController::boardAimHome(const QStr
 void DesktopStageController::boardAimShows(const BoardOnDisplay &board, const Board::Layout &after, Board::WindowId window, BoardAim &aim)
 {
     Board::View then = board.view;
-    then.settle(after, aim.target);
-    if (!board.spread) (void)then.reveal(after, window);
+    if (board.spread) then.settle(after, aim.target);
+    else (void)then.land(after, aim.target, window);
     const auto inView = [&](const Board::Layout &layout, Board::WindowId id) {
         return board.spread || (&layout == &after ? then : board.view).fullyShown(layout, layout.rectOf(layout.placeOf(id)));
     };

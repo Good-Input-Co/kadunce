@@ -311,6 +311,48 @@ void inHand(quint32 seed)
     }
 }
 
+// A window carried to a view its own place is not in, and let go beside a card
+// there, stands next to that card, and the card is still on the screen.
+void landsInAnotherView()
+{
+    const auto of = [](int count) {
+        Layout b = board();
+        for (int id = 1; id <= count; ++id) (void)b.add(window(id), id - 1);
+        return b;
+    };
+    {
+        Layout b = of(4);
+        View view;
+        require(view.reveal(b, 4) && near(view.offset(), 2184), "the third and the fourth");
+        require(b.moveBeside(1, 3, Side::Right) && b.windows() == QList<WindowId>{2, 3, 1, 4}, "between the two");
+        (void)view.land(b, 3, 1);
+        require(near(view.toScreen(at(b, 3)).left(), 5) && near(view.toScreen(at(b, 1)).left(), 1097), "the one it was set beside stays, and it stands next to it");
+    }
+    {
+        Layout b = of(5);
+        View view;
+        (void)view.reveal(b, 4);
+        require(b.moveBeside(1, 4, Side::Below), "under the fourth");
+        (void)view.land(b, 4, 1);
+        require(near(view.toScreen(at(b, 3)).left(), 5) && near(view.toScreen(at(b, 4)).left(), 1097), "neither of the two there moves");
+    }
+    std::mt19937 dice(7);
+    const auto pick = [&](int below) { return int(dice() % quint32(below)); };
+    for (int run = 0; run < 4000; ++run) {
+        const int count = 3 + pick(4);
+        Layout b = board(pick(2) ? BenQ : QRectF(5, 29, 1270, 714));
+        for (int id = 1; id <= count; ++id) (void)b.add(window(id), WindowId(1 + pick(id)));
+        View view;
+        const QList<double> rests = view.restingPlaces(b);
+        view.setOffset(b, rests[pick(int(rests.size()))]);
+        const WindowId held = 1 + pick(count), onto = 1 + pick(count);
+        const Side side = std::array{Side::Left, Side::Right, Side::Above, Side::Below}[pick(4)];
+        if (held == onto || !view.fullyShown(b, at(b, onto)) || !b.moveBeside(held, onto, side)) continue;
+        (void)view.land(b, onto, held);
+        require(view.fullyShown(b, at(b, onto)) && view.fullyShown(b, at(b, held)), "both are on the screen");
+    }
+}
+
 // A window that joins the view before its own may still be whole on the
 // display, next to one now cut. The view goes on to where it stands.
 void joinsBefore()
@@ -446,6 +488,7 @@ int main()
     stands();
     opening();
     joinsBefore();
+    landsInAnotherView();
     lines();
     returning();
     drops();

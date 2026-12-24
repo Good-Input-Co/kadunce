@@ -209,6 +209,8 @@ bool DesktopStageController::boardStack(KWin::EffectWindow *window, KWin::Effect
         qInfo() << "Kadunce" << Revision << "Board on" << key << "has no room for" << logNameOf(window) << "in front of" << logNameOf(onto);
         return false;
     }
+    // Its old place has closed up: the view stays with what it showed.
+    if (!board->spread) board->view.settle(board->layout);
     if (KWin::EffectWindow *front = boardFrontOf(window)) {
         qInfo() << "Kadunce" << Revision << "Board on" << key << "puts" << logNameOf(window) << "in the Stack of" << logNameOf(front)
                 << "at" << boardBehind(front).indexOf(window) + 2 << "of" << boardBehind(front).size() + 1;

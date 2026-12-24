@@ -642,6 +642,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
     if (board->spread || (active && active != board->filled && session.windows.contains(active))
         || (activate && focus && focus != board->filled) || !session.windows.contains(board->filled)) board->filled.clear();
     Board::WindowId arrived = Board::NoWindow;
+    Board::WindowId landedBy = Board::NoWindow; // whom it was let go beside
     // Windows the session holds that the Board has no place for arrive, the
     // place of the window in use split for them; places whose windows left go.
     for (const auto &window : std::as_const(session.windows)) {
@@ -682,6 +683,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         else (void)boardReturn(*board, window, coming, before);
         stage->noteNeed(window, minimum);
         if (landing) {
+            landedBy = landing->target;
             if (landing->kind == BoardAim::Kind::Stack) (void)boardJoinFrom(*board, before, coming, landing->target, landing->rung.value_or(0));
             else if (landing->kind == BoardAim::Kind::Whole)
                 boardFill(window);
@@ -721,7 +723,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
     // The view keeps within the Board, and an arrival is brought on screen.
     KWin::EffectWindow *used = KWin::effects->activeWindow();
     if (KWin::EffectWindow *front = used ? boardFrontOf(used) : nullptr) used = front;
-    board->view.settle(board->layout, m_boardIds.value(used, Board::NoWindow));
+    board->view.settle(board->layout, board->layout.contains(landedBy) ? landedBy : m_boardIds.value(used, Board::NoWindow));
     boardShelve(*board, key);
     if (board->spread && !board->hand) board->spread->follow(board->row());
     if (arrived != Board::NoWindow && board->view.reveal(board->layout, arrived))
@@ -1297,7 +1299,10 @@ bool DesktopStageController::boardDrop(const QString &key, KWin::EffectWindow *c
         if (layout.books()) (void)board->spread->reveal(board->row(), *id);
         return applyBoard(session.value(), false, nullptr);
     }
-    (void)board->view.reveal(layout, *id);
+    // Of two that trade places the other goes where this one was, so the view
+    // stays; beside a card, it stays with that one, as the place map showed.
+    if (aim.kind == BoardAim::Kind::Swap || aim.kind == BoardAim::Kind::Stand) (void)board->view.reveal(layout, *id);
+    else (void)board->view.land(layout, aim.target, *id);
     return applyBoard(session.value(), true, carried);
 }
 

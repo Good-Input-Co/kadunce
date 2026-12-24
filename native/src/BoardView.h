@@ -81,6 +81,17 @@ public:
         return place != NoNode && reveal(layout, layout.rectOf(place));
     }
 
+    // Shows a window just set beside `target`: from where the view stood, still
+    // with that one, it moves the least that shows them both. What a place map
+    // lights and what a drop leaves on screen are both told by this.
+    bool land(const Layout &layout, WindowId target, WindowId window)
+    {
+        const double was = m_offset;
+        settle(layout, target);
+        (void)reveal(layout, window);
+        return std::abs(m_offset - was) > Slack;
+    }
+
     // The next screenful: the first column not wholly shown on the right is
     // brought into view. Returns false at the Board's end.
     bool next(const Layout &layout)
