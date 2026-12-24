@@ -973,12 +973,20 @@ QHash<KWin::Window *, QString> Effect::unpluggedHomes() const
 bool Effect::sendUnpluggedToPrimary(KWin::EffectWindow *window)
 {
     // KWin puts them where it last had them with these displays, or on
-    // whichever comes first.
+    // whichever comes first. Only as their display goes: one a person moves
+    // to another display afterwards stays there, whatever changes next.
+    constexpr qint64 LeavingMs = 1500;
     KWin::Window *client = window && !window->isDeleted() ? window->window() : nullptr;
     KWin::LogicalOutput *primary = primaryOutput();
-    if (!client || !primary || m_releasing || !displaysJustChanged() || client->moveResizeOutput() == primary) return false;
-    const QString home = unpluggedHomes().value(client);
-    if (home.isEmpty() || screenNamed(home)) return false;
+    if (!client || !primary || m_releasing || client->moveResizeOutput() == primary) return false;
+    const bool leaves = std::any_of(m_sessions.cbegin(), m_sessions.cend(), [&](const auto &entry) {
+        const auto &unplugged = entry.second->layouts->boardUnplugged();
+        return std::any_of(unplugged.keyValueBegin(), unplugged.keyValueEnd(), [&](const auto &display) {
+            const auto left = m_displayLeft.constFind(display.first);
+            return left != m_displayLeft.cend() && !left->hasExpired(LeavingMs) && !screenNamed(display.first) && display.second.contains(window);
+        });
+    });
+    if (!leaves) return false;
     client->sendToOutput(primary);
     // From a parked place off the screen it is only sent as far off this one.
     if (client->moveResizeOutput() != primary)

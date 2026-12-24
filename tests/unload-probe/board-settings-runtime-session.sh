@@ -70,6 +70,17 @@ for chosen in Virtual-1 Virtual-0; do
     kscreen-doctor output.Virtual-2.enable >/dev/null 2>&1; sleep 4
     check "plugged in: they are back, the Stack whole" is "$(shape)" '["Virtual-2",1]'
 done
+# Moved on to the third display by hand, a card stays there when a display
+# changes later.
+kad setSpreadDisplay Virtual-0; sleep .8
+kscreen-doctor output.Virtual-2.disable >/dev/null 2>&1; sleep 3
+probe sendCaptionToOutput 'Set E' Virtual-1 >/dev/null; sleep 1.5
+check "one is moved on to the third display" is "$(of "$e" .output)" '"Virtual-1"'
+kscreen-doctor output.Virtual-1.scale.1.25 >/dev/null 2>&1; sleep 2.5
+check "and stays there as that display changes" is "$(of "$e" .output)" '"Virtual-1"'
+kscreen-doctor output.Virtual-1.scale.1 >/dev/null 2>&1; sleep 2
+kscreen-doctor output.Virtual-2.enable >/dev/null 2>&1; sleep 4
+for title in 'Set E' 'Set F'; do [[ $(of "$(idOf "$title")" .output) == '"Virtual-2"' ]] || { probe sendCaptionToOutput "$title" Virtual-2 >/dev/null; sleep 1.2; }; done
 # The one chosen, unplugged itself: its cards go to one of the others.
 kad setSpreadDisplay Virtual-2; sleep .8
 kscreen-doctor output.Virtual-2.disable >/dev/null 2>&1; sleep 3
