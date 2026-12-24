@@ -1805,7 +1805,6 @@ void Effect::observeCardOwnership()
 {
     observeCardBook();
     if (m_board) m_board->gatherSoon();
-    hintZonesOnce();
     // One ledger over every desktop: a window has one owner across all of
     // them. A display has at most one layout per desktop, so another desktop's
     // layout is named with its desktop.

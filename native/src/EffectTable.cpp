@@ -1842,16 +1842,6 @@ void Effect::loadNamedDesktops()
     }
 }
 
-void Effect::setUsesDrawnZones(bool uses)
-{
-    if (uses == m_usesDrawnZones) return;
-    m_usesDrawnZones = uses;
-    KConfigGroup group = KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(QStringLiteral("Bento"));
-    group.writeEntry(QStringLiteral("UseDrawnZones"), uses);
-    group.sync();
-    forEachSession([this] { m_desktopStage->zoneModeChanged(); });
-}
-
 void Effect::setShowsKeyboardOutline(bool shows)
 {
     if (shows == m_showsKeyboardOutline) return;
@@ -1899,17 +1889,6 @@ void Effect::setKeyboardOutlineStyle(const QString &style)
     KWin::effects->addRepaintFull();
 }
 
-// Meta+Shift+B says which arrangement the monitors now take, as Plasma's own
-// switches do.
-void Effect::switchZoneMode()
-{
-    setUsesDrawnZones(!m_usesDrawnZones);
-    // Switched by hand, the zones need no reminder.
-    m_zonesHinted = true;
-    sayOnContextLine(QStringLiteral("zones"),
-        m_usesDrawnZones ? QStringLiteral("Monitors: my zones") : QStringLiteral("Monitors: auto fill"));
-}
-
 void Effect::sayOnContextLine(const QString &kind, const QString &text)
 {
     // A surface showing the context says it on its line instead of a popup
@@ -1923,21 +1902,8 @@ void Effect::sayOnContextLine(const QString &kind, const QString &text)
     }
     auto message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.plasmashell"),
         QStringLiteral("/org/kde/osdService"), QStringLiteral("org.kde.osdService"), QStringLiteral("showText"));
-    message << (kind == QLatin1String("zones") ? QStringLiteral("view-grid") : QStringLiteral("dialog-information"))
-            << text;
+    message << QStringLiteral("dialog-information") << text;
     QDBusConnection::sessionBus().asyncCall(message);
-}
-
-void Effect::hintZonesOnce()
-{
-    if (m_zonesHinted || !m_usesDrawnZones || !m_desktopStage) return;
-    for (KWin::LogicalOutput *output : KWin::effects->screens()) {
-        if (!output || !m_desktopStage->laysOutInZones(output->name())) continue;
-        m_zonesHinted = true;
-        qInfo() << "Kadunce" << Revision << "says the monitors take drawn zones, laying out" << output->name();
-        sayOnContextLine(QStringLiteral("hint"), QStringLiteral("Monitors: my zones. Meta+Shift+B for auto fill"));
-        return;
-    }
 }
 
 void Effect::saveNamedDesktops()

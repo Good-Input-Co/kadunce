@@ -326,8 +326,6 @@ Effect::Effect()
             if (!identity.isEmpty()) m_sizingIdentities.insert(output, identity);
         }
     }
-    m_usesDrawnZones = KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(QStringLiteral("Bento"))
-        .readEntry(QStringLiteral("UseDrawnZones"), false);
     m_showsKeyboardOutline = KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(QStringLiteral("Windows"))
         .readEntry(QStringLiteral("KeyboardOutline"), true);
     m_keyboardOutlineAccent = KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(QStringLiteral("Windows"))

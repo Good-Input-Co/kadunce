@@ -41,10 +41,6 @@ layout beside what it already shows. A display is Connected when it has room
 for more than two panes, unless chosen (`kaduncerc` `[Sizing]`). Each section
 gives both.
 
-Switched to zones (`Meta+Shift+B` or the tray), a display, Connected too, is
-laid out in the zones drawn with `Meta+T`, each window in one it fits, a snapped
-one at its edge; KWin owns their edges.
-
 ### Workspaces
 
 Every virtual desktop has its own cards on every display, begun the first time
@@ -253,7 +249,7 @@ the layout; its windows stay cards.
 Each display has at most one live layout, and it owns only the windows visible
 in its panes: never hidden overflow, nor minimized or displaced panes. One pane
 limit per display is read by every path: two on Solo; on Connected, what
-minimum sizes allow, or its zones. Orientation follows the work area's
+minimum sizes allow. Orientation follows the work area's
 proportions.
 
 A layout's shape fixes how panes are arranged, not their proportions. A

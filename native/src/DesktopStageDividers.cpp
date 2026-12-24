@@ -49,7 +49,7 @@ void DesktopStageController::handleWindowMoveResizeStarted(KWin::EffectWindow *w
                     << (m_interactionResize ? "rail" : "carry");
             // KWin resizes a pane by its own edge only where Kadunce drew no
             // divider to take the press, so say which pane kept it from one.
-            if (m_interactionResize && session.zones.isEmpty()) {
+            if (m_interactionResize) {
                 if (auto *output = outputForKey(session.outputName)) {
                     const auto pixels = sessionPixels(session, stageArea(output));
                     for (int index = 0; index < session.windows.size() && index < int(pixels.size()); ++index) {
@@ -135,11 +135,7 @@ void DesktopStageController::handleWindowMoveResizeFinished(KWin::EffectWindow *
         (void)settleAfterInteraction(sourceKey);
         return;
     }
-    if (!source->zones.isEmpty()) {
-        // A pane resized in its zone moved the zone's edges, which KWin owns;
-        // one moved into another zone takes that zone.
-        syncZonesFromKde(source.value());
-    } else if (resized) {
+    if (resized) {
         const std::vector<BentoRect> before = source->rects;
         if (!resizeAloneByEdge(source.value(), window))
             adjustRail(source.value(), window, start, window->frameGeometry());
@@ -188,7 +184,7 @@ bool DesktopStageController::setAloneRect(Session &session, KWin::EffectWindow *
 {
     KWin::LogicalOutput *output = outputForKey(session.outputName);
     if (!output || !window || !window->window() || session.windows.size() != 1
-        || session.windows.first() != window || !session.placed || !session.zones.isEmpty()) return false;
+        || session.windows.first() != window || !session.placed) return false;
     const KWin::Rect area = stageArea(output);
     if (area.width() <= 0 || area.height() <= 0) return false;
     const QSizeF least = window->window()->minSize();
@@ -211,7 +207,7 @@ std::optional<BentoRect> DesktopStageController::aloneRectOf(KWin::EffectWindow 
 {
     for (const auto &session : m_sessions)
         if (window && session.windows.size() == 1 && session.windows.first() == window && session.placed
-            && session.zones.isEmpty() && session.rects.size() == 1) return session.rects[0];
+            && session.rects.size() == 1) return session.rects[0];
     return std::nullopt;
 }
 
@@ -237,10 +233,9 @@ QList<DesktopStageController::GrabRail> DesktopStageController::grabRails() cons
     if (m_restoring || m_interactionWindow) return rails;
     for (const auto &session : m_sessions) {
         auto *output = outputForKey(session.outputName);
-        // KWin owns the edges between panes in its zones. A pane short of its
-        // place still shares the divider at its place's edge.
+        // A pane short of its place still shares the divider at its place's edge.
         // A Board draws its own lines (boardGrabRails).
-        if (!output || session.applying || !session.zones.isEmpty() || isBoardSession(session)
+        if (!output || session.applying || isBoardSession(session)
             || !sessionGeometryMatches(session, true)) continue;
         const QRectF area(stageArea(output));
         for (int i = 0; i < int(session.rects.size()); ++i) {
@@ -351,7 +346,6 @@ QString DesktopStageController::dividersWithheld(KWin::LogicalOutput *output) co
     if (m_interactionWindow)
         return QStringLiteral("%1 is being moved or resized").arg(logNameOf(m_interactionWindow));
     if (session->applying) return QStringLiteral("the layout is being placed");
-    if (!session->zones.isEmpty()) return QStringLiteral("KWin's zones own the edges");
     if (sessionGeometryMatches(*session, true)) return {};
     const auto pixels = sessionPixels(*session, stageArea(output));
     for (int index = 0; index < session->windows.size() && index < int(pixels.size()); ++index) {
@@ -562,7 +556,7 @@ bool DesktopStageController::setPaneShare(const QString &outputName, KWin::Effec
     KWin::LogicalOutput *output = outputForKey(outputName);
     if (found == m_sessions.end() || m_railDrag || !output || !window || !window->window()) return false;
     Session &session = found.value();
-    if (session.windows.size() != 2 || session.rects.size() != 2 || !session.zones.isEmpty()) return false;
+    if (session.windows.size() != 2 || session.rects.size() != 2) return false;
     const int mine = session.windows.indexOf(window);
     KWin::EffectWindow *otherWindow = mine >= 0 ? session.windows.at(1 - mine).data() : nullptr;
     if (mine < 0 || !otherWindow || !otherWindow->window()) return false;

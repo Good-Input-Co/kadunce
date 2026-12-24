@@ -101,11 +101,10 @@ must reject unknown major versions instead of guessing at fields.
   a card is held in its own Stack, the place it will land in), and whether it
   is `sleeping`.
 - `notice`: what Kadunce is saying for a moment, or `null`: `kind` is
-  `refused` for a gesture that sprang back, `zones` for the monitors' zones
-  switched with Meta+Shift+B, `hint` for a key that did nothing or, once a
-  sign-in, the first layout in drawn zones, `held` naming a Stack's card in
-  hand, or `returnToDesktop` while one held over the bottom edge would leave
-  for the desktop; with its `text` and `output`, empty for every display.
+  `refused` for a gesture that sprang back, `hint` for a key that did nothing,
+  `held` naming a Stack's card in hand, or `returnToDesktop` while one held over
+  the bottom edge would leave for the desktop; with its `text` and `output`,
+  empty for every display.
 - `lastActivated`, optional on each application: an in-memory, monotonic
   sequence for this effect's lifetime. Snapshots without it keep
   focused/selected/frontmost ordering.
@@ -301,14 +300,13 @@ clearContextLineClaim(key)
 ```
 
 While a claim on a display holds, Kadunce draws no words there: no names or
-Stack places under Spread's cards, no note for a refused gesture, no
-`return to desktop` on a card leaving at the bottom edge, and sleeping cards
-stand in Spread at full strength. Outlines, ladders and previews stay. With any
-claim held, the zones switched with Meta+Shift+B are not sent to Plasma's
-popup. What is left undrawn is in the workspace context
-(`cardStage.spreadEntry` and `notice`), claimed or not, and each change to it
-sends `workspaceContextChanged` once. A notice lasts about two and a half
-seconds.
+Stack places under Spread's cards, no note for a refused gesture, no `return to
+desktop` on a card leaving at the bottom edge, and sleeping cards stand in
+Spread at full strength. Outlines, ladders and previews stay. With any claim
+held, a hint is not sent to Plasma's popup. What is left undrawn is in the
+workspace context (`cardStage.spreadEntry` and `notice`), claimed or not, and
+each change to it sends `workspaceContextChanged` once. A notice lasts about two
+and a half seconds.
 
 Claims are kept as top-edge claims are. Kadunce refuses one with no key or
 display.

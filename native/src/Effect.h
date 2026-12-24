@@ -270,9 +270,6 @@ public Q_SLOTS:
     // a display's panels as they stand over it, until it asks no more or
     // leaves the bus. Shuffle Settings asks; the keyboard sheet does not.
     Q_SCRIPTABLE void frostBehind(bool on);
-    // Monitors fill themselves unless asked to take the zones drawn with Meta+T.
-    Q_SCRIPTABLE bool usesDrawnZones() const { return m_usesDrawnZones; }
-    Q_SCRIPTABLE void setUsesDrawnZones(bool uses);
     // A window opened from a card joins that card's Stack, in front (OpenedFrom.h); kaduncerc [Stacks], off.
     Q_SCRIPTABLE bool stacksOpenedWindows() const;
     Q_SCRIPTABLE void setStacksOpenedWindows(bool stacks);
@@ -887,7 +884,6 @@ private:
     void handleWindowOutputChanged();
     KWin::LogicalOutput *tabletOutput() const;
     [[nodiscard]] bool isTabletOutputForDesktopStage(const KWin::LogicalOutput *output) const override;
-    [[nodiscard]] bool usesDrawnZonesForDesktopStage() const override { return m_usesDrawnZones; }
     [[nodiscard]] bool allowsDesktopStageOnOutput(const KWin::LogicalOutput *output) const override;
     [[nodiscard]] bool isManagedWindowForDesktopStage(const KWin::EffectWindow *window) const override;
     [[nodiscard]] KWin::LogicalOutput *tabletOutputForDesktopStage()
@@ -1142,9 +1138,6 @@ private:
     HeldPointer m_heldPointer = HeldPointer::None;
     // A touch hides the pointer where it stands; it holds nothing until it moves.
     bool m_pointerResting = false;
-    // kaduncerc's choice, so a monitor keeps it across sessions.
-    bool m_usesDrawnZones = false;
-    void switchZoneMode();
     bool m_showsKeyboardOutline = true;
     bool m_keyboardOutlineAccent = false;
     // The window outlined on each display, by name, and since when, so a new one fades in.
@@ -1851,7 +1844,7 @@ private:
     void watchClaimOwner(const QString &owner);
     [[nodiscard]] bool contextLineClaimed(const KWin::LogicalOutput *output) const;
     // What Kadunce would say on a claimed display, for the workspace context:
-    // a refused gesture, the zones taken, or a card about to leave for the
+    // a refused gesture, or a card about to leave for the
     // desktop. Spread's chosen entry is read from Card Stage as it is.
     [[nodiscard]] QJsonValue contextNotice() const;
     [[nodiscard]] QJsonValue spreadEntryContext() const;
@@ -1862,8 +1855,8 @@ private:
     // What those say, cheaply, so a frame that changes them announces it once.
     [[nodiscard]] QString contextLineSignature() const;
     QString m_reportedContextLine;
-    // What Kadunce says on every display's line for a moment: the zones
-    // switched, or a hint for a key that did nothing (TETTEGOUCHE-CONTEXT.md).
+    // What Kadunce says on every display's line for a moment, as a hint for a
+    // key that did nothing (TETTEGOUCHE-CONTEXT.md).
     struct LineNotice {
         QString kind;
         QString text;
@@ -1871,10 +1864,6 @@ private:
     };
     std::optional<LineNotice> m_lineNotice;
     void sayOnContextLine(const QString &kind, const QString &text);
-    // Said once a sign-in, as the first layout laid out in drawn zones
-    // starts, so zones switched on long ago are not mistaken for Bento.
-    bool m_zonesHinted = false;
-    void hintZonesOnce();
     // A notice no frame will clear, since nothing is drawn for it, ends here.
     QTimer m_contextNoticeEnd;
     // The display a card about to leave for the desktop is over, this frame.

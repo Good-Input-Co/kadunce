@@ -48,10 +48,6 @@ msgid "Repair could not start"
 msgstr "No se pudo iniciar la reparación"
 
 #: control/src/main.cpp
-msgid "Monitors use my zones (Meta+T)"
-msgstr "Los monitores usan mis zonas (Meta+T)"
-
-#: control/src/main.cpp
 msgid "Settings…"
 msgstr "Configuración…"
 

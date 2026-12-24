@@ -546,10 +546,6 @@ public:
         SessionScope scope(m_effect, m_session, on(output));
         return layouts().isTabletOutputForDesktopStage(output);
     }
-    bool usesDrawnZonesForDesktopStage() const override
-    {
-        return layouts().usesDrawnZonesForDesktopStage();
-    }
     bool allowsDesktopStageOnOutput(const KWin::LogicalOutput *output) const override
     {
         SessionScope scope(m_effect, m_session, on(output));

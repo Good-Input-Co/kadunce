@@ -42,7 +42,6 @@ scenes=(
     every-display-dragout-runtime production
     connected-keys-runtime production
     connected-bento-key-runtime production
-    connected-zones-runtime production
     connected-desk-keys-runtime production
     provenance-runtime production
     table-preview-runtime production
@@ -182,7 +181,6 @@ scenes=(
     divider-tablet-runtime tablet
     monitor-return-runtime tablet
     monitor-bottom-runtime tablet
-    monitor-zones-runtime tablet
     spread-bento-top-runtime tablet
     bento-motion-runtime tablet
     bento-key-sleeper-runtime tablet

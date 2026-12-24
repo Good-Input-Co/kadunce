@@ -256,12 +256,6 @@ bool DesktopStageController::hasSessionOnOutput(
     return m_sessions.contains(outputName);
 }
 
-bool DesktopStageController::laysOutInZones(const QString &outputName) const
-{
-    const auto session = m_sessions.constFind(outputName);
-    return session != m_sessions.cend() && !session->zones.isEmpty();
-}
-
 bool DesktopStageController::hasSettledSessionOnOutput(const QString &outputName) const
 {
     const auto session = m_sessions.constFind(outputName);
@@ -645,12 +639,11 @@ void DesktopStageController::removeWindow(KWin::EffectWindow *window,
         removedSnapshot = *snapshot;
         wasShown = session.windows.contains(window);
         session.snapshots.erase(snapshot);
-        // A pane's zone and rectangle stand at its index: they leave with it,
-        // or every later pane reads its neighbour's zone.
+        // A pane's rectangle stands at its index and leaves with it, or every
+        // later pane reads its neighbour's.
         const int index = session.windows.indexOf(window);
         if (index >= 0 && index < static_cast<int>(session.rects.size()))
             session.rects.erase(session.rects.begin() + index);
-        if (index >= 0 && index < session.zones.size()) session.zones.removeAt(index);
         session.windows.removeAll(window);
         break;
     }
@@ -728,45 +721,7 @@ void DesktopStageController::handleScreenRemoved(KWin::LogicalOutput *output)
 std::vector<BentoPixelRect> DesktopStageController::sessionPixels(const Session &session,
                                                                   const KWin::Rect &area) const
 {
-    auto pixels = makePixelBentoLayout(session.rects, area.x(), area.y(), area.width(), area.height());
-    for (int index = 0; index < session.zones.size() && index < int(pixels.size()); ++index) {
-        const QRectF rect = zoneWindowRect(session.zones.at(index));
-        if (rect.width() >= 1 && rect.height() >= 1) pixels[std::size_t(index)] = pixelRect(rect);
-    }
-    return pixels;
-}
-
-void DesktopStageController::syncZonesFromKde(Session &session) const
-{
-    for (int index = 0; index < session.windows.size() && index < session.zones.size(); ++index) {
-        const auto &window = session.windows.at(index);
-        if (!window || window->isDeleted() || !window->window()) continue;
-        QObject *tile = zoneOf(window->window());
-        if (!tile || tile == session.zones.at(index)) continue;
-        const int other = session.zones.indexOf(tile);
-        if (other >= 0) {
-            session.zones.swapItemsAt(index, other);
-            std::swap(session.rects[std::size_t(index)], session.rects[std::size_t(other)]);
-        } else {
-            session.zones[index] = tile;
-        }
-    }
-}
-
-void DesktopStageController::zoneModeChanged()
-{
-    const auto keys = m_sessions.keys();
-    for (const auto &key : keys) {
-        if (!canTakeDrawnZones(key)) continue;
-        auto found = m_sessions.find(key);
-        if (found == m_sessions.end() || found->windows.isEmpty()) continue;
-        // The new arrangement may have room for a window the dock holds; on a
-        // Connected display, a pane it has no room for goes to Spread.
-        if (!wakeParked(key)) continue;
-        found = m_sessions.find(key);
-        if (found != m_sessions.end() && applySession(found.value(), false)) scheduleSettle();
-    }
-    releaseStrayZones();
+    return makePixelBentoLayout(session.rects, area.x(), area.y(), area.width(), area.height());
 }
 
 bool DesktopStageController::wakeParked(const QString &key)
@@ -790,20 +745,6 @@ bool DesktopStageController::wakeParked(const QString &key)
         if (window && window->window() && found->windows.contains(window)) window->window()->setMinimized(false);
     m_parking = wasParking;
     return true;
-}
-
-void DesktopStageController::releaseStrayZones()
-{
-    m_zoned.removeIf([this](const QPointer<KWin::Window> &client) {
-        if (!client) return true;
-        for (const auto &session : std::as_const(m_sessions)) {
-            if (session.zones.isEmpty()) continue;
-            for (const auto &window : session.windows)
-                if (window && window->window() == client) return false;
-        }
-        leaveZone(client);
-        return true;
-    });
 }
 
 } // namespace Kadunce

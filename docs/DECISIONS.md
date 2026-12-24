@@ -478,11 +478,6 @@ On the tablet a person names each window it pairs; a monitor is where Plasma
 windows pile up under a mouse, and the value is organizing the pile in one move. Rejected:
 pairing on the monitor, and sending overflow to the tablet.
 
-Switched to zones, those drawn with Meta+T are the layout: KDE draws any
-arrangement, and its edges replace the dividers. KWin ignores minimum sizes, so
-Kadunce assigns the zones. Otherwise a monitor fills itself. Rejected: presets
-over drawn zones; dividers fighting KWin's; deleting zones to fill again.
-
 ### A display coming or going keeps Spread's cards on its display
 
 KWin moves windows itself when a display is plugged in, unplugged or moved, and
