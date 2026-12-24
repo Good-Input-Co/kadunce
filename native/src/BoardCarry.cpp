@@ -244,7 +244,7 @@ void BoardStage::carryAim()
     if (guest) (void)guestParts(m_carry->output, aim, m_carry->now);
     if (m_carry->up) carryParts();
     rungsRest();
-    markCard(m_carry->output, as, aim, m_carry->need);
+    markCard(m_carry->output, as, passes ? DesktopStageController::BoardAim{} : aim, m_carry->need);
     noteHeld();
     repaint(Repaint::Tick);
 }
@@ -383,6 +383,11 @@ int BoardStage::carryAgainMs() const
     // less long once it is clear that it goes far.
     constexpr int Soon = 3;
     return travelDuration() + int(edgeRestMs() * (m_carry->turns > Soon ? 0.4 : 0.88));
+}
+
+bool BoardStage::turnsRow() const
+{
+    return m_carry && m_carry->up && !m_carry->asked && carryTurns() != 0;
 }
 
 double BoardStage::carryWide() const

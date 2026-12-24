@@ -421,6 +421,10 @@ DesktopStageController::BoardAim DesktopStageController::boardAimInHand(const Bo
     aim.place = panePlaceAt(BentoRect{card.x(), card.y(), card.width(), card.height()}, x, y,
                             previous.target == aim.target ? previous.place : std::nullopt);
     if (!aim.place) return {};
+    // While the row turns under a hand at the side, whatever part of a card is
+    // there was not chosen: it goes beside that one, and no other moves out.
+    if (const BoardStage *stage = m_host->boardStage(); stage && !hand.guest && stage->turnsRow())
+        aim.place = near == Board::Side::Left ? PanePlace::Left : PanePlace::Right;
     // One taken out of a Stack has no place to trade: it goes in front.
     if (*aim.place == PanePlace::Middle && hand.taken) {
         if (auto rung = boardAimRung(board, closed, coming, aim.target, at, true)) {
