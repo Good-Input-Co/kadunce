@@ -1265,6 +1265,8 @@ bool DesktopStageController::boardDrop(const QString &key, KWin::EffectWindow *c
     if (board == m_boards.end() || session == m_sessions.end() || id == m_boardIds.cend()) return false;
     Board::Layout &layout = board->layout;
     if (aim.kind == BoardAim::Kind::Whole) {
+        // By the keys, while it is held out of its Stack: it has no place yet.
+        if (board->inHandOnly(*id)) return false;
         // It keeps its place on the Board, brought on screen under it.
         if (board->filled == carried) return applyBoard(session.value(), true, carried);
         (void)board->view.reveal(layout, *id);

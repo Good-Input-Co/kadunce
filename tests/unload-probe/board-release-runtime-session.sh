@@ -115,6 +115,19 @@ for on in Virtual-0 Virtual-1; do
     check "and so it is drawn straight down" is "$(ladder)" -1
     probe key 1 0 >/dev/null; sleep .8; probe contactButton false >/dev/null; sleep .8
 
+    # A finger the same, wherever the mouse left its pointer.
+    use "$three"; read -r x y < <(title_of "$three")
+    for near in 60 400; do
+        probe pointer $((x + near)) $((y + near / 2)) >/dev/null; sleep .3
+        probe down 7 "$x" "$y" >/dev/null; sleep 1.2
+        check "a finger held $near px from the pointer shows the Stack" is "$(ladder)" 0
+        probe motion 7 $((x + 1)) $((y - 12)) >/dev/null; sleep .05; probe motion 7 $((x + 1)) $((y > 24 ? 2 : y - 20)) >/dev/null; sleep .2
+        check "and still does as it moves on" test "$(ladder)" -ge 0
+        probe motion 7 $((x + 10)) $((y + 40)) >/dev/null; sleep .1
+        probe up 7 >/dev/null; sleep 1
+    done
+    use "$three"
+
     # Dragged at once, its title bar moves that card alone.
     drag() {
         read -r x y < <(title_of "$three"); probe pointer "$x" "$y" >/dev/null; sleep .2
