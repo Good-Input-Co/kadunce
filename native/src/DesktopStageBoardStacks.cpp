@@ -112,6 +112,15 @@ QSizeF DesktopStageController::boardNeed(const BoardOnDisplay &board, const KWin
     return need;
 }
 
+KWin::EffectWindow *DesktopStageController::boardWidest(const BoardOnDisplay &board, KWin::EffectWindow *front, bool across) const
+{
+    const auto along = [across](const KWin::EffectWindow *window) { return across ? leastOf(window).width() : leastOf(window).height(); };
+    KWin::EffectWindow *widest = front;
+    for (const auto &member : board.behind.value(m_boardIds.value(front, Board::NoWindow)))
+        if (member && !member->isDeleted() && along(member) > along(widest)) widest = member;
+    return widest;
+}
+
 KWin::EffectWindow *DesktopStageController::boardTakeOut(BoardOnDisplay &board, Board::WindowId id)
 {
     const QPointer<KWin::EffectWindow> gone = board.windows.take(id);
@@ -353,6 +362,12 @@ void DesktopStageController::boardUnplug(const QString &key)
     }
     qInfo() << "Kadunce" << Revision << "Board on" << key << "is unplugged with" << all.size() << "windows";
     m_boardUnplugged.insert(key, all);
+}
+
+void DesktopStageController::boardReturnsTo(const QString &key, KWin::EffectWindow *window)
+{
+    for (auto &waiting : m_boardUnplugged) waiting.removeAll(window);
+    if (!key.isEmpty()) m_boardUnplugged[key].append(window);
 }
 
 void DesktopStageController::boardStandTogether(BoardOnDisplay &board, KWin::EffectWindow *window, Board::WindowId id)
@@ -654,7 +669,10 @@ bool DesktopStageController::boardTakesFollower(BoardOnDisplay &board, const Ses
     if (follow.since.elapsed() > FollowsWithinMs || !follow.order.contains(window)) return false;
     KWin::EffectWindow *front = follow.front;
     if (KWin::EffectWindow *stacked = boardFrontOf(front)) front = stacked;
-    if (front == window) return false;
+    if (front == window || !session.windows.contains(front)) return false;
+    // The front takes the number of the place it had first, or this one would
+    // wait behind the number it drops as it comes.
+    boardComeHome(board, session.outputName, front);
     const Board::WindowId id = boardId(window);
     // It may have a place already, having come before the front did.
     board.layout.remove(id);

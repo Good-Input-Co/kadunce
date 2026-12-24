@@ -88,6 +88,9 @@ QString Effect::applicationDisplayName(KWin::EffectWindow *window) const
         window->windowClass().section(QLatin1Char(' '), -1),
         window->caption());
     m_applicationDisplayNames.insert(window, name);
+    // An app may well title its window with its own name.
+    if (humanApplicationName(serviceName, resourceClass, window->windowClass().section(QLatin1Char(' '), -1), QString()).isEmpty()) m_namedByTitle.insert(window);
+    else m_namedByTitle.remove(window);
     return name;
 }
 
@@ -168,6 +171,34 @@ bool Effect::contextLineClaimed(const KWin::LogicalOutput *output) const
     return false;
 }
 
+QJsonObject Effect::lineStopNotice() const
+{
+    const auto stop = m_desktopStage ? m_desktopStage->boardLineStop() : DesktopStageController::LineStop{};
+    if (!stop.output) return {};
+    // Two windows of one application are that application.
+    QStringList names;
+    bool unnamed = false;
+    for (KWin::EffectWindow *window : stop.windows) {
+        const QString name = applicationDisplayName(window);
+        // Known by nothing but its title, it isn't named.
+        if (name.isEmpty() || m_namedByTitle.contains(window)) unnamed = true;
+        else if (!names.contains(name)) names.append(name);
+    }
+    const int apps = int(names.size()) + (unnamed ? 1 : 0);
+    const QString name = apps == 1 ? names.value(0) : QString();
+    QString text;
+    if (apps > 1)
+        text = stop.across ? i18np("%1 app can't go any narrower", "%1 apps can't go any narrower", apps)
+                           : i18np("%1 app can't go any shorter", "%1 apps can't go any shorter", apps);
+    else if (name.isEmpty())
+        text = stop.across ? i18n("An open app can't go any narrower") : i18n("An open app can't go any shorter");
+    else
+        text = stop.across ? i18n("%1 can't go any narrower", name) : i18n("%1 can't go any shorter", name);
+    return {{QStringLiteral("kind"), QStringLiteral("stopped")}, {QStringLiteral("text"), text},
+            {QStringLiteral("output"), stop.output->name()}, {QStringLiteral("name"), name},
+            {QStringLiteral("windowId"), apps == 1 ? windowIdentity(stop.windows.first()) : QString()}};
+}
+
 QJsonValue Effect::contextNotice() const
 {
     const auto notice = [](const QString &kind, const QString &text, const KWin::LogicalOutput *output) {
@@ -177,6 +208,8 @@ QJsonValue Effect::contextNotice() const
             {QStringLiteral("output"), output ? output->name() : QString()},
         };
     };
+    // A line held at an app's least size, until it moves back or is let go.
+    if (const QJsonObject stopped = lineStopNotice(); !stopped.isEmpty()) return stopped;
     if (m_detachShownOn) return notice(QStringLiteral("returnToDesktop"), i18n("Return to desktop"), m_detachShownOn);
     if (m_gestureNote && m_gestureNote->output && m_gestureNote->shown.elapsed() < GestureNoteTiming::TotalMs)
         return notice(QStringLiteral("refused"), m_gestureNote->text, m_gestureNote->output);
@@ -288,7 +321,9 @@ QString Effect::contextLineSignature() const
         }
         signature += QLatin1Char('\n');
     });
-    if (m_detachShownOn) signature += QStringLiteral("d ") + m_detachShownOn->name();
+    if (const QJsonObject stopped = lineStopNotice(); !stopped.isEmpty())
+        signature += QStringLiteral("s ") + stopped.value(QLatin1String("text")).toString() + stopped.value(QLatin1String("windowId")).toString();
+    else if (m_detachShownOn) signature += QStringLiteral("d ") + m_detachShownOn->name();
     else if (m_gestureNote && m_gestureNote->output && m_gestureNote->shown.elapsed() < GestureNoteTiming::TotalMs)
         signature += QStringLiteral("r ") + m_gestureNote->text;
     else if (m_lineNotice && m_lineNotice->shown.elapsed() < GestureNoteTiming::TotalMs)

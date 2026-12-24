@@ -784,6 +784,33 @@ public:
         return settled;
     }
 
+    // The windows that stop a dragged line where it is while the hand is at
+    // `position` past it: those as thin as their apps go on the side it
+    // presses on. None while it follows the hand, or stops at a Board's own
+    // least.
+    [[nodiscard]] QList<WindowId> stopping(const Divider &line, double position, double past) const
+    {
+        if (!m_books || std::abs(position - line.at) <= past) return {};
+        const bool on = position > line.at;
+        const bool across = line.axis == Axis::Across;
+        if (line.isEdge()) {
+            const qsizetype column = columns().indexOf(line.nest);
+            const qsizetype view = column < 0 ? -1 : bookAt(column).first;
+            // Drawn past the other way it is as large as it goes.
+            if (view < 0 || !m_books->isLone(view) || on == comesAfter(line.edge())) return {};
+            return m_books->leastAlone(view, across);
+        }
+        const auto nest = m_nodes.constFind(line.nest);
+        if (nest == m_nodes.cend() || nest->isPlace) return {};
+        const qsizetype column = nest->id == m_root && across ? line.after
+            : nest->parent == NoNode ? 0 : m_nodes.value(m_root).children.indexOf(nest->id);
+        const auto [view, book] = bookAt(column);
+        if (view < 0) return {};
+        const auto &books = m_books->views()[view].books;
+        if (across) return book + 1 < books.size() ? m_books->narrowest(view, book, on) : QList<WindowId>{};
+        return line.after + 1 < books[book].rows.size() ? m_books->shortest(view, book, line.after + (on ? 1 : 0)) : QList<WindowId>{};
+    }
+
     // Gives every column of a Board half a screen, or what its apps need where
     // that is more, and one that stands alone all of it. Returns whether any
     // column changed; nothing inside a column does.

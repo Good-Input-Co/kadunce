@@ -45,17 +45,17 @@ bool DesktopStageController::boardPutAway(BoardOnDisplay &board, const QString &
     return true;
 }
 
-bool DesktopStageController::boardSendAway(BoardOnDisplay &board, const QString &key, Board::WindowId id)
+bool DesktopStageController::boardSendAway(BoardOnDisplay &board, const QString &key, Board::WindowId id, bool keeps)
 {
     // A Stack goes whole and comes back as an arrival does.
     KWin::EffectWindow *window = board.windows.value(id);
     if (!boardEverywhere() || !board.layout.books() || !board.layout.contains(id) || board.behind.contains(id) || !window || window->isDeleted()
-        || window->isMinimized() || !window->screen() || outputKey(window->screen()) == key || !outputForKey(key)) return false;
+        || window->isMinimized() || !window->screen() || (!keeps && outputKey(window->screen()) == key) || !outputForKey(key)) return false;
     board.windows.remove(id);
     board.layout.putAway(id);
     m_boardHomes.insert({window, key}, BoardAway{window, id, key});
     qInfo() << "Kadunce" << Revision << "Board on" << key << "keeps the side and width of" << logNameOf(window)
-            << "gone to" << outputKey(window->screen());
+            << "gone to" << (keeps ? QStringLiteral("another workspace") : outputKey(window->screen()));
     return true;
 }
 
@@ -66,6 +66,15 @@ void DesktopStageController::boardComeHome(const BoardOnDisplay &board, const QS
         || board.windows.contains(m_boardIds.value(window, Board::NoWindow))) return;
     m_boardIds.insert(window, home->id);
     m_boardHomes.erase(home);
+}
+
+void DesktopStageController::boardHomeGoesTo(const QString &key, KWin::EffectWindow *member, KWin::EffectWindow *front)
+{
+    const auto home = m_boardHomes.constFind({member, key});
+    if (member == front || home == m_boardHomes.cend() || m_boardHomes.contains({front, key})) return;
+    const Board::WindowId id = home->id;
+    m_boardHomes.erase(home);
+    m_boardHomes.insert({front, key}, BoardAway{front, id, key});
 }
 
 void DesktopStageController::boardNeedGrew(KWin::EffectWindow *window)

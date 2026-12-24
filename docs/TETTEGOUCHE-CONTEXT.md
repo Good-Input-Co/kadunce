@@ -100,12 +100,14 @@ must reject unknown major versions instead of guessing at fields.
   `stackPosition` and `stackSize` (1-based, `1` of `1` for a lone card; while
   a card is held in its own Stack, the place it will land in), and whether it
   is `sleeping`.
-- `notice`: what Kadunce is saying for a moment, or `null`: `kind` is
+- `notice`: what Kadunce says for a moment, or `null`: `kind` is
   `refused` for a gesture that sprang back, `zones` for the monitors' zones
   switched with Meta+Shift+B, `hint` for a key that did nothing or, once a
   sign-in, the first layout in drawn zones, `held` naming a Stack's card in
-  hand, or `returnToDesktop` while one held over the bottom edge would leave
-  for the desktop; with its `text` and `output`, empty for every display.
+  hand, `stopped` while a line between cards is pressed past an app's least
+  size, with the app's `name` and `windowId`, both empty for several, or
+  `returnToDesktop` while a card held over the bottom edge would leave;
+  with its `text` and `output`, empty for every display.
 - `lastActivated`, optional on each application: an in-memory, monotonic
   sequence for this effect's lifetime. Snapshots without it keep
   focused/selected/frontmost ordering.

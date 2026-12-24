@@ -47,6 +47,24 @@ QList<BoardPlace> readBoard(const Kadunce::Board::Layout &board)
     return places;
 }
 
+void readsWhoStoodTogether()
+{
+    using namespace Kadunce::SavedLayouts;
+    const QString a = QStringLiteral("a"), b = QStringLiteral("b"), c = QStringLiteral("c"), d = QStringLiteral("d");
+    const QList<Stood> board{{{a}, 0, {0, 0, .5, 1}, true}, {{b, c}, 0, {.5, 0, .5, 1}, true}, {{d}, 1, {1, 0, 1, 1}, false}};
+    const auto some = stoodOf(board, {b, d});
+    require(some.size() == 2 && some.at(0).windows == QStringList{b} && some.at(1).run == 1, "only those asked for");
+    QList<Stood> wider = board;
+    for (Stood &place : wider) place.run += 3, place.shape.x -= 1;
+    require(standsTheSame(board, wider), "where the view looks doesn't matter");
+    wider[2].shape.width = .5;
+    require(!standsTheSame(board, wider), "a size given since is another arrangement");
+    wider[2].shape.width = 1;
+    wider[1].run = 9;
+    require(!standsTheSame(board, wider), "a pair parted is another arrangement");
+    require(!standsTheSame(board, stoodOf(board, {a, b, d})) && standsTheSame({}, {}), "a Stack that lost a card is too");
+}
+
 void boardsComeBack()
 {
     using namespace Kadunce::Board;
@@ -441,6 +459,7 @@ int main()
         asked[0][s("x")] = std::numeric_limits<double>::quiet_NaN();
         require(!groupsFrom(asked).first().pane, "a shape that is no number is no pane's");
     }
+    readsWhoStoodTogether();
     boardsComeBack();
     wheelSpins();
     workspaceFlicks();
