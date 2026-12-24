@@ -20,6 +20,8 @@ namespace
 {
 // Let go this near where it was picked up, a card goes back to its place.
 constexpr double HomeReach = 28.0;
+// Moved this far to a side, it is meant for a side.
+constexpr double AsideReach = 56.0;
 // Pulled well down, so far, and pushed back up, it does this share of its
 // width around there; nobody finds the very spot again.
 constexpr double PulledBeyond = 0.35;
@@ -252,6 +254,7 @@ double DesktopStageController::boardPull(const QString &key, double out, QPointF
     const double scale = hand.scale * std::pow(far / hand.scale, std::clamp(out, 0.0, 1.0));
     hand.down = out;
     hand.pulled = hand.pulled || out > PulledBeyond;
+    hand.aside = hand.aside || std::abs(about.x() - hand.from.x()) > AsideReach;
     if (std::abs(scale - board->spread->scale()) > 1e-6) {
         const double was = board->spread->centre();
         board->spread->zoomTo(layout, scale, about);
@@ -338,8 +341,14 @@ DesktopStageController::BoardAim DesktopStageController::boardAimInHand(const Bo
         return aim;
     }
     const Board::Books &books = *closed.books();
-    const double x = std::clamp(at.x(), card.left() + 1.0, card.right() - 1.0);
-    const Board::Side near = x < card.center().x() ? Board::Side::Left : Board::Side::Right;
+    // Lifted straight up over the card it shared a book with, or pushed down
+    // over it, the hand is off its middle only for where it took hold: that
+    // names no side, and no gap opens beside the two.
+    const auto left = board.layout.books() ? board.layout.books()->find(coming.window) : std::nullopt;
+    const auto stood = left ? board.layout.books()->find(found->slot.window) : std::nullopt;
+    const bool straight = !hand.guest && !hand.aside && !hand.slid && stood && stood->view == left->view && stood->book == left->book;
+    const Board::Side near = at.x() < card.center().x() ? Board::Side::Left : Board::Side::Right;
+    const double x = straight ? card.center().x() : std::clamp(at.x(), card.left() + 1.0, card.right() - 1.0);
     const auto lands = [&](BoardAim &one) {
         Board::Layout after = closed;
         const Board::Books before = books;
