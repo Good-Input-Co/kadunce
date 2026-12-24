@@ -473,9 +473,10 @@ void stands()
     require(is(1, 0, 0, 2.0 / 3, 1), "pulled out from there, its left stays");
     require(b.widen(1, .5) && is(1, 0, 0, .5, 1), "by the wheel too");
 
-    // One let go under it shares that half.
+    // One beside it set below leaves it no empty half: the two have the view.
     (void)b.add(window(2), 1);
-    require(b.moveBeside(2, 1, Side::Below) && is(1, 0, 0, .5, .5) && is(2, 0, .5, .5, .5), "one below it shares its half");
+    require(b.moveBeside(2, 1, Side::Below) && is(1, 0, 0, 1, .5) && is(2, 0, .5, 1, .5), "one below it");
+    require(b.standAlone(1, Stand{QSizeF(.5, 1.0), 0.0, .5}) && is(1, 0, 0, .5, .5) && is(2, 0, .5, .5, .5), "given a half, the two share it");
     require(b.widen(2, .6) && near(at(b, 1).width(), .6 * BenQ.width()), "the book is sized as one");
     require(b.edges().size() == 1, "by the one side that is not at the display's edge");
     require(b.widen(2, .5) && b.remove(1) && is(2, 0, 0, .5, 1), "the one left keeps the half");
