@@ -457,8 +457,7 @@ returns.
 card, to the workspace beside with its Stack, which is stacked again there; a
 pane goes alone, leaving its layout. Table moves cards and Stacks the same way
 (`TABLE.md`). You stay where you are: the keys go to what now stands in front,
-or the desktop, never to the card sent, so KDE's own keys cannot carry it and
-you after it. Only a window on the workspace shown is sent.
+or the desktop. Only a window on the workspace shown is sent.
 
 The workspace it goes to takes it as a card at once, at the size it will show.
 Entering there, a layout takes it in as a window opening there does; else it is

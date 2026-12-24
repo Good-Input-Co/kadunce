@@ -24,11 +24,11 @@ Apps and Files.
 | `Meta+S` | Spread opens or closes; a layout shrinks into the row as its panes' cards. |
 | Drag the row sideways | It follows, coasts and springs back at each end. |
 | Wheel over the row | It moves one card. |
-| `-`, `=` | The cards get smaller or larger. |
+| `-`, `=` | Cards get smaller or larger. |
 | Arrow keys, `Meta+Left`, `Meta+Right` in Spread | The row, or the centred Stack, moves one card. |
 | Tap or click empty space, or `Escape` | Back to where Spread opened. |
 | Type | Search opens holding what you typed. |
-| Flick a card up | Its application closes, or one that asks first comes forward. A short lift springs back. |
+| Flick a card up | Its application closes, or one that asks first comes forward. |
 | Pull down on a pane's card | That pane leaves its layout as its own card. |
 | Hold a card | It rises to be carried; held off the middle, the row slides under it. |
 | Carry a card below the row | The row zooms out till pushed up. |
@@ -70,6 +70,7 @@ bottom edge is theirs.
 | Tap, click or swipe inward in the gap beside the Active card, or another display's lone card | The card before (left) or after (right) slides in, round a Stack; panels keep theirs. |
 | Wheel in the gap beside the Active card | Up: the card before; down: after. |
 | `Meta+Ctrl+Shift+Left`, `Right` | It and its Stack go to the workspace beside; in Spread, the centred card's. |
+| `Meta+Ctrl` and the wheel, tilted too, or two fingers | The workspace beside, one a flick, unless KDE's Zoom has them. |
 | Control Center or tray keyboard, a tap on the typing line or a terminal | The keys rise; the Active card makes room. Taps bring none for 10 minutes after keyboard typing. |
 | Point in any other gutter | An arrow; nothing resizes there. |
 

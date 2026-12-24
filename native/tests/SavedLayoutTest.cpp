@@ -118,6 +118,38 @@ void wheelSpins()
     require(wheel.moves(-1, 5s + 200ms, 6) == 1 && wheel.moves(-1, 5s + 230ms, 6) == 0, "turned the other way, it counts anew");
 }
 
+void workspaceFlicks()
+{
+    using namespace std::chrono_literals;
+    const auto spun = [](int notches, std::chrono::microseconds apart, double by) {
+        Kadunce::WorkspaceFlick wheel;
+        int gone = 0;
+        for (int n = 0; n < notches; ++n) gone += wheel.moves(by, false, false, 5s + n * apart);
+        return gone;
+    };
+    require(spun(1, 0ms, 1.0) == 1 && spun(1, 0ms, -1.0) == -1, "a notch goes one workspace");
+    require(spun(12, 30ms, 1.0) == 1 && spun(40, 150ms, -1.0) == -1, "a spin goes no further, however long");
+    require(spun(1, 0ms, 5.0) == 1, "nor do notches told all at once");
+    require(spun(3, 300ms, 1.0) == 3, "notches turned apart go one each");
+    require(spun(40, 10ms, 0.125) == 1 && spun(7, 300ms, 0.125) == 0 && spun(8, 300ms, 0.125) == 1, "a fine wheel's steps add up to a notch");
+    Kadunce::WorkspaceFlick wheel;
+    require(wheel.moves(1.0, false, false, 5s) == 1 && wheel.moves(-1.0, false, false, 5s + 60ms) == -1, "turned back, it comes back at once");
+    require(wheel.moves(1.0, true, false, 6s) == 1 && wheel.moves(1.0, true, false, 6s + 50ms) == 0, "a tilted wheel held goes one");
+
+    Kadunce::WorkspaceFlick pad;
+    const auto swipe = [&pad](double by, bool sideways, std::chrono::microseconds from, int steps) {
+        int gone = 0;
+        for (int n = 0; n < steps; ++n) gone += pad.moves(by, sideways, true, from + n * 8ms);
+        (void)pad.moves(0.0, sideways, true, from + steps * 8ms);
+        return gone;
+    };
+    require(swipe(0.4, true, 10s, 60) == 1, "two fingers go one, however far");
+    require(swipe(0.4, true, 10s + 600ms, 20) == 1 && swipe(-0.4, false, 11s, 20) == -1, "and one again once they have lifted");
+    require(swipe(0.02, true, 12s, 20) == 0, "a brush of the pad goes nowhere");
+    // Resting mid swipe is still that swipe; drawn back, it does not return.
+    require(pad.moves(1.2, true, true, 20s) == 1 && pad.moves(-2.0, true, true, 20s + 500ms) == 0, "until they lift, a swipe has gone once");
+}
+
 void wheelStaysWithWhatItBegan()
 {
     using namespace std::chrono_literals;
@@ -411,6 +443,7 @@ int main()
     }
     boardsComeBack();
     wheelSpins();
+    workspaceFlicks();
     wheelStaysWithWhatItBegan();
 
     std::cout << "saved layout checks passed\n";

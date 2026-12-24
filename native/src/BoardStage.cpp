@@ -17,6 +17,7 @@
 #include <opengl/glshader.h>
 #include <opengl/glshadermanager.h>
 #include <opengl/gltexture.h>
+#include <virtualdesktops.h>
 #include <window.h>
 
 #include <QLoggingCategory>
@@ -131,6 +132,12 @@ BoardStage::BoardStage(Effect *effect)
         return m_effect->m_desktopStage->boardPage(at, direction);
     };
     m_input->notch = [this](QPointF at, int direction) { wheelTurns(at, direction); };
+    // As Meta+Ctrl's arrows go, KWin's own, round the ends only where it does.
+    m_input->workspace = [](int direction) {
+        auto *workspaces = KWin::VirtualDesktopManager::self();
+        workspaces->moveTo(direction > 0 ? KWin::VirtualDesktopManager::Direction::Right : KWin::VirtualDesktopManager::Direction::Left,
+                           workspaces->isNavigationWrappingAround());
+    };
     m_input->sliding = [this] { return m_frames.isActive(); };
     m_input->gutterSide = [this](QPointF at) {
         const int side = m_effect->m_desktopStage ? m_effect->m_desktopStage->boardGutterSide(at) : 0;
