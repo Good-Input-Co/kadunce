@@ -214,6 +214,7 @@ scenes=(
     signin-removed-runtime tablet
     signin-restores-runtime tablet
     signin-restores-never-runtime tablet
+    signin-restores-none-runtime tablet
     lid-runtime tablet
     lid-monitor-runtime tablet
     late-maximize-runtime tablet

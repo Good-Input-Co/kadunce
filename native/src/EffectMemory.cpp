@@ -350,11 +350,8 @@ bool Effect::signInStillExpected() const
     for (const auto &remembered : m_memory.offered->windows) {
         const QString app = LaunchIdentity::normalized(remembered.appId);
         if (app.isEmpty() || arrived.contains(app)) continue;
-        // Plasma opens those on its list, less any with an autostart entry of
-        // the same name, which it takes as started.
         if (!restores.isEmpty()
-            && (std::none_of(restores.cbegin(), restores.cend(), [&app](const QString &id) { return LaunchIdentity::normalized(id) == app; })
-                || !QStandardPaths::locate(QStandardPaths::GenericConfigLocation, QStringLiteral("autostart/%1.desktop").arg(remembered.appId)).isEmpty())) continue;
+            && std::none_of(restores.cbegin(), restores.cend(), [&app](const QString &id) { return LaunchIdentity::normalized(id) == app && plasmaReopens(id); })) continue;
         // One removed since then never comes.
         if (KService::serviceByDesktopName(remembered.appId)) return true;
     }

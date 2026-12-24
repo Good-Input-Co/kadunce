@@ -102,6 +102,9 @@
 
 namespace Kadunce
 {
+// Whether Plasma opens an app on its list again: installed, in the launcher,
+// and with no autostart entry of its name (EffectSignInGlass.cpp).
+[[nodiscard]] bool plasmaReopens(const QString &id);
 // Whether the compositor itself began moments ago (EffectSignInGlass.cpp).
 [[nodiscard]] bool compositorJustBegun(qint64 withinMs = 15000);
 // How long ago the application of `window` began, -1 where not known: of its

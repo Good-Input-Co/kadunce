@@ -13,6 +13,8 @@
 #include <QFile>
 #include <QStandardPaths>
 
+#include <KService>
+
 #include <unistd.h>
 
 #include <algorithm>
@@ -78,6 +80,14 @@ bool isSplash(const KWin::EffectWindow *window)
     return window && (window->isSplash() || window->windowClass().contains(QLatin1String("ksplashqml"), Qt::CaseInsensitive));
 }
 } // namespace
+
+bool plasmaReopens(const QString &id)
+{
+    const KService::Ptr service = KService::serviceByStorageId(id);
+    return service && service->isValid() && !service->noDisplay()
+        && QStandardPaths::locate(QStandardPaths::GenericConfigLocation,
+                                  QStringLiteral("autostart/%1.desktop").arg(service->desktopEntryName())).isEmpty();
+}
 
 bool compositorJustBegun(qint64 withinMs)
 {
@@ -179,14 +189,15 @@ void Effect::beginSignInGlass(bool windowsOpen)
         m_signInGlass.restores = sessionRestores(textOf(QStandardPaths::GenericStateLocation, QStringLiteral("/plasmasessionrestorestaterc")));
     // KDE's file can say none while apps that start with the session still
     // come back as they stood, so what Kadunce remembered counts as well.
-    const int byKde = sessionReopens(saved) + int(m_signInGlass.restores.size());
+    const int counted = sessionReopens(saved);
+    const int byKde = counted + int(m_signInGlass.restores.size());
     const int reopens = std::max<int>(byKde, m_memory.hasOffer() ? int(m_memory.offered->windows.size()) : 0);
     m_signInGlass.kdeReopens = byKde > 0;
     m_signInGlassQuiet.setSingleShot(true);
-    connect(&m_signInGlassQuiet, &QTimer::timeout, this, [this, reopens] {
+    connect(&m_signInGlassQuiet, &QTimer::timeout, this, [this, counted] {
         const qint64 now = steadyMs() - m_sessionStartedMs;
         if (!m_signInHeld.isEmpty() || m_signInBurst.open(now)) return;
-        const bool awaited = reopens > 0 && m_signInBurst.count() == 0 && !m_signInBurst.over();
+        const bool awaited = m_signInBurst.count() == 0 && !m_signInBurst.over() && (counted > 0 || signInAppsToCome());
         if (awaited && now < SignInReopenAwaitMs) {
             m_signInGlassQuiet.start(int(std::min<qint64>(250, SignInReopenAwaitMs - now)));
             return;
@@ -203,6 +214,20 @@ void Effect::beginSignInGlass(bool windowsOpen)
     qInfo() << "Kadunce" << Revision << "starts the session behind glass;" << compositorAgeMs() << "ms after the compositor;"
             << reopens << "apps saved to reopen";
     KWin::effects->addRepaintFull();
+}
+
+bool Effect::signInAppsToCome() const
+{
+    const QStringList &restores = m_signInGlass.restores;
+    if (std::any_of(restores.cbegin(), restores.cend(), plasmaReopens)) return true;
+    // One that starts itself with the session comes back without Plasma, but
+    // not one Plasma lists that has been removed since.
+    if (!m_memory.hasOffer()) return false;
+    const auto &windows = m_memory.offered->windows;
+    return std::any_of(windows.cbegin(), windows.cend(), [&restores](const auto &was) {
+        return std::none_of(restores.cbegin(), restores.cend(), [&was](const QString &id) {
+            return LaunchIdentity::matches(id, was.appId) && !KService::serviceByStorageId(id); });
+    });
 }
 
 void Effect::clearSignInGlass(const char *why)

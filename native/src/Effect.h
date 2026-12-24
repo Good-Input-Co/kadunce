@@ -1768,7 +1768,7 @@ private:
     static constexpr int SignInFrontGrowMs = 260;
     static constexpr int SignInFromBlackMs = 1000;
     static constexpr double SignInFrontStartScale = 0.96;
-    void beginSignInGlass(bool windowsOpen);
+    void beginSignInGlass(bool windowsOpen); [[nodiscard]] bool signInAppsToCome() const;
     void clearSignInGlass(const char *why);
     void dropSignInGlassSpy();
     void revealSignInFront(KWin::EffectWindow *window);
