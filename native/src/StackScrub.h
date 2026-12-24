@@ -36,14 +36,19 @@ inline StackScrubStart stackScrubStart(double dx, double dy, long long heldMs)
 // Each card behind stands one rung higher and a little narrower, so its
 // title bar shows above the card in front of it.
 struct StackRungBox { double x = 0, y = 0, width = 0, height = 0; };
+// One step of the ladder; in a short pane less, so the card in front keeps half of it.
+inline double stackLadderStep(double height, int count)
+{
+    return count > 1 ? std::clamp(height / (2.0 * (count - 1)), 0.0, StackLadderRung) : 0.0;
+}
 inline StackRungBox stackLadderRung(double x, double y, double width, double height,
                                     int rung, int count)
 {
     const int n = std::max(count, 1);
     const int r = std::clamp(rung, 0, n - 1);
     const double inset = width * 0.01 * r;
-    return {x + inset, y + (n - 1 - r) * StackLadderRung, width - 2 * inset,
-            std::max(0.0, height - (n - 1) * StackLadderRung)};
+    const double step = stackLadderStep(height, n);
+    return {x + inset, y + (n - 1 - r) * step, width - 2 * inset, height - (n - 1) * step};
 }
 
 struct StackScrub {
