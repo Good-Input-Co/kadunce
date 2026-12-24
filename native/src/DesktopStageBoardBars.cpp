@@ -233,6 +233,34 @@ bool DesktopStageController::boardTakeCard(const QString &key, KWin::EffectWindo
     return true;
 }
 
+bool DesktopStageController::boardDrawOut(const QString &key, KWin::EffectWindow *front)
+{
+    auto board = m_boards.find(key);
+    auto session = m_sessions.find(key);
+    const Board::WindowId id = m_boardIds.value(front, Board::NoWindow);
+    if (board == m_boards.end() || session == m_sessions.end() || board->spread || board->taken || !board->layout.books()
+        || !board->behind.contains(id)) return false;
+    boardUnfill(key, front);
+    BoardOnDisplay::Taken taken;
+    taken.id = id;
+    taken.layout = board->layout;
+    taken.behind = board->behind;
+    taken.all = everyone(board->windows);
+    KWin::EffectWindow *next = boardTakeOut(*board, id);
+    board->windows.insert(id, front);
+    if (!next) {
+        board->layout = taken.layout;
+        return false;
+    }
+    taken.onto = boardId(next);
+    board->taken = taken;
+    qInfo() << "Kadunce" << Revision << "Board on" << key << "takes" << logNameOf(front) << "alone out of its Stack into the hand;"
+            << logNameOf(next) << "shows in its place";
+    (void)applyBoard(session.value(), false, nullptr);
+    if (front->window()) KWin::workspace()->raiseWindow(front->window());
+    return true;
+}
+
 void DesktopStageController::boardReturnCard(const QString &key)
 {
     auto board = m_boards.find(key);

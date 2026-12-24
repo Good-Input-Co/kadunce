@@ -995,6 +995,8 @@ public:
     // One card of a Stack goes into the hand, the rest staying as they stand;
     // put back, everything is as it was.
     bool boardTakeCard(const QString &key, KWin::EffectWindow *card, QPointF from);
+    // The same on the desktop, for a Stack's front: the next has the place.
+    bool boardDrawOut(const QString &key, KWin::EffectWindow *front);
     void boardReturnCard(const QString &key);
     void boardKeepCard(const QString &key);
     // The place open among a Stack's title bars for the card in the hand, and
@@ -1069,6 +1071,8 @@ private:
             QSet<Board::WindowId> all;
         };
         std::optional<Taken> taken;
+        // Drawn out on the desktop, it has no place until it is let go.
+        [[nodiscard]] bool inHandOnly(Board::WindowId id) const { return taken && taken->id == id && !layout.contains(id); }
         // The Board as Spread shows it, with the windows minimized off it
         // standing among the rest, and who those are; none while there are none.
         std::optional<Board::Layout> shelf;

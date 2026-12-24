@@ -121,6 +121,7 @@ struct BoardCarry {
     // Where the view stood when it was taken up.
     double offset = 0.0;
     QPointF contact;
+    bool met = true; // a finger only once it moves
     QPointF now;
     // Where it was drawn when taken up; it follows the hand from there.
     QRectF lifted;
@@ -174,6 +175,9 @@ struct BoardCarry {
     // Taken out of a Stack by its title bar, which it goes back to unless it
     // is let go over a place.
     bool taken = false;
+    // On the desktop it stands nowhere meanwhile: the rest of its Stack has
+    // the place.
+    [[nodiscard]] bool apart() const { return taken && !fromSpread; }
     // How much smaller the row is drawn than as it was lifted.
     double drawn = 1.0;
     // An application another program carries, as the dock does (BoardPlacement.cpp):

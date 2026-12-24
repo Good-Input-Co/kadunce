@@ -237,7 +237,9 @@ DesktopStageController::BoardAim DesktopStageController::boardAimBooks(const Boa
 std::optional<DesktopStageController::BoardWidth> DesktopStageController::boardWidthOf(const QString &key, const KWin::EffectWindow *window) const
 {
     const auto board = m_boards.constFind(key);
-    const Board::WindowId id = m_boardIds.value(window, Board::NoWindow);
+    Board::WindowId id = m_boardIds.value(window, Board::NoWindow);
+    // Out of its Stack in the hand, it is as wide as the place it left.
+    if (board != m_boards.cend() && board->inHandOnly(id)) id = board->taken->onto;
     if (board == m_boards.cend() || board->spread || board->filled || !board->layout.books() || !board->layout.books()->canWiden(id)) return std::nullopt;
     const double across = board->layout.area().width();
     const bool alone = board->layout.sharesView(id) == Board::NoWindow;

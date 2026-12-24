@@ -547,6 +547,7 @@ private:
     // What the hand names now, the middle of a card it rests on included.
     void carryAim();
     // At which side edge of its display the hand is, and whether views go by there.
+    void drawOut();
     [[nodiscard]] int carryEdge() const;
     [[nodiscard]] bool carryPasses() const;
     [[nodiscard]] QRectF carriedBox() const;

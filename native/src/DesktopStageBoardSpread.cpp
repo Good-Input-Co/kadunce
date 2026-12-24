@@ -132,7 +132,7 @@ bool DesktopStageController::boardCloseSpread(const QString &key, KWin::EffectWi
     if (wakes) chosen = nullptr;
     // A card still in the hand is back in the Stack it was taken from.
     if (board->hand && board->hand->taken) boardReturnCard(key);
-    board->taken.reset();
+    if (board->taken && !board->inHandOnly(board->taken->id)) board->taken.reset();
     board->spread.reset();
     board->hand.reset();
     board->held.reset();

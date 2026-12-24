@@ -12,6 +12,7 @@
 #include "EffectInternal.h"
 #include "PanePlaces.h"
 #include "PaneStackAim.h"
+#include "StackScrub.h"
 #include "StaleTouchRelease.h"
 
 #include <core/output.h>
@@ -70,6 +71,7 @@ bool BoardStage::beginCarry(KWin::EffectWindow *window)
     });
     if (again) return true;
     startCarry(window, KWin::effects->cursorPos());
+    m_carry->met = !touched;
     armLadder();
     qInfo() << "Kadunce" << Revision << "Board on" << found->output << "carries" << applicationIdentity(window)
             << "by its title bar onto its place map" << (touched ? "by touch" : "by the pointer");
@@ -108,11 +110,12 @@ void BoardStage::carryMove(QPointF at)
         return;
     }
     // The first contact of a touch carry is where the hand is.
-    if (!m_carry->fromSpread && !m_carry->asked && m_carry->contact == m_carry->now && m_carry->now != at && !KWin::effects->cursorPos().isNull()
+    if (!std::exchange(m_carry->met, true) && !m_carry->fromSpread && !m_carry->asked && m_carry->now != at && !KWin::effects->cursorPos().isNull()
         && QLineF(m_carry->now, at).length() > 200.0)
         m_carry->contact = at;
     m_carry->now = at;
     if (ladderFollows(at)) return;
+    drawOut();
     if (m_carry->fromSpread) {
         carryUp();
         carryAim();
@@ -132,6 +135,15 @@ void BoardStage::carryMove(QPointF at)
     }
     if (!direction) m_carry->pages = false;
     repaint(Repaint::Tick);
+}
+
+void BoardStage::drawOut()
+{
+    // A title bar is its own card's: drawn away from its Stack it leaves alone,
+    // and the next one shows in the place.
+    if (m_carry->fromSpread || m_carry->asked || m_carry->taken || m_carry->ladder != BoardCarry::Ladder::None
+        || QLineF(m_carry->contact, m_carry->now).length() < StackScrubSlop) return;
+    if (m_effect->m_desktopStage->boardDrawOut(m_carry->output, m_carry->window)) m_carry->taken = true;
 }
 
 int BoardStage::carryEdge() const
@@ -172,10 +184,14 @@ void BoardStage::carryAim()
     const bool guest = m_carry->asked && m_effect->m_desktopStage->boardHolding(as) != m_carry->output
         && m_effect->m_desktopStage->boardHost(m_carry->output);
     auto aim = m_effect->m_desktopStage->boardAim(m_carry->output, as, m_carry->now, m_carry->aim, m_carry->need);
+    // Let go near where it left its Stack, it goes back to it.
+    constexpr double BackWithin = 56.0;
+    if (m_carry->apart() && QLineF(m_carry->contact, m_carry->now).length() < BackWithin
+        && m_effect->m_desktopStage->boardOffset(m_carry->output) == m_carry->offset) aim = {};
     // One that has no place here has none to trade: over a card's middle it
     // joins that card's Stack, where both fit.
-    if (m_carry->asked && aim.kind == Kind::Swap
-        && m_effect->m_desktopStage->boardHolding(as) != m_carry->output) {
+    if (aim.kind == Kind::Swap
+        && (m_carry->apart() || (m_carry->asked && m_effect->m_desktopStage->boardHolding(as) != m_carry->output))) {
         if (m_effect->m_desktopStage->boardStacksOn(m_carry->output, as, aim.target, m_carry->need)) aim.kind = Kind::Stack;
         else aim = {};
     }
@@ -478,7 +494,9 @@ QRectF BoardStage::carriedBox() const
     if (m_carry->aim.kind != DesktopStageController::BoardAim::Kind::Stack || m_carry->aim.rung) return box;
     constexpr double Shrunk = 0.8;
     constexpr double LeansWithinMs = 150.0;
-    const double t = std::clamp(double(m_carry->rested.elapsed() - stackRestMs()) / LeansWithinMs, 0.0, 1.0);
+    // With no place to trade it joins as soon as that place is lit.
+    const double leans = m_carry->apart() ? double(m_carry->light.since.elapsed() - placeRestMs()) : double(m_carry->rested.elapsed() - stackRestMs());
+    const double t = std::clamp(leans / LeansWithinMs, 0.0, 1.0);
     const double scale = 1.0 - (1.0 - Shrunk) * QEasingCurve(QEasingCurve::OutQuad).valueForProgress(t);
     return QRectF(m_carry->now + (box.topLeft() - m_carry->now) * scale, box.size() * scale);
 }
@@ -706,6 +724,7 @@ void BoardStage::carryEnd(bool commit)
         }
         if (leaves) {
             m_effect->m_desktopStage->boardKeepCard(carry->output);
+            if (carry->apart()) m_effect->m_desktopStage->boardLeaves({carry->window.data()});
             qInfo() << "Kadunce" << Revision << "Board carry takes" << applicationIdentity(carry->window) << "to" << there->name();
             // The person goes with it, so Spread closes where it was opened
             // from: always, whichever window was in use. Queued ahead of the
@@ -734,7 +753,7 @@ void BoardStage::carryEnd(bool commit)
             }
         } else {
             if (commit) m_effect->m_desktopStage->boardUnfill(carry->output, carry->window);
-            if (commit && carry->knob) (void)m_effect->m_desktopStage->boardWiden(carry->output, carry->window, carry->knob->width);
+            if (commit && carry->knob && !carry->taken) (void)m_effect->m_desktopStage->boardWiden(carry->output, carry->window, carry->knob->width);
             m_effect->m_desktopStage->boardPutBack(carry->output, carry->window, carry->offset, !commit);
             if (!commit && carry->filled && !m_effect->m_desktopStage->boardFills(carry->window))
                 m_effect->m_desktopStage->boardFill(carry->window);

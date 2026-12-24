@@ -80,7 +80,7 @@ shares it side by side.
 
 | Input | What happens |
 | --- | --- |
-| Drag a window by its title bar to the left or right edge of a card | It stands beside that card, sharing its view where both fit; at the top or bottom, one above the other. Marks on that card show each place it can take, and the one aimed at fills before the cards make way. |
+| Drag a window by its title bar, from a Stack only the front one, to the left or right edge of a card | It stands beside it, sharing its view where both fit; at the top or bottom, one above the other. Marks show each place it can take; the one aimed at fills before cards make way. |
 | Let it go over another card's middle | They trade places; held there first, they become a Stack. |
 | Hold it at the display's left or right edge | The view turns that way. |
 | Hold it at the top or bottom edge | It fills the screen; it returns to the Plasma desktop. |

@@ -650,7 +650,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         const Board::WindowId id = boardId(window);
         // One that left another Board has come; one still held here is leaving.
         if (!board->windows.contains(id)) m_boardLeaving.removeAll(window);
-        if (board->waits(window) || m_boardLeaving.contains(window) || boardTakesFollower(*board, session, window)) continue;
+        if (board->waits(window) || m_boardLeaving.contains(window) || board->inHandOnly(id) || boardTakesFollower(*board, session, window)) continue;
         const QSizeF minimum = boardNeed(*board, window);
         if (board->layout.contains(id)) {
             // An app that now needs more, or whose place now gives less, is
@@ -1256,6 +1256,16 @@ bool DesktopStageController::boardDrop(const QString &key, KWin::EffectWindow *c
     layout.update(*id, carried->caption(), boardNeed(*board, carried));
     static const char *const sides[] = {"left", "right", "top", "bottom"};
     const char *side = sides[int(aim.side)];
+    // One in the hand out of its Stack comes here as any arrival does.
+    const auto land = [&] {
+        if (layout.contains(*id) || !layout.books()) return boardLand(layout, *id, aim);
+        const Board::Layout was = layout;
+        const Board::Arrival coming{*id, boardNeed(*board, carried), boardAppOf(carried), carried->caption(), boardSelfOf(carried)};
+        (void)layout.add(coming, aim.target);
+        const bool lands = layout.landFrom(*was.books(), coming, [&](Board::Layout &to) { return boardLand(to, *id, aim); });
+        if (!lands) layout = was;
+        return lands;
+    };
     bool done = false;
     switch (aim.kind) {
     case BoardAim::Kind::None:
@@ -1263,7 +1273,7 @@ bool DesktopStageController::boardDrop(const QString &key, KWin::EffectWindow *c
     case BoardAim::Kind::Desktop:
     case BoardAim::Kind::Whole: break;
     case BoardAim::Kind::Beside:
-        done = layout.moveBeside(*id, aim.target, aim.side);
+        done = land();
         qInfo() << "Kadunce" << Revision << "Board on" << key << "sets" << logNameOf(carried) << "at the" << side << "of"
                 << logNameOf(board->windows.value(aim.target)) << (done ? "" : ": refused");
         break;
@@ -1274,12 +1284,12 @@ bool DesktopStageController::boardDrop(const QString &key, KWin::EffectWindow *c
         break;
     case BoardAim::Kind::Stack: return boardStack(carried, board->windows.value(aim.target), aim.rung.value_or(0));
     case BoardAim::Kind::Edge:
-        done = layout.books() ? boardLand(layout, *id, aim) : layout.move(*id, layout.root(), aim.side);
+        done = layout.books() ? land() : layout.move(*id, layout.root(), aim.side);
         qInfo() << "Kadunce" << Revision << "Board on" << key << "sets" << logNameOf(carried) << "along the Board's" << side
                 << "edge" << (done ? "" : ": refused");
         break;
     case BoardAim::Kind::Alone:
-        done = boardLand(layout, *id, aim);
+        done = land();
         qInfo() << "Kadunce" << Revision << "Board on" << key << "gives" << logNameOf(carried) << "a view of its own"
                 << (done ? "" : ": refused");
         break;

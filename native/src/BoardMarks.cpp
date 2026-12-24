@@ -66,7 +66,7 @@ DesktopStageController::BoardOffers DesktopStageController::boardOffers(const QS
     offers.top = over(at(0.5, Near), Board::Side::Above);
     offers.bottom = over(at(0.5, 1.0 - Near), Board::Side::Below);
     offers.stacks = boardStacksOn(key, carried, target, need);
-    offers.middle = offers.stacks || boardHolding(carried) == key;
+    offers.middle = offers.stacks || board->layout.contains(m_boardIds.value(carried, Board::NoWindow));
     return offers;
 }
 
@@ -114,7 +114,7 @@ void BoardStage::drawMarks(const KWin::RenderTarget &renderTarget, const KWin::R
     if (up <= 0.0F) return;
     const double waited = light ? markFilled(light->waited(), placeRestMs()) : 1.0;
     // One that has nothing to trade joins the Stack at once.
-    const double held = !m_marks.offers.stacks ? 0.0 : own && !m_carry->asked ? (stacked ? 1.0 : markFilled(m_carry->held(stackRestMs()), stackRestMs())) : waited;
+    const double held = !m_marks.offers.stacks ? 0.0 : own && !m_carry->asked && !m_carry->apart() ? (stacked ? 1.0 : markFilled(m_carry->held(stackRestMs()), stackRestMs())) : waited;
 
     const QColor accent = QGuiApplication::palette().color(QPalette::Highlight);
     const QVector3D ink(float(accent.redF()), float(accent.greenF()), float(accent.blueF()));
