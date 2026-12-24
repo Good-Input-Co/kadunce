@@ -12,9 +12,10 @@
 # Remove beside a cleared name removes it, its windows going where KDE sends
 # them. A scrub resting on a tab never renames it. A tap on
 # the preview enters what it shows, and Escape closes Table without changing
-# anything. A tap on + makes an empty workspace and enters it; the first
-# application in it names it, and left empty it dissolves. The tabs are photographed on screen, and a carried card under the
-# finger, for the evidence.
+# anything. A tap on + makes an empty workspace, New, and stays on its
+# tab; the first application in it names it, and left empty it dissolves. The
+# tabs are photographed on screen, and a carried card under the finger, for the
+# evidence.
 set -Eeuo pipefail
 trap 'echo "FAIL: table $LINENO" >&2' ERR
 [[ ${XDG_RUNTIME_DIR:-} == /tmp/kadunce-unload-*/runtime ]]
@@ -291,16 +292,20 @@ echo 'PASS: a tap on the preview enters the workspace it shows'
 before=$(count)
 flick 640
 tap "$(at '.layout.plus[0]')" "$(row)"
-test "$(table '.open')" = false
+test "$(table '.open')" = true
 test "$(count)" = $((before + 1))
-fresh=$(current)
-test "$fresh" != "$two"
+test "$(current)" = "$two"
+fresh=$(table '.workspaces[-1].id')
+test "$(table '.preview')" = "$fresh"
+test "$(table '.workspaces[-1].name')" = New
+tap "$(at '.layout.tabs[-1][0]')" "$(row)"
+test "$(table '.open')" = false
+test "$(current)" = "$fresh"
 flick 640
 test "$(table '.workspaces[-1].id')" = "$fresh"
 test "$(table '.workspaces[-1].current')" = true
-test -z "$(table '.workspaces[-1].name')"
 escape
-echo 'PASS: a tap on + makes an empty workspace and enters it, its tab its number alone'
+echo 'PASS: a tap on + makes an empty workspace called New and stays on its tab, and a tap there enters it'
 probe sendToDesktop 'One B' "$fresh"
 sleep .8
 flick 640
