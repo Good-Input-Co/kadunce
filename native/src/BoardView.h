@@ -6,12 +6,25 @@
 
 #include <QList>
 #include <QRectF>
+#include <QSizeF>
 
 #include <algorithm>
 #include <cmath>
 
 namespace Kadunce::Board
 {
+// How large a card whose place changes size is drawn: `box` is as far as its
+// place has come, `window` the size its window has, `asked` the size it goes to.
+// Where the window is already that small, the card ends with it, or the rest of
+// its box would stand beside it empty; one still to grow keeps its whole box.
+[[nodiscard]] inline QSizeF cardEnds(QSizeF box, QSizeF window, QSizeF asked)
+{
+    constexpr double Reached = 1.5;
+    if (window.width() >= asked.width() - Reached) box.setWidth(std::min(box.width(), window.width()));
+    if (window.height() >= asked.height() - Reached) box.setHeight(std::min(box.height(), window.height()));
+    return box;
+}
+
 // Which part of a Board its display shows. A Board wider than its display is
 // seen one screenful at a time, and the view moves along it; the windows never
 // move for it. The view only ever rests where it shows whole columns, or at the
