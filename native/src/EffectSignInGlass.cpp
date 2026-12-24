@@ -170,10 +170,16 @@ void Effect::beginSignInGlass(bool windowsOpen)
     // after the burst's own quiet. One whose session saved apps waits for
     // the first of them a while longer, as a cold app can take seconds to
     // draw its first window (SignInBurst.h).
-    QFile saved(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/ksmserverrc"));
+    const auto textOf = [](QStandardPaths::StandardLocation folder, const QString &name) {
+        QFile file(QStandardPaths::writableLocation(folder) + name);
+        return file.open(QIODevice::ReadOnly | QIODevice::Text) ? QString::fromUtf8(file.readAll()) : QString();
+    };
+    const QString saved = textOf(QStandardPaths::GenericConfigLocation, QStringLiteral("/ksmserverrc"));
+    if (!sessionStartsEmpty(saved))
+        m_signInGlass.restores = sessionRestores(textOf(QStandardPaths::GenericStateLocation, QStringLiteral("/plasmasessionrestorestaterc")));
     // KDE's file can say none while apps that start with the session still
     // come back as they stood, so what Kadunce remembered counts as well.
-    const int byKde = saved.open(QIODevice::ReadOnly | QIODevice::Text) ? sessionReopens(QString::fromUtf8(saved.readAll())) : 0;
+    const int byKde = sessionReopens(saved) + int(m_signInGlass.restores.size());
     const int reopens = std::max<int>(byKde, m_memory.hasOffer() ? int(m_memory.offered->windows.size()) : 0);
     m_signInGlass.kdeReopens = byKde > 0;
     m_signInGlassQuiet.setSingleShot(true);

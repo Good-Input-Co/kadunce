@@ -344,9 +344,17 @@ bool Effect::signInStillExpected() const
     for (const auto &held : m_signInHeld)
         if (held.window && !held.window->isDeleted())
             arrived.insert(LaunchIdentity::normalized(applicationIdentity(held.window)));
+    for (KWin::EffectWindow *window : KWin::effects->stackingOrder())
+        if (isApplicationWindow(window)) arrived.insert(LaunchIdentity::normalized(applicationIdentity(window)));
+    const QStringList &restores = m_signInGlass.restores;
     for (const auto &remembered : m_memory.offered->windows) {
         const QString app = LaunchIdentity::normalized(remembered.appId);
         if (app.isEmpty() || arrived.contains(app)) continue;
+        // Plasma opens those on its list, less any with an autostart entry of
+        // the same name, which it takes as started.
+        if (!restores.isEmpty()
+            && (std::none_of(restores.cbegin(), restores.cend(), [&app](const QString &id) { return LaunchIdentity::normalized(id) == app; })
+                || !QStandardPaths::locate(QStandardPaths::GenericConfigLocation, QStringLiteral("autostart/%1.desktop").arg(remembered.appId)).isEmpty())) continue;
         // One removed since then never comes.
         if (KService::serviceByDesktopName(remembered.appId)) return true;
     }

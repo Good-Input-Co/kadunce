@@ -212,6 +212,8 @@ scenes=(
     signin-touched-cards-runtime tablet
     signin-opened-runtime tablet
     signin-removed-runtime tablet
+    signin-restores-runtime tablet
+    signin-restores-never-runtime tablet
     lid-runtime tablet
     lid-monitor-runtime tablet
     late-maximize-runtime tablet
