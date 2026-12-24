@@ -150,6 +150,9 @@ void BoardStage::leavesSpread(KWin::EffectWindow *window)
         Leaving card{nullptr, *drawn, drawnNow(*drawn), thrown ? rise->speed : 0.0, {}};
         // Past the edge already, or out of sight in its Stack, it only stays so.
         if (!(thrown && rise->gone) && !drawn->behind) card.held = std::make_unique<KWin::EffectWindowDeletedRef>(window);
+        // Nothing keeps such a one, so a sleeping card's own hold goes now:
+        // let go of later, it would name a window KWin has freed.
+        if (!card.held) card.drawn.asleep.reset();
         card.since.start();
         // KDE's closing animation would shrink it, and fade it on its own.
         window->setData(KWin::WindowClosedGrabRole, QVariant::fromValue(static_cast<void *>(m_effect)));

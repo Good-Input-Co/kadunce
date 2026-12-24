@@ -69,6 +69,22 @@ for turn in Green Red; do
         check "Spread stays" test "$(board rail Virtual-0 | jq .spread)" = true
     fi
 done
+
+# A sleeping card thrown up whose app closes only once it is out of sight:
+# nothing keeps its window then, so nothing may name it later.
+client colouredCompanion Stays 10a010 500 400; sleep 3
+"${KADUNCE_UNLOAD_PROBE_BUILD}/bin/unload-client" --opened late.app Late &
+late_pid=$!; sleep 3
+late=$(idOf Late)
+probe minimizeWindow "$late" true >/dev/null; sleep 3
+[[ $(board rail Virtual-0 | jq .spread) == true ]] || { probe key 31 125 >/dev/null; sleep 4; }
+check "asleep, it stands in Spread" test "$(of "$late" .asleep)" = true
+kill -STOP "$late_pid"
+throw "$late"; sleep 1
+kill -CONT "$late_pid"; sleep 4
+check "asleep, thrown up: its app closed late" test -z "$(idOf Late)"
+check "and Spread goes on without it" test "$(board rail Virtual-0 | jq .spread)" = true
+kill "$late_pid" 2>/dev/null
 kill -0 "$client_pid"
 ((failures == 0)) || { echo "FAIL: board close: $failures checks failed" >&2; exit 1; }
 echo 'PASS: a card thrown up in Spread goes on up at its size there and fades, and the card beside it slides over'

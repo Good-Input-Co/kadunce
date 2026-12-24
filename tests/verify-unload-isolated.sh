@@ -145,7 +145,7 @@ if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == x11*runtime-session.sh ]]; then
 fi
 input_method_args=()
 session_env=()
-if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == desktop-switch*-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == dialog-card-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == output-unplug-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == monitor-overflow-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == sleeping-spread-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == ring-popup-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == card-exit-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == bento-exit-partner-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == stack-still-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == settings-frost-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == session-end-glass-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == area-picture-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == shadow-runtime-session.sh ]]; then
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == desktop-switch*-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-close-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == dialog-card-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == output-unplug-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == monitor-overflow-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == sleeping-spread-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == ring-popup-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == card-exit-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == bento-exit-partner-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == stack-still-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == settings-frost-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == session-end-glass-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == area-picture-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == shadow-runtime-session.sh ]]; then
     session_env=(KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1)
 fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == table-*runtime-session.sh ]]; then
@@ -226,6 +226,8 @@ fi
 # Slowed so that a film has every stage of a card's leaving.
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-close-runtime-session.sh ]]; then
     kwriteconfig6 --file "$unload_root/config/kdeglobals" --group KDE --key AnimationDurationFactor 6
+    # What is freed is written over, so a use of it later shows.
+    session_env+=(MALLOC_PERTURB_=165)
 fi
 # Table's touch scene walks every gesture Table has, renaming included.
 session_timeout=40s
