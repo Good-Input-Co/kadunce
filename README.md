@@ -14,7 +14,7 @@ keyboard. Switch it off and everything goes back to the Plasma desktop.
   <a href="https://shuffleplasma.com"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/pill-shuffle-dark.png"><img src="assets/readme/pill-shuffle-light.png" alt="Shuffle for Plasma" width="189"></picture></a>
 </p>
 
-For KDE Plasma 6.7 or newer on Wayland, tested on Plasma 6.8.3. Free and open source.
+For KDE Plasma 6.7 or newer on Wayland, tested on Plasma 6.8.4. Free and open source.
 
 ## What you get
 
@@ -25,11 +25,11 @@ For KDE Plasma 6.7 or newer on Wayland, tested on Plasma 6.8.3. Free and open so
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="assets/readme/features/stacks-dec.jpg" alt="Stacks on a real Shuffle desktop"><br><b>Stacks</b><br>Related cards kept together. You step through them one at a time, round and round.</td>
-    <td width="50%" valign="top"><img src="assets/readme/features/bento-dec.jpg" alt="Bento on a real Shuffle desktop"><br><b>Bento</b><br>Several cards side by side in one layout. Choosing one in Spread brings the layout back.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/bento-dec.jpg" alt="Bento on a real Shuffle desktop"><br><b>Bento</b><br>Cards side by side, sharing the view. Choosing one in Spread brings them all back.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="assets/readme/features/table-dec.jpg" alt="Table on a real Shuffle desktop"><br><b>Table</b><br>Your workspaces as tabs along the top. Go to one, or carry a card to another.</td>
-    <td width="50%" valign="top"><img src="assets/readme/features/auto-dec.jpg" alt="Auto layout on a real Shuffle desktop"><br><b>Auto layout</b><br>On a big display, cards lay themselves out side by side. Snap one to an edge and the rest fill in.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/auto-dec.jpg" alt="Cards sharing a big display"><br><b>The Board</b><br>Your cards stand in one row, and each display shows as many as it has room for.</td>
   </tr>
 </table>
 
@@ -39,7 +39,7 @@ For KDE Plasma 6.7 or newer on Wayland, tested on Plasma 6.8.3. Free and open so
   <tr><th>Task</th><th>Touch</th><th>Keyboard</th></tr>
   <tr><td><b>Spread</b></td><td>Swipe up from the bottom edge</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-meta-s-dark.png"><img src="assets/readme/key-meta-s-light.png" alt="Meta+S" width="53" height="22"></picture></td></tr>
   <tr><td><b>Active card</b></td><td>Tap a card in Spread</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-enter-dark.png"><img src="assets/readme/key-enter-light.png" alt="Enter" width="42" height="22"></picture></td></tr>
-  <tr><td><b>Bento</b></td><td>Drag a window to the left or right edge</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-meta-b-dark.png"><img src="assets/readme/key-meta-b-light.png" alt="Meta+B" width="53" height="22"></picture></td></tr>
+  <tr><td><b>Bento</b></td><td>Drag a window to the left or right edge of a card</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-meta-shift-b-dark.png"><img src="assets/readme/key-meta-shift-b-light.png" alt="Meta+Shift+B" width="83" height="22"></picture></td></tr>
   <tr><td><b>Table</b></td><td>Pull down from the top edge</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-meta-w-dark.png"><img src="assets/readme/key-meta-w-light.png" alt="Meta+W" width="57" height="22"></picture></td></tr>
   <tr><td><b>Plasma desktop</b></td><td>Switch Cards off in the tray</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-meta-esc-dark.png"><img src="assets/readme/key-meta-esc-light.png" alt="Meta+Esc" width="64" height="22"></picture></td></tr>
 </table>
@@ -173,51 +173,66 @@ packages from step 1 can stay; Plasma uses most of them.
 
 </details>
 
-## Displays
+## The Board
 
-Every window is a card, on every display. A small display shows one card at a
-time, or a Bento pair. A big display lays its cards side by side, and a card you
-pick joins what is already open.
+Every window is a card, on every display, and each display's cards stand in one
+row: its Board. A tablet shows one card at a time, or two you put side by side.
+A 28-inch monitor shows two, and an ultrawide three or four. The rest of the row
+waits out of view.
 
-Each display has its own Spread, with its own cards: a card belongs to the
-display it stands on, and its display's context line names it. Carry or send a
-card to another display and it goes with its Stack, to be shown there. The
-primary display, the one you choose, else your touchscreen, else the largest,
-takes the cards of a display you unplug.
+A window you open stands right after the card you are using. If there is no room
+beside it, the row moves along.
 
-### Auto layout on a big display
+### Move along it
 
-Drag a window to the middle of a side edge and it takes a full-height column
-on that side. The bottom quarter of the edge puts it under whatever is already
-on that side, and the top quarter puts it on top. A filled box shows where it
-will land. With one card open, the next window you open pairs with it. New windows
-fill the open room, or join the shortest column, or start a new one, whichever
-keeps every window larger. Once the screen is full, Kadunce lays everything out
-evenly and keeps your snapped card on its side. If even that cannot fit, the
-window you used longest ago steps back into Spread. Drag a divider to fine-tune.
+`Meta+Left` and `Right`, or `Meta` and the wheel, go to the card beside,
+then to the display beyond. `Meta+Ctrl` and the wheel go to the workspace beside.
+Plasma's Zoom starts out with those keys; give it others in System Settings,
+under Accessibility.
+
+### Arrange it
+
+Drag a window by its title bar, and a highlight shows where it will land:
+
+- **The side of a card:** the two stand side by side. At its top or bottom, one
+  stands above the other.
+- **The middle of a card:** they trade places. Hold it there first and they
+  become a Stack.
+- **The side of the display:** hold it there and the view turns that way.
+- **The top or bottom of the display:** hold it there to fill the screen, or to
+  return it to the Plasma desktop.
+
+`Meta+Shift+B` puts the card you are using beside its neighbor, or takes them
+apart. `Meta+Shift+Up` makes one of the two a full card, and `Meta+Shift+Down`
+puts it back. `Meta+Shift+Left` and `Right` move it along the row. Drag the line
+between two cards to resize both; `Meta+B` evens them out.
+
+Drop a monitor's only card at a side for half the screen or near a corner for a
+quarter, or drag its edges to any size.
 
 <details>
 <summary>More about displays</summary>
 
-- A window you carry to another display belongs to that display from then on.
-- Plug a display back in and the cards it had return to it.
+- Each display has its own Spread. A card you carry to another display stays
+  there, with its Stack.
+- Unplug a display and its cards move to another. Plug it back in and they
+  return.
 - Search floats on any display, and joins Spread once Spread is open.
 - The swipe up to Spread and the pull down to Table work on any display a
   touchscreen drives.
 - You can keep other displays as ordinary windows instead, with
   `kaduncerc` `[Spread] OtherDisplays=windows`. There an edge snap arranges
-  every window into one Bento layout.
+  every window into one layout.
 
 </details>
 
 <details>
-<summary>More about cards, Bento and Table</summary>
+<summary>More about cards and Table</summary>
 
-- A Bento pane's card in Spread sits beside its partners in the layout's order
-  until you move it. A window that leaves a layout becomes its own card. Each
-  display has one Bento layout at a time.
-- Each workspace in Table keeps its own cards and Bento layouts. An empty one
-  goes away unless you named it.
+- A minimized card sleeps in Spread. Tap it there and it wakes in its old
+  place.
+- Each workspace in Table keeps its own cards. An empty one goes
+  away unless you named it.
 
 </details>
 
