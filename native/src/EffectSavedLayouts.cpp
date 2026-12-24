@@ -587,7 +587,15 @@ void Effect::standBoardsBack(int tries)
             }
             if (places.isEmpty()) return true;
             if (m_desktopStage->boardStandAs(board.display, places)) {
-                if (KWin::EffectWindow *active = KWin::effects->activeWindow(); active && m_desktopStage->boardHolding(active) == board.display)
+                // Away as its windows went back, it looks where it looked
+                // before they left, and what is there has the keys.
+                const auto looked = std::find_if(kept.cbegin(), kept.cend(), [](const auto &place) { return place.shown; });
+                KWin::EffectWindow *active = KWin::effects->activeWindow(), *there = board.away && looked != kept.cend() ? windows.value(looked->windows.constFirst()) : nullptr;
+                const bool seen = active && std::any_of(kept.cbegin(), kept.cend(), [id = windowIdentity(active)](const auto &place) { return place.shown && place.windows.contains(id); });
+                if (there && !seen && (!active || m_desktopStage->boardHolding(active) == board.display)) {
+                    KWin::effects->activateWindow(there);
+                    m_desktopStage->boardReveal(there);
+                } else if (active && m_desktopStage->boardHolding(active) == board.display)
                     m_desktopStage->boardReveal(active);
                 observeCardOwnership();
                 return true;
@@ -700,6 +708,7 @@ int Effect::putBackBroughtOver(const QString &token)
         if (!same || going.isEmpty()) continue;
         board.places = SavedLayouts::stoodOf(board.places, going + there);
         board.left.reset();
+        board.away = !KWin::effects->currentDesktop() || KWin::effects->currentDesktop()->id() != board.desktop;
         m_boardsBack.removeIf([&](const auto &other) { return other.desktop == board.desktop && other.display == board.display; });
         m_boardsBack.append(board);
     }
