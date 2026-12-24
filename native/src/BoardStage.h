@@ -133,7 +133,7 @@ public:
     // Thrown out of Spread, it stays out of sight while its app closes.
     [[nodiscard]] bool thrownAway(const KWin::EffectWindow *window) const;
     // Closed in Spread, and drawn here until it has faded.
-    [[nodiscard]] bool leaving(const KWin::EffectWindow *window) const { return leavingOf(window); }
+    [[nodiscard]] bool fading(const KWin::EffectWindow *window) const { return leavingOf(window); }
     // A finished screenshot stands over the Board's windows at its own size:
     // a place of its own would move the person's work out of view.
     [[nodiscard]] bool floatsOver(const KWin::EffectWindow *window, const QString &identity) const;

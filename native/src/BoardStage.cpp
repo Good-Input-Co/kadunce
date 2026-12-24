@@ -881,7 +881,7 @@ bool BoardStage::standsLive(const KWin::EffectWindow *window) const
 
 bool BoardStage::transforms(const KWin::EffectWindow *window) const
 {
-    if (leaving(window)) return true;
+    if (fading(window)) return true;
     const auto found = m_drawn.constFind(window);
     if (found == m_drawn.cend()) return false;
     if (!carries(window) && asItIs(*found)) return false;
@@ -890,7 +890,7 @@ bool BoardStage::transforms(const KWin::EffectWindow *window) const
 
 bool BoardStage::drawsWhole(const KWin::EffectWindow *window) const
 {
-    if (leaving(window)) return KWin::effects->isOpenGLCompositing();
+    if (fading(window)) return KWin::effects->isOpenGLCompositing();
     const auto found = m_drawn.constFind(window);
     return found != m_drawn.cend() && (found->spread || (found->barLeaves && barShown(*found) > 0.0) || carries(window)) && KWin::effects->isOpenGLCompositing();
 }
