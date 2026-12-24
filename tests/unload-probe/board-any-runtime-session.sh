@@ -119,9 +119,10 @@ check "each in its own view" is "$(views)" "A|B"
 use "$a"; open C; c=$(idOf C); use "$b"
 probe key 31 125 >/dev/null; sleep 1.2
 was=$(board rail Virtual-0 | jq .offset)
-stroke "$b" 160 6 4; at_lift=$(board rail Virtual-0 | jq .offset); sleep .9; rested=$(board rail Virtual-0 | jq .offset)
-echo "slid from $was, let go at $at_lift, rested at $rested"
-check "let go while sliding: it coasts on" test "$rested" -lt "$at_lift"
+stroke "$b" 160 6 4; sleep .9; rested=$(board rail Virtual-0 | jq .offset)
+echo "slid from $was, rested at $rested"
+# The stroke alone is less than 300 of the Board, drawn as small as it is.
+check "let go while sliding: it coasts on" test "$rested" -lt $((was - 300))
 probe key 1 0 >/dev/null; sleep 1
 
 # A finger from the bottom edge opens it, and one on a card there.
