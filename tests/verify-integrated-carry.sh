@@ -42,7 +42,6 @@ scenes=(
     every-display-dragout-runtime production
     connected-keys-runtime production
     connected-bento-key-runtime production
-    connected-zones-runtime production
     connected-desk-keys-runtime production
     provenance-runtime production
     table-preview-runtime production
@@ -161,6 +160,8 @@ scenes=(
     board-update-runtime tablet
     board-leave-runtime tablet
     board-release-runtime tablet
+    board-settings-runtime tablet
+    board-own-size-runtime tablet
     board-asleep-runtime tablet
     board-table-runtime tablet
     board-home-runtime tablet
@@ -187,7 +188,6 @@ scenes=(
     divider-tablet-runtime tablet
     monitor-return-runtime tablet
     monitor-bottom-runtime tablet
-    monitor-zones-runtime tablet
     spread-bento-top-runtime tablet
     bento-motion-runtime tablet
     bento-key-sleeper-runtime tablet

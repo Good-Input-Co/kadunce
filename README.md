@@ -196,23 +196,17 @@ keeps every window larger. Once the screen is full, Kadunce lays everything out
 evenly and keeps your snapped card on its side. If even that cannot fit, the
 window you used longest ago steps back into Spread. Drag a divider to fine-tune.
 
-### Prefer your own layout?
-
-If auto layout isn't your thing, keep a display as ordinary windows (below),
-draw zones for it with `Meta+T` and switch to them with `Meta+Shift+B`.
-
 <details>
 <summary>More about displays</summary>
 
 - A window you carry to another display belongs to that display from then on.
-- Unplug the display holding Spread and its cards move to the next one; plug it
-  back in and they return. Unplug another display and its cards stay in Spread.
+- Plug a display back in and the cards it had return to it.
 - Search floats on any display, and joins Spread once Spread is open.
 - The swipe up to Spread and the pull down to Table work on any display a
   touchscreen drives.
 - You can keep other displays as ordinary windows instead, with
   `kaduncerc` `[Spread] OtherDisplays=windows`. There an edge snap arranges
-  every window into one Bento layout, or into your zones.
+  every window into one Bento layout.
 
 </details>
 
@@ -237,10 +231,8 @@ Click the **Cards** icon in the system tray to turn Kadunce on or off.
 - **Cards on**, the same switch.
 - Which KWin Kadunce was built for, and **Repair for current KWin…**, which
   rebuilds it after a KWin update.
-- **Monitors use my zones (Meta+T)**, which switches a display kept as ordinary
-  windows between filling itself and your zones, like `Meta+Shift+B`.
-- **Settings…**, where you set the gutter around the Active card, 0 to 48 px,
-  10 px by default. Bento's panes stand that far apart too.
+- **Settings…**, where you set the space between cards and around them, 0 to
+  48 px, 10 px by default.
 
 Every word the menu shows can be translated, and comes in German, French, Spanish and Brazilian Portuguese as well as English.
 

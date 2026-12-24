@@ -121,13 +121,13 @@ void Effect::handleWindowOutputChanged()
         });
     // A window KWin sends to another display some other way than a display
     // change, such as its window-to-screen shortcut, is answered as one that
-    // opened there. KWin reports the change inside the move that makes it, so
-    // the turn after sees where the window stands. A card, a pane or a window
-    // being carried already has an owner deciding where it goes.
+    // opened there, the turn after, once the move is over. A card, a pane or a
+    // window being carried already has an owner deciding where it goes.
     QTimer::singleShot(0, this, [this, window] {
         // §11, Every display: a card sent to another display that holds its
         // own cards leaves its stage for that display's, which shows it.
         KWin::LogicalOutput *there = window && window->window() ? window->window()->moveResizeOutput() : nullptr;
+        if (sendUnpluggedToPrimary(window)) return;
         if (window && !m_releasing && window->window() && !window->isUserMove()
             && window != m_carriedWindow && window != m_nativeCarry && stageHolding(window)
             && !displaysJustChanged() && isCardDisplay(there) && stageKeyOf(window) != stageKeyFor(there)) {

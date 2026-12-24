@@ -603,7 +603,8 @@ QList<Board::Divider> DesktopStageController::boardLines(const BoardOnDisplay &b
     QList<Board::Divider> lines = view.lines(layout);
     lines.removeIf([&](const Board::Divider &line) {
         const auto *place = line.isEdge() ? layout.node(line.nest) : nullptr;
-        return place && keepsOneSize(board.windowOf(place->window));
+        const auto *window = place ? board.windowOf(place->window) : nullptr;
+        return window && (keepsOneSize(window) || (m_host->boardStage() && m_host->boardStage()->sizesItself(window)));
     });
     return lines;
 }
@@ -620,12 +621,14 @@ int DesktopStageController::boardLineAt(QPointF position, bool edges) const
     return held;
 }
 
-QRectF DesktopStageController::boardStanding(const QRectF &place, const KWin::EffectWindow *window)
+QRectF DesktopStageController::boardStanding(const QRectF &place, const KWin::EffectWindow *window) const
 {
     const KWin::Window *client = window ? window->window() : nullptr;
     if (!client || place.isEmpty()) return place;
     const QSizeF size = place.size().expandedTo(client->minSize());
-    const QSizeF most = size.boundedTo(largestFrame(client));
+    QSizeF most = size.boundedTo(largestFrame(client));
+    const BoardStage *stage = m_host->boardStage();
+    if (const auto own = stage ? stage->ownSize(window) : std::nullopt) most = most.boundedTo(own->expandedTo(client->minSize()));
     if (most.width() > size.width() - 1.0 && most.height() > size.height() - 1.0) return place;
     const QSizeF taken(place.width() * most.width() / size.width(), place.height() * most.height() / size.height());
     // On whole pixels, where its window stands: half of one blurs it.
@@ -764,6 +767,9 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         qWarning() << "Kadunce" << Revision << "Board on" << key << "has another display on every side: a window waits on it";
         return QRectF(display.topLeft(), size);
     };
+    for (const RestoreSnapshot &saved : std::as_const(session.snapshots)) stage->learnOwnSize(saved.window, saved);
+    // The place of a window that stands smaller in it, for those behind it.
+    QHash<const KWin::EffectWindow *, QSizeF> rooms;
     QList<BoardDrawn> drawn;
     session.rects.assign(std::size_t(session.windows.size()), BentoRect{});
     QList<QPointer<KWin::EffectWindow>> live;
@@ -784,6 +790,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
             continue;
         }
         const QRectF screen = boardStanding(shown.screen, window);
+        if (screen != shown.screen) rooms.insert(window, shown.size);
         QSizeF size(std::floor(shown.size.width() * screen.width() / shown.screen.width() + 0.01),
                     std::floor(shown.size.height() * screen.height() / shown.screen.height() + 0.01));
         // A window only partly in view is a picture: its frame stays on its
@@ -811,7 +818,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
             next.frame = QRectF(QPointF(std::round(screen.x()), std::round(screen.y())), size);
             // Typed into by the keys on screen, it ends a gutter above them,
             // or stands higher where it cannot be that short.
-            if (const auto keys = board->spread ? std::nullopt : stage->keysTopFor(output, window)) {
+            if (const auto keys = board->spread || stage->sizesItself(window) ? std::nullopt : stage->keysTopFor(output, window)) {
                 const double foot = *keys - board->layout.gap();
                 if (next.frame.bottom() > foot) {
                     const double height = std::max({foot - next.frame.top(), window->window()->minSize().height(), Board::Layout::LeastRow});
@@ -851,7 +858,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
             next.tier = Board::Tier::Parked;
             next.behind = true;
             next.screen = place.screen;
-            const QSizeF size = boardStanding(QRectF(QPointF(), place.frame.size()), member).size().expandedTo(member->window()->minSize());
+            const QSizeF size = boardStanding(QRectF(QPointF(), rooms.value(place.window, place.frame.size())), member).size().expandedTo(member->window()->minSize());
             const QSizeF kept = QRectF(member->window()->moveResizeGeometry()).size();
             next.frame = parked(kept.isEmpty() || !stage->asked(member, size) ? size : kept);
             drawn.append(next);

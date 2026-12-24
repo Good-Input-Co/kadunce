@@ -18,6 +18,7 @@ struct BentoProbeHost final : Kadunce::DesktopStageHost {
     bool isManagedWindowForDesktopStage(const KWin::EffectWindow *w) const override {
         return w && !w->isDeleted() && w->isNormalWindow() && w->window();
     }
+    KWin::LogicalOutput *primaryOutputForDesktopStage() const override { return tabletOutputForDesktopStage(); }
     KWin::LogicalOutput *tabletOutputForDesktopStage() const override { return tablet; }
     // Matches Effect, which answers this from CardStageController::canOwnCards:
     // the one display that can hold cards is the one card ownership is bound to.

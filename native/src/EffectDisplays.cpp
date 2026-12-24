@@ -1037,6 +1037,7 @@ void Effect::applySizingChoices()
         const bool sizes = sizesItselfForCardStage(window);
         if (sizes == before.value(window, false)) continue;
         forEachStage([this, window] { m_cardStage->sizingChanged(window); });
+        if (m_board) m_board->sizingChanged(window);
     }
     KWin::effects->addRepaintFull();
     Q_EMIT workspaceContextChanged();
@@ -1412,6 +1413,8 @@ void Effect::scheduleCardDisplaySettle()
 void Effect::settleCardsOnDisplays()
 {
     m_cardDisplaySettleQueued = false;
+    const QHash<KWin::Window *, QString> unplugged = unpluggedHomes();
+    for (KWin::Window *client : unplugged.keys()) (void)sendUnpluggedToPrimary(client->effectWindow());
     // §11: a stage whose display went away, or that the way displays hold
     // cards no longer keeps, gives each card to the display it stands on now.
     handOverGoneStages();
@@ -1839,7 +1842,6 @@ void Effect::observeCardOwnership()
 {
     observeCardBook();
     if (m_board) m_board->gatherSoon();
-    hintZonesOnce();
     // One ledger over every desktop: a window has one owner across all of
     // them. A display has at most one layout per desktop, so another desktop's
     // layout is named with its desktop.

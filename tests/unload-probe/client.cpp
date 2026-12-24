@@ -470,6 +470,10 @@ void linesTextCompanion() {
   for (auto *w : QApplication::topLevelWidgets())
    if (w->isWindow() && w->windowTitle().contains(title)) w->resize(width, height);
  }
+ void fullScreenCompanion(const QString &title, bool full) {
+  for (auto *w : QApplication::topLevelWidgets())
+   if (w->isWindow() && w->windowTitle().contains(title)) full ? w->showFullScreen() : w->showNormal();
+ }
  void focusText(const QString &title) {
   for (auto *w : QApplication::topLevelWidgets())
    if (w->isWindow() && w->windowTitle().contains(title)) {

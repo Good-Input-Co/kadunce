@@ -48,10 +48,6 @@ msgid "Repair could not start"
 msgstr "La réparation n'a pas pu démarrer"
 
 #: control/src/main.cpp
-msgid "Monitors use my zones (Meta+T)"
-msgstr "Les écrans utilisent mes zones (Meta+T)"
-
-#: control/src/main.cpp
 msgid "Settings…"
 msgstr "Paramètres…"
 
@@ -73,16 +69,16 @@ msgid " px"
 msgstr " px"
 
 #: control/src/main.cpp
-msgid "Active card gutter"
-msgstr "Marge de la carte active"
+msgid "Space between"
+msgstr "Espace entre"
 
 #: control/src/main.cpp
 msgid ""
-"Default: 10 px. Applies at once, and Bento's panes stand as far apart.\n"
-"0–48 px. The gutter preserves room for edge swipes."
+"Between cards and around them. Default: 10 px.\n"
+"Below 10 px, edge swipes may not always work."
 msgstr ""
-"Par défaut : 10 px. S'applique aussitôt, et les volets de Bento sont espacés d'autant.\n"
-"0–48 px. La marge laisse de la place aux balayages depuis le bord."
+"Entre les cartes et autour d'elles. Par défaut : 10 px.\n"
+"En dessous de 10 px, les balayages depuis le bord peuvent ne pas toujours fonctionner."
 
 #: control/src/main.cpp
 msgid "KWin %1 → %2: rebuild needed"
@@ -129,8 +125,8 @@ msgid "KWin did not accept the workspace effect. The previous disabled state was
 msgstr "KWin n'a pas accepté l'effet d'espace de travail. L'état désactivé précédent a été conservé."
 
 #: control/src/main.cpp
-msgid "Spread and Bento are ready."
-msgstr "L'Éventail et Bento sont prêts."
+msgid "Spread is ready."
+msgstr "L'Éventail est prêt."
 
 #: control/src/main.cpp
 msgid "Cards stayed on"

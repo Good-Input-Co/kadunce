@@ -41,10 +41,6 @@ layout beside what it already shows. A display is Connected when it has room
 for more than two panes, unless chosen (`kaduncerc` `[Sizing]`). Each section
 gives both.
 
-Switched to zones (`Meta+Shift+B` or the tray), a display, Connected too, is
-laid out in the zones drawn with `Meta+T`, each window in one it fits, a snapped
-one at its edge; KWin owns their edges.
-
 ### Workspaces
 
 Every virtual desktop has its own cards on every display, begun the first time
@@ -193,8 +189,9 @@ shows the desktop again.
 
 Games and apps that Steam, Lutris, Heroic, Prism Launcher, Bolt or Waydroid
 start, and RuneLite, keep the size they choose; the launchers'
-own windows are ordinary cards. Maximized, in a Stack or as a pane, such a card
-fills the work area; restored, it returns to its own size. Spread marks them; a fixed size fits its place.
+own windows are ordinary cards. Such a card stands at its size in the middle of
+its place, and fills a place smaller than that. Maximized, it fills the work
+area; restored, it returns to its own size. Spread marks them.
 `kaduncerc` `[SizesItself]` chooses per app or per launcher,
 and Search can set it for a window (`TETTEGOUCHE-CONTEXT.md`).
 
@@ -253,7 +250,7 @@ the layout; its windows stay cards.
 Each display has at most one live layout, and it owns only the windows visible
 in its panes: never hidden overflow, nor minimized or displaced panes. One pane
 limit per display is read by every path: two on Solo; on Connected, what
-minimum sizes allow, or its zones. Orientation follows the work area's
+minimum sizes allow. Orientation follows the work area's
 proportions.
 
 A layout's shape fixes how panes are arranged, not their proportions. A

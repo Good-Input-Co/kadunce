@@ -57,13 +57,12 @@ public:
 
     [[nodiscard]] virtual bool isTabletOutputForDesktopStage(
         const KWin::LogicalOutput *output) const = 0;
-    // Whether a display without cards takes the zones drawn for it with
-    // Meta+T, or fills itself as though none were drawn.
-    [[nodiscard]] virtual bool usesDrawnZonesForDesktopStage() const { return false; }
     [[nodiscard]] virtual bool allowsDesktopStageOnOutput(
         const KWin::LogicalOutput *output) const = 0;
     [[nodiscard]] virtual bool isManagedWindowForDesktopStage(
         const KWin::EffectWindow *window) const = 0;
+    // Where the windows of a display that goes away are sent.
+    [[nodiscard]] virtual KWin::LogicalOutput *primaryOutputForDesktopStage() const = 0;
     [[nodiscard]] virtual KWin::LogicalOutput *tabletOutputForDesktopStage()
         const = 0;
     // Whether this display can hold individual cards at all. CARD-LIFECYCLE.md
@@ -200,8 +199,6 @@ public:
     // bounds of the display it came from is, is asked for its place again.
     bool replacePaneShortOfPlace(KWin::EffectWindow *window);
     [[nodiscard]] bool hasSessionOnOutput(const QString &outputName) const;
-    // A layout on the display laid out in the zones drawn in KDE's tile editor.
-    [[nodiscard]] bool laysOutInZones(const QString &outputName) const;
     // A layout on the display whose panes have taken their places, as
     // Spread needs before it can hold the layout.
     [[nodiscard]] bool hasSettledSessionOnOutput(const QString &outputName) const;
@@ -313,9 +310,6 @@ public:
     [[nodiscard]] std::optional<double> paneShare(const QString &outputName, KWin::EffectWindow *window) const;
     // The pane's share while its layout stands at widths the person gave it.
     [[nodiscard]] std::optional<double> givenPaneShare(const QString &outputName, KWin::EffectWindow *window) const;
-    // The host's choice between drawn zones and filling changed: every layout
-    // on a display without cards is laid out again under it.
-    void zoneModeChanged();
     QList<QRectF> railPreview(const QString &output) const;
     // What a held divider draws on `output` beside its preview: each line's
     // pill, and the middle grab's plus on its round plate, plates first.
@@ -497,10 +491,6 @@ private:
         QList<QPointer<KWin::EffectWindow>> windows;
         QList<RestoreSnapshot> snapshots;
         std::vector<BentoRect> rects;
-        // On a display with zones drawn in KDE's tile editor, KWin's zone for
-        // each pane, in the order of windows; empty under the curated library.
-        // KWin then owns each pane's geometry and the edges between them.
-        QList<QPointer<QObject>> zones;
         bool applying = false;
         bool participationDirty = false;
         // One window snapped to a side of a display without cards takes half
@@ -533,17 +523,9 @@ private:
         std::optional<KWin::Rect> laidArea;
         quint64 applicationToken = 0;
     };
-    // Each pane's rectangle as it stands now: KWin's zones where the session
-    // has them, the curated layout otherwise.
+    // Each pane's rectangle as it stands now.
     [[nodiscard]] std::vector<BentoPixelRect> sessionPixels(const Session &session,
                                                             const KWin::Rect &area) const;
-    // Zones KDE moved a pane into by hand become the pane's zone, and a pane
-    // that took another's zone swaps with it.
-    void syncZonesFromKde(Session &session) const;
-    // Kadunce's placements in KWin's zones, so a pane leaving a layout leaves
-    // its zone too.
-    QList<QPointer<KWin::Window>> m_zoned;
-    void releaseStrayZones();
     struct RailDrag {
         GrabRail rail;
         Session original;
@@ -617,10 +599,6 @@ private:
     // layout there sends what it has no room for to the dock, never to another
     // display and never loose beside it.
     [[nodiscard]] bool parksOverflow(const QString &key) const;
-    // CARD-LIFECYCLE.md §11: the displays the zones drawn in KDE's tile editor
-    // can lay out, switched to zones or not: one without cards, and one sized
-    // Connected, which plays its cards into them.
-    [[nodiscard]] bool canTakeDrawnZones(const QString &key) const;
     void parkWindow(const QString &key, KWin::EffectWindow *window,
                     const RestoreSnapshot *record = nullptr);
     void minimizeParked(const QString &key);
@@ -882,8 +860,10 @@ public:
     // Where the view rests next on that side of `offset`.
     [[nodiscard]] double boardOffsetBeside(const QString &key, double offset, int side) const;
     // Where a window stands in a place: all of it, or its middle when the
-    // window cannot be as large.
-    [[nodiscard]] static QRectF boardStanding(const QRectF &place, const KWin::EffectWindow *window);
+    // window cannot be as large, or sizes itself and is smaller.
+    [[nodiscard]] QRectF boardStanding(const QRectF &place, const KWin::EffectWindow *window) const;
+    // An application whose window has one size only.
+    [[nodiscard]] static bool keepsOneSize(const KWin::EffectWindow *window);
     // The last window a Board held has left it for another display.
     void boardEmptied(const QString &key);
     // How long a saved Board keeps places for windows after the last that
@@ -1261,7 +1241,7 @@ private:
         int start = 0, held = -1, open = -1;
     };
     [[nodiscard]] static BoardBars boardBars(const BoardOnDisplay &board, Board::WindowId front);
-    [[nodiscard]] static QRectF boardPlaceOf(const BoardOnDisplay &board, Board::WindowId front);
+    [[nodiscard]] QRectF boardPlaceOf(const BoardOnDisplay &board, Board::WindowId front) const;
     [[nodiscard]] std::optional<BoardAim> boardAimRung(const BoardOnDisplay &board, const Board::Layout &closed, const Board::Arrival &coming,
                                                        Board::WindowId target, QPointF at, bool front) const;
     static bool boardOpenRungs(BoardOnDisplay &board, const BoardAim &aim);
@@ -1380,8 +1360,6 @@ public:
     // Beside the window it came out of, or beside the Stack that holds it.
     bool boardSetBeside(KWin::EffectWindow *window, KWin::EffectWindow *source, Board::Side side);
     [[nodiscard]] KWin::EffectWindow *boardWindow(const QString &key, Board::WindowId id) const;
-    // An application whose window has one size only.
-    [[nodiscard]] static bool keepsOneSize(const KWin::EffectWindow *window);
     // What a hand can pull there: the lines between windows, and the edges of
     // one alone in its view that has another size.
     [[nodiscard]] QList<Board::Divider> boardLines(const BoardOnDisplay &board, const Board::View &view, const Board::Layout &layout) const;
