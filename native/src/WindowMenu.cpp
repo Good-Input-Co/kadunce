@@ -475,6 +475,13 @@ bool WindowMenu::perform(const QString &windowId, const QString &action, const Q
         }, Qt::SingleShotConnection);
         return true;
     }
+    // The menu gives the window the keys back as it closes, often before the
+    // application has answered: a Board not yet told would put it in its place.
+    if (*operation == KWin::Options::MaximizeOp && window->window()->maximizeMode() != KWin::MaximizeFull
+        && !m_effect->m_desktopStage->boardHolding(window).isEmpty()) {
+        m_effect->m_desktopStage->boardFill(window);
+        return true;
+    }
     KWin::workspace()->performWindowOperation(window->window(), *operation);
     return true;
 }
