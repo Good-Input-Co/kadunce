@@ -37,10 +37,10 @@ client hideMain; sleep .4
 board setBoard Virtual-1 true >/dev/null; kad setDisplaySizing Virtual-1 connected >/dev/null
 read -r mx my mw mh < <(kad workspaceContext | jq -r '.displayContext.displays[] | select(.name == "Virtual-1") | .geometry | "\(.x) \(.y) \(.width) \(.height)"')
 probe pointer $((mx + mw / 2)) $((my + mh / 2)) >/dev/null
-printf '[Desktop Entry]\nType=Application\nName=Claude\nExec=true\n' > "$XDG_DATA_HOME/applications/scene-claude.desktop" 2>/dev/null \
-    || { mkdir -p "$XDG_DATA_HOME/applications"; printf '[Desktop Entry]\nType=Application\nName=Claude\nExec=true\n' > "$XDG_DATA_HOME/applications/scene-claude.desktop"; }
+mkdir -p "$XDG_DATA_HOME/applications"
+for name in Claude Notes Music; do printf '[Desktop Entry]\nType=Application\nName=%s\nExec=true\n' "$name" > "$XDG_DATA_HOME/applications/scene-${name,,}.desktop"; done
 client appCompanion scene-claude 'A chat about tides' 900 400; sleep 1.2
-client titledCompanion Narrow 300 200; sleep 1.2
+client appCompanion scene-notes Narrow 300 200; sleep 1.2
 # Side by side, as Meta+Shift+B puts them.
 probe keyHeld 48 1 125 42 >/dev/null; sleep 1.2
 left=$(probe windowIdByCaption 'A chat about tides') right=$(probe windowIdByCaption Narrow)
@@ -49,7 +49,7 @@ line=$(of "$held" '.drawn[0] + .drawn[2] + 5 | round') high=$((my + mh / 3))
 # Toward the one that is wide at its least.
 past=$((line - least * mw * 2 / 5))
 echo "line $line, pressed to $past"
-python3 "$(dirname "${BASH_SOURCE[0]}")/context-claimer.py" Virtual-1 60 >/dev/null 2>&1 &
+python3 "$(dirname "${BASH_SOURCE[0]}")/context-claimer.py" Virtual-1 120 >/dev/null 2>&1 &
 claimer=$!
 sleep 1
 probe pointer "$line" "$high"; sleep .3
@@ -68,6 +68,47 @@ probe pointer "$past" "$high"; sleep .3
 probe button false; sleep .8
 check "let go, it is quiet" is "$(notice)" null
 check "and the app is as wide as it asks" test "$(of "$left" '.frame[2] | round')" -ge 900 -a "$(of "$left" '.frame[2] | round')" -le 903
+
+# The line between the two, wherever it stands now, and a point past what the
+# app on either side allows: past `Claude`, or past the other way.
+where() { line=$(of "$held" '.drawn[0] + .drawn[2] + 5 | round'); toward=$((line - least * mw * 2 / 5)); away=$((line + least * mw * 2 / 5)); }
+said() { notice | jq -r '.text // "nothing"'; }
+
+# The other way it is the neighbour that stops it, though Claude was the one
+# at its least before.
+where; probe pointer "$line" "$high"; sleep .2; probe button true; sleep .1
+probe pointer "$away" "$high"; sleep .4
+check "pressed the other way, it names the neighbour" is "$(said) $(notice | jq -r .windowId)" "Notes can't go any narrower $right"
+probe pointer "$toward" "$high"; sleep .4
+check "swept across, it names the one on that side" is "$(said)" "Claude can't go any narrower"
+probe key 1 1; probe key 1 0; sleep .3
+check "let go of with Escape, it is quiet" is "$(said)" nothing
+probe button false; sleep .6
+
+# By finger.
+where; probe down 71 "$line" "$high"; sleep .1
+for step in 1 2 3 4 5; do probe motion 71 $((line - least * mw * 2 / 25 * step)) "$high"; sleep .05; done; sleep .3
+check "a finger is told the same" is "$(said)" "Claude can't go any narrower"
+probe up 71; sleep .8
+check "and lifted, it is quiet" is "$(said)" nothing
+
+# A size changed by the keys, or a window opened, says nothing.
+probe activateWindowId "$left" >/dev/null; sleep .3
+probe keyHeld 13 1 125 >/dev/null; probe keyHeld 12 3 125 >/dev/null; sleep .4
+check "sized by the keys, it is quiet" is "$(said)" nothing
+
+# A Stack stops where the one of its cards that needs most does, in view or not.
+client appCompanion scene-music Broad 330 200; sleep 1.2; broad=$(probe windowIdByCaption Broad)
+probe activateWindowId "$right" >/dev/null; sleep .8; probe keyHeld 31 1 125 42 >/dev/null; sleep 1.2
+echo "stack $(of "$right" .stack) of $(board boardState | jq -c '[.[] | {window, stack, behind, drawn}]')"
+check "the two are a Stack" is "$(of "$right" .stack)" 2
+where; probe pointer "$line" "$high"; sleep .2; probe button true; sleep .1; probe pointer "$away" "$high"; sleep .4
+check "of a Stack it names the one that needs the room" is "$(said) $(notice | jq -r .windowId)" "Music can't go any narrower $broad"
+client closeTitled Broad; sleep .8
+echo "closed while held: $(said)"
+check "one that has closed is not named" test "$(said)" != "Music can't go any narrower"
+probe button false; sleep .6
+check "and it ends quiet" is "$(said)" nothing
 kill "$claimer" 2>/dev/null
 if ((failures)); then echo "FAIL: line stop: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: a line stopped at an app'"'"'s least size says whose it is'

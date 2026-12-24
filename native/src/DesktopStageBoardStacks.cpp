@@ -112,6 +112,15 @@ QSizeF DesktopStageController::boardNeed(const BoardOnDisplay &board, const KWin
     return need;
 }
 
+KWin::EffectWindow *DesktopStageController::boardWidest(const BoardOnDisplay &board, KWin::EffectWindow *front, bool across) const
+{
+    const auto along = [across](const KWin::EffectWindow *window) { return across ? leastOf(window).width() : leastOf(window).height(); };
+    KWin::EffectWindow *widest = front;
+    for (const auto &member : board.behind.value(m_boardIds.value(front, Board::NoWindow)))
+        if (member && !member->isDeleted() && along(member) > along(widest)) widest = member;
+    return widest;
+}
+
 KWin::EffectWindow *DesktopStageController::boardTakeOut(BoardOnDisplay &board, Board::WindowId id)
 {
     const QPointer<KWin::EffectWindow> gone = board.windows.take(id);

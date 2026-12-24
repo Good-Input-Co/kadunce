@@ -843,7 +843,7 @@ private:
     // A saved layout being arranged (SavedLayout.h): its windows come to the workspace and
     // display in use as they open and form their Stacks, and the row is put in order once every
     // app has come or the wait is over. Never at the same time as a bring-back.
-    std::optional<SavedLayouts::LayoutRun> m_layoutRun; std::optional<SavedLayouts::BroughtOver> m_broughtOver; static constexpr int BroughtOverMs = 75000; // a minute on its island, and a little
+    std::optional<SavedLayouts::LayoutRun> m_layoutRun; std::optional<SavedLayouts::BroughtOver> m_broughtOver; QList<SavedLayouts::BroughtOver::Board> m_boardsBack; quint64 m_boardsBackGeneration = 0; bool m_boardsBackWaits = false; static constexpr int BroughtOverMs = 75000; // a minute on its island, and a little
     QString m_layoutDesktop;
     QString m_layoutOutput;
     // When each window became ready, and those already sent to their place, by window id.
@@ -857,7 +857,7 @@ private:
     bool claimLayoutWindow(KWin::EffectWindow *window);
     void completeLayoutForWindow(KWin::EffectWindow *window);
     void settleLayout();
-    void arrangeLayoutCards(bool order); void bringLayoutWindowsOver(), noteBroughtOver(KWin::EffectWindow *window), noteCalledOver(KWin::EffectWindow *window), checkBroughtOver(), forgetBroughtOver(); [[nodiscard]] QList<KWin::EffectWindow *> stackHolding(KWin::EffectWindow *window);
+    void arrangeLayoutCards(bool order); void bringLayoutWindowsOver(), noteBroughtOver(KWin::EffectWindow *window), noteCalledOver(KWin::EffectWindow *window), standBoardsBack(int tries), checkBroughtOver(), forgetBroughtOver(); [[nodiscard]] QList<SavedLayouts::Stood> boardStood(const QString &display) const; [[nodiscard]] QList<KWin::EffectWindow *> stackHolding(KWin::EffectWindow *window);
     void standLayoutOnBoard(const QString &outputName, const QList<SavedLayouts::LayoutRun::Stood> &stood, const QString &desktopId,
                             bool order, int tries, quint64 generation);
     // Forms the layout's Stacks and puts its row in order, tried `tries` more times.

@@ -1201,6 +1201,9 @@ private:
     [[nodiscard]] static QString boardSelfOf(const KWin::EffectWindow *window);
     [[nodiscard]] static bool boardWindowHere(const QString &self);
     [[nodiscard]] QSizeF boardNeed(const BoardOnDisplay &board, const KWin::EffectWindow *front) const;
+    // Of a Stack's cards the one that needs the most, its front where none
+    // needs more: what keeps the Stack's place from going smaller.
+    [[nodiscard]] KWin::EffectWindow *boardWidest(const BoardOnDisplay &board, KWin::EffectWindow *front, bool across) const;
     // A window leaves its Board. The next of its Stack has its place, and is
     // returned; alone, its place closes.
     KWin::EffectWindow *boardTakeOut(BoardOnDisplay &board, Board::WindowId id);

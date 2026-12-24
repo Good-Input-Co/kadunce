@@ -470,6 +470,13 @@ void Effect::settleLayout()
             for (KWin::EffectWindow *window : KWin::effects->stackingOrder())
                 if (!window->isDeleted() && window->screen() && windowIdentity(window) == each.windowId) each.stands = window->screen()->name();
     if (m_broughtOver)
+        for (auto &board : m_broughtOver->boards)
+            // Shown while the layout still opened, it may have been arranged.
+            if (const auto session = m_sessions.find(board.desktop); session != m_sessions.end() && !board.shown) {
+                SessionScope scope(this, session->second.get());
+                board.left = boardStood(board.display);
+            }
+    if (m_broughtOver)
         QTimer::singleShot(BroughtOverMs, this, [this, generation = m_layoutGeneration] { if (generation == m_layoutGeneration) forgetBroughtOver(); });
     Q_EMIT layoutFinished(token, placed, missed);
     if (m_broughtOver) Q_EMIT layoutBroughtOverChanged();
@@ -501,6 +508,16 @@ void Effect::noteBroughtOver(KWin::EffectWindow *window)
     for (const KWin::EffectWindow *member : stackHolding(window)) from.stack.append(windowIdentity(member));
     if (DesktopSession *holder = sessionHolding(window)) {
         SessionScope scope(this, holder, stageKeyOf(window));
+        // Its whole Board, before the first of them leaves it; one still to be
+        // put back is taken on as it is to stand.
+        const QString on = m_desktopStage->boardHolding(window);
+        for (const auto &[desktop, session] : m_sessions) {
+            const auto its = [&](const auto &board) { return board.desktop == desktop && board.display == on; };
+            if (session.get() != holder || on.isEmpty() || std::any_of(m_broughtOver->boards.cbegin(), m_broughtOver->boards.cend(), its)) continue;
+            const auto waiting = std::find_if(m_boardsBack.begin(), m_boardsBack.end(), its);
+            m_broughtOver->boards.append({desktop, on, waiting == m_boardsBack.end() ? boardStood(on) : waiting->places, {}, false});
+            m_boardsBack.removeIf(its);
+        }
         m_desktopStage->boardKeepPlaceOf(window);
     } else {
         from.frame = window->frameGeometry();
@@ -508,8 +525,85 @@ void Effect::noteBroughtOver(KWin::EffectWindow *window)
     m_broughtOver->windows.append(from);
     connect(KWin::effects, &KWin::EffectsHandler::windowClosed, this, &Effect::checkBroughtOver, Qt::UniqueConnection);
     connect(KWin::VirtualDesktopManager::self(), &KWin::VirtualDesktopManager::desktopRemoved, this, &Effect::checkBroughtOver, Qt::UniqueConnection);
+    connect(KWin::effects, &KWin::EffectsHandler::desktopChanged, this, &Effect::checkBroughtOver, Qt::UniqueConnection);
     connect(window, &KWin::EffectWindow::windowDesktopsChanged, this, &Effect::checkBroughtOver, Qt::UniqueConnection);
     if (window->window()) connect(window->window(), &KWin::Window::outputChanged, this, &Effect::checkBroughtOver, Qt::UniqueConnection);
+}
+
+QList<SavedLayouts::Stood> Effect::boardStood(const QString &display) const
+{
+    QList<SavedLayouts::Stood> stood;
+    for (const auto &place : m_desktopStage->boardSaved(display)) {
+        QStringList ids;
+        for (KWin::EffectWindow *window : place.windows) ids.append(windowIdentity(window));
+        stood.append({ids, place.run, {place.shape.x, place.shape.y, place.shape.width, place.shape.height}, place.inView()});
+    }
+    return stood;
+}
+
+void Effect::standBoardsBack(int tries)
+{
+    // Once its workspace and its display are both there; asked again when
+    // either comes. It takes neither the keys nor the view anywhere.
+    const auto generation = ++m_boardsBackGeneration;
+    const KWin::VirtualDesktop *current = KWin::effects->currentDesktop();
+    if (!current || !m_currentSession) return;
+    bool again = false, waits = m_layoutRun.has_value();
+    const auto done = [&](SavedLayouts::BroughtOver::Board &board) {
+        if (!KWin::VirtualDesktopManager::self()->desktopForId(board.desktop)) return true;
+        KWin::LogicalOutput *output = screenNamed(board.display);
+        if (board.desktop != current->id()) return false;
+        // Shown without its display, its windows are arranged on another.
+        if (!output) return true;
+        // A hand moving a window there leaves it to the hand.
+        if (m_carriedWindow || m_nativeCarry || m_releasing) return true;
+        SessionScope scope(this, m_currentSession, stageKeyFor(output));
+        const auto stands = boardStood(board.display);
+        if (waits || m_desktopStage->boardBusy(board.display)) {
+            if (board.left && !SavedLayouts::standsTheSame(*board.left, stands)) return true;
+            board.left = stands;
+            return !(again = waits = true);
+        }
+        if (board.left && !SavedLayouts::standsTheSame(*board.left, stands)) return true;
+        QSet<QString> wanted, held;
+        QHash<QString, KWin::EffectWindow *> windows;
+        for (KWin::EffectWindow *window : KWin::effects->stackingOrder())
+            if (!window->isDeleted()) windows.insert(windowIdentity(window), window);
+        for (const auto &place : std::as_const(board.places))
+            for (const QString &id : place.windows)
+                if (windows.contains(id)) wanted.insert(id);
+        for (const auto &place : stands) held.unite(QSet<QString>(place.windows.cbegin(), place.windows.cend()));
+        // Another window opened there since: each keeps the place it found.
+        if (!(held - wanted).isEmpty()) return true;
+        // A Stack forms as its windows come, and is not made or parted here.
+        const auto kept = SavedLayouts::stoodOf(board.places, wanted);
+        const bool stacked = std::all_of(kept.cbegin(), kept.cend(), [&stands](const auto &place) {
+            return std::any_of(stands.cbegin(), stands.cend(), [&place](const auto &stand) { return stand.windows == place.windows; }); });
+        if (held == wanted && stacked) {
+            QList<DesktopStageController::BoardSavedPlace> places;
+            for (const auto &place : kept) {
+                places.append({{}, place.run, {place.shape.x, place.shape.y, place.shape.width, place.shape.height}});
+                for (const QString &id : place.windows) places.last().windows.append(windows.value(id));
+            }
+            if (places.isEmpty()) return true;
+            if (m_desktopStage->boardStandAs(board.display, places)) {
+                if (KWin::EffectWindow *active = KWin::effects->activeWindow(); active && m_desktopStage->boardHolding(active) == board.display)
+                    m_desktopStage->boardReveal(active);
+                observeCardOwnership();
+                return true;
+            }
+        }
+        again = again || tries > 0;
+        return tries <= 0;
+    };
+    QList<SavedLayouts::BroughtOver::Board> left;
+    for (auto board : std::exchange(m_boardsBack, {}))
+        if (!done(board)) left.append(board);
+    m_boardsBack = left;
+    if (again)
+        QTimer::singleShot(LayoutStandRetryMs, this, [this, tries, waits, generation] {
+            if (generation == m_boardsBackGeneration) standBoardsBack(waits ? tries : tries - 1);
+        });
 }
 
 void Effect::noteCalledOver(KWin::EffectWindow *window)
@@ -526,7 +620,10 @@ void Effect::checkBroughtOver()
 {
     // Closed, or taken elsewhere by hand since, one is not put back, nor is
     // one whose workspace is gone.
-    if (!m_broughtOver || m_layoutRun) return;
+    if (!m_broughtOver) return;
+    if (const KWin::VirtualDesktop *current = KWin::effects->currentDesktop())
+        for (auto &board : m_broughtOver->boards) board.shown = board.shown || board.desktop == current->id();
+    if (m_layoutRun) return;
     auto *manager = KWin::VirtualDesktopManager::self();
     KWin::VirtualDesktop *here = manager->desktopForId(m_broughtOver->desktop);
     // In hand it crosses displays without having been let go on one, and as
@@ -584,6 +681,28 @@ int Effect::putBackBroughtOver(const QString &token)
     };
     auto *manager = KWin::VirtualDesktopManager::self();
     const auto order = KWin::effects->desktops();
+    // A Board nobody has arranged since is stood whole again, which returns
+    // two that shared a view to it; on one that was, each finds its own place.
+    for (auto board : back->boards) {
+        const auto session = m_sessions.find(board.desktop);
+        KWin::VirtualDesktop *desktop = manager->desktopForId(board.desktop);
+        if (session == m_sessions.end() || !desktop) continue;
+        QSet<QString> going, there;
+        for (const auto &each : back->windows)
+            if (each.desktops.contains(board.desktop) && each.display == board.display) going.insert(each.windowId);
+        for (const auto &place : std::as_const(board.places))
+            for (const QString &id : place.windows)
+                if (KWin::EffectWindow *window = windowNamed(id); window && !going.contains(id) && window->isOnDesktop(desktop)) there.insert(id);
+        SessionScope scope(this, session->second.get());
+        // With its display gone, one not shown since is as it was left.
+        const bool same = screenNamed(board.display) ? (board.left && SavedLayouts::standsTheSame(*board.left, boardStood(board.display))) : !board.shown;
+        qInfo() << "Kadunce" << Revision << "Board on" << board.display << (same ? "is to stand as it did" : "was arranged since; each window finds its own place");
+        if (!same || going.isEmpty()) continue;
+        board.places = SavedLayouts::stoodOf(board.places, going + there);
+        board.left.reset();
+        m_boardsBack.removeIf([&](const auto &other) { return other.desktop == board.desktop && other.display == board.display; });
+        m_boardsBack.append(board);
+    }
     int count = 0;
     for (const auto &each : back->windows) {
         KWin::EffectWindow *window = windowNamed(each.windowId);
@@ -626,6 +745,15 @@ int Effect::putBackBroughtOver(const QString &token)
     }
     // Put back onto the workspace shown, a Stack forms once its windows stand.
     QTimer::singleShot(motion(300), this, [this] { restackCarriedDecks(); });
+    if (!m_boardsBack.isEmpty()) {
+        const auto soon = [this] { QTimer::singleShot(LayoutStandRetryMs, this, [this] { standBoardsBack(LayoutStandTries); }); };
+        if (!m_boardsBackWaits) {
+            m_boardsBackWaits = true;
+            connect(KWin::effects, &KWin::EffectsHandler::desktopChanged, this, soon);
+            connect(KWin::effects, &KWin::EffectsHandler::screenAdded, this, soon);
+        }
+        soon();
+    }
     qInfo() << "Kadunce" << Revision << "put back" << count << "windows a layout brought over";
     scheduleDissolve();
     observeCardOwnership();

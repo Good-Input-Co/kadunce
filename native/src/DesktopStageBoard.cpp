@@ -447,7 +447,7 @@ DesktopStageController::LineStop DesktopStageController::boardLineStop() const
     const auto board = m_boardRail && !m_boardRail->stopping.isEmpty() ? m_boards.constFind(m_boardRail->key) : m_boards.cend();
     if (board == m_boards.cend()) return stop;
     for (const Board::WindowId id : m_boardRail->stopping)
-        if (KWin::EffectWindow *window = board->windowOf(id)) stop.windows.append(window);
+        if (KWin::EffectWindow *window = board->windowOf(id)) stop.windows.append(boardWidest(*board, window, m_boardRail->across));
     stop.output = stop.windows.isEmpty() ? nullptr : outputForKey(m_boardRail->key);
     stop.across = m_boardRail->across;
     return stop;

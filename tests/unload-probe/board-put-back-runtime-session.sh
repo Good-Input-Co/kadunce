@@ -25,6 +25,7 @@ is() { test "$1" = "$2"; }
 idOf() { probe windowIdByCaption "$1"; }
 app() { kad workspaceContext | jq -r --arg id "$1" "first(.applications[] | select(.windowId == \$id)) | $2"; }
 of() { board boardState | jq -c --arg id "$1" "first(.[] | select(.id == \$id)) | $2"; }
+in_use() { probe windowFacts | jq -r 'first(.[] | select(.active)) | .caption'; }
 use() { probe activateWindowId "$1" >/dev/null; sleep .8; }
 # Every view from the left, "A,B|C/D": books apart by commas, and the windows
 # of one book, from the top, by strokes; those of the workspace shown.
@@ -97,6 +98,7 @@ calls read > "$XDG_RUNTIME_DIR/layout.json"
 # One of this workspace's own, no part of the layout.
 client titledCompanion Own 240 160; sleep 1.2
 [[ $(screen_of Own) == Virtual-1 ]] || { probe sendCaptionToOutput Own Virtual-1 >/dev/null; sleep 1.6; }
+own=$(idOf Own)
 was="$(views) $(widths) $(of "$b" .stack)"
 echo "was: $was"
 
@@ -150,10 +152,34 @@ check "and all four go back" is "$(put_back)" 4
 go "$one"
 check "called forward, it stands as it did too" is "$(views) $(widths) $(of "$b" .stack)" "$was"
 
+# Back again before that workspace is looked at, it is as if it never left.
+over
+plug disable 2.5
+check "put back while it is gone" is "$(put_back)" 4
+plug enable 3.5; go "$one"
+check "their display back first, they stand there as they did" is "$(views) $(widths) $(of "$b" .stack)" "$was"
+
+# Two that share a view, one of them no part of the layout: the pair the move
+# split is a pair again, and as wide as they were.
+use "$a"; probe keyHeld 48 1 125 42 >/dev/null; sleep 1.2
+pair="$(views) $(widths) $(of "$b" .stack)"; echo "paired: $pair"
+check "two share a view" test "${pair%% *}" != "${was%% *}"
+over
+check "a pair split: all four go back" is "$(put_back)" 4
+go "$one"
+check "and it is a pair again" is "$(views) $(widths) $(of "$b" .stack)" "$pair"
+over; put_back >/dev/null; over
+check "brought over again before that is seen, all four go back" is "$(put_back)" 4
+go "$one"
+check "and it is still a pair" is "$(views) $(widths) $(of "$b" .stack)" "$pair"
+use "$a"; probe keyHeld 48 1 125 42 >/dev/null; sleep 1.2
+was="$(views) $(widths) $(of "$b" .stack)"
+
 # 4. Put back while its own workspace is the one shown, it all stands at
 # once; a Stack taken apart after that stays apart.
-over; go "$one"
+over; go "$one"; use "$own"
 check "put back onto the workspace shown" is "$(put_back)" 4
+check "the window in use stays in use" is "$(in_use)" Own
 sleep .5; check "it stands at once" is "$(views) $(widths) $(of "$b" .stack)" "$was"
 use "$b"; probe keyHeld 22 1 125 42 >/dev/null; sleep 1.2
 check "the Stack is taken apart" is "$(of "$b" .stack) $(of "$c" .stack)" "$(of "$d" .stack) $(of "$d" .stack)"
@@ -168,6 +194,33 @@ check "closed, it is no longer counted" is "$(count)" 3
 check "the rest go back" is "$(put_back)" 3
 go "$one"; echo "left: $(views) $(widths)"
 check "each stands in a book of its own, and none is empty" is "$(views | tr '|,/' '\n\n\n' | sort | tr '\n' ' ')$(widths | jq length)" "A B D Own 4"
+
+# A second layout takes them on from where the first had put them: they go
+# back there, one step and not two.
+client appCompanion scene-C C 240 160; sleep 1.2; c=$(idOf C)
+over
+go "$three"; calls open "$XDG_RUNTIME_DIR/layout.json" >/dev/null
+for i in {1..50}; do sleep .3; [[ $(count) -gt 0 ]] && break; done; sleep 2.5
+check "a second layout brings them on" is "$(count) $(desktop_of A)" "4 $three"
+check "they go back" is "$(put_back)" 4
+check "to where they were just before" is "$(desktop_of A) $(desktop_of B) $(desktop_of D) $(count)" "$two $two $two 0"
+for title in A B C D; do probe sendCaptionToDesktop "$title" "$one" >/dev/null; sleep .3; done
+go "$one"
+
+# One that stayed, sized since, keeps the size it was given.
+over; go "$one"; use "$own"; whole=$(of "$own" '.drawn[2]')
+probe keyHeld 106 1 125 42 >/dev/null; sleep 1.2; sized=$(of "$own" '.drawn[2]')
+check "one that stayed is given another size" test "${sized%.*}" -lt "${whole%.*}"
+check "the four go back around it" is "$(put_back)" 4
+sleep 1; check "and it keeps that size" is "$(of "$own" '.drawn[2]') $(in_use)" "$sized Own"
+
+# One opened there since is no reason to hold any of them back, and keeps the keys.
+over; go "$one"; use "$own"
+client appCompanion scene-N N 240 160; sleep 1.5; echo "since: $(views)"
+check "the four go back around one opened since" is "$(put_back)" 4
+sleep 1; check "each finds the place it had, that one among them" is "$(views | tr -d '/')" "A|N,Own|B|D|C"
+check "which is still in use" is "$(in_use)" N
+client closeTitled N; sleep 1
 
 # 6. Their workspace removed in between: they stay with the layout.
 over
