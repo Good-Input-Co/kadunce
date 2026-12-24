@@ -178,6 +178,8 @@ public:
         }
         if (!takes || !takes(event->position)) return false;
         m_held.setFlag(event->button, true);
+        m_thrown = false;
+        m_throwing.stop();
         if (event->button == Qt::LeftButton && takeNote(-1, event->position)) return true;
         m_pad.stop();
         if (event->button == Qt::LeftButton) {

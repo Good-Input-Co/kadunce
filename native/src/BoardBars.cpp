@@ -48,6 +48,9 @@ double ownBar(const KWin::EffectWindow *window)
 // How long the pointer rests on a top before its card is named.
 constexpr int TipAfterMs = 300;
 
+// How long an application has to draw a size it was given.
+constexpr qint64 DrawsWithinMs = 1500;
+
 QString nameOf(const QString &app, const QString &title)
 {
     constexpr int Longest = 48;
@@ -89,7 +92,6 @@ bool BoardStage::barCovered(const Drawn &drawn, const QRectF &box) const
         if (frame.isEmpty()) return false;
         // One that keeps a lower size of its own stands there as it is; one
         // that has yet to draw its place's leaves the rest open for now.
-        constexpr qint64 DrawsWithinMs = 1500;
         const double down = std::min(over.height(), frame.height() * over.width() / frame.width());
         const bool draws = next.resizing && next.resizing->elapsed() < DrawsWithinMs;
         return (!draws || over.top() + down >= box.bottom() - 2.0) && over.top() <= box.top() + drawn.bar->covered + 2.0
@@ -249,7 +251,11 @@ void BoardStage::notePointed()
 
 bool BoardStage::barsStir() const
 {
-    return m_input->spread.barWaits() || (m_pointed && (m_pointedSince.elapsed() <= MarkComesUpMs + 50 || m_tipSince.elapsed() <= TipAfterMs + MarkComesUpMs + 50));
+    // To its end too: a card behind is cut again then.
+    const bool draws = std::any_of(m_drawn.cbegin(), m_drawn.cend(), [](const Drawn &drawn) {
+        return drawn.spread && drawn.bar && drawn.resizing && drawn.resizing->elapsed() <= DrawsWithinMs + 50;
+    });
+    return draws || m_input->spread.barWaits() || (m_pointed && (m_pointedSince.elapsed() <= MarkComesUpMs + 50 || m_tipSince.elapsed() <= TipAfterMs + MarkComesUpMs + 50));
 }
 
 void BoardStage::drawTip(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::LogicalOutput *screen)
