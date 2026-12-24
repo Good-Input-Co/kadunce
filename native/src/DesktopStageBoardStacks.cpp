@@ -691,7 +691,7 @@ bool DesktopStageController::boardTakesFollower(BoardOnDisplay &board, const Ses
     const auto brought = board.behind.take(id);
     auto &whole = board.behind[boardId(front)];
     for (const auto &other : brought)
-        if (!whole.contains(other)) whole.append(other);
+        if (other != front && !whole.contains(other)) whole.append(other);
     board.windows.insert(id, window);
     boardStackCardCame(board, front);
     boardStackCardCame(board, window);

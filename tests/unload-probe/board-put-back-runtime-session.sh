@@ -243,7 +243,8 @@ done
 for only in D B C; do
     over; go "$one"; use "$own"; probe keyHeld 105 1 125 42 >/dev/null; sleep 1.2
     check "$only goes back where another was moved since" is "$(put_back)" 1
-    sleep 1; check "and the three are one Stack" is "$(of "$d" .stack) $(of "$d" .behind)" "3 false"
+    # Whichever of them KWin gave the keys to as the workspace was shown is in front.
+    sleep 1; check "and the three are one Stack" is "$(for each in "$b" "$c" "$d"; do of "$each" .stack; done | sort | tail -1)" 3
 done
 unset only
 
