@@ -371,7 +371,7 @@ private:
     void endAsked(bool commit);
     // Whose place a carry is about: a window that waits in a Stack goes with it.
     [[nodiscard]] KWin::EffectWindow *carriedAs() const;
-    void settleRooms(bool commit);
+    void settleRooms(bool commit, const QString &going = QString());
     bool m_gatherDue = false;
     bool m_gathering = false;
     int m_gatherTries = 0;
@@ -409,6 +409,12 @@ private:
         // Its place changed size while it stood there live: its picture keeps
         // its own size, cropped by the place, until its client has drawn it.
         bool cropped = false;
+        // Let go by the hand: it sets off at its window's own scale, and so is
+        // cropped too.
+        bool ownScale = false;
+        // The window let go over it goes in front of it: it stays in sight
+        // until that one is there.
+        bool covered = false;
         // The row it stands in made its place another shape with a card in
         // the hand: its picture fills the place at the row's scale, cut or
         // with the card's own backing, until its client has drawn the shape.
@@ -527,6 +533,9 @@ private:
     void carryPage();
     // What the hand names now, the middle of a card it rests on included.
     void carryAim();
+    // At which side edge of its display the hand is, and whether views go by there.
+    [[nodiscard]] int carryEdge() const;
+    [[nodiscard]] bool carryPasses() const;
     [[nodiscard]] QRectF carriedBox() const;
     [[nodiscard]] bool carryStirs() const;
     // Over the rest of a Board pulled back (DesktopStageBoardHand.cpp).

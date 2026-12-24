@@ -469,6 +469,10 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
     }
     const KWin::LogicalOutput *screen = KWin::effects->findScreen(output);
     const int travel = travelFor(furthest, screen ? outputRect(screen).width() : 0.0);
+    const bool lands = std::any_of(drawn.cbegin(), drawn.cend(), [this](const BoardDrawn &next) {
+        const auto found = m_drawn.constFind(next.window.data());
+        return m_landed && next.window == m_landed && !next.behind && found != m_drawn.cend() && !standsAt(placedNow(*found), next.screen);
+    });
     for (const BoardDrawn &next : drawn) {
         KWin::EffectWindow *window = next.window.data();
         if (!window || window->isDeleted()) continue;
@@ -484,9 +488,13 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
         entry.asleep.reset();
         entry.window = window;
         entry.output = output;
-        const bool stood = found != m_drawn.end() && found->tier == Board::Tier::Live && !found->spread
-            && (found->cropped || (!travelling(*found) && inPlace(*found, QRectF(window->frameGeometry()))));
-        entry.cropped = stood && next.tier == Board::Tier::Live && !next.spread && !next.fills
+        const bool stood = found != m_drawn.end() && !found->spread && (found->ownScale || found->cropped
+            || (found->tier == Board::Tier::Live && !travelling(*found) && inPlace(*found, QRectF(window->frameGeometry()))));
+        entry.ownScale = false;
+        entry.covered = lands && next.behind && !next.spread && found != m_drawn.end() && !found->behind && !found->spread;
+        // One cut as its view goes by leaves so too.
+        const bool cuts = next.tier == Board::Tier::Live || (next.tier == Board::Tier::Parked && found != m_drawn.end() && found->cropped);
+        entry.cropped = stood && cuts && !next.spread && !next.fills
             && (found->cropped || (next.screen.size() - from.size()).width() != 0.0 || (next.screen.size() - from.size()).height() != 0.0);
         entry.tier = next.tier;
         entry.from = from;
@@ -549,6 +557,7 @@ void BoardStage::place(const QList<BoardDrawn> &drawn, bool travel)
         found->peeks = next.peeks;
         found->front = next.front;
         if (travel) {
+            found->covered = found->ownScale = false;
             found->travel = travelDuration();
             found->clock.start();
         }
@@ -779,7 +788,8 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     const bool carried = carries(window);
     // Out of sight in its Stack; a card that has left it stands for itself.
     if (!carried && found->bar && found->bar->rung < 0 && (found->barLeaves ? found->behind : found->spread)) return true;
-    const double shown = !found->behind || (found->barLeaves && barShown(*found) > 0.0) ? 1.0 : peekShown(*found);
+    const bool covered = found->covered && found->clock.isValid() && found->clock.elapsed() < found->travel;
+    const double shown = !found->behind || covered || (found->barLeaves && barShown(*found) > 0.0) ? 1.0 : peekShown(*found);
     if (shown <= 0.0) return true;
     if (shown < 1.0) data.multiplyOpacity(shown);
     if (found->asleep) data.multiplyOpacity(asleepShown(*found));
@@ -790,7 +800,7 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     if (!carried && standsLive(window) && m_effect->bentoMotionRect(window)) return std::nullopt;
     QRectF box = carried ? carriedBox() : found->behind ? peekBox(*found) : drawnNow(*found);
     if (carried || (found->behind && carries(found->front))) data.multiplyOpacity(0.8);
-    if (!carried && !found->spread && found->tier == Board::Tier::Parked && !travelling(*found)) return true;
+    if (!carried && !covered && !found->spread && found->tier == Board::Tier::Parked && !travelling(*found)) return true;
     if (!carried && !found->spread && found->tier == Board::Tier::Icon && !travelling(*found)) {
         drawIcon(renderTarget, viewport, window, box);
         return true;
@@ -816,7 +826,8 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
         box = QRectF(box.center() - QPointF(frame.width() * sx, frame.height() * sy) / 2.0,
                      QSizeF(frame.width() * sx, frame.height() * sy));
     }
-    const bool cropped = !carried && !roomed && found->cropped && found->tier == Board::Tier::Live && !found->spread;
+    const bool cropped = !carried && !roomed && found->cropped && !found->spread
+        && (found->tier == Board::Tier::Live || found->tier == Board::Tier::Parked);
     if (cropped || reshaped) {
         sx = sy = reshaped ? row->scale() : 1.0;
         // Room its client has not drawn into yet is the card backing's.

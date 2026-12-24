@@ -138,6 +138,8 @@ struct BoardCarry {
     QTimer edge;
     int edgeDirection = 0;
     QPointF edgeAt; // since when it is still there
+    // It has turned since the hand came to that edge.
+    bool pages = false;
     // Rested over the middle of a card, it goes in front of that one's Stack
     // instead of trading places with it, and leans in to say so.
     QTimer rest;
