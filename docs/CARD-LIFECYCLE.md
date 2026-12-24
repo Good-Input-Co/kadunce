@@ -119,8 +119,8 @@ that names its application late, as Electron's do, follows it from then on.
 
 One card is shown over the work area; the display's other cards stay owned and
 hidden. A new window, once drawn, becomes Active over the previous card, now a
-neighbour. Applications reopened at sign-in wait unseen, each on its own
-workspace and display, late ones too; the one last used shows.
+neighbour. Applications reopened at sign-in wait unseen, each, even late,
+on its workspace and display; the last used shows.
 
 The Active card follows the work area. A hidden panel peeking in at one edge
 moves the card at its own size, never laid out again; one staying six seconds
