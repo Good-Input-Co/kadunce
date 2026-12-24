@@ -1801,8 +1801,17 @@ void Effect::restackCarriedDecks()
         if (const QString key = m_desktopStage->boardHolding(alive.first()); !key.isEmpty()
             && std::all_of(alive.cbegin(), alive.cend(), [this, &key](KWin::EffectWindow *window) { return m_desktopStage->boardHolding(window) == key; })) {
             const bool stands = m_desktopStage->boardBehind(alive.first()) == alive.mid(1);
-            for (qsizetype at = alive.size() - 2; at >= 0 && !stands; --at) (void)m_desktopStage->boardStack(alive[at], alive[at + 1]);
+            for (qsizetype at = alive.size() - 2; at >= 0 && !stands; --at)
+                if (!m_desktopStage->boardBehind(alive[at]).contains(alive[at + 1])) (void)m_desktopStage->boardStack(alive[at], alive[at + 1]);
             it = decks.erase(it);
+            continue;
+        }
+        // Where one is on, it waits until the Board has taken every one of
+        // them in, which asks again: stacked as cards, the Stack would part.
+        if (KWin::LogicalOutput *output = alive.first()->screen(); output && m_board && m_board->isOn(output)
+            && std::all_of(alive.cbegin(), alive.cend(), [output](KWin::EffectWindow *window) { return window->screen() == output; })) {
+            m_board->gatherSoon();
+            ++it;
             continue;
         }
         // Stacked onto a pane, or carried as one, it stacks as Table does on

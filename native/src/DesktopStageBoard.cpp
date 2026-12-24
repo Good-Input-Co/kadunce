@@ -302,8 +302,10 @@ bool DesktopStageController::boardRemoved(const QString &key, KWin::EffectWindow
     }
     const Board::WindowId id = m_boardIds.value(window, Board::NoWindow);
     BoardStage *drawnBy = m_host->boardStage();
-    const bool wasUsed = KWin::effects->activeWindow() == window || (drawnBy && drawnBy->lastUsed() == window);
+    bool wasUsed = KWin::effects->activeWindow() == window || (drawnBy && drawnBy->lastUsed() == window);
     KWin::EffectWindow *next = id != Board::NoWindow && !boardSendAway(*board, key, id, keeps) ? boardTakeOut(*board, id) : nullptr;
+    // Taken from a workspace not shown, the next gets no keys: KWin would go there.
+    wasUsed = wasUsed && next && next->isOnCurrentDesktop();
     m_boardIds.remove(window);
     board->lost.start();
     boardShelve(*board, key);
@@ -318,13 +320,13 @@ bool DesktopStageController::boardRemoved(const QString &key, KWin::EffectWindow
         boardPlaceAll(key, true);
         return true;
     }
-    (void)applyBoard(session.value(), wasUsed && next && !board->spread, next);
+    (void)applyBoard(session.value(), wasUsed && !board->spread, next);
     // KWin picks a window of its own as one closes; the Stack's next is what
     // now stands where the person was.
-    if (wasUsed && next)
+    if (wasUsed)
         QTimer::singleShot(0, drawnBy, [this, key, front = QPointer<KWin::EffectWindow>(next)] {
             const auto now = m_boards.constFind(key);
-            if (front && !front->isDeleted() && now != m_boards.cend() && !now->spread && !boardFrontOf(front)) KWin::effects->activateWindow(front);
+            if (front && !front->isDeleted() && now != m_boards.cend() && !now->spread && !boardFrontOf(front) && front->isOnCurrentDesktop()) KWin::effects->activateWindow(front);
         });
     return true;
 }

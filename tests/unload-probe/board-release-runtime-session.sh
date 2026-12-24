@@ -164,6 +164,7 @@ over() {
     probe contactMotion $((x + 40)) $((y + 40)) >/dev/null; probe contactMotion $((x + 60)) $((y + 60)) >/dev/null; sleep .1
     probe contactMotion 640 400 >/dev/null; sleep .1; probe contactMotion 642 400 >/dev/null; sleep .8
 }
+use "$one"; use "$three"; probe keyHeld 31 1 125 42 >/dev/null; sleep 1.2
 check "a Stack there" is "$(stack "$three") $(waits "$one") $(of "$three" .output)" '2 true "Virtual-1"'
 over; probe key 1 0 >/dev/null; sleep .8; probe contactButton false >/dev/null; sleep 1
 check "Escape over the other display: back in front" is "$(stack "$three") $(waits "$one") $(of "$three" .output)" '2 true "Virtual-1"'

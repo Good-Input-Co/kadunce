@@ -225,18 +225,25 @@ check "which is still in use" is "$(in_use)" N
 client closeTitled N; sleep 1
 
 # A Stack of three that gave up one, its front or one between, is whole again.
-for under in "$c" "$d"; do
-    use "$under"; use "$b"
-    [[ $(of "$b" .stack) == "$(of "$under" .stack)" && $(of "$b" .stack) -gt 1 ]] || { probe keyHeld 31 1 125 42 >/dev/null; sleep 1.2; }
+for next in "$c" "$b" "$d"; do
+    use "$next"
+    [[ $next == "$c" ]] || { probe keyHeld 31 1 125 42 >/dev/null; sleep 1.2; }
 done
-whole="$(views) $(of "$b" .stack)"; echo "three: $whole"
-check "three are one Stack" is "$(of "$b" .stack)" 3
-for only in B C D; do
+whole="$(views) $(of "$d" .stack)"; echo "three: $whole"
+check "three are one Stack" is "$(of "$d" .stack)" 3
+for only in D B C; do
     over
     check "$only alone came over" is "$(count) $(desktop_of "$only")" "1 $two"
+    check "with $only gone, the layout's workspace is still the one shown" is "$(qdbus6 "${desks[@]}" org.kde.KWin.VirtualDesktopManager.current)" "$two"
     check "$only goes back" is "$(put_back)" 1
     go "$one"; sleep .6
-    check "and the Stack with $only in it is as it was" is "$(views) $(of "$b" .stack)" "$whole"
+    check "and the Stack with $only in it is as it was" is "$(views) $(of "$d" .stack)" "$whole"
+done
+# On the workspace shown, and arranged since, it is still one Stack.
+for only in D B C; do
+    over; go "$one"; use "$own"; probe keyHeld 105 1 125 42 >/dev/null; sleep 1.2
+    check "$only goes back where another was moved since" is "$(put_back)" 1
+    sleep 1; check "and the three are one Stack" is "$(of "$d" .stack) $(of "$d" .behind)" "3 false"
 done
 unset only
 

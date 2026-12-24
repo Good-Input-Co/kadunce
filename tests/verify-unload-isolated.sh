@@ -238,7 +238,7 @@ if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == stacks-stress-runtime-session.sh ]
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-*-runtime-session.sh ]]; then session_timeout=90s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-hand-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-bars-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-arrive-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-release-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-leave-runtime-session.sh ]]; then session_timeout=150s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-wheel-runtime-session.sh ]]; then session_timeout=180s; fi
-if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-put-back-runtime-session.sh ]]; then session_timeout=420s; fi
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-put-back-runtime-session.sh ]]; then session_timeout=600s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-line-stop-runtime-session.sh ]]; then session_timeout=150s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-share-runtime-session.sh ]]; then session_timeout=300s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-@(day|reach)-runtime-session.sh ]]; then session_timeout=${KADUNCE_DAY_TIME:-400s}; fi
