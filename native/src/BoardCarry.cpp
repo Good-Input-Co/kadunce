@@ -70,8 +70,8 @@ bool BoardStage::beginCarry(KWin::EffectWindow *window)
         if (guarded && guarded->window()) StaleTouchRelease::cancel(guarded->window(), touched);
     });
     if (again) return true;
-    startCarry(window, KWin::effects->cursorPos());
-    m_carry->met = !touched;
+    // The pointer stays where the mouse left it while a finger carries.
+    startCarry(window, touched ? touch->position() : KWin::effects->cursorPos());
     armLadder();
     qInfo() << "Kadunce" << Revision << "Board on" << found->output << "carries" << applicationIdentity(window)
             << "by its title bar onto its place map" << (touched ? "by touch" : "by the pointer");
@@ -109,10 +109,6 @@ void BoardStage::carryMove(QPointF at)
         else carryEnd(false);
         return;
     }
-    // The first contact of a touch carry is where the hand is.
-    if (!std::exchange(m_carry->met, true) && !m_carry->fromSpread && !m_carry->asked && m_carry->now != at && !KWin::effects->cursorPos().isNull()
-        && QLineF(m_carry->now, at).length() > 200.0)
-        m_carry->contact = at;
     m_carry->now = at;
     if (ladderFollows(at)) return;
     drawOut();

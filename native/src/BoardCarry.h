@@ -121,7 +121,6 @@ struct BoardCarry {
     // Where the view stood when it was taken up.
     double offset = 0.0;
     QPointF contact;
-    bool met = true; // a finger only once it moves
     QPointF now;
     // Where it was drawn when taken up; it follows the hand from there.
     QRectF lifted;
