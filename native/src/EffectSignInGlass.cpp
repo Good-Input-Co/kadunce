@@ -92,6 +92,9 @@ qint64 applicationAgeMs(const KWin::EffectWindow *window)
     if (pid <= 1) return -1;
     ProcessFacts facts = processFacts(QString::number(pid));
     const QByteArray unit = unitOf(QString::number(pid));
+    // An X11 window names its process itself, one in a sandbox by its number
+    // in there: only one in an application's own unit is taken at its word.
+    if (window->isX11Client() && !unit.contains("/app-")) return -1;
     // Not what stands in KWin's own unit, nor an application with a window of
     // its own, as a terminal is to what is started in it.
     if (unit.isEmpty() || unit == unitOf(QStringLiteral("self"))) return facts.age;
@@ -201,7 +204,10 @@ void Effect::clearSignInGlass(const char *why)
     if (!m_signInGlass.on || m_signInGlass.clearing) return;
     m_signInGlass.clearing = true;
     m_signInGlass.clearingSince.start();
-    if (m_openedFrom) m_openedFrom->theirsFrom = steadyMs() + OpenedFromWatch::SessionStartsMs;
+    if (m_openedFrom) {
+        m_openedFrom->theirsFrom = steadyMs() + OpenedFromWatch::SessionStartsMs;
+        m_openedFrom->glassGone = true;
+    }
     m_signInGlassCap.stop();
     m_signInGlassQuiet.stop();
     dropSignInGlassSpy();

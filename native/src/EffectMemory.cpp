@@ -131,7 +131,7 @@ void Effect::startWorkspaceMemory()
     for (KWin::EffectWindow *window : KWin::effects->stackingOrder()) watchCardDraws(window);
     connect(KWin::effects, &KWin::EffectsHandler::windowAdded, this, &Effect::watchCardDraws);
     connect(KWin::effects, &KWin::EffectsHandler::windowActivated, this, &Effect::reportShownDraw);
-    connect(KWin::effects, &KWin::EffectsHandler::windowDeleted, this, [this](KWin::EffectWindow *gone) { m_drawStamps.remove(gone); m_signInPlaces.remove(gone); });
+    connect(KWin::effects, &KWin::EffectsHandler::windowDeleted, this, [this](KWin::EffectWindow *gone) { m_drawStamps.remove(gone); m_signInPlaces.remove(gone); m_signInOwed.removeAll(gone); });
     m_signInSettle.setSingleShot(true);
     connect(&m_signInSettle, &QTimer::timeout, this, &Effect::settleSignIn);
     m_memory = Memory::MemoryFile::decode(readSmallFile(memoryPath()));

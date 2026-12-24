@@ -13,6 +13,7 @@ remembered Terminal Virtual-1 card ''
 remembered Chat Virtual-0 card '' active
 remembered Browser Virtual-1 card ''
 remembered Notes Virtual-0 card ''
+remembered Draft Virtual-0 card ''
 sign_in
 point_at Virtual-1
 # KDE starts them all at once; each shows its window when it is ready. A
@@ -24,12 +25,16 @@ comes_back Mail Updating; updating=${pids[-1]}
 sleep .3
 probe key 30 0 >/dev/null; sleep 1.2
 kill "$updating"; sleep .6
+# From a desktop icon, a file manager or a terminal: a press, then the app.
+probe button true >/dev/null; probe button false >/dev/null; sleep .1
+comes_back Draft Draft
 comes_back Editor Editor; sleep 6
 report settled
 check "the Mail is on its own display, after its first window closed" is "$(on Mail)" Virtual-0
 check "the Chat is on its own display" is "$(on Chat)" Virtual-0
 check "the Browser is on its own display" is "$(on Browser)" Virtual-1
 check "the two Terminals are on the two displays they had" is "$(of_app Terminal)" "Virtual-0 Virtual-1"
+check "one opened after a press anywhere opens where the pointer is" is "$(on Draft)" Virtual-1
 check "an app that was not open opens where the pointer is" is "$(on Editor)" Virtual-1
 # The one still to come, opened by the person from a window they press.
 "${KADUNCE_UNLOAD_PROBE_BUILD}/bin/unload-client" & pids+=($!)
