@@ -591,7 +591,6 @@ void BoardStage::watch(KWin::EffectWindow *window)
         m_drawn.remove(window);
         m_icons.remove(window);
         m_names.remove(window);
-        m_bars.remove(window);
     });
 }
 
@@ -663,7 +662,8 @@ void BoardStage::askAgain()
 void BoardStage::tick()
 {
     m_rooms.removeIf([](const Room &room) { return !room.card || (!room.wanted && room.given() <= 0.0); });
-    const bool stirs = spreadStirs();
+    const bool stirs = spreadStirs() || barsStir();
+    notePointed();
     const bool leans = carryLeans();
     const bool moving = asleepComesIn() || carryStirs() || leans || stirs || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.given() != (room.wanted ? 1.0 : 0.0) || room.resizes(); })
         || std::any_of(m_drawn.cbegin(), m_drawn.cend(), [this](const Drawn &d) { return travelling(d); });
@@ -787,7 +787,7 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     if (m_effect->m_paintingOutput && m_effect->m_paintingOutput->name() != found->output && !carries(window)) return true;
     const bool carried = carries(window);
     // Out of sight in its Stack; a card that has left it stands for itself.
-    if (!carried && found->bar && found->bar->rung < 0 && (found->barLeaves ? found->behind : found->spread)) return true;
+    if (!carried && found->bar && !found->bar->shows() && (found->barLeaves ? found->behind : found->spread)) return true;
     const bool covered = found->covered && found->clock.isValid() && found->clock.elapsed() < found->travel;
     const double shown = !found->behind || covered || (found->barLeaves && barShown(*found) > 0.0) ? 1.0 : peekShown(*found);
     if (shown <= 0.0) return true;
@@ -985,7 +985,8 @@ QString BoardStage::boardState() const
             {QStringLiteral("peeks"), drawn.peeks},
             {QStringLiteral("bar"), drawn.bar && !drawn.barLeaves && drawn.spread ? QJsonValue(QJsonObject{{QStringLiteral("rung"), drawn.bar->rung},
                 {QStringLiteral("height"), drawn.bar->height}, {QStringLiteral("place"), drawn.bar->place}, {QStringLiteral("of"), drawn.bar->of},
-                {QStringLiteral("more"), drawn.bar->more}, {QStringLiteral("held"), drawn.bar->held}}) : QJsonValue()},
+                {QStringLiteral("more"), drawn.bar->more}, {QStringLiteral("held"), drawn.bar->held}, {QStringLiteral("edge"), drawn.bar->edge},
+                {QStringLiteral("pointed"), m_pointed == drawn.window}}) : QJsonValue()},
             {QStringLiteral("stack"), int(m_effect->m_desktopStage ? m_effect->m_desktopStage->boardBehind(drawn.window).size() + 1 : 1)},
             {QStringLiteral("drawn"), QJsonArray{now.x(), now.y(), now.width(), now.height()}},
             {QStringLiteral("seen"), QJsonArray{seen.x(), seen.y(), seen.width(), seen.height()}},

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# The title bars of a Stack in a Board's Spread, on both displays, by finger
-# and by pointer: four stand over its front card inside its place; one tapped
-# brings its card forward; one held passes through the others as it is pulled
-# or the wheel turns, and goes in where it is let go; drawn aside its card comes
-# out into the hand; and a card let go over them goes in at that place. The
-# wheel anywhere over the Stack steps it.
+# The tops of a Stack's cards in a Board's Spread, on both displays, by finger
+# and by pointer: four stand over its front card inside its place, and an edge
+# each for those behind; one tapped, slowly too, brings its card forward; one
+# held passes through the others as it is pulled or the wheel turns, and goes in
+# where it is let go; drawn aside its card comes out into the hand; and a card
+# let go over them goes in at that place. The Context Bar is told what is held.
+# The wheel anywhere over the Stack steps it.
 #
 # Needs the tablet fixture, whose second display can hold a Board. Every
 # check is reported, so a failure does not hide the ones after it.
@@ -42,6 +43,7 @@ widthOf() { board boardState | jq --arg id "$1" 'first(.[] | select(.id == $id))
 spread() { board boardState | jq --arg on "$on" '[.[] | select(.output == $on)] | length > 0 and all(.spread)'; }
 test_() { jq -en "$1"; }
 # The hand: a finger on the first display, the pointer on the second.
+press_() { if [[ $on == Virtual-0 ]]; then probe down 7 "$1" "$2"; else probe pointer "$1" "$2"; sleep .1; probe button true; fi >/dev/null; }
 press() { if [[ $on == Virtual-0 ]]; then probe down 7 "$1" "$2"; sleep .5; else probe pointer "$1" "$2"; sleep .1; probe button true; sleep .1; fi >/dev/null; }
 move() { if [[ $on == Virtual-0 ]]; then probe motion 7 "$1" "$2"; else probe pointer "$1" "$2"; fi >/dev/null; }
 lift() { if [[ $on == Virtual-0 ]]; then probe up 7; else probe button false; fi >/dev/null; sleep .8; }
@@ -68,6 +70,8 @@ bar() { board boardState | jq -r --arg id "$(idOf "$1")" --argjson x "${2:-0.5}"
 of() { board boardState | jq -c --arg id "$1" "first(.[] | select(.id == \$id)) | $2"; }
 stack_key() { probe keyHeld 31 1 125 42 >/dev/null; sleep .9; }
 tap() { if [[ $on == Virtual-0 ]]; then probe down 7 "$1" "$2"; sleep .06; probe up 7; else probe pointer "$1" "$2"; sleep .05; probe button true; sleep .05; probe button false; fi >/dev/null; sleep 1; }
+said() { kad workspaceContext | jq -r '.notice // {} | select(.kind == "held") | "\(.text) on \(.output)"'; }
+pointed() { board boardState | jq -r --arg id "$(idOf "$1")" 'first(.[] | select(.id == $id)) | .bar.pointed'; }
 # Held where it is, then moved by $3 and $4 a little at a time.
 pull() { local i; for i in 1 2 3 4; do move $(($1 + $3 * i / 4)) $(($2 + $4 * i / 4)); sleep .06; done; sleep .3; }
 
@@ -84,8 +88,10 @@ for on in Virtual-0 Virtual-1; do
     lone=$(idOf "$f"); use "$(idOf "$e")"
     probe key 31 125 >/dev/null; sleep 1
     check "Spread opens on the Stack and one more" is "$(spread) $(row)" "true $e$f"
-    check "its cards in order, four with a title bar" is "$(order) $(bars)" "$e$d$c$b$a $e$d$c$b"
-    check "the last in sight says how many more" is "$(of "$(idOf "$b")" .bar.more)" 1
+    check "its cards in order, four with a top" is "$(order) $(bars)" "$e$d$c$b$a $e$d$c$b"
+    check "the last in sight has one more behind" is "$(of "$(idOf "$b")" .bar.more)" 1
+    check "which shows its edge, and no more" is "$(board boardState | jq --arg a "$(idOf "$a")" --arg b "$(idOf "$b")" '
+        (map({key: .id, value: .}) | from_entries) as $w | $w[$a].bar.edge and ($w[$b].bar.edge | not) and ($w[$b].drawn[1] - $w[$a].drawn[1] | . > 0.5 and . <= 4.1)')" true
     check "each a bar higher, to the place's end" is "$(board boardState | jq --arg on "$on" --arg lone "$lone" '
         [.[] | select(.output == $on and .bar and .bar.rung >= 0)] | sort_by(.bar.rung) as $s | (first($s[]).bar.height) as $h
         | ([$s[] | .drawn[1] + .bar.rung * $h] | max - min < 1) and ([$s[] | .drawn[1] + .drawn[3]] | max - min < 1) and $h > 12 and $h <= 30')" true
@@ -98,10 +104,19 @@ for on in Virtual-0 Virtual-1; do
     read -r x y < <(bar "$e"); tap "$x" "$y"
     check "tapped again, as it was" is "$(order)" "$e$d$c$b$a"
 
+    # Pressed a little too long to be a tap, and let go where it was, it is one
+    # all the same; longer, it was only held.
+    read -r x y < <(bar "$c"); press_ "$x" "$y"; sleep .4; lift
+    check "tapped slowly, it is in front too" is "$(spread) $(order)" "true $c$b$a$e$d"
+    read -r x y < <(bar "$e"); tap "$x" "$y"
+    read -r x y < <(bar "$c"); press_ "$x" "$y"; sleep 1.2; lift
+    check "held long and let go, nothing moved" is "$(spread) $(order)" "true $e$d$c$b$a"
+
     # Held, then pulled up, it goes one deeper for each 56.
     read -r x y < <(bar "$c")
     press "$x" "$y"; sleep .2
     check "held, it says its place" is "$(held)" "${c}3"
+    check "in the Context Bar too, by name" is "$(said | sed 's/.*\(, 3 of 5 on\)/\1/')" ", 3 of 5 on $on"
     pull "$x" "$y" 0 -60
     check "pulled up, one deeper" is "$(held) $(order)" "${c}4 $e$d$b$c$a"
     move "$x" $((y + 62)); sleep .3
@@ -109,6 +124,7 @@ for on in Virtual-0 Virtual-1; do
     lift
     check "let go, there it stays" is "$(held) $(order) $(spread)" " $e$c$d$b$a true"
     check "and the row stands" is "$(others "$(idOf "$e")" | jq -c 'last')" "$(jq -c 'last' <<<"$was")"
+    check "and the Context Bar is told no more" is "$(said)" ""
 
     # Escape puts one held back.
     read -r x y < <(bar "$e")
@@ -177,7 +193,9 @@ for on in Virtual-0 Virtual-1; do
     if [[ $on == Virtual-1 ]]; then
         # The wheel anywhere over the Stack steps it; held, it passes one.
         now=$(order); read -r x y < <(bar "${now:1:1}")
-        probe pointer "$x" "$y" >/dev/null; sleep .1; probe wheel -1 >/dev/null; sleep .8
+        probe pointer "$x" "$y" >/dev/null; sleep .1
+        check "pointed at, a top is marked" is "$(pointed "${now:1:1}") $(pointed "${now:0:1}")" "true false"
+        probe wheel -1 >/dev/null; sleep .8
         check "a notch over them steps the Stack" is "$(order)" "${now:1}${now:0:1}"
         probe wheel 1 >/dev/null; sleep .8
         check "and back" is "$(order)" "$now"
@@ -190,7 +208,10 @@ for on in Virtual-0 Virtual-1; do
         ((ox < mx + mw - 40)) || ox=$((mx + mw - 40)); ((ox > mx + 40)) || ox=$((mx + 40))
         probe pointer "$ox" "$oy" >/dev/null; sleep .1; probe wheel 1 >/dev/null; sleep .5; one=$(others '')
         probe wheel -1 >/dev/null; sleep .5; two=$(others '')
-        check "over another card it moves the row" test "$stood" != "$one" -o "$one" != "$two"
+        # A display wide enough for both books at once has nowhere to move it.
+        if jq -e --argjson l "$mx" --argjson r $((mx + mw)) 'any(.[0] < $l or .[1] > $r)' <<<"$stood" >/dev/null; then
+            check "over another card it moves the row" test "$stood" != "$one" -o "$one" != "$two"
+        fi
         check "and steps no Stack" is "$(order)" "$now"
         sleep 1; read -r x y < <(bar "${now:1:1}"); probe pointer "$x" "$y" >/dev/null; sleep .1
         press "$x" "$y"; sleep .3; probe wheel -1 >/dev/null; sleep .4
@@ -209,8 +230,16 @@ for on in Virtual-0 Virtual-1; do
         probe down 7 "$x" "$y" >/dev/null; for i in 1 2 3; do probe motion 7 "$x" $((y - 40 * i)) >/dev/null; sleep .02; done; probe up 7 >/dev/null; sleep 1
         check "a quick stroke up closes nothing" is "$(order | wc -m) $(spread)" "6 true"
     fi
+    # Its Stack's front closing itself meanwhile, a card in the hand goes back
+    # to the one that leads the Stack then.
+    now=$(order); read -r x y < <(bar "${now:1:1}")
+    press "$x" "$y"; sleep .2; pull "$x" "$y" 60 6
+    client closeTitled "${now:0:1}"; sleep 1
+    probe key 1 0 >/dev/null; sleep .8
+    [[ $on == Virtual-0 ]] && probe up 7 >/dev/null || probe button false >/dev/null; sleep .4
+    check "its front gone meanwhile, Escape still puts it back" is "$(order) $(spread)" "${now:1} true"
     probe key 1 0 >/dev/null; sleep 1
     check "Spread closes" is "$(spread) $(listed length)" "false 0"
 done
 if ((failures)); then echo "FAIL: board bars: $failures checks failed" >&2; exit 1; fi
-echo 'PASS: a Stack in a Board'"'"'s Spread is ordered, parted and joined by its title bars'
+echo 'PASS: a Stack in a Board'"'"'s Spread is ordered, parted and joined by the tops of its cards'

@@ -91,17 +91,17 @@ void DesktopStageController::boardFan(const BoardOnDisplay &board, QList<BoardDr
             bar.rung = at.shows(index) ? index - bars.start : -1;
             bar.height = at.height();
             bar.out = board.pulled;
-            bar.wide = Board::StackBars{place, size, bars.start}.card(index).width();
+            bar.edge = at.edge(index);
             bar.lift = place.height() - at.card(index).height();
             bar.covered = covering ? at.card(*covering).top() - at.card(index).top() : 0.0;
             bar.place = index + 1;
             bar.of = size;
             bar.held = index == bars.held;
             bar.more = index == at.last() ? size - 1 - index : 0;
-            entry->peeks = entry->behind && bar.rung >= 0;
+            entry->peeks = entry->behind && bar.shows();
             entry->screen = at.card(index);
             entry->bar = bar;
-            if (bar.rung >= 0) covering = index;
+            if (bar.shows()) covering = index;
         }
     }
 }

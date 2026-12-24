@@ -129,6 +129,11 @@ KWin::EffectWindow *DesktopStageController::boardTakeOut(BoardOnDisplay &board, 
     if (!members.isEmpty()) board.behind.insert(nextId, members);
     board.layout.put({nextId, boardNeed(board, next), boardAppOf(next), next->caption(), boardSelfOf(next)}, id);
     if (board.spread && board.spread->selected == id) board.spread->selected = nextId;
+    // One taken out of this Stack goes back to it, whoever leads it by then.
+    if (board.taken && board.taken->onto == id) {
+        board.taken->onto = nextId;
+        board.taken->at = std::max(0, board.taken->at - 1);
+    }
     return next;
 }
 

@@ -155,7 +155,16 @@ int main()
                         if (size > 1) require(bars.at(bars.bar(index).center()) == index, "which is found under the hand");
                         before = card;
                     }
-                    require(bars.shown() == std::min(size, 4) && near(before.top(), place.top()), "four at a time, the last at the place's top");
+                    require(bars.shown() == std::min(size, 4) && near(before.top(), place.top() + bars.edges() * bars.edgeHeight()), "four at a time, the last at the place's top");
+                    // An edge each for up to three more, which are the last one's to the hand.
+                    require(bars.edges() == std::clamp(size - 4 - start, 0, 3), "an edge for each of the rest, to three");
+                    for (int past = 1; past <= bars.edges(); ++past) {
+                        const QRectF card = bars.card(bars.last() + past);
+                        require(bars.edge(bars.last() + past) && near(before.top() - card.top(), bars.edgeHeight()) && card.width() < before.width() && card.top() >= place.top() - 0.01, "each a little higher and narrower");
+                        require(bars.at(QPointF(card.center().x(), card.top() + 1.0)) == bars.last(), "and the last top's to hold");
+                        before = card;
+                    }
+                    require(!bars.edge(bars.last()) && near(before.top(), place.top()), "up to the place's top");
                     require(!bars.at(QPointF(place.center().x(), place.bottom() - 1.0)), "the front card itself is no title bar");
                 }
         require(near(StackBars{QRectF(0, 0, 600, 900), 3}.height(), 30.0) && near(StackBars{QRectF(0, 0, 600, 200), 3}.height(), 20.0), "lower on a small card");
@@ -165,8 +174,8 @@ int main()
         // first at the lowest, behind the last shown at the top or just over it.
         const QRectF place(100, 50, 600, 900);
         const StackBars bars{place, 6, 1};
-        require(bars.takes(QPointF(300, 50 + 4 * 30 - 1)) == 1 && bars.takes(QPointF(300, 51)) == 4 && bars.takes(QPointF(300, 40)) == 4, "at its place");
-        require(!bars.takes(QPointF(300, 50 + 4 * 30 + 1)) && !bars.takes(QPointF(300, 20)) && !bars.takes(QPointF(90, 60)), "and nowhere else");
+        require(bars.takes(QPointF(300, 54 + 4 * 30 - 1)) == 1 && bars.takes(QPointF(300, 51)) == 4 && bars.takes(QPointF(300, 40)) == 4, "at its place");
+        require(!bars.takes(QPointF(300, 54 + 4 * 30 + 1)) && !bars.takes(QPointF(300, 20)) && !bars.takes(QPointF(90, 60)), "and nowhere else");
         require(StackBars::startFor(5, 6) == 2 && StackBars::startFor(5, 3) == 0 && StackBars::startFor(-1, 9) == 0, "the last shown is the last there is");
     }
     // A wheel's notch turns it by one book, which stands in the middle, and

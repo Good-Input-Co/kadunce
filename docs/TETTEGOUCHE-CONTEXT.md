@@ -103,9 +103,9 @@ must reject unknown major versions instead of guessing at fields.
 - `notice`: what Kadunce is saying for a moment, or `null`: `kind` is
   `refused` for a gesture that sprang back, `zones` for the monitors' zones
   switched with Meta+Shift+B, `hint` for a key that did nothing or, once a
-  sign-in, the first layout in drawn zones, or `returnToDesktop` while a card held over the
-  bottom edge would leave for the desktop; with its `text` in words and the
-  `output` it is said on, empty for every display.
+  sign-in, the first layout in drawn zones, `held` naming a Stack's card in
+  hand, or `returnToDesktop` while one held over the bottom edge would leave
+  for the desktop; with its `text` and `output`, empty for every display.
 - `lastActivated`, optional on each application: an in-memory, monotonic
   sequence for this effect's lifetime. Snapshots without it keep
   focused/selected/frontmost ordering.

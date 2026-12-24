@@ -182,6 +182,7 @@ QJsonValue Effect::contextNotice() const
         return notice(QStringLiteral("refused"), m_gestureNote->text, m_gestureNote->output);
     if (m_lineNotice && m_lineNotice->shown.elapsed() < GestureNoteTiming::TotalMs)
         return notice(m_lineNotice->kind, m_lineNotice->text, nullptr);
+    if (const auto held = m_board ? m_board->heldName() : std::nullopt) return notice(QStringLiteral("held"), held->text, held->output);
     // The open room's offer says how to choose on its display's own line.
     if (m_roomOffer && m_roomOffer->output && contextLineClaimed(m_roomOffer->output))
         return notice(QStringLiteral("offer"), roomOfferHint(), m_roomOffer->output);

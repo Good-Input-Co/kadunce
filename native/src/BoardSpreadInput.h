@@ -60,6 +60,8 @@ public:
     std::function<void(int, double)> barTurn;
     std::function<void(bool)> barLet;
     std::function<bool(QPointF, QPointF)> barTake;
+    // The pointer moves with nothing pressed; none once a finger is down.
+    std::function<void(std::optional<QPointF>)> point;
     // A press on a stuck note is the note's until it lifts: held it is
     // carried, and let go it tells whether it stood still.
     std::function<bool(QPointF)> notePress;
@@ -103,6 +105,7 @@ public:
             m_barNotch += event->deltaV120 != 0 ? event->deltaV120 : event->delta * 8.0;
             if (const int notches = int(m_barNotch / 120.0)) {
                 m_barNotch -= notches * 120.0;
+                m_bar->moved = true;
                 barTurn(-notches, m_bar->pulled);
             }
             return true;
@@ -154,7 +157,7 @@ public:
             const QPointF at = *m_press;
             m_press.reset();
             m_barHold.stop();
-            if (letBar(true)) return true;
+            if (letBar(true, at)) return true;
             if (!m_sliding) tap(at);
             else coast(event->position, 0.0);
             return true;
@@ -171,11 +174,24 @@ public:
         }
         return true;
     }
+    // A press on a title bar still on its way to being held: where, and how much
+    // of the hold it has had.
+    struct Waits { QPointF at; double waited; int of; };
+    [[nodiscard]] std::optional<Waits> barWaits() const
+    {
+        const auto waits = [](const QTimer &hold, QPointF at) { return Waits{at, 1.0 - double(hold.remainingTime()) / hold.interval(), hold.interval()}; };
+        if (m_onBar && m_press && m_barHold.isActive()) return waits(m_barHold, *m_press);
+        if (m_onBar && m_touch && !m_note && !m_second && m_hold.isActive()) return waits(m_hold, m_touch->start);
+        return std::nullopt;
+    }
     // `by` is the hand's own travel, which goes on where the pointer stops.
     bool motion(QPointF at, QPointF by = {})
     {
         if (m_note && m_note->id < 0) return moveNote(at);
-        if (!m_press) return false;
+        if (!m_press) {
+            if (point) point(at);
+            return false;
+        }
         if (m_bar) {
             m_bar->travel += by.y();
             if (!pullBar(at)) return true;
@@ -212,6 +228,7 @@ public:
 
     bool down(qint32 id, QPointF at)
     {
+        if (point) point(std::nullopt);
         if (m_touch && !m_second) {
             if (m_rising || m_bar || m_spent) return true;
             m_second = Finger{id, at, at};
@@ -302,7 +319,7 @@ public:
         }
         if (!m_touch || m_touch->id != id) return false;
         m_hold.stop();
-        if (letBar(true) || std::exchange(m_spent, false)) {
+        if (letBar(true, m_touch->start) || std::exchange(m_spent, false)) {
             m_touch.reset();
             return true;
         }
@@ -354,6 +371,8 @@ private:
     static constexpr int HoldMs = 350;
     static constexpr int PadStillMs = 250;
     static constexpr int BarHoldMs = 200;
+    // Let go this soon where it was pressed, one held was only tapped, slowly.
+    static constexpr int SlowTapMs = 700;
     struct Finger {
         qint32 id;
         QPointF start;
@@ -370,17 +389,20 @@ private:
         QPointF from;
         double travel = 0.0;
         double pulled = 0.0;
+        bool moved = false;
     };
     void holdBar(QPointF at)
     {
         if (!barHold(at)) return;
         m_bar = Bar{at};
         m_barNotch = 0.0;
+        m_barSince.start();
     }
     // Whether its card came out into the hand.
     bool pullBar(QPointF at)
     {
         const double down = at.y() - m_bar->from.y();
+        if (length(at - m_bar->from) >= (m_touch ? TouchStart : DragStart)) m_bar->moved = true;
         m_bar->pulled = down > 0.0 ? down : std::min(down, m_bar->travel);
         if (barPull(QPointF(at.x() - m_bar->from.x(), m_bar->pulled))) return false;
         const QPointF from = m_bar->from;
@@ -390,11 +412,13 @@ private:
         m_spent = m_touch.has_value();
         return !m_touch;
     }
-    bool letBar(bool commit)
+    bool letBar(bool commit, std::optional<QPointF> at = {})
     {
         if (!m_bar) return false;
+        const bool tapped = at && !m_bar->moved && m_barSince.elapsed() + (m_touch ? HoldMs : BarHoldMs) < SlowTapMs;
         m_bar.reset();
-        barLet(commit);
+        barLet(commit && !tapped);
+        if (tapped) tap(*at);
         return true;
     }
     // A touchpad's scroll says it is over by going nowhere, or says nothing.
@@ -470,6 +494,7 @@ private:
     double m_barNotch = 0.0;
     bool m_spent = false;
     QTimer m_barHold;
+    QElapsedTimer m_barSince;
     StrokeVelocity m_speed;
     QElapsedTimer m_clock;
     QTimer m_hold;

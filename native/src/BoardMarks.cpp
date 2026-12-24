@@ -6,6 +6,7 @@
 // there, and once full the cards make way, or the Stack takes it.
 
 #include "BoardCarry.h"
+#include "BoardMark.h"
 #include "BoardStage.h"
 #include "EffectInternal.h"
 #include "PanePlaces.h"
@@ -23,21 +24,6 @@ namespace Kadunce
 namespace
 {
 using Kind = DesktopStageController::BoardAim::Kind;
-
-constexpr int ComesUpMs = 120;
-// How full a mark is, and its outline: one offered, the one aimed at, and what
-// the hand's rest has filled of that.
-constexpr float MarkOffered = 0.16F, MarkOfferedRing = 0.6F;
-constexpr float MarkNamed = 0.22F, MarkNamedRing = 0.95F;
-constexpr float MarkHeld = 0.4F;
-// A hand only passing over, however slowly, leaves no sliver of that behind:
-// it starts this long into the rest, or halfway through a shorter one.
-constexpr double FillsAfterMs = 100.0;
-double filled(double rested, int restMs)
-{
-    const double from = std::min(FillsAfterMs / std::max(1, restMs), 0.5);
-    return std::clamp((rested - from) / (1.0 - from), 0.0, 1.0);
-}
 
 // The place of its target's card an aim is at; none where it is at no card's.
 std::optional<PanePlace> markOf(const DesktopStageController::BoardAim &aim)
@@ -124,11 +110,11 @@ void BoardStage::drawMarks(const KWin::RenderTarget &renderTarget, const KWin::R
     const bool stacked = aim.kind == Kind::Stack;
     // Full, a side gives way to the place itself.
     const float gone = middle || !light ? 0.0F : light->shows();
-    const float up = float(std::clamp(double(m_marks.since.elapsed()) / ComesUpMs, 0.0, 1.0)) * (1.0F - gone);
+    const float up = float(std::clamp(double(m_marks.since.elapsed()) / MarkComesUpMs, 0.0, 1.0)) * (1.0F - gone);
     if (up <= 0.0F) return;
-    const double waited = light ? filled(light->waited(), placeRestMs()) : 1.0;
+    const double waited = light ? markFilled(light->waited(), placeRestMs()) : 1.0;
     // One that has nothing to trade joins the Stack at once.
-    const double held = !m_marks.offers.stacks ? 0.0 : own && !m_carry->asked ? (stacked ? 1.0 : filled(m_carry->held(stackRestMs()), stackRestMs())) : waited;
+    const double held = !m_marks.offers.stacks ? 0.0 : own && !m_carry->asked ? (stacked ? 1.0 : markFilled(m_carry->held(stackRestMs()), stackRestMs())) : waited;
 
     const QColor accent = QGuiApplication::palette().color(QPalette::Highlight);
     const QVector3D ink(float(accent.redF()), float(accent.greenF()), float(accent.blueF()));

@@ -49,16 +49,17 @@ enum class BoardStep { In, Out, Back, Alone };
 
 // How one window of a Board is drawn: where on its display, as what, and the
 // frame KWin was given for it.
-// One of a Stack's title bars in Spread, over the card it is of (StackBars.h).
+// The top of a Stack's card in Spread, which is the hand's (StackBars.h).
 struct BoardBar {
-    // From the front of those shown, 0; out of sight, -1.
+    // From the front of those shown, 0; out of sight, -1, or but an edge.
     int rung = 0;
+    bool edge = false;
+    [[nodiscard]] bool shows() const { return rung >= 0 || edge; }
     double height = 0.0;
     // How much of the card shows over the nearest one in front; 0 for all.
     double covered = 0.0;
-    // How much of its place's height the bars over the card have.
+    // How much of its place's height the tops over the card have.
     double lift = 0.0;
-    double wide = 0.0;
     double out = 1.0;
     int place = 1, of = 1;
     // How many are out of sight behind it.
@@ -138,6 +139,9 @@ public:
     [[nodiscard]] bool switchedOn() const { return m_always || !m_switchedOn.isEmpty(); }
     [[nodiscard]] static bool anySwitchedOn(const KSharedConfig &config);
     [[nodiscard]] QString refusal(const KWin::LogicalOutput *output) const;
+    // The card of a Stack in the hand in Spread, by name and place, and where.
+    struct HeldName { QString text; const KWin::LogicalOutput *output = nullptr; };
+    [[nodiscard]] std::optional<HeldName> heldName() const;
     // Meta+Shift and an arrow move or fill the window in use, and Meta+Shift+B
     // sets it side by side with the next or apart from it.
     bool answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat);
@@ -401,7 +405,7 @@ private:
         bool behind = false;
         bool peeks = false;
         QPointer<KWin::EffectWindow> front;
-        // Its title bar in a Stack in Spread, since when it has one, and
+        // Its top in a Stack in Spread, since when it has one, and
         // whether it goes as the card travels back.
         std::optional<BoardBar> bar;
         QElapsedTimer barSince;
@@ -444,25 +448,34 @@ private:
     // Of a card behind a Stack's front: where it is drawn, with a front in
     // hand; and how much of it shows, none while the front makes room.
     [[nodiscard]] QRectF peekBox(const Drawn &drawn) const;
-    // A Stack's title bars in Spread (BoardBars.cpp): how far one is drawn,
-    // and where its card's window is, cut below by the cards in front.
+    // The tops of a Stack's cards in Spread (BoardBars.cpp): how far they are
+    // out, and where a card's window is, cut below by the cards in front.
     static void setBar(Drawn &drawn, const std::optional<BoardBar> &bar);
     [[nodiscard]] double barShown(const Drawn &drawn) const;
-    struct Barred { QRectF box; QRectF bar; QRectF picture; QRectF seen; double scale = 1.0, cover = 0.0, words = 0.0; };
+    struct Barred { QRectF box; QRectF bar; QRectF picture; QRectF seen; double scale = 1.0, shown = 0.0; };
     [[nodiscard]] std::optional<Barred> barred(const Drawn &drawn, const QRectF &box) const;
     // Whether it is the card a place in Spread shows whole.
     [[nodiscard]] static bool facesUp(const Drawn &drawn) { return drawn.bar && drawn.spread ? drawn.bar->rung == 0 : !drawn.behind; }
     bool paintBarred(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *window,
                      int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data, const Drawn &drawn, const Barred &card);
-    void drawBar(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::Region &deviceRegion,
-                 KWin::EffectWindow *window, const BoardBar &bar, const Barred &card, double opacity);
-    struct BarPicture {
-        QString of;
-        // The icon and the names, and what stands at the other end.
-        std::shared_ptr<KWin::GLTexture> words, end;
-        double endWide = 0.0;
-    };
-    QHash<const KWin::EffectWindow *, BarPicture> m_bars;
+    // The mark on a card's top: lit under the pointer, filling as it is held,
+    // and offered on each while another card is carried over them.
+    struct BarSpot { bool named = false; double filled = 0.0; float up = 1.0F; };
+    [[nodiscard]] std::optional<BarSpot> barSpot(const Drawn &drawn, const Barred &card) const;
+    void drawSpot(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::Region &deviceRegion,
+                  const BoardBar &bar, const Barred &card, const BarSpot &spot, double opacity);
+    // The pointer resting on a card's top, and the tooltip that names its card.
+    std::optional<QPointF> m_pointing;
+    QPointer<KWin::EffectWindow> m_pointed;
+    QElapsedTimer m_pointedSince, m_tipSince;
+    struct Tip { QString of; std::shared_ptr<KWin::GLTexture> texture; QSizeF size; };
+    Tip m_tip;
+    void notePointed();
+    [[nodiscard]] bool barsStir() const;
+    void drawTip(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::LogicalOutput *screen);
+    // What the Context Bar was last told of the card held.
+    QString m_heldTold;
+    void noteHeld();
     void wireBars();
     // One pulled or turned since it was held.
     bool m_barMoves = false;

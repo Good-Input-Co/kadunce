@@ -121,6 +121,9 @@ void BoardStage::noteSpread()
     QSet<QString> now;
     for (const QString &name : std::as_const(m_onNow))
         if (m_effect->m_desktopStage && m_effect->m_desktopStage->boardSpread(name)) now.insert(name);
+    if (now.isEmpty()) m_pointing.reset();
+    notePointed();
+    noteHeld();
     m_drawn.removeIf([&](const auto &entry) { return entry->asleep && !now.contains(entry->output); });
     if (now == m_spreadTold) return;
     m_spreadTold = now;
@@ -288,7 +291,7 @@ void BoardStage::wireSpreadInput()
         QTimer::singleShot(0, this, [this, at, name = displayAt(at)] {
             auto *stage = m_effect->m_desktopStage;
             if (!stage || !stage->boardSpread(name)) return;
-            // The title bar of a card behind a Stack's front brings it
+            // The top of a card behind a Stack's front brings it
             // forward, and Spread stays; any other opens.
             KWin::EffectWindow *window = stage->boardSpreadWindowAt(name, at, true);
             if (stage->boardFrontOf(window)) (void)stage->boardCallForward(window);
@@ -363,6 +366,7 @@ void BoardStage::drawSpread(const KWin::RenderTarget &renderTarget, const KWin::
         }
     }
     drawNotes(renderTarget, viewport, deviceRegion, screen);
+    const auto tip = qScopeGuard([&] { drawTip(renderTarget, viewport, screen); });
     // The card the keys stand on, once they have been used.
     if (!spread.byKeys || m_carry) return;
     const auto found = m_drawn.constFind(m_effect->m_desktopStage->boardSpreadSelected(screen->name()));

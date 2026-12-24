@@ -215,6 +215,7 @@ void BoardStage::carryAim()
     if (m_carry->up) carryParts();
     rungsRest();
     markCard(m_carry->output, as, aim, m_carry->need);
+    noteHeld();
     repaint(Repaint::Tick);
 }
 
@@ -657,6 +658,7 @@ void BoardStage::carryEnd(bool commit)
     }
     settleRooms(commit);
     std::unique_ptr<BoardCarry> carry = std::move(m_carry);
+    noteHeld();
     m_input->carryOver();
     carry->edge.stop();
     carry->rest.stop();

@@ -50,7 +50,7 @@ bottom edge is theirs.
 | Wheel over a Stack | It steps. |
 | Tap or click one behind the front | It comes forward. |
 | Hold one, then pull or turn the wheel | It goes in where let go. |
-| Drag one, or hold and draw aside | Its card comes out; let go on title bars, one goes in there. |
+| Drag one, or hold and draw aside | Its card comes out; let go on tops, one goes in there. |
 | Pull a Stack's card down, or `Meta+Shift+U` | It becomes a card just after it. |
 | `Meta+Shift+S` on the centred or Active card | It joins the card used before; again, one deeper. |
 | `Meta+Shift+PgDown`, `PgUp` | The front card moves back or forward. |
