@@ -163,7 +163,8 @@ void Effect::handleWindowOutputChanged()
             || !window->window() || !window->window()->readyForPainting()
             || !window->isOnCurrentDesktop() || window->isUserMove() || window->isUserResize()
             || window == m_carriedWindow || window == m_nativeCarry
-            || sessionHolding(window)) return;
+            // One given to the desktop stays on it, whichever display it is on.
+            || sessionHolding(window) || (m_board && m_board->isLoose(window))) return;
         KWin::LogicalOutput *tablet = tabletOutput();
         if (tablet && window->window()->moveResizeOutput() == tablet) {
             // The card display hides any window that is not a card, so the
