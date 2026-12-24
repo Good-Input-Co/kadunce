@@ -1076,7 +1076,11 @@ private:
     {
         const double evenly = from + both / 2.0;
         if (std::abs(evenly - to) <= pull) to = evenly;
-        return std::clamp(to, from + std::min(least, has), from + both - std::min(other, both - has));
+        // At a book already at its least the two bounds are one line, which
+        // rounding can put a hair the wrong way round; std::clamp ends the
+        // program on that.
+        const double low = from + std::min(least, has);
+        return std::clamp(to, low, std::max(low, from + both - std::min(other, both - has)));
     }
 
     void insertView(qsizetype at, WindowId window, bool own)
