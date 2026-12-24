@@ -120,7 +120,10 @@ qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kwin4_effect_kadu
 sleep .8
 after=$(places)
 test "$(place "$after" 'unload-client')" = "$(place "$before" 'unload-client')"
-test "$(place "$after" 'Ordinary neighbor probe')" = "$(place "$before" 'Ordinary neighbor probe')"
+# Behind the one that fills the screen, each stands at its own size, a step
+# from the others, so that its title bar is in reach (LeftPlaces).
+jq -e 'first(.[] | select(.caption == "Ordinary neighbor probe")) | ('"$(jq -r 'first(.[] | select(.caption == "Ordinary neighbor probe")) | "[.width - \(.width), .height - \(.height)] | all(. == 0)"' <<<"$before")"')' <<<"$after" >/dev/null
+jq -e '[.[] | select(.caption != "unload-client") | [.x, .y]] | length == 3 and (unique | length == 3)' <<<"$after" >/dev/null
 jq -e 'first(.[] | select(.caption == "Cross ownership probe")) | ('"$(own_size 400 300))" <<<"$after" >/dev/null
 jq -e 'first(.[] | select(.caption == "Second desktop probe")) | ('"$(own_size 500 360))" <<<"$after" >/dev/null
 probe windowFacts | jq -e 'map(select(.class == "unload-client") | .hidden | not) | all' >/dev/null

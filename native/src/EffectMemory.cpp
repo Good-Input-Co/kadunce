@@ -498,6 +498,8 @@ void Effect::settleSignIn()
     }
     if (shown && !shown->isDeleted()) KWin::effects->activateWindow(shown);
     revealSignInFront(shown);
+    // None of them is on the workspace shown: nothing more is to come up here.
+    if (!shown) clearSignInGlass("the reopened apps are on other workspaces");
     restoreSignInPair(held);
 }
 
