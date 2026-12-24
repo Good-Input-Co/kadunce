@@ -67,7 +67,7 @@ the keys up, on theirs.
 
 Switching Cards on, in the tray or with `Meta+Esc`, makes every eligible window
 on every display a card, for the workspace shown. The window in use becomes its
-display's Active card; every other eligible window becomes a nonselected card,
+display's Active card; every other eligible one a nonselected card,
 each awake card held in the Active card's place. With the windows setting, only
 the primary display does this.
 
@@ -119,8 +119,8 @@ that names its application late, as Electron's do, follows it from then on.
 
 One card is shown over the work area; the display's other cards stay owned and
 hidden. A new window, once drawn, becomes Active over the previous card, now a
-neighbour. Applications reopened at sign-in wait unseen; the one last used
-shows.
+neighbour. Applications reopened at sign-in wait unseen, each on the display it had;
+the one last used shows.
 
 The Active card follows the work area. A hidden panel peeking in at one edge
 moves the card at its own size, never laid out again; one staying six seconds
@@ -210,7 +210,7 @@ pair of exactly two named windows: the carried window and a partner.
 - A card or gathered Stack carried in Spread onto a side third of the centred
   card or Stack pairs there, the card giving a third; the middle stacks.
 - When it is the Active card, the partner is the card Active just before it,
-  from either side. Failing that, it is the nearest eligible card in Spread
+  from either side. Else the nearest eligible card in Spread
   order. It shows under the hand: a side pairs even halves, the middle stacks.
 
 The carried window takes the side it was released into, at a screen edge the
@@ -435,7 +435,7 @@ display. A Stack member the other display cannot take now keeps the whole Stack
 here. A held card dropped on another display becomes its card or joins its
 layout.
 
-Sent there, it is shown there: in a layout there, else as its Active card. Sent
+Sent there, it is shown: in a layout there, else as its Active card. Sent
 by `Meta+Shift+Left` or `Right`, it also pairs with a lone card there: the
 Active card, or a single half standing beside the desktop. When that card fills
 the display, the arrival takes the side facing the display it came from. A pane
@@ -449,7 +449,7 @@ application stops short (§5). Sized Connected, it plays cards into its layout.
 Unplugged, a display's cards wait in the Spread of the display KWin moves them
 to, else the primary's. Plugged in, a display takes the dock display's cards
 and panes, showing the one in use; back within ten seconds, only those KWin
-returns.
+returns; waking late at sign-in, only its own.
 
 ## 9. Between workspaces
 
@@ -504,7 +504,6 @@ Kadunce does not keep cards, Stacks or layouts across unload or restart.
 - A side snap pairs exactly two named windows and commits with the partner it
   was prepared for, or not at all.
 - A gesture or key decides which side a pane takes; Spread order never does.
-- Active is a presentation, not an owner.
 - Selecting one entry never releases its neighbours.
 - Presentation changes never consume or overwrite restoration records.
 - Cross-owner transfers follow `ARCHITECTURE.md` § Transfer transaction.

@@ -828,6 +828,8 @@ private:
     struct SignInHeld {
         QPointer<KWin::EffectWindow> window;
         std::function<void()> admit;
+        // The display it opened on, before it was sent to the one it had.
+        QString openedOn = QString();
     }; void traceSignInDraws(KWin::EffectWindow *window);
     SignInBurst m_signInBurst;
     QList<SignInHeld> m_signInHeld;
@@ -835,6 +837,15 @@ private:
     qint64 m_sessionStartedMs = 0;
     [[nodiscard]] const Memory::RememberedWindow *rememberedAtSignOut(const KWin::EffectWindow *window) const;
     bool holdForSignIn(KWin::EffectWindow *window, const std::function<void()> &admit);
+    // Each window the session reopened goes to the display it stood on at
+    // sign-out while it is still out of sight. One whose display is not here
+    // goes to it when it is plugged in.
+    void sendSignInHome();
+    [[nodiscard]] KWin::LogicalOutput *displayRememberedAs(const QString &saved) const;
+    QHash<const KWin::EffectWindow *, Memory::RememberedWindow> m_signInPlaces;
+    struct SignInAway { QPointer<KWin::EffectWindow> window; QString output; };
+    QList<SignInAway> m_signInAway;
+    [[nodiscard]] QList<KWin::EffectWindow *> takeSignInAway(const KWin::LogicalOutput *joined);
     void settleSignIn(); [[nodiscard]] bool signInStillExpected() const; void restoreSignInPair(const QList<SignInHeld> &held); void placeSignInPane(QList<Memory::ReadyPlacement> pair, int index);
     void completeBringBackForWindow(KWin::EffectWindow *window);
     void placeBroughtBack(QList<Memory::ReadyPlacement> ready);
@@ -1921,6 +1932,8 @@ private:
         QString from;
         QString to;
         bool returned = false;
+        // Woke late as the session started: only what it had comes to it.
+        bool signIn = false;
     };
     std::optional<DisplayJoin> m_displayJoined;
     QHash<QString, QElapsedTimer> m_displayLeft;

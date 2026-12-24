@@ -215,6 +215,44 @@ struct MemoryFile {
     [[nodiscard]] bool hasOffer() const { return offered && !offered->windows.isEmpty(); }
 };
 
+// A window that came back as the session started: its application, the
+// display it opened on, and the display something surer than its application
+// names for it, as a saved Board does by its title; empty when nothing does.
+struct CameBack {
+    QString appId;
+    QString openedOn;
+    QString named;
+};
+
+// Which remembered window each one that came back stands for, by index into
+// `windows`, or -1. Each remembered window is taken once, so two windows of
+// one application go back to two places. The display named comes first, then
+// the window in use, then one remembered where the window already opened.
+inline QList<int> matchCameBack(const QList<RememberedWindow> &windows, const QList<CameBack> &back)
+{
+    QList<int> matched(back.size(), -1);
+    QSet<int> taken;
+    const auto fits = [&](qsizetype who, int place) {
+        return matched.at(who) < 0 && !taken.contains(place)
+            && LaunchIdentity::normalized(windows.at(place).appId) == LaunchIdentity::normalized(back.at(who).appId);
+    };
+    const auto pass = [&](auto &&wanted) {
+        for (int place = 0; place < windows.size(); ++place)
+            for (qsizetype who = 0; who < back.size(); ++who) {
+                if (!fits(who, place) || !wanted(back.at(who), windows.at(place))) continue;
+                matched[who] = place;
+                taken.insert(place);
+                break;
+            }
+    };
+    pass([](const CameBack &one, const RememberedWindow &was) { return !one.named.isEmpty() && one.named == was.output; });
+    pass([](const CameBack &one, const RememberedWindow &was) { return was.active && one.openedOn == was.output; });
+    pass([](const CameBack &, const RememberedWindow &was) { return was.active; });
+    pass([](const CameBack &one, const RememberedWindow &was) { return one.openedOn == was.output; });
+    pass([](const CameBack &, const RememberedWindow &) { return true; });
+    return matched;
+}
+
 // One remembered app's way back: the place its first window goes to, after
 // the displays and workspaces that are gone have fallen back to the ones in
 // use.
