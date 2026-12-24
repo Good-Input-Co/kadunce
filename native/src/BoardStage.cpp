@@ -609,6 +609,13 @@ void BoardStage::watch(KWin::EffectWindow *window)
     });
 }
 
+bool BoardStage::staysPut(const KWin::EffectWindow *window) const
+{
+    const auto found = m_drawn.constFind(window);
+    return found != m_drawn.cend() && found->waits && found->stays
+        && Board::beforeItGrows(found->from, found->to, 1.0, true).topLeft() == found->from.topLeft();
+}
+
 void BoardStage::goOn(Drawn &drawn, bool grows)
 {
     drawn.from = placedNow(drawn);
@@ -693,8 +700,15 @@ void BoardStage::tick()
     const bool stirs = spreadStirs() || barsStir();
     notePointed();
     const bool leans = carryTuck();
-    for (Drawn &drawn : m_drawn)
-        if (drawn.waits && drawn.stays && (!drawn.resizing || drawn.resizing->elapsed() >= StaysWithinMs)) goOn(drawn, false);
+    QList<QPair<QPointer<KWin::EffectWindow>, QPointF>> left;
+    for (Drawn &drawn : m_drawn) {
+        if (!drawn.waits || !drawn.stays || (drawn.resizing && drawn.resizing->elapsed() < StaysWithinMs)) continue;
+        left.append({drawn.window, drawn.frame.topLeft()});
+        goOn(drawn, false);
+    }
+    // Moved once the list is read: a move can change it.
+    for (const auto &[window, to] : std::as_const(left))
+        if (window && !window->isDeleted() && window->window()) window->window()->move(to);
     const bool moving = asleepComesIn() || carryStirs() || leans || stirs || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.given() != (room.wanted ? 1.0 : 0.0) || room.resizes(); })
         || std::any_of(m_drawn.cbegin(), m_drawn.cend(), [this](const Drawn &d) { return travelling(d); });
     repaint(Repaint::Tick);

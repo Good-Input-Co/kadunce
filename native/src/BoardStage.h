@@ -180,6 +180,8 @@ public:
     [[nodiscard]] bool sizesItself(const KWin::EffectWindow *window) const;
     [[nodiscard]] bool heldAsCard(const KWin::EffectWindow *window) const;
     // Whether a window is shown at its own size, not as a picture or in Spread.
+    // Its place grew and it is still drawn where it was.
+    [[nodiscard]] bool staysPut(const KWin::EffectWindow *window) const;
     [[nodiscard]] bool standsLive(const KWin::EffectWindow *window) const;
     // The application window last in use, whatever has the keys now.
     [[nodiscard]] KWin::EffectWindow *lastUsed() const { return m_lastUsed; }
