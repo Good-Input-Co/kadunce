@@ -18,8 +18,8 @@ namespace Kadunce
 {
 // What a card in the hand waits for, chosen in Settings (CardTuning.h). Rested
 // over a place, it is lit and the cards make way for it. Held on it goes
-// further: over a card's middle it joins that one's Stack, and at the
-// display's edge the view turns.
+// further: over a card's middle it joins that one's Stack, and to a side the
+// view turns, or Spread's row slides.
 inline int placeRestMs() { return cardTuning().placeMs(); }
 inline int stackRestMs() { return cardTuning().stackMs(); }
 inline int edgeRestMs() { return cardTuning().edgeMs(); }
@@ -166,6 +166,8 @@ struct BoardCarry {
     QElapsedTimer leant;
     // Since when it is there without a break.
     QElapsedTimer leans;
+    // A place has opened there, or is about to; and the row moves along.
+    bool opens = false, moves = false;
     bool sliding = false;
     // Taken out of a Stack by its title bar, which it goes back to unless it
     // is let go over a place.

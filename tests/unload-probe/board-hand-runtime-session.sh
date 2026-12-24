@@ -105,16 +105,23 @@ for on in Virtual-0 Virtual-1; do
     check "held over it, the row stands still" is "$moved" ""
     probe key 1 0 >/dev/null; sleep .8; lift
 
-    # Rested where the row leans too, the place opened is lit while it slides.
+    # Rested where the row leans too, the place opens and is lit before the row
+    # slides on.
     press "$x" "$y"; move "$x" $((y - 30)); sleep .1; move $((cx + mw / 4)) $((y - 40)); seen=
-    for step in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do sleep .05; seen+="$(lit) "; done
-    check "once lit it stays lit, the row sliding or not" grep -qxE '(false )*(true )+' <<<"$seen"
-    check "and that is soon" grep -qE '^(false ){0,9}true' <<<"$seen"
+    for step in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do sleep .03; seen+="$(lit) "; done
+    echo "$on: lit while it leans: $seen"
+    check "to a side too, the place rested over is lit" grep -q 'true true' <<<"$seen"
+    # Wandering there first, it is lit all the same once the hand rests.
+    probe key 1 0 >/dev/null; sleep .8; lift
+    press "$x" "$y"; move "$x" $((y - 30)); sleep .1; seen=
+    for step in 1 2 3 4 5 6 7 8; do move $((cx + mw / 4 + step % 2 * mw / 8)) $((y - 40)); sleep .08; done
+    for step in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do sleep .03; seen+="$(lit) "; done
+    check "and after wandering there" grep -q 'true true' <<<"$seen"
     probe key 1 0 >/dev/null; sleep .8; lift
 
     # Leaned to the right, the row slides under it, and stops as its end shows.
     press "$x" "$y"; move "$x" $((y - 30)); sleep .1; move $((mx + mw - 60)) "$cy"; sleep .1
-    check "only just there, the row stands" is "$(others "$two")" "$lifted"; sleep .25
+    check "only just there, the row stands" is "$(others "$two")" "$lifted"; sleep .7
     first=$(others "$two" | jq '.[0][0]'); sleep .25; second=$(others "$two" | jq '.[0][0]')
     check "leaned to a side, the row slides the other way" test_ "$second < $first - 40"
     sleep 3

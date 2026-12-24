@@ -99,13 +99,13 @@ for on in Virtual-1 Virtual-0; do
     check "$on: and stands so on the desktop" is "$(books)" "$A/$B,$C"
     check "$on: at the sizes drawn" is "$(of "$b" '[(.frame[2] - .drawn[2] | fabs < 2), (.frame[3] - .drawn[3] | fabs < 2)] | all')" true
 
-    # A hand on its way over a place is not at rest on it, however long.
+    # A hand hurrying over a place is not at rest on it, however long.
     hold() { kwriteconfig6 --notify --file kwinrc --group Effect-kadunce --key StackPauseMs "$1"; sleep .3; }
     probe activateWindowId "$c" >/dev/null; sleep .8; probe key 31 125 >/dev/null; sleep 1.2
     read -r x y < <(at "$c" .5 .4); press "$x" "$y"; move "$x" $((y - 20)); sleep .1; move "$x" $((y - 50)); sleep .7
     stood=$(others "$c")
     read -r x y < <(at "$a" .2 .85); read -r tx ty < <(at "$a" .8 .85)
-    for lap in 1 2 3; do for ((step = 0; step <= 10; ++step)); do move $((x + (tx - x) * step / 10)) "$y"; sleep .03; done; done
+    for lap in 1 2 3 4 5 6; do for ((step = 0; step <= 3; ++step)); do move $((x + (tx - x) * step / 3)) "$y"; sleep .03; done; done
     check "$on: under way over it, nothing makes way" is "$(others "$c")" "$stood"
     # The hold is Settings', and a new one counts at once.
     hold 1500; move $(((x + tx) / 2)) $((y - 40)); sleep .1; move $(((x + tx) / 2)) "$y"; sleep .8

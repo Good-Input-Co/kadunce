@@ -235,8 +235,6 @@ void BoardStage::carryUp()
     const double way = std::clamp(room - Shortest, std::min(Shortest, room * 0.7), Whole);
     const double t = std::clamp((m_carry->now.y() - foot) / way, 0.0, 1.0);
     m_carry->drawn = stage->boardPull(m_carry->output, t * t * (3.0 - 2.0 * t), m_carry->now);
-    // Started again it would wait again, and a hand that keeps moving would
-    // never have the row slide under it.
     if (!m_frames.isActive()) m_frames.start();
 }
 
@@ -246,6 +244,8 @@ void BoardStage::carryRises(const QRectF &area)
     m_carry->edge.stop();
     m_carry->lean = carryLeanStart(m_carry->contact.x(), area.left(), area.width());
     m_carry->leant.start();
+    m_carry->leans.invalidate();
+    m_carry->opens = m_carry->moves = false;
 }
 
 void BoardStage::carryParts()
@@ -268,15 +268,29 @@ bool BoardStage::carryLeans()
     if (!m_carry || !m_carry->up || !m_effect->m_desktopStage) return false;
     const double seconds = std::clamp(double(m_carry->leant.restart()) / 1000.0, 0.0, 0.05);
     const KWin::LogicalOutput *output = KWin::effects->screenAt(m_carry->now.toPoint());
-    if (!output || output->name() != m_carry->output) return false;
-    const QRectF area(output->geometry());
-    const double speed = carrySlideSpeed(m_carry->now.x(), m_carry->lean, area.left(), area.width(), 1.0);
+    const bool here = output && output->name() == m_carry->output;
+    const QRectF area = here ? QRectF(output->geometry()) : QRectF();
+    const double speed = here ? carrySlideSpeed(m_carry->now.x(), m_carry->lean, area.left(), area.width(), 1.0) : 0.0;
     // A card thrown at one near the side lands on it where it was seen: the
     // row slides for a hand that stays there.
-    if (speed == 0.0) m_carry->leans.invalidate();
-    else if (!m_carry->leans.isValid()) m_carry->leans.start();
-    // The place under it opens first, if it is about to.
-    if (speed != 0.0 && m_carry->leans.elapsed() < placeRestMs() * (m_makesWay->rest.isActive() ? 2 : 1)) return true;
+    if (speed == 0.0) {
+        m_carry->leans.invalidate();
+        m_carry->opens = m_carry->moves = false;
+        if (!here) return false;
+    } else if (!m_carry->leans.isValid()) {
+        m_carry->leans.start();
+    }
+    if (speed != 0.0 && !m_carry->moves) {
+        // The place under it opens and is lit first; held on there, the row
+        // moves along.
+        if (m_makesWay->rest.isActive()) {
+            m_carry->opens = true;
+            m_carry->leans.start();
+        }
+        const int wait = m_carry->opens ? std::max(edgeRestMs() - placeRestMs(), 2 * NamedLight::RisesMs) : edgeRestMs();
+        if (m_carry->leans.elapsed() < wait) return true;
+        m_carry->moves = true;
+    }
     const bool moved = speed != 0.0 && m_effect->m_desktopStage->boardLean(m_carry->output, speed * seconds);
     const bool slides = moved && std::abs(speed) > CarrySlideShown;
     if (moved || slides != m_carry->sliding) {

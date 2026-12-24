@@ -21,8 +21,8 @@ struct CardTuning {
     std::optional<bool> sleepingDimmed;
     // StackPauseMs: the hold of a card in the hand, 100 to 2000 ms. On a Board
     // the first shows a place, and a second goes on from it: a Stack, or the
-    // view turning at the display's edge. Off one it is how long a card rests
-    // on another before they stack.
+    // view turning at the display's edge, or Spread's row moving along. Off one
+    // it is how long a card rests on another before they stack.
     int stackPauseMs = DefaultStackPauseMs;
     // HoldPlaceMs, HoldStackMs, HoldEdgeMs: one of those by itself, as long as
     // it is set, whatever the hold is.
