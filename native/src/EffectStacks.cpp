@@ -1247,7 +1247,7 @@ std::optional<std::pair<QRectF, QRectF>> Effect::stackScrubRung(const KWin::Effe
     const auto box = stackLadderRung(pane.x(), pane.y(), pane.width(), pane.height(), rung, count);
     const QRectF rect(box.x, box.y, box.width, box.height);
     // The card in front shows whole; each behind it, its title bar.
-    return std::pair{rect, rung == 0 ? rect : QRectF(rect.x(), rect.y(), rect.width(), StackLadderRung)};
+    return std::pair{rect, rung == 0 ? rect : QRectF(rect.x(), rect.y(), rect.width(), stackLadderStep(pane.height(), count))};
 }
 
 bool Effect::reorderPaneStack(KWin::EffectWindow *pane, int place)
