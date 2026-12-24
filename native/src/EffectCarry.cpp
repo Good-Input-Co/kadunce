@@ -230,21 +230,18 @@ void Effect::returnDependentWindows()
 
 void Effect::updateDrawnDialogs()
 {
-    const bool spread = m_cardStage->isActive()
-        && m_cardStage->presentation() == CardPresentation::Spread;
-    bool changed = false;
-    for (auto it = m_drawnDialogs.begin(); it != m_drawnDialogs.end();) {
-        if (spread && m_heldDependents.contains(it->first)) { ++it; continue; }
-        it = m_drawnDialogs.erase(it);
+    // By its application's own display: asked of whichever is being drawn, one
+    // without Spread would let go of it again in every frame.
+    const auto spread = [this](KWin::EffectWindow *dialog) {
+        SessionScope scope(this, m_currentSession, stageKeyOf(dependentLead(dialog)));
+        return m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread;
+    };
+    bool changed = std::erase_if(m_drawnDialogs, [&](const auto &drawn) {
+        return !m_heldDependents.contains(drawn.first) || drawn.first->isDeleted() || !spread(drawn.first); }) > 0;
+    for (const auto &dialog : std::as_const(m_heldDependents)) {
+        if (!dialog || dialog->isDeleted() || m_drawnDialogs.contains(dialog) || !spread(dialog)) continue;
+        m_drawnDialogs.emplace(dialog, std::make_unique<KWin::EffectWindowVisibleRef>(dialog, KWin::EffectWindow::PAINT_DISABLED));
         changed = true;
-    }
-    if (spread) {
-        for (const auto &dialog : std::as_const(m_heldDependents)) {
-            if (!dialog || dialog->isDeleted() || m_drawnDialogs.contains(dialog)) continue;
-            m_drawnDialogs.emplace(dialog, std::make_unique<KWin::EffectWindowVisibleRef>(
-                dialog, KWin::EffectWindow::PAINT_DISABLED));
-            changed = true;
-        }
     }
     if (changed) KWin::effects->addRepaintFull();
 }
