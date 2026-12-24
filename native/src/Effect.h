@@ -886,6 +886,7 @@ private:
     [[nodiscard]] bool isTabletOutputForDesktopStage(const KWin::LogicalOutput *output) const override;
     [[nodiscard]] bool allowsDesktopStageOnOutput(const KWin::LogicalOutput *output) const override;
     [[nodiscard]] bool isManagedWindowForDesktopStage(const KWin::EffectWindow *window) const override;
+    [[nodiscard]] KWin::LogicalOutput *primaryOutputForDesktopStage() const override { return primaryOutput(); }
     [[nodiscard]] KWin::LogicalOutput *tabletOutputForDesktopStage()
         const override;
     [[nodiscard]] bool connectedOutputForDesktopStage(const KWin::LogicalOutput *output) const override;
@@ -1295,6 +1296,8 @@ private:
     // §11: the cards of a stage no display holds any more go to the displays
     // their windows stand on, and empty stages of that kind are let go.
     void handOverGoneStages();
+    // Whether `window`, from a Board just unplugged, was on another display.
+    bool sendUnpluggedToPrimary(KWin::EffectWindow *window);
     void forgetGoneStages();
     // §11: a display plugged in takes the cards of the display with the dock.
     // Back from a short absence, it takes only those KWin put back there.

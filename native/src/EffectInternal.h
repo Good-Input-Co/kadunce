@@ -557,6 +557,7 @@ public:
         SessionScope scope(m_effect, m_session);
         return layouts().isManagedWindowForDesktopStage(window);
     }
+    KWin::LogicalOutput *primaryOutputForDesktopStage() const override { return m_effect->primaryOutput(); }
     KWin::LogicalOutput *tabletOutputForDesktopStage() const override
     {
         SessionScope scope(m_effect, m_session);

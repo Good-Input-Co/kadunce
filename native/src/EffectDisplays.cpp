@@ -1403,6 +1403,8 @@ void Effect::scheduleCardDisplaySettle()
 void Effect::settleCardsOnDisplays()
 {
     m_cardDisplaySettleQueued = false;
+    const QHash<KWin::Window *, QString> unplugged = unpluggedHomes();
+    for (KWin::Window *client : unplugged.keys()) (void)sendUnpluggedToPrimary(client->effectWindow());
     // §11: a stage whose display went away, or that the way displays hold
     // cards no longer keeps, gives each card to the display it stands on now.
     handOverGoneStages();

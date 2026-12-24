@@ -61,6 +61,8 @@ public:
         const KWin::LogicalOutput *output) const = 0;
     [[nodiscard]] virtual bool isManagedWindowForDesktopStage(
         const KWin::EffectWindow *window) const = 0;
+    // Where the windows of a display that goes away are sent.
+    [[nodiscard]] virtual KWin::LogicalOutput *primaryOutputForDesktopStage() const = 0;
     [[nodiscard]] virtual KWin::LogicalOutput *tabletOutputForDesktopStage()
         const = 0;
     // Whether this display can hold individual cards at all. CARD-LIFECYCLE.md

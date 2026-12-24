@@ -1298,9 +1298,9 @@ void DesktopStageController::restoreSession(const QString &key, bool outputRemov
     QPointer<KWin::LogicalOutput> fallbackOutput = outputForKey(key);
     QPointer<KWin::LogicalOutput> replacementOutput;
     if (outputRemoving) {
-        KWin::LogicalOutput *tablet = m_host->tabletOutputForDesktopStage();
-        if (tablet && outputKey(tablet) != key) {
-            replacementOutput = tablet;
+        KWin::LogicalOutput *primary = m_host->primaryOutputForDesktopStage();
+        if (primary && outputKey(primary) != key) {
+            replacementOutput = primary;
         } else {
             const QList<KWin::LogicalOutput *> outputs = KWin::effects->screens();
             const auto replacement = std::find_if(

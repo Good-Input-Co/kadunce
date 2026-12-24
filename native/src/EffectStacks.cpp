@@ -970,6 +970,22 @@ QHash<KWin::Window *, QString> Effect::unpluggedHomes() const
     return homes;
 }
 
+bool Effect::sendUnpluggedToPrimary(KWin::EffectWindow *window)
+{
+    // KWin puts them where it last had them with these displays, or on
+    // whichever comes first.
+    KWin::Window *client = window && !window->isDeleted() ? window->window() : nullptr;
+    KWin::LogicalOutput *primary = primaryOutput();
+    if (!client || !primary || m_releasing || !displaysJustChanged() || client->moveResizeOutput() == primary) return false;
+    const QString home = unpluggedHomes().value(client);
+    if (home.isEmpty() || screenNamed(home)) return false;
+    client->sendToOutput(primary);
+    // From a parked place off the screen it is only sent as far off this one.
+    if (client->moveResizeOutput() != primary)
+        client->move(KWin::effects->clientArea(KWin::MaximizeArea, primary).topLeft());
+    return true;
+}
+
 bool Effect::onABoard(KWin::Window *window) const
 {
     // Held by one now, or waiting for the display it had one on.
