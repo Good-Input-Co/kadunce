@@ -958,6 +958,8 @@ public:
     bool boardTakeUp(const QString &key, KWin::EffectWindow *window, QPointF from);
     [[nodiscard]] bool boardInHand(const QString &key) const;
     [[nodiscard]] bool boardParted(const QString &key) const;
+    // Where the row ends at the bottom, drawn as it was when a card was lifted.
+    [[nodiscard]] double boardFoot(const QString &key) const;
     // Whether that is the place the row has already opened.
     [[nodiscard]] bool boardOpenAt(const QString &key, const BoardAim &aim) const;
     bool boardLean(const QString &key, double distance);

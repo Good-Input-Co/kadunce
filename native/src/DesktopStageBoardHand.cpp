@@ -170,6 +170,14 @@ bool DesktopStageController::boardParted(const QString &key) const
     return board != m_boards.cend() && board->hand && board->hand->parted;
 }
 
+double DesktopStageController::boardFoot(const QString &key) const
+{
+    const auto board = m_boards.constFind(key);
+    if (board == m_boards.cend() || !board->hand) return 0.0;
+    const QRectF area = board->layout.area();
+    return area.center().y() + area.height() / 2.0 * board->hand->scale;
+}
+
 bool DesktopStageController::boardOpenAt(const QString &key, const BoardAim &aim) const
 {
     const auto board = m_boards.constFind(key);
@@ -261,7 +269,7 @@ DesktopStageController::BoardAim DesktopStageController::boardAimInHand(const Bo
               board.row().rectOf(board.row().placeOf(coming.window)).center().x());
         return aim;
     };
-    if (!hand.guest && !hand.slid && hand.down <= PulledBeyond && std::hypot(gone.x(), std::min(0.0, gone.y())) <= reach) return home();
+    if (!hand.guest && !hand.slid && hand.down <= PulledBeyond && std::hypot(gone.x(), gone.y()) <= reach) return home();
     struct Found { Board::Slot slot; QRectF card; double away; };
     std::optional<Found> found;
     for (const Board::Slot &slot : row.layout.placed()) {

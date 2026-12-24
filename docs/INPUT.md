@@ -31,7 +31,7 @@ Apps and Files.
 | Flick a card up | Its application closes, or one that asks first comes forward. A short lift springs back. |
 | Pull down on a pane's card | That pane leaves its layout as its own card. |
 | Hold a card | It rises to be carried; held off the middle, the row slides under it. |
-| Pull a held card down | The row zooms out until pushed up. |
+| Carry a card below the row | The row zooms out till pushed up. |
 | Let a held card go in a gap | It lands there as the row regrows to three across. |
 | Let a held card go on another card, once it has risen | They become a Stack; on a pane's card, it fills that pane. |
 | Let a held card go on another display | It becomes that display's card or pane. |

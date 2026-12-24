@@ -126,12 +126,16 @@ for on in Virtual-0 Virtual-1; do
     check "let go past the last, it is the last" is "$(row)" "${names[0]}${names[2]}${names[3]}${names[1]}"
     check "in Spread still, at the size it was" is "$(spread) $(jq -n "($(widthOf "$three") - $scale) | fabs < 2")" "true true"
 
-    # Pulled down, the row goes out with the hand, and comes back with it.
-    read -r x y < <(at "$one"); use "$one" ; probe key 31 125 >/dev/null; sleep 1; read -r x y < <(at "$one")
+    # Anywhere over the row it stands as it is. Pulled down past its foot, the
+    # row goes out with the hand, and comes back with it.
+    foot() { board boardState | jq --arg on "$on" '[.[] | select(.output == $on) | .drawn | .[1] + .[3]] | max | floor'; }
+    read -r x y < <(at "$one"); use "$one" ; probe key 31 125 >/dev/null; sleep 1; read -r x y < <(at "$one"); low=$(foot)
     press "$x" "$y"; move "$x" $((y - 24)); sleep .4
     near=$(widthOf "$three")
-    move "$x" $((y + 90)); sleep .3; half=$(widthOf "$three")
-    move "$x" $((y + 230)); sleep .3; far=$(widthOf "$three")
+    move "$x" $((low - 6)); sleep .3
+    check "down to its foot, the row is no smaller" test_ "($(widthOf "$three") - $near) | fabs < 2"
+    move "$x" $((low + 45)); sleep .3; half=$(widthOf "$three")
+    move "$x" $((my + mh - 4)); sleep .3; far=$(widthOf "$three")
     echo "$on: pulled $near $half $far"
     check "pulled down, the row shrinks with the hand" test_ "$half < $near - 10 and $far < $half - 10"
     move "$x" $((y + 30)); sleep .3
@@ -143,7 +147,7 @@ for on in Virtual-0 Virtual-1; do
     for by in "40 30" "-60 -40" "0 60"; do
         read -r x y < <(at "$one"); was=$(others '')
         press "$x" "$y"; move "$x" $((y - 24)); sleep .1
-        move "$x" $((y + 90)); sleep .2; move "$x" $((y + 230)); sleep .3
+        move "$x" $((low + 45)); sleep .2; move "$x" $((my + mh - 4)); sleep .3
         move $((x + ${by% *})) $((y + ${by#* })); sleep .9
         lift
         check "pulled down and back up to $by off, it is home" is "$(others '')" "$was"

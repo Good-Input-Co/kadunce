@@ -207,9 +207,9 @@ void BoardStage::carryAim()
 void BoardStage::carryUp()
 {
     // Carried on, not only picked up, a card lifted in Spread leaves the row.
-    // Pulled down it takes the row further out with it, as far as the hand
-    // goes; pushed back up it brings it back.
-    constexpr double Starts = 36.0;
+    // Anywhere over the row that stands as it is. Pulled down past the row's
+    // foot it takes the row further out with it, as far as the hand goes;
+    // pushed back up it brings it back.
     constexpr double Whole = 200.0;
     constexpr double Shortest = 70.0;
     auto *stage = m_effect->m_desktopStage;
@@ -229,9 +229,11 @@ void BoardStage::carryUp()
     }
     if (!area.contains(m_carry->now)) return;
     m_carry->lean = carryLeanFollow(m_carry->lean, m_carry->now.x(), area.left(), area.width());
-    // Picked up low, the hand has less way to go, and the row all of its.
-    const double way = std::clamp(area.bottom() - m_carry->contact.y() - Starts - Shortest, Shortest, Whole);
-    const double t = std::clamp((m_carry->now.y() - m_carry->contact.y() - Starts) / way, 0.0, 1.0);
+    // Under a tall row the hand has less way to go, and the row all of its.
+    const double foot = stage->boardFoot(m_carry->output);
+    const double room = std::max(area.bottom() - foot, 1.0);
+    const double way = std::clamp(room - Shortest, std::min(Shortest, room * 0.7), Whole);
+    const double t = std::clamp((m_carry->now.y() - foot) / way, 0.0, 1.0);
     m_carry->drawn = stage->boardPull(m_carry->output, t * t * (3.0 - 2.0 * t), m_carry->now);
     // Started again it would wait again, and a hand that keeps moving would
     // never have the row slide under it.
