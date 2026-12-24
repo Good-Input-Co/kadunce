@@ -644,7 +644,7 @@ bool DesktopStageController::boardTakesFollower(BoardOnDisplay &board, const Ses
     if (follow.since.elapsed() > FollowsWithinMs || !follow.order.contains(window)) return false;
     KWin::EffectWindow *front = follow.front;
     if (KWin::EffectWindow *stacked = boardFrontOf(front)) front = stacked;
-    if (front == window) return false;
+    if (front == window || !session.windows.contains(front)) return false;
     // The front takes the number of the place it had first, or this one would
     // wait behind the number it drops as it comes.
     boardComeHome(board, session.outputName, front);

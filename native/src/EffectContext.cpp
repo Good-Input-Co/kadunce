@@ -88,6 +88,9 @@ QString Effect::applicationDisplayName(KWin::EffectWindow *window) const
         window->windowClass().section(QLatin1Char(' '), -1),
         window->caption());
     m_applicationDisplayNames.insert(window, name);
+    // An app may well title its window with its own name.
+    if (humanApplicationName(serviceName, resourceClass, window->windowClass().section(QLatin1Char(' '), -1), QString()).isEmpty()) m_namedByTitle.insert(window);
+    else m_namedByTitle.remove(window);
     return name;
 }
 
@@ -178,7 +181,7 @@ QJsonObject Effect::lineStopNotice() const
     for (KWin::EffectWindow *window : stop.windows) {
         const QString name = applicationDisplayName(window);
         // Known by nothing but its title, it isn't named.
-        if (name.isEmpty() || name == window->caption().trimmed()) unnamed = true;
+        if (name.isEmpty() || m_namedByTitle.contains(window)) unnamed = true;
         else if (!names.contains(name)) names.append(name);
     }
     const int apps = int(names.size()) + (unnamed ? 1 : 0);

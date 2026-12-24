@@ -52,10 +52,13 @@ count() { brought | grep -o "'count': <[0-9]*" | grep -o '[0-9]*$' || echo 0; }
 token() { brought | grep -o "'token': <'[^']*" | sed "s/.*'//"; }
 put_back() { local moved; moved=$(kad putBackBroughtOver "$(token)"); sleep 2; echo "$moved"; }
 plug() { kscreen-doctor "output.Virtual-1.$1" >/dev/null 2>&1; sleep "$2"; }
-# The layout opened on the second workspace, until all it brings over is there.
+# The layout opened on the second workspace, until all it brings over is there;
+# an app that calls the window it has forward instead of opening one names it.
 over() {
     go "$two"; probe pointer "$cx" "$cy" >/dev/null
+    if [[ -n ${1:-} ]]; then probe button true >/dev/null; sleep .1; probe button false >/dev/null; sleep .2; fi
     calls open "$XDG_RUNTIME_DIR/layout.json" >/dev/null
+    if [[ -n ${1:-} ]]; then sleep .6; probe activateWindowId "$1" >/dev/null; sleep .4; called=$(desktop_of A); fi
     for i in {1..50}; do sleep .3; [[ $(count) -gt 0 ]] && break; done; sleep 2.5
     echo "over: $(count) windows, $(views)"
 }
@@ -139,6 +142,13 @@ echo "home: $(views) $(widths) $(of "$b" .stack)"
 for each in A B C D; do check "$each is on the display it had" is "$(desktop_of "$each") $(screen_of "$each")" "$one Virtual-1"; done
 check "their Stack is whole" is "$(of "$b" .stack)" 2
 was="$(views) $(widths) $(of "$b" .stack)"
+
+# One that came as its app called it forward goes back too.
+over "$a"
+check "called forward, it comes at once" is "$called" "$two"
+check "and all four go back" is "$(put_back)" 4
+go "$one"
+check "called forward, it stands as it did too" is "$(views) $(widths) $(of "$b" .stack)" "$was"
 
 # 4. Put back while its own workspace is the one shown, it all stands at
 # once; a Stack taken apart after that stays apart.

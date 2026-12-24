@@ -141,7 +141,7 @@ void Effect::handleDesktopRemoved(KWin::VirtualDesktop *desktop)
 void Effect::handleWindowDesktopsChanged(KWin::EffectWindow *window)
 {
     if (!window || window->isDeleted()) return;
-    DesktopSession *holder = sessionHolding(window);
+    noteCalledOver(window); DesktopSession *holder = sessionHolding(window);
     if (holder
         && bringHereInstead(window, holder->desktop, applicationIdentity(window),
                             !m_openedFrom || m_openedFrom->personAskedFor(window),

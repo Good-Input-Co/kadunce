@@ -348,7 +348,7 @@ private:
     // KWin is told to draw it at, kept as it is told. Notes placed on the
     // window stand on this, so they move with the picture frame by frame.
     QHash<KWin::EffectWindow *, QRectF> m_cardFaceRects;
-    mutable QHash<KWin::EffectWindow *, QString> m_applicationDisplayNames;
+    mutable QHash<KWin::EffectWindow *, QString> m_applicationDisplayNames; mutable QSet<KWin::EffectWindow *> m_namedByTitle; // of those, any known by nothing but their title
     CardLabelRenderer m_cardLabelRenderer;
     [[nodiscard]] QString applicationDisplayName(KWin::EffectWindow *window) const;
     // The cards Spread shows behind a Stack's face, nearest first.
@@ -857,7 +857,7 @@ private:
     bool claimLayoutWindow(KWin::EffectWindow *window);
     void completeLayoutForWindow(KWin::EffectWindow *window);
     void settleLayout();
-    void arrangeLayoutCards(bool order); void bringLayoutWindowsOver(), noteBroughtOver(KWin::EffectWindow *window), checkBroughtOver(), forgetBroughtOver(); [[nodiscard]] QList<KWin::EffectWindow *> stackHolding(KWin::EffectWindow *window);
+    void arrangeLayoutCards(bool order); void bringLayoutWindowsOver(), noteBroughtOver(KWin::EffectWindow *window), noteCalledOver(KWin::EffectWindow *window), checkBroughtOver(), forgetBroughtOver(); [[nodiscard]] QList<KWin::EffectWindow *> stackHolding(KWin::EffectWindow *window);
     void standLayoutOnBoard(const QString &outputName, const QList<SavedLayouts::LayoutRun::Stood> &stood, const QString &desktopId,
                             bool order, int tries, quint64 generation);
     // Forms the layout's Stacks and puts its row in order, tried `tries` more times.

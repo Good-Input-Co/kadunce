@@ -492,7 +492,12 @@ void Effect::noteBroughtOver(KWin::EffectWindow *window)
 {
     if (!m_broughtOver) return;
     SavedLayouts::BroughtOver::Each from{windowIdentity(window), {}, window->screen() ? window->screen()->name() : QString(), window->isMinimized(), {}, {}, {}};
-    for (const KWin::VirtualDesktop *desktop : window->desktops()) from.desktops.append(desktop->id());
+    // Called forward it stands on the layout's workspace as well by now; where
+    // it stands on that alone, it was noted as it was called or never was away.
+    for (const KWin::VirtualDesktop *desktop : window->desktops())
+        if (desktop->id() != m_broughtOver->desktop) from.desktops.append(desktop->id());
+    if (from.desktops.isEmpty() || window->isOnAllDesktops()) return;
+    m_broughtOver->windows.removeIf([&from](const auto &each) { return each.windowId == from.windowId; });
     for (const KWin::EffectWindow *member : stackHolding(window)) from.stack.append(windowIdentity(member));
     if (DesktopSession *holder = sessionHolding(window)) {
         SessionScope scope(this, holder, stageKeyOf(window));
@@ -505,6 +510,16 @@ void Effect::noteBroughtOver(KWin::EffectWindow *window)
     connect(KWin::VirtualDesktopManager::self(), &KWin::VirtualDesktopManager::desktopRemoved, this, &Effect::checkBroughtOver, Qt::UniqueConnection);
     connect(window, &KWin::EffectWindow::windowDesktopsChanged, this, &Effect::checkBroughtOver, Qt::UniqueConnection);
     if (window->window()) connect(window->window(), &KWin::Window::outputChanged, this, &Effect::checkBroughtOver, Qt::UniqueConnection);
+}
+
+void Effect::noteCalledOver(KWin::EffectWindow *window)
+{
+    // An application asked for another window may call the one it has forward
+    // instead, and KWin adds the workspace shown to it: where it stood is
+    // noted before it moves.
+    if (!m_layoutRun || !m_broughtOver || window->desktops().size() < 2) return;
+    const auto waiting = m_layoutRun->opensAnother();
+    if (std::any_of(waiting.cbegin(), waiting.cend(), [id = windowIdentity(window)](const auto &slot) { return slot.elsewhere == id; })) noteBroughtOver(window);
 }
 
 void Effect::checkBroughtOver()
@@ -551,7 +566,7 @@ QVariantMap Effect::layoutBroughtOver()
         for (const auto &each : std::as_const(m_broughtOver->windows))
             if (!window->isDeleted() && windowIdentity(window) == each.windowId)
                 // Known by nothing but its title, it isn't named.
-                if (const QString name = applicationDisplayName(window); name != window->caption().trimmed()) names.append(name);
+                if (const QString name = applicationDisplayName(window); !m_namedByTitle.contains(window)) names.append(name);
     return {{QStringLiteral("token"), m_broughtOver->token}, {QStringLiteral("count"), int(m_broughtOver->windows.size())},
             {QStringLiteral("names"), names}};
 }
@@ -592,19 +607,21 @@ int Effect::putBackBroughtOver(const QString &token)
         }
         // The first of a Stack goes back to its place, whoever left it last.
         if (const auto session = m_sessions.find(desktops.first()->id()); session != m_sessions.end() && deck.size() > 1 && deck.first() == window)
-            for (const auto &member : std::as_const(deck)) session->second->layouts->boardHomeGoesTo(each.display, member, window);
+            for (const QString &id : each.stack)
+                if (KWin::EffectWindow *member = windowNamed(id)) session->second->layouts->boardHomeGoesTo(each.display, member, window);
         auto &waiting = m_pendingDecks[desktops.first()->id()];
         if (deck.size() > 1 && !waiting.contains(deck)) waiting.append(deck);
         if (waiting.isEmpty()) m_pendingDecks.remove(desktops.first()->id());
         if (window->isOnCurrentDesktop()) sendAway(window, int(order.indexOf(desktops.first()) - order.indexOf(KWin::effects->currentDesktop())), nullptr);
         KWin::effects->windowToDesktops(window, desktops);
         if (KWin::LogicalOutput *display = screenNamed(each.display); display && window->screen() != display) window->window()->sendToOutput(display);
-        if (each.frame.isValid() && screenNamed(each.display)) window->window()->moveResize(each.frame);
+        if (each.frame.isValid() && screenNamed(each.display) && !window->isFullScreen() && window->window()->maximizeMode() == KWin::MaximizeRestore) window->window()->moveResize(each.frame);
         if (each.minimized) window->window()->setMinimized(true);
         // Unplugged since, its display takes it back once it is there again;
         // the one the layout stood it on no longer does.
-        for (const auto &entry : m_sessions)
-            entry.second->layouts->boardReturnsTo(entry.first == desktops.first()->id() && !screenNamed(each.display) ? each.display : QString(), window);
+        if (const auto left = m_sessions.find(back->desktop); left != m_sessions.end()) left->second->layouts->boardReturnsTo(QString(), window);
+        if (const auto home = m_sessions.find(desktops.first()->id()); home != m_sessions.end() && !screenNamed(each.display))
+            home->second->layouts->boardReturnsTo(each.display, window);
         ++count;
     }
     // Put back onto the workspace shown, a Stack forms once its windows stand.

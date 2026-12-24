@@ -1516,7 +1516,7 @@ void Effect::handleWindowClosed(KWin::EffectWindow *window)
     // Let go before KWin destroys it; the hold names the window it holds.
     m_drawnDialogs.erase(window);
     if (window == m_dialogsLead) releaseCarriedDialogs();
-    m_applicationDisplayNames.remove(window);
+    m_applicationDisplayNames.remove(window); m_namedByTitle.remove(window);
     m_cardLabelTargets.remove(window);
     if (const auto answer = m_sizesItself.constFind(window);
         answer != m_sizesItself.cend() && answer->sizes && window->screen())
