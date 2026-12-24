@@ -57,8 +57,10 @@ plug() { kscreen-doctor "output.Virtual-1.$1" >/dev/null 2>&1; sleep "$2"; }
 # an app that calls the window it has forward instead of opening one names it.
 over() {
     go "$two"; probe pointer "$cx" "$cy" >/dev/null
+    if [[ -n ${only:-} ]]; then jq -c --arg app "scene-$only" '[.[] | select(.apps | index($app)) | .apps = [$app] | .stack = false]' "$XDG_RUNTIME_DIR/layout.json" > "$XDG_RUNTIME_DIR/asked.json"
+    else cp "$XDG_RUNTIME_DIR/layout.json" "$XDG_RUNTIME_DIR/asked.json"; fi
     if [[ -n ${1:-} ]]; then probe button true >/dev/null; sleep .1; probe button false >/dev/null; sleep .2; fi
-    calls open "$XDG_RUNTIME_DIR/layout.json" >/dev/null
+    calls open "$XDG_RUNTIME_DIR/asked.json" >/dev/null
     if [[ -n ${1:-} ]]; then sleep .6; probe activateWindowId "$1" >/dev/null; sleep .4; called=$(desktop_of A); fi
     for i in {1..50}; do sleep .3; [[ $(count) -gt 0 ]] && break; done; sleep 2.5
     echo "over: $(count) windows, $(views)"
@@ -221,6 +223,22 @@ check "the four go back around one opened since" is "$(put_back)" 4
 sleep 1; check "each finds the place it had, that one among them" is "$(views | tr -d '/')" "A|N,Own|B|D|C"
 check "which is still in use" is "$(in_use)" N
 client closeTitled N; sleep 1
+
+# A Stack of three that gave up one, its front or one between, is whole again.
+for under in "$c" "$d"; do
+    use "$under"; use "$b"
+    [[ $(of "$b" .stack) == "$(of "$under" .stack)" && $(of "$b" .stack) -gt 1 ]] || { probe keyHeld 31 1 125 42 >/dev/null; sleep 1.2; }
+done
+whole="$(views) $(of "$b" .stack)"; echo "three: $whole"
+check "three are one Stack" is "$(of "$b" .stack)" 3
+for only in B C D; do
+    over
+    check "$only alone came over" is "$(count) $(desktop_of "$only")" "1 $two"
+    check "$only goes back" is "$(put_back)" 1
+    go "$one"; sleep .6
+    check "and the Stack with $only in it is as it was" is "$(views) $(of "$b" .stack)" "$whole"
+done
+unset only
 
 # 6. Their workspace removed in between: they stay with the layout.
 over
