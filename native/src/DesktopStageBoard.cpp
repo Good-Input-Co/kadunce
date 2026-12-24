@@ -869,8 +869,9 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         if (!applyNativePlacement(client.data(), output.data(), KWin::RectF(next.frame), valid)) continue;
         // KWin moves a window it has also asked for another size only once the
         // client draws one, and one that keeps a size of its own may draw
-        // none: its place is taken now, and the size may follow.
-        client->move(next.frame.topLeft());
+        // none: its place is taken now, and the size may follow. One still
+        // drawn where it was takes its clicks there until it goes.
+        if (!stage->staysPut(window)) client->move(next.frame.topLeft());
     }
     // Live windows stand over pictures and icons, which are larger than they look.
     // Not at every step under a finger, nor over one that fills the screen.

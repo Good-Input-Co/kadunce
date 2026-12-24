@@ -41,11 +41,12 @@ trap 'kill -CONT ${slow_pid:-} 2>/dev/null; kill "$client_pid" ${slow_pid:-} 2>/
 sleep 1
 client hideMain; sleep .6
 
-# Each place and width it is drawn at, for a time: "[ms, left, width]" a line.
+# Each place and width it is drawn at, for a time, and where its window takes
+# its clicks: "[ms, left, width, window left, window width]" a line.
 watch() {
     local began now; began=$(date +%s%3N)
     while now=$(($(date +%s%3N) - began)); ((now < $2)); do
-        board boardState | jq -c --arg id "$1" --argjson t "$now" 'first(.[] | select(.id == $id)) | [$t, (.drawn[0] | round), (.drawn[2] | round)]'
+        board boardState | jq -c --arg id "$1" --argjson t "$now" 'first(.[] | select(.id == $id)) | [$t, (.drawn[0] | round), (.drawn[2] | round), (.frame[0] | round), (.frame[2] | round)]'
     done
 }
 for on in Virtual-0 Virtual-1; do
@@ -72,6 +73,8 @@ for on in Virtual-0 Virtual-1; do
         way=$(watch "$id" 3600 | jq -sc .)
         wait "$waits"
         echo "$on: stopped for $pause s: $(jq -c 'reduce .[] as $s ([]; if last[1:] == $s[1:] then . else . + [$s] end)' <<<"$way")"
+        check "while it stays, its window is where it is drawn" jq -e --argjson x "$left" 'map(select(.[0] < 300 and .[1] == $x and .[4] == .[2])) | length > 3 and all(.[3] == $x)' <<<"$way"
+        check "and is at its place in the end" jq -e --argjson x "$mx" 'last | .[3] == .[1] and .[3] < $x + 30' <<<"$way"
         check "it never narrows as it grows" jq -e '. as $s | [range(1; length)] | all($s[.][2] >= $s[. - 1][2] - 1)' <<<"$way"
         check "it grows, and does not jump" jq -e --argjson w "$wide" 'map(.[2]) | max as $most | any(. > $w + 20 and . < $most - 20)' <<<"$way"
         check "and has all of the view" jq -e --argjson w "$mw" 'last[2] > $w * .9' <<<"$way"
