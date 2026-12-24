@@ -187,10 +187,22 @@ void aGrownBoardComesBackAfterARestart()
     for (WindowId id : {1, 2, 3})
         require(same(later.rectOf(later.placeOf(id)), board.rectOf(board.placeOf(id))), "A grown Board did not come back as it was");
 }
+
+void aCardEndsWithAWindowThatIsAlreadySmaller()
+{
+    // Whole to a half: the window draws the half before its place gets there.
+    require(cardEnds({1100, 704}, {625, 704}, {625, 704}) == QSizeF(625, 704), "A card was wider than its window, which had drawn its half");
+    require(cardEnds({640, 704}, {1260, 704}, {625, 704}) == QSizeF(640, 704), "A window yet to draw its half was not cut by its place");
+    // A half to the whole: its place opens ahead of it.
+    require(cardEnds({900, 704}, {625, 704}, {1260, 704}) == QSizeF(900, 704), "A growing card did not take its place's width");
+    // Narrower and taller: each way for itself.
+    require(cardEnds({1000, 500}, {625, 347}, {625, 704}) == QSizeF(625, 500), "A card narrower and taller did not end each way for itself");
+}
 }
 
 int main()
 {
+    aCardEndsWithAWindowThatIsAlreadySmaller();
     anArrivalWithoutUsefulRoomGrowsTheBoard();
     arrivalsNeverMakeQuarters();
     aWindowSetAtTheBoardsEndOpensAColumnThere();

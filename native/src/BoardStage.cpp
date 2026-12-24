@@ -838,6 +838,8 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
         && (found->tier == Board::Tier::Live || found->tier == Board::Tier::Parked);
     if (cropped || reshaped) {
         sx = sy = reshaped ? row->scale() : 1.0;
+        // One whose window is already as small as its place ends where it does.
+        box.setSize(Board::cardEnds(box.size(), QSizeF(frame.width() * sx, frame.height() * sy), found->frame.size() * sx));
         // Room its client has not drawn into yet is the card backing's.
         if (m_effect->m_destinationShader && (frame.width() * sx < box.width() - 0.5 || frame.height() * sy < box.height() - 0.5))
             paintCardBacking(m_effect->m_destinationShader.get(), renderTarget, viewport,
@@ -887,8 +889,9 @@ void BoardStage::drawIcon(const KWin::RenderTarget &renderTarget, const KWin::Re
         painter.setPen(Qt::NoPen);
         painter.setBrush(QColor(255, 255, 255, 40));
         painter.drawRoundedRect(image.rect(), 24, 24);
-        const QPixmap icon = window->icon().pixmap(96, 96);
-        painter.drawPixmap((Side - icon.width()) / 2, (Side - icon.height()) / 2, icon);
+        // The image has one pixel to a point, whatever the display's scale.
+        const QPixmap icon = window->icon().pixmap(QSize(96, 96), 1.0);
+        painter.drawPixmap(QPointF(Side - icon.width(), Side - icon.height()) / 2.0, icon);
         painter.end();
         texture = std::shared_ptr<KWin::GLTexture>(KWin::GLTexture::upload(image).release());
     }
