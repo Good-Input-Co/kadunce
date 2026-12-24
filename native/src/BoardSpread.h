@@ -138,11 +138,22 @@ public:
     }
     // After the Board changed: it stays at rest, or keeps to the Board while
     // it is on its way.
-    void follow(const Layout &layout)
+    void follow(const Layout &layout, WindowId next = NoWindow)
     {
         m_rests ? rest(layout) : settle(layout);
-        // The one the keys acted on is gone: they go on with the next.
-        if (!layout.contains(selected)) chooseMiddle(layout);
+        // The one the keys acted on is gone: they go on with its neighbour.
+        if (layout.contains(selected)) return;
+        if (!layout.contains(next)) return chooseMiddle(layout);
+        selected = next;
+        if (byKeys) (void)reveal(layout, next);
+    }
+    // The one the keys go on with if the one they act on goes: of its own
+    // column first, then the one that slides into its place.
+    [[nodiscard]] WindowId beside(const Layout &layout) const
+    {
+        for (const Side side : {Side::Below, Side::Above, Side::Right, Side::Left})
+            if (const WindowId next = layout.neighbour(selected, side); next != NoWindow) return next;
+        return NoWindow;
     }
     // How far it has to slide on screen to rest, from going `ahead` further:
     // on that side of here, unless nothing is left there.

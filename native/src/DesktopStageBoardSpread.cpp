@@ -202,6 +202,13 @@ bool DesktopStageController::boardStepSpread(const QString &key, Board::Side sid
     return stepped;
 }
 
+KWin::EffectWindow *DesktopStageController::boardSpreadCloses(const QString &key)
+{
+    KWin::EffectWindow *chosen = boardSpreadSelected(key);
+    if (chosen) m_boards[key].spread->byKeys = true;
+    return chosen;
+}
+
 KWin::EffectWindow *DesktopStageController::boardSpreadWindowAt(const QString &key, QPointF at, bool behindToo) const
 {
     const auto board = m_boards.constFind(key);

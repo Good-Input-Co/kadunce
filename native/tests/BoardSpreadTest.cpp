@@ -98,6 +98,22 @@ int main()
         spread.follow(board);
         require(board.contains(spread.selected), "with it gone, another is chosen");
     }
+    // It is the neighbour of the one that went, not another as near the middle.
+    {
+        Layout board = boardOf(3);
+        Spread spread;
+        spread.open(board, View());
+        const QList<WindowId> row = board.windows();
+        for (const auto &[gone, next] : {std::pair{row[2], row[1]}, std::pair{row[1], row[2]}, std::pair{row[0], row[1]}}) {
+            Layout left = board;
+            Spread there = spread;
+            there.selected = gone;
+            const WindowId beside = there.beside(left);
+            left.remove(gone);
+            there.follow(left, beside);
+            require(there.selected == next, "the keys go on with the one beside it");
+        }
+    }
     // Zooming keeps what is under the pointer there, and has a floor.
     {
         const Layout board = boardOf(30);

@@ -1021,6 +1021,8 @@ public:
     // Over the rest, with the cards behind it in their order under it.
     void boardRaise(KWin::EffectWindow *front) const;
     [[nodiscard]] KWin::EffectWindow *boardSpreadSelected(const QString &key) const;
+    // The one Delete closes; from then on the chosen card is outlined.
+    [[nodiscard]] KWin::EffectWindow *boardSpreadCloses(const QString &key);
     [[nodiscard]] bool boardEmpty(const QString &key) const;
     // Draws every window where its place is now, gliding there or at once.
     void boardPlaceAll(const QString &key, bool travel);

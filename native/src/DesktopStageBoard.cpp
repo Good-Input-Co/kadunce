@@ -300,6 +300,7 @@ bool DesktopStageController::boardRemoved(const QString &key, KWin::EffectWindow
         m_boardIds.remove(window);
         return false;
     }
+    const Board::WindowId beside = board->spread ? board->spread->beside(board->row()) : Board::NoWindow;
     const Board::WindowId id = m_boardIds.value(window, Board::NoWindow);
     BoardStage *drawnBy = m_host->boardStage();
     bool wasUsed = KWin::effects->activeWindow() == window || (drawnBy && drawnBy->lastUsed() == window);
@@ -309,7 +310,7 @@ bool DesktopStageController::boardRemoved(const QString &key, KWin::EffectWindow
     m_boardIds.remove(window);
     board->lost.start();
     boardShelve(*board, key);
-    if (board->spread && !board->hand) board->spread->follow(board->row());
+    if (board->spread && !board->hand) board->spread->follow(board->row(), beside);
     if (BoardStage *stage = m_host->boardStage()) stage->forget(window);
     qInfo() << "Kadunce" << Revision << "Board on" << key << "gives back the place of" << logNameOf(window);
     saveBoard(key);
@@ -730,6 +731,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         qInfo() << "Kadunce" << Revision << "Board on" << key << (reclaimed ? "gives back its saved place to" : "places")
                 << logNameOf(window) << "at" << board->layout.rectOf(board->layout.placeOf(id)) << "minimum" << minimum;
     }
+    const Board::WindowId beside = board->spread ? board->spread->beside(board->row()) : Board::NoWindow;
     // Those in a place and those waiting behind one.
     const QList<Board::WindowId> held = board->windows.keys();
     for (const Board::WindowId id : held) {
@@ -751,7 +753,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
     if (KWin::EffectWindow *front = used ? boardFrontOf(used) : nullptr) used = front;
     board->view.settle(board->layout, board->layout.contains(landedBy) ? landedBy : m_boardIds.value(used, Board::NoWindow));
     boardShelve(*board, key);
-    if (board->spread && !board->hand) board->spread->follow(board->row());
+    if (board->spread && !board->hand) board->spread->follow(board->row(), beside);
     if (arrived != Board::NoWindow && board->view.reveal(board->layout, arrived))
         qInfo() << "Kadunce" << Revision << "Board on" << key << "pages to its arrival at offset" << board->view.offset();
     if (geometryNow) {

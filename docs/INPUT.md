@@ -54,7 +54,7 @@ bottom edge is theirs.
 | Pull a Stack's card down, or `Meta+Shift+U` | It becomes a card just after it. |
 | `Meta+Shift+S` on the centred or Active card | It joins the card used before; again, one deeper. |
 | `Meta+Shift+PgDown`, `PgUp` | The front card moves back or forward. |
-| `Delete` | The centred card's app closes. |
+| `Delete` | The centred or outlined card's app closes. |
 
 ## Active card
 

@@ -213,7 +213,7 @@ bool BoardStage::answerSpreadKey(int key, Qt::KeyboardModifiers modifiers)
         } else if (key == Qt::Key_Escape) {
             (void)stage->boardCloseSpread(name);
         } else if (key == Qt::Key_Delete) {
-            if (KWin::EffectWindow *chosen = stage->boardSpreadSelected(name)) everywhere() ? throwCard(chosen, 0.0) : chosen->closeWindow();
+            if (KWin::EffectWindow *chosen = stage->boardSpreadCloses(name)) everywhere() ? throwCard(chosen, 0.0) : chosen->closeWindow();
         } else {
             (void)stage->boardCloseSpread(name, stage->boardSpreadSelected(name));
         }

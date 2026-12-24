@@ -101,16 +101,19 @@ check "mouse, thrown up: its app closes" test -z "$(idOf Red)"
 check "mouse, thrown up: never back down ($back)" test "$back" -le 16
 mouse "$asks" 280 4 0; probe button false >/dev/null; sleep 4
 check "mouse, thrown up: an app that asks first keeps its card" test -n "$(idOf Asks)" -a "$(of "$asks" .id)" = "$asks"
-# One key after the other closes one card after the other.
+# One key after the other closes one card after the other, each the neighbour
+# of the last, not another as near the middle.
 kill "$client_pid"; sleep 1
 "${KADUNCE_UNLOAD_PROBE_BUILD}/bin/unload-client" &
 client_pid=$!
 sleep 1; client hideMain; sleep .6
 for name in One Two Three; do client colouredCompanion $name c01010 500 400; sleep 3; done
 [[ $(board rail Virtual-0 | jq .spread) == true ]] || { probe key 31 125 >/dev/null; sleep 3; }
+names=(- One Two)
 for left in 2 1 0; do
     probe key 111 0 >/dev/null; sleep 3
     check "Delete again closes the next: $left left" test "$(board boardState | jq '[.[] | select(.output == "Virtual-0")] | length')" = $left
+    ((left == 0)) || check "and leaves ${names[left]}" test -n "$(idOf "${names[left]}")"
 done
 # A sleeping card thrown up whose app closes only once it is out of sight:
 # nothing keeps its window then, so nothing may name it later.
