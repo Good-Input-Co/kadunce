@@ -87,6 +87,18 @@ check "wider than its half, it is as wide as that" test "$w" -lt 640 -a "$w" -gt
 probe keyHeld 48 1 125 42 >/dev/null; sleep 1.8
 check "alone again, it has all of its own size" is "$(frame "$game")" "$(middle 900 500)"
 
+# In a Stack with one that fills its place: each has its own size in front.
+use "$other"; use "$game"
+probe keyHeld 31 1 125 42 >/dev/null; sleep 1.6
+check "it is in a Stack with the other" is "$(of "$game" .stack) $(of "$other" .behind)" "2 true"
+check "in front of its Stack, it has its own size" is "$(frame "$game")" "$(middle 900 500)"
+check "the one behind it waits at the place's size" is "$(of "$other" '.frame[2:] | map(round) | join(" ")' | tr -d '"')" "1260 780"
+probe key 15 125 >/dev/null; sleep 1.6
+check "the Stack stepped, the other fills the place" is "$(frame "$other")" "10 10 1260 780"
+probe key 15 125 >/dev/null; sleep 1.6
+check "stepped back, it has its own size again" is "$(frame "$game")" "$(middle 900 500)"
+probe keyHeld 22 1 125 42 >/dev/null; sleep 1.6
+
 # Not chosen any more, it is an app like any other.
 check "it is chosen not to" is "$(kad setSizesItselfForWindow "$game" false)" true
 sleep 1.4
