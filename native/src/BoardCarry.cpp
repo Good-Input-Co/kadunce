@@ -131,7 +131,7 @@ void BoardStage::carryMove(QPointF at)
     }
     if (direction != m_carry->edgeDirection) {
         m_carry->edgeDirection = direction;
-        if (direction) m_carry->edge.start();
+        if (direction) m_carry->edge.start(std::max(EdgeRestMs, placeRestMs() + NamedLight::RisesMs));
         else m_carry->edge.stop();
     }
     repaint(Repaint::Tick);
@@ -168,26 +168,30 @@ void BoardStage::carryAim()
         if (m_effect->m_desktopStage->boardStacksOn(m_carry->output, as, aim.target, m_carry->need)) aim.kind = Kind::Stack;
         else aim = {};
     }
-    // Let go soon over a card's middle, the two trade places; held there as
-    // long as a card is held over another in Spread, it joins its Stack.
+    // Let go soon over a card's middle, the two trade places; held still
+    // there for twice the hold, it joins its Stack.
     const Board::WindowId over = aim.kind == Kind::Swap ? aim.target : Board::NoWindow;
-    if (over != m_carry->restsOn) {
+    if (over != m_carry->restsOn || (over != Board::NoWindow && m_carry->rested.elapsed() < stackRestMs() && !stillAt(m_carry->now, m_carry->restedAt))) {
         m_carry->restsOn = over;
+        m_carry->restedAt = m_carry->now;
         if (over == Board::NoWindow) {
             m_carry->rest.stop();
         } else {
             m_carry->rested.start();
-            m_carry->rest.start(int(paneStackDwell()));
+            m_carry->rest.start(stackRestMs());
             m_frames.start();
         }
     }
-    if (over != Board::NoWindow && m_carry->rested.elapsed() >= paneStackDwell()
+    // Asked a little early, or for a hold made longer since, it asks again.
+    if (over != Board::NoWindow && !m_carry->rest.isActive() && m_carry->rested.elapsed() < stackRestMs())
+        m_carry->rest.start(int(stackRestMs() - m_carry->rested.elapsed()) + 1);
+    if (over != Board::NoWindow && m_carry->rested.elapsed() >= stackRestMs()
         && m_effect->m_desktopStage->boardStacksOn(m_carry->output, as, over)) aim.kind = Kind::Stack;
     if (aim.kind != m_carry->aim.kind || aim.target != m_carry->aim.target || aim.side != m_carry->aim.side
         || aim.stand != m_carry->aim.stand)
         qInfo() << "Kadunce" << Revision << "Board carry of" << (m_carry->asked ? m_carry->name : applicationIdentity(m_carry->window))
                 << "names" << kindName(aim.kind) << int(aim.side) << "at" << m_carry->now;
-    m_carry->light.named(m_carry->aim, aim);
+    m_carry->light.named(m_carry->aim, aim, m_carry->now);
     m_carry->aim = aim;
     if (m_carry->light.stirs() && !m_frames.isActive()) m_frames.start();
     aimRooms(m_carry->output, m_carry->up || guest ? DesktopStageController::BoardAim{} : aim, m_carry->now);
@@ -415,7 +419,7 @@ QRectF BoardStage::carriedBox() const
     if (m_carry->aim.kind != DesktopStageController::BoardAim::Kind::Stack) return box;
     constexpr double Shrunk = 0.8;
     constexpr double LeansWithinMs = 150.0;
-    const double t = std::clamp(double(m_carry->rested.elapsed() - paneStackDwell()) / LeansWithinMs, 0.0, 1.0);
+    const double t = std::clamp(double(m_carry->rested.elapsed() - stackRestMs()) / LeansWithinMs, 0.0, 1.0);
     const double scale = 1.0 - (1.0 - Shrunk) * QEasingCurve(QEasingCurve::OutQuad).valueForProgress(t);
     return QRectF(m_carry->now + (box.topLeft() - m_carry->now) * scale, box.size() * scale);
 }
@@ -424,7 +428,7 @@ bool BoardStage::carryStirs() const
 {
     if (m_carry && m_carry->light.stirs()) return true;
     if (m_visitor && m_visitorLight && !m_visitor->since.isValid() && m_visitorLight->stirs()) return true;
-    return m_carry && m_carry->restsOn != Board::NoWindow && m_carry->rested.elapsed() < paneStackDwell() + 200;
+    return m_carry && m_carry->restsOn != Board::NoWindow && m_carry->rested.elapsed() < stackRestMs() + 200;
 }
 
 void BoardStage::carryPage()
@@ -474,7 +478,7 @@ bool BoardStage::visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, 
                 << "for" << applicationIdentity(window) << "carried there, at" << at;
     if (!here) m_marks = {};
     if (!m_visitorLight || !here) m_visitorLight = std::make_unique<NamedLight>();
-    m_visitorLight->named(m_visitor ? m_visitor->aim : DesktopStageController::BoardAim{}, next.aim);
+    m_visitorLight->named(m_visitor ? m_visitor->aim : DesktopStageController::BoardAim{}, next.aim, at);
     if (m_visitorLight->stirs() && !m_frames.isActive()) m_frames.start();
     m_visitor = next;
     aimRooms(next.output, guest ? DesktopStageController::BoardAim{} : next.aim, at);

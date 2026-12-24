@@ -61,7 +61,7 @@ for on in Virtual-1 Virtual-0; do
     for part in "$c .85 $A,$C/$B" "$c .12 $A,$B/$C" "$a .85 $A/$B,$C" "$a .12 $B/$A,$C"; do
         read -r onto high want <<<"$part"
         read -r x y < <(at "$b" .5 .4); press "$x" "$y"
-        full=$(of "$onto" '.drawn[3]'); go "$onto" .5 "$high"; sleep .6
+        full=$(of "$onto" '.drawn[3]'); go "$onto" .5 "$high"; sleep .9
         check "$on: $want: rested, the card gives half" test "$(jq -n "$(of "$onto" '.drawn[3]') < $full * .7")" = true
         lift
         check "$on: $want: they share a book" is "$(books)" "$want"
@@ -69,7 +69,7 @@ for on in Virtual-1 Virtual-0; do
     done
     # Held low over one, then over its middle as it now stands, the two
     # stay as they are under the hand till they are a Stack.
-    read -r x y < <(at "$b" .5 .4); press "$x" "$y"; go "$c" .5 .85; sleep .6
+    read -r x y < <(at "$b" .5 .4); press "$x" "$y"; go "$c" .5 .85; sleep .9
     half=$(of "$c" '.drawn[3]'); read -r tx ty < <(at "$c" .5 .5); move "$tx" "$ty"; sleep .5
     check "$on: over the middle of one that gave half, it stays so" is "$(of "$c" '.drawn[3]')" "$half"
     sleep .8; lift
@@ -98,6 +98,22 @@ for on in Virtual-1 Virtual-0; do
     probe key 1 0 >/dev/null; sleep 1
     check "$on: and stands so on the desktop" is "$(books)" "$A/$B,$C"
     check "$on: at the sizes drawn" is "$(of "$b" '[(.frame[2] - .drawn[2] | fabs < 2), (.frame[3] - .drawn[3] | fabs < 2)] | all')" true
+
+    # A hand on its way over a place is not at rest on it, however long.
+    hold() { kwriteconfig6 --notify --file kwinrc --group Effect-kadunce --key StackPauseMs "$1"; sleep .3; }
+    probe activateWindowId "$c" >/dev/null; sleep .8; probe key 31 125 >/dev/null; sleep 1.2
+    read -r x y < <(at "$c" .5 .4); press "$x" "$y"; move "$x" $((y - 20)); sleep .1; move "$x" $((y - 50)); sleep .7
+    stood=$(others "$c")
+    read -r x y < <(at "$a" .2 .85); read -r tx ty < <(at "$a" .8 .85)
+    for lap in 1 2 3; do for ((step = 0; step <= 10; ++step)); do move $((x + (tx - x) * step / 10)) "$y"; sleep .03; done; done
+    check "$on: under way over it, nothing makes way" is "$(others "$c")" "$stood"
+    # The hold is Settings', and a new one counts at once.
+    hold 1500; move $(((x + tx) / 2)) $((y - 40)); sleep .1; move $(((x + tx) / 2)) "$y"; sleep .8
+    check "$on: at rest for less than a longer hold, nothing yet" is "$(others "$c")" "$stood"
+    sleep 1.2
+    check "$on: and for all of it, they make way" test "$(others "$c")" != "$stood"
+    probe key 1 0 >/dev/null; sleep .8; lift; hold 450
+    probe key 1 0 >/dev/null; sleep 1
 done
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board share: $failures checks failed" >&2; exit 1; fi

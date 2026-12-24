@@ -115,7 +115,7 @@ void BoardStage::drawMarks(const KWin::RenderTarget &renderTarget, const KWin::R
     if (up <= 0.0F) return;
     const double waited = light ? light->waited() : 1.0;
     // One that has nothing to trade joins the Stack at once.
-    const double held = !m_marks.offers.stacks ? 0.0 : own && !m_carry->asked ? (stacked ? 1.0 : m_carry->held(int(paneStackDwell()))) : waited;
+    const double held = !m_marks.offers.stacks ? 0.0 : own && !m_carry->asked ? (stacked ? 1.0 : m_carry->held(stackRestMs())) : waited;
 
     const QColor accent = QGuiApplication::palette().color(QPalette::Highlight);
     const QVector3D ink(float(accent.redF()), float(accent.greenF()), float(accent.blueF()));
@@ -143,15 +143,12 @@ void BoardStage::drawMarks(const KWin::RenderTarget &renderTarget, const KWin::R
     for (const Mark &mark : sides) {
         const bool lit = mark.place == *named;
         if (!lit && (!mark.offered || stacked)) continue;
-        // Edged dark and then in the color, a bar shows on a window of any.
-        // The one aimed at stands out thicker, and fills bright from its
-        // middle to both its ends.
+        // Plain, as the middle is. The one aimed at stands out thicker, and
+        // fills bright from its middle to both its ends.
         const bool tall = mark.box.height() > mark.box.width();
         const double more = lit ? thick * 0.3 : 0.0;
         const QRectF bar = tall ? mark.box.adjusted(-more, 0.0, more, 0.0) : mark.box.adjusted(0.0, -more, 0.0, more);
         const float round = float(std::min(bar.width(), bar.height()) / 2.0);
-        constexpr double Edge = 2.0;
-        fill(bar.adjusted(-Edge, -Edge, Edge, Edge), 0.55F, 0.0F, round + float(Edge), QVector3D());
         fill(bar, 0.85F, 0.0F, round);
         if (!lit) continue;
         const QSizeF full = bar.size();

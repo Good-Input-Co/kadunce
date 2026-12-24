@@ -87,7 +87,7 @@ bool BoardStage::aimsAtDesktop()
     DesktopStageController::BoardAim aim;
     aim.kind = DesktopStageController::BoardAim::Kind::Desktop;
     aim.named = looseBox(m_carry->window, output, m_carry->now);
-    m_carry->light.named(m_carry->aim, aim);
+    m_carry->light.named(m_carry->aim, aim, m_carry->now);
     m_carry->aim = aim;
     if (!m_frames.isActive()) m_frames.start();
     aimRooms(m_carry->output, {});

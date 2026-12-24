@@ -16,36 +16,44 @@
 
 namespace Kadunce
 {
-// How long the hand rests at a display's edge before the view pages.
+// How long the hand rests at a display's edge before the view pages, and no
+// sooner than the place there has lit up. Paging on from there is brisker.
 constexpr int EdgeRestMs = 400;
-// How long a place stays the one named before it is lit, and how long the
-// light takes to come up. A window let go sooner lands there all the same.
+// How long the hand rests over a place before it is lit and the cards make way
+// for it, and over a card's middle before it joins that one's Stack: the hold
+// chosen in Settings, and twice that, so trading places comes well before it.
+inline int placeRestMs() { return cardTuning().stackPauseMs; }
+inline int stackRestMs() { return 2 * placeRestMs(); }
+// A hand that has gone further than this since is on its way, not at rest.
+inline bool stillAt(QPointF hand, QPointF from) { return std::hypot(hand.x() - from.x(), hand.y() - from.y()) <= 24.0; }
+// How long the hand has rested on the place named, and how long the light
+// takes to come up. A window let go sooner lands there all the same.
 struct NamedLight {
-    static constexpr int WaitsMs = 200;
     static constexpr int RisesMs = 120;
     QElapsedTimer since;
-    void named(const DesktopStageController::BoardAim &was, const DesktopStageController::BoardAim &now)
+    QPointF at;
+    void named(const DesktopStageController::BoardAim &was, const DesktopStageController::BoardAim &now, QPointF hand)
     {
         using Kind = DesktopStageController::BoardAim::Kind;
         // Rested on till it would join the Stack, it is the same card's middle.
         const auto middle = [](Kind kind) { return kind == Kind::Swap || kind == Kind::Stack; };
         const bool same = was.target == now.target && was.side == now.side && was.stand == now.stand
             && (was.kind == now.kind || (middle(was.kind) && middle(now.kind)));
-        if (!same || !since.isValid()) since.start();
+        if (same && since.isValid() && (since.elapsed() >= placeRestMs() || stillAt(hand, at))) return;
+        since.start();
+        at = hand;
     }
     // How far that wait has come, which is what the place's mark fills with.
-    [[nodiscard]] double waited() const { return since.isValid() ? std::clamp(double(since.elapsed()) / WaitsMs, 0.0, 1.0) : 0.0; }
+    [[nodiscard]] double waited() const { return since.isValid() ? std::clamp(double(since.elapsed()) / placeRestMs(), 0.0, 1.0) : 0.0; }
     [[nodiscard]] float shows() const
     {
-        return since.isValid() ? float(std::clamp(double(since.elapsed() - WaitsMs) / RisesMs, 0.0, 1.0)) : 0.0F;
+        return since.isValid() ? float(std::clamp(double(since.elapsed() - placeRestMs()) / RisesMs, 0.0, 1.0)) : 0.0F;
     }
-    [[nodiscard]] bool stirs() const { return since.isValid() && since.elapsed() <= WaitsMs + RisesMs + 50; }
+    [[nodiscard]] bool stirs() const { return since.isValid() && since.elapsed() <= placeRestMs() + RisesMs + 50; }
 };
 // The cards make way for a place once the hand has rested on it, so nothing
 // stirs under a window carried past. One let go sooner lands there all the same.
 struct MakesWay {
-    static constexpr int WaitsMs = 200;
-    static constexpr double Still = 24.0;
     QTimer rest;
     QString output;
     DesktopStageController::BoardAim aim;
@@ -60,14 +68,14 @@ struct MakesWay {
         const bool same = (made || rest.isActive()) && row == parts && output == on && aim.kind == next.kind
             && aim.target == next.target && aim.side == next.side && aim.stand == next.stand;
         made = made && same;
-        const bool waits = !made && (!same || std::hypot(hand.x() - at.x(), hand.y() - at.y()) > Still);
+        const bool waits = !made && (!same || !stillAt(hand, at));
         output = on;
         aim = next;
         row = parts;
         if (made) rest.stop();
         if (!waits) return made;
         at = hand;
-        rest.start(WaitsMs);
+        rest.start(placeRestMs());
         return made;
     }
     void stop()
@@ -106,6 +114,7 @@ struct BoardCarry {
     // instead of trading places with it, and leans in to say so.
     QTimer rest;
     QElapsedTimer rested;
+    QPointF restedAt;
     Board::WindowId restsOn = Board::NoWindow;
     [[nodiscard]] double held(int dwell) const
     {

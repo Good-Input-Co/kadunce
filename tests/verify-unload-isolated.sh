@@ -189,6 +189,11 @@ fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == contact-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == connected-stacks-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == stacks-stress-runtime-session.sh || ${#xwayland_args[@]} != 0 ]]; then
     kwriteconfig6 --file "$unload_root/config/kwinrc" --group org.kde.kdecoration2 --key library org.kde.breeze
 fi
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-*runtime-session.sh && ${KADUNCE_PROBE_SESSION:-session.sh} != board-share-runtime-session.sh ]]; then
+    # A short hold, as those scenes rest a hand only briefly. board-share has
+    # the one Shuffle comes with, and changes it while Kadunce runs.
+    kwriteconfig6 --file "$unload_root/config/kwinrc" --group Effect-kadunce --key StackPauseMs 200
+fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == shadow-runtime-session.sh ]]; then
     # No title bar of KWin's, as Shuffle's windows have none that casts its
     # own shadow, so Kadunce trims the window and casts the card's.
