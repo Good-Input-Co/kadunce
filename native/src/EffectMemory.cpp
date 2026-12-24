@@ -346,7 +346,9 @@ bool Effect::signInStillExpected() const
             arrived.insert(LaunchIdentity::normalized(applicationIdentity(held.window)));
     for (const auto &remembered : m_memory.offered->windows) {
         const QString app = LaunchIdentity::normalized(remembered.appId);
-        if (!app.isEmpty() && !arrived.contains(app)) return true;
+        if (app.isEmpty() || arrived.contains(app)) continue;
+        // One removed since then never comes.
+        if (KService::serviceByDesktopName(remembered.appId)) return true;
     }
     return false;
 }
@@ -360,8 +362,8 @@ bool Effect::holdForSignIn(KWin::EffectWindow *window, const std::function<void(
     // Only behind the glass: once it has gone, an app is never kept out of
     // sight on an open desktop, and comes up as any app opening does.
     if (!m_signInGlass.on || m_signInGlass.clearing) {
-        // One added as the glass went goes home all the same.
-        (void)sendLateSignInHome(window);
+        // One added just before the glass went goes home all the same.
+        if (m_signInOwed.removeAll(window) > 0) (void)sendLateSignInHome(window);
         return !window->isOnCurrentDesktop();
     }
     if (!m_signInBurst.arrive(steadyMs() - m_sessionStartedMs)) return false;
@@ -441,9 +443,21 @@ bool Effect::sendLateSignInHome(KWin::EffectWindow *window)
     if (m_signInPlaces.contains(window)) return true;
     constexpr qint64 LateMs = 60000;
     if (!m_memory.hasOffer() || m_bringBack || m_layoutRun || !compositorJustBegun(LateMs)
-        || (m_signInGlass.on && !m_signInGlass.clearing) || !window->window() || !isApplicationWindow(window)
-        || (m_openedFrom && m_openedFrom->personOpened(window))
-        || (m_launchOrigin && m_launchOrigin->launch.matches(applicationIdentity(window)))) return false;
+        || !window->window() || !isApplicationWindow(window, true) || !window->isNormalWindow() || dependentLead(window)) return false;
+    // Named by Search or the dock as they ask for it, or found to be theirs.
+    const QString app = applicationIdentity(window);
+    if ((m_placementLaunch && m_placementLaunch->matches(app)) || (m_launchOrigin && m_launchOrigin->launch.matches(app))
+        || (m_launcherGuestLaunchPending && m_launcherGuestLaunchApps.contains(LaunchIdentity::normalized(app)))) return false;
+    if (const char *how = m_openedFrom ? m_openedFrom->personOpened(window) : nullptr) {
+        qInfo() << "Kadunce" << Revision << logNameOf(window) << "is taken as opened by the person, not the session:" << how;
+        return false;
+    }
+    if (m_signInGlass.on && !m_signInGlass.clearing) {
+        // Held behind the glass and sent home with the others, unless it goes
+        // before this one is ready.
+        m_signInOwed.append(window);
+        return false;
+    }
     QList<Memory::RememberedWindow> left = m_memory.offered->windows;
     for (const auto &filled : std::as_const(m_signInPlaces)) left.removeOne(filled);
     QList<Memory::RememberedWindow> now = left;
@@ -452,7 +466,7 @@ bool Effect::sendLateSignInHome(KWin::EffectWindow *window)
     m_desktopStage->boardReadSaved();
     const KWin::LogicalOutput *named = m_desktopStage->boardWaitingFor(window, true);
     const QString openedOn = window->screen() ? window->screen()->name() : QString();
-    const int place = Memory::matchCameBack(now, {{applicationIdentity(window), openedOn, named ? named->name() : QString()}}).constFirst();
+    const int place = Memory::matchCameBack(now, {{app, openedOn, named ? named->name() : QString()}}).constFirst();
     if (place < 0) return false;
     const Memory::RememberedWindow was = left.at(place);
     m_signInPlaces.insert(window, was);

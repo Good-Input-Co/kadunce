@@ -15,14 +15,16 @@ remembered Browser Virtual-1 card ''
 remembered Notes Virtual-0 card ''
 sign_in
 point_at Virtual-1
+# KDE starts them all at once; each shows its window when it is ready. A
+# process keeps the moment it began through exec.
+late() { ( sleep "$2"; exec "${KADUNCE_UNLOAD_PROBE_BUILD}/bin/unload-client" --opened "$1" "$1" ) & pids+=($!); }
+late Terminal 4; late Mail 5; late Terminal 6; late Chat 7
 comes_back Browser Browser
 comes_back Mail Updating; updating=${pids[-1]}
 sleep .3
 probe key 30 0 >/dev/null; sleep 1.2
 kill "$updating"; sleep .6
-comes_back Editor Editor; sleep 1
-for app in Terminal Mail Terminal Chat; do comes_back "$app" "$app"; sleep .8; done
-sleep 1.5
+comes_back Editor Editor; sleep 6
 report settled
 check "the Mail is on its own display, after its first window closed" is "$(on Mail)" Virtual-0
 check "the Chat is on its own display" is "$(on Chat)" Virtual-0

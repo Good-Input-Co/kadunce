@@ -88,15 +88,40 @@ public:
         }
         return !m_pressed || !m_pressed->isNormalWindow();
     }
-    // Whether the person had a hand in `window` opening: it carries the ticket
-    // of what they used, or the latest press or key was in a window of its own
-    // application. What a session reopens has neither.
-    [[nodiscard]] bool personOpened(const KWin::EffectWindow *window) const
+    // Whether the person had a hand in `window` opening, within the first
+    // minute of a session: in words, null where not. A ticket by itself does
+    // not say so, as a toolkit asks for one as it shows a window, and is given
+    // it while no window is in use. One given before the application began is
+    // from what launched it. Else it is told by when it began: after the
+    // session had reopened its own, or after a shortcut, or a press on a panel, the
+    // dock or Search. One already running opens another window after such a press, or
+    // a press or a key in one of its own.
+    [[nodiscard]] const char *personOpened(const KWin::EffectWindow *window) const
     {
-        if (window->window() && OpenedFrom::ticketNumber(window->window()->activationToken().toStdString()) >= 0) return true;
-        const KWin::EffectWindow *pressed = m_pressed ? m_pressed->effectWindow() : nullptr;
-        return pressed && !pressed->isDeleted() && pressed != window && pressed->windowClass() == window->windowClass();
+        const KWin::Window *client = window->window();
+        if (!client) return nullptr;
+        if (m_pressedHow && !m_pressedClass.isEmpty()
+            && (m_pressedClass == window->windowClass() || (m_pressedPid > 0 && m_pressedPid == client->pid()))) return "the last press was in a window of its own";
+        const qint64 age = applicationAgeMs(window);
+        if (age < 0) return nullptr;
+        const qint64 now = steadyMs(), began = now - age;
+        if (began > theirsFrom) return "it began after the session's own";
+        const qint64 asked = m_shortcut ? m_pressedAt : m_askedAt;
+        if (asked >= 0 && began >= asked) return "it began after a shortcut, or a press on a panel, the dock or Search";
+        const int number = OpenedFrom::ticketNumber(client->activationToken().toStdString());
+        const bool announced = std::any_of(m_given.cbegin(), m_given.cend(), [number](const auto &given) { return given.first == number; });
+        const auto ticket = std::find_if(m_seen.cbegin(), m_seen.cend(), [number](const auto &seen) { return seen.number == number; });
+        if (number >= 0 && announced && ticket != m_seen.cend() && ticket->at <= began) return "its ticket was given before it began";
+        const auto windows = KWin::effects->stackingOrder();
+        const bool running = std::any_of(windows.cbegin(), windows.cend(), [&](const KWin::EffectWindow *other) {
+            return other != window && !other->isDeleted() && other->window() && other->window()->pid() == client->pid(); });
+        return running && asked >= 0 && now - asked < SessionStartsMs
+            ? "it was running, and a shortcut, a panel, the dock or Search was pressed" : nullptr;
     }
+    // What the session reopens is started by its first moments: from here on
+    // an application that starts is the person's.
+    static constexpr qint64 SessionStartsMs = 8000;
+    qint64 theirsFrom = steadyMs() + SessionStartsMs;
     // The latest press, named for the journal.
     [[nodiscard]] QString latestPress() const { return pressedWords(pressedNow(nullptr)); }
     void keepApart(KWin::EffectWindow *window) { m_apart.append(window); }
@@ -193,18 +218,27 @@ private:
         }
         bool keyboardKey(KWin::KeyboardKeyEvent *event) override
         {
-            if (event->state == KWin::KeyboardKeyState::Pressed && KWin::workspace())
+            if (event->state == KWin::KeyboardKeyState::Pressed && KWin::workspace()) {
+                watch->m_shortcut = false;
                 watch->pressed(KWin::workspace()->activeWindow(), "a key");
+            }
             return false;
         }
     };
 
     void pressed(KWin::Window *window, const char *how)
     {
+        // Taken by a shortcut, as no window was seen to receive it.
+        if (m_shortcut) m_askedAt = m_pressedAt;
         m_pressed = window;
         m_pressedHow = how;
         m_pressedAt = steadyMs();
         m_shortcut = false;
+        const KWin::EffectWindow *on = window ? window->effectWindow() : nullptr;
+        m_pressedClass = on ? on->windowClass() : QString();
+        m_pressedPid = window ? qint64(window->pid()) : 0;
+        // A panel, the dock or Search, as against the bare desktop.
+        if (on && !on->isDesktop() && (!on->isNormalWindow() || window->inherits("KWin::LayerShellV1Window"))) m_askedAt = m_pressedAt;
     }
     // A press as it was read: what it landed on, the card that was, how it
     // was made and when.
@@ -358,6 +392,9 @@ private:
     QPointer<KWin::Window> m_pressed;
     const char *m_pressedHow = nullptr;
     qint64 m_pressedAt = 0;
+    QString m_pressedClass;
+    qint64 m_pressedPid = 0;
+    qint64 m_askedAt = -1;
     int m_newestTicket = -1;
     QPointer<KWin::EffectWindow> m_opened;
     qint64 m_openedAt = 0;

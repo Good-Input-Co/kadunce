@@ -104,6 +104,10 @@ namespace Kadunce
 {
 // Whether the compositor itself began moments ago (EffectSignInGlass.cpp).
 [[nodiscard]] bool compositorJustBegun(qint64 withinMs = 15000);
+// How long ago the application of `window` began, -1 where not known: of its
+// process or the earliest of those that started it as part of itself, such as
+// one that first brings itself up to date (EffectSignInGlass.cpp).
+[[nodiscard]] qint64 applicationAgeMs(const KWin::EffectWindow *window);
 // The keyboard outline fades in over the Visual sheet's micro transition.
 constexpr int KeyboardOutlineFadeMs = 140;
 // A card's plain backing in `box`, for room its window has not drawn into.

@@ -837,6 +837,7 @@ private:
     // one whose display is not here goes to it when it is plugged in.
     void sendSignInHome();
     bool sendLateSignInHome(KWin::EffectWindow *window);
+    QList<QPointer<KWin::EffectWindow>> m_signInOwed;
     [[nodiscard]] KWin::LogicalOutput *displayRememberedAs(const QString &saved) const;
     QHash<const KWin::EffectWindow *, Memory::RememberedWindow> m_signInPlaces;
     QList<SignInAway> m_signInAway;

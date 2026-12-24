@@ -1055,10 +1055,11 @@ void Effect::openWhereLastUsed(KWin::EffectWindow *window)
     // app it opened would split. A dock launch names its own place, and an
     // app brought back at sign-in goes where it was. One opened from Spread,
     // or from Search taken into it, is Spread's to place as a card there.
+    // What the session reopens goes home, whatever is open meanwhile.
+    if (window && sendLateSignInHome(window)) return;
     if (!window || !window->window() || !isApplicationWindow(window) || !window->isNormalWindow()
         || dependentLead(window) || m_placementLaunch || m_bringBack || anySpreadShown()
         || m_launcherGuestLaunchPending || !m_launcherGuestOwner.isEmpty()) return;
-    if (sendLateSignInHome(window)) return;
     // One that comes back as the person signs in goes to the display whose
     // Board kept its place.
     const bool comesBack = steadyMs() - m_sessionStartedMs < ComesBackMs && window->isOnCurrentDesktop()
