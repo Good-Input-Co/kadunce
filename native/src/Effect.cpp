@@ -5,6 +5,7 @@
 
 #include <KLocalizedString>
 #include "EffectInternal.h"
+#include "BoardStage.h"
 #include "OpenedFromWatch.h"
 
 namespace Kadunce
@@ -169,14 +170,11 @@ void main(void)
 )GLSL";
 
 constexpr auto FanApertureFragmentShader = R"GLSL(#version 140
-
 in vec2 texcoord0;
 in vec2 cardPoint;
 out vec4 fragColor;
-
 #include "colormanagement.glsl"
 #include "saturation.glsl"
-
 uniform sampler2D sampler;
 uniform vec4 modulation;
 uniform vec2 apertureSize;
@@ -473,6 +471,7 @@ Effect::Effect()
             if (late) (void)joinStackOpenedFrom(late, true);
         });
     };
+    m_openedFrom->calledForward = [this](KWin::EffectWindow *window) { if (m_layoutRun) m_layoutRun->called(windowIdentity(window), steadyMs()); };
     m_openedFrom->askers = [this](KWin::EffectWindow *window) {
         QStringList askers;
         if (m_placementLaunch && m_placementLaunch->matches(applicationIdentity(window)))
@@ -501,6 +500,7 @@ Effect::Effect()
     connect(KWin::effects, &KWin::EffectsHandler::sessionStateChanged,
             this, &Effect::handleSessionStateChanged);
     watchSessionEnd();
+    m_leftPlaces = new LeftPlaces(this, [this](KWin::Window *window) { return onABoard(window); });
     connect(KWin::effects, &KWin::EffectsHandler::screenRemoved,
             this, &Effect::handleScreenRemoved);
     connect(KWin::effects, &KWin::EffectsHandler::screenAdded, this,
@@ -822,6 +822,7 @@ Effect::Effect()
         qWarning() << "Kadunce" << Revision
                    << "could not publish the workspace context interface";
     }
+    m_board = std::make_unique<BoardStage>(this); m_windowMenu = std::make_unique<WindowMenu>(this);
     // Before any window of this sign-in arrives, so the first one opened by
     // hand starts the gathering of apps opened together.
     startWorkspaceMemory();
@@ -1005,6 +1006,7 @@ Effect::~Effect()
     }
     QDBusConnection::sessionBus().unregisterObject(
         QStringLiteral("/Kadunce"));
+    m_windowMenu.reset(), m_board.reset();
     if (m_overviewHeld) {
         // Overview comes back as Kadunce stops, unless the person turned it
         // off. It loads after this effect has gone.
@@ -1021,7 +1023,7 @@ Effect::~Effect()
         owning = owning || hasActiveDesktopStage();
         forEachDisplayStage([&](CardStageController &stage) { owning = owning || stage.isActive(); });
     });
-    if (owning) release();
+    owning ? release() : m_leftPlaces->correct(unpluggedHomes(), false);
     returnDependentWindows();
     m_nativeEdgePolicy.reset();
     if (m_desktopPopupHeld) {
@@ -1079,7 +1081,7 @@ void Effect::giveTableCornerBack()
 void Effect::showCardLine()
 {
     if (!callerMayDrive()) return;
-    if (presentationForInput() != WorkspacePresentation::Spread && !m_cardStage->emptySpread()) {
+    if (m_board && m_board->spreadHere() ? !*m_board->spreadHere() : presentationForInput() != WorkspacePresentation::Spread && !m_cardStage->emptySpread()) {
         toggle();
     }
 }
@@ -1087,7 +1089,7 @@ void Effect::showCardLine()
 void Effect::showActive()
 {
     if (!callerMayDrive()) return;
-    if (presentationForInput() == WorkspacePresentation::Spread || m_cardStage->emptySpread()) {
+    if (m_board && m_board->spreadHere() ? *m_board->spreadHere() : presentationForInput() == WorkspacePresentation::Spread || m_cardStage->emptySpread()) {
         toggle();
     }
 }
@@ -1154,9 +1156,8 @@ bool Effect::floatsAtItsOwnSize(const KWin::EffectWindow *window) const
     if (!window || window->isDeleted() || !window->window() || !window->isNormalWindow()) return false;
     // Shuffle's own surfaces, Settings and Welcome, are drawn frameless at
     // one size on every display, as Search is.
-    const QString identity = applicationIdentity(window);
-    if (identity.startsWith(QStringLiteral("co.goodinput.Shuffle."), Qt::CaseInsensitive)
-        && !window->hasDecoration()) return true;
+    if (isShuffleSurface(window) && !window->hasDecoration()) return true;
+    if (m_board && m_board->floatsOver(window, applicationIdentity(window))) return true;
     // A window that cannot be resized fills no pane and no Active card; a game a launcher starts is a card all the same (§4).
     const QSizeF least = window->window()->minSize();
     const QSizeF most = window->window()->maxSize();
@@ -1166,7 +1167,7 @@ bool Effect::floatsAtItsOwnSize(const KWin::EffectWindow *window) const
 void Effect::centreFloatingWindow(KWin::EffectWindow *window, KWin::LogicalOutput *on)
 {
     if (!floatsAtItsOwnSize(window) || window->isFullScreen() || window->isUserMove()) return;
-    KWin::LogicalOutput *output = on ? on : screenNamed(inUseKey());
+    KWin::LogicalOutput *output = on ? on : isScreenshotTool(applicationIdentity(window)) ? window->screen() : screenNamed(inUseKey());
     if (!output) output = tabletOutput();
     if (!output) output = window->screen();
     if (!output) return;
@@ -1249,10 +1250,9 @@ bool Effect::isApplicationWindow(const KWin::EffectWindow *window, bool anyDeskt
     }
     // The screenshot tool's capture floats over cards as a guest: it asks to
     // fill the screen, frameless and above the rest, and would otherwise join
-    // a layout half drawn. The window showing the result is a card
-    // (CARD-LIFECYCLE.md §4).
-    if ((identity.compare(QStringLiteral("org.kde.spectacle"), Qt::CaseInsensitive) == 0
-            || identity.compare(QStringLiteral("spectacle"), Qt::CaseInsensitive) == 0)
+    // a layout half drawn. The window showing the result is a card, except
+    // beside a Board's windows (floatsAtItsOwnSize; CARD-LIFECYCLE.md §3).
+    if (isScreenshotTool(identity)
         && (window->isFullScreen() || window->keepAbove() || !window->hasDecoration())) {
         return false;
     }
@@ -1376,9 +1376,9 @@ void Effect::handleWindowAdded(KWin::EffectWindow *window)
     // Gooseberry's notes coming back over the Active card as Spread closes are
     // already on screen as Spread's picture of them, so no opening animation
     // of the desktop's plays on them.
-    if ((m_notesSpreadShown || m_notesHandover) && isNotesSurface(window))
+    if ((m_notesSpreadShown || m_notesHandover || (m_board && m_board->notesAside())) && isNotesSurface(window))
         window->setData(KWin::WindowAddedGrabRole, QVariant::fromValue(static_cast<void *>(this)));
-    if (m_carriedWindow && m_carryRuntime) m_carryRuntime->cancel();
+    endCarryFor(window, "opened");
     // A window just opened, from the dock or anywhere, appears in its pane.
     appearInPlace(window);
     Q_EMIT workspaceContextChanged();
@@ -1468,8 +1468,8 @@ void Effect::handleWindowAdded(KWin::EffectWindow *window)
         // before the card stage puts a card where the panes were. Without
         // this the card is drawn over a running layout, which is the one
         // state §2 does not name.
-        (void)retireLayoutIntoSpreadGroup(candidate->screen());
-        (void)m_cardStage->handleWindowAdded(candidate);
+        const auto pair = m_desktopStage->keepsFullPair(candidate->screen()) ? m_desktopStage->panesOn(candidate->screen()) : QList<KWin::EffectWindow *>{};
+        (void)m_cardStage->handleWindowAdded(candidate, retireLayoutIntoSpreadGroup(candidate->screen()) && !pair.isEmpty());
         // §9: opened from a card, it stands in front of that card's Stack
         // rather than beside the card.
         if (!joinStackOpenedFrom(candidate, false) && !m_openedFrom->standsAlone(candidate)
@@ -1485,7 +1485,7 @@ void Effect::handleWindowAdded(KWin::EffectWindow *window)
             KWin::effects->activateWindow(candidate);
         }
         completeLauncherGuestForWindow(candidate);
-        openedAsCard(candidate, shownBefore);
+        openedAsCard(candidate, shownBefore, pair);
         observeCardOwnership();
         completePlacementForWindow(candidate);
         completeBringBackForWindow(candidate);
@@ -1505,7 +1505,7 @@ void Effect::handleWindowClosed(KWin::EffectWindow *window)
         awaitSessionGoingOn();
     }
     // Nor does a closing one fade where it stood once Spread draws the notes.
-    if ((m_notesSpreadShown || m_notesHandover) && isNotesSurface(window))
+    if ((m_notesSpreadShown || m_notesHandover || (m_board && m_board->notesAside())) && isNotesSurface(window))
         window->setData(KWin::WindowClosedGrabRole, QVariant::fromValue(static_cast<void *>(this)));
     if (m_dependents.contains(window)) {
         m_dependents.removeAll(window);
@@ -1543,7 +1543,7 @@ void Effect::handleWindowClosed(KWin::EffectWindow *window)
         // so a closing pane's slot goes to the next card of its Stack. The
         // stage of the pane's display keeps it.
         SessionScope scope(this, m_scopedSession, stageKeyOf(window));
-        if (m_cardStage->presentsBento() && connectedForCardStage() && m_desktopStage->managesWindow(window)) {
+        if (m_cardStage->presentsBento() && m_desktopStage->managesWindow(window)) {
             const QList<KWin::EffectWindow *> behind = m_cardStage->paneStack(window);
             KWin::EffectWindow *next = behind.isEmpty() ? nullptr : behind.first();
             if (next && m_desktopStage->replacePaneWithCard(window, next,
@@ -1637,7 +1637,7 @@ void Effect::handleWindowActivated(KWin::EffectWindow *window)
         return;
     }
     if (m_settlingWindow && window != m_settlingWindow) clearDropSettle();
-    if (m_carriedWindow && window != m_carriedWindow && m_carryRuntime) m_carryRuntime->cancel();
+    if (window != m_carriedWindow) endCarryFor(window, "has the focus");
     // Asked for by name (Search's open app): a pick, even of focus returning.
     const bool askedByName = window && window == m_activationAsked;
     if (askedByName) m_activationAsked.clear();
@@ -1742,12 +1742,12 @@ bool Effect::admitActivatedCardToLiveBento(KWin::EffectWindow *window)
     qInfo() << "Kadunce" << Revision << "a hidden card was activated while Bento shows:"
             << logNameOf(window);
     noteWoken(window, takeLaunchOrigin(window)); // never drawn here as a pane, it comes up in its place
-    if (m_desktopStage->admitCardToLiveBento(window,
+    if (!m_desktopStage->keepsFullPair(output) && m_desktopStage->admitCardToLiveBento(window,
             [this, window] { return m_cardStage->releaseCardToLiveBento(window); }, false, true, ownPlace)) {
         observeCardOwnership();
         return true;
     }
-    // No slot fits the card's minimum size, so §8's other answer applies: the layout becomes a Spread group.
+    // A Solo pair stays whole, or no slot fits the card: the layout becomes a Spread group, the card Active.
     if (!retireLayoutIntoSpreadGroup(output)) {
         // Rejection retains Bento. Answering here is what keeps the refusal
         // from falling through to a card drawn over it.
@@ -1851,8 +1851,8 @@ bool Effect::retireLayoutIntoSpreadGroup(KWin::LogicalOutput *output)
     // §8: a layout that cannot take an arrival stops being what the display
     // presents, rather than staying live behind the card the arrival becomes.
     // Both arrival paths need this, and the one that did not have it is what
-    // put a launched application on top of a running layout.
-    if (!output || output != tabletOutput() || !m_cardStage->presentsBento()
+    // put a launched application on top of a running layout. A stage holding no card beside it is off, not elsewhere.
+    if (!output || output != tabletOutput() || (m_cardStage->isActive() && !m_cardStage->presentsBento())
         || !m_desktopStage->hasSessionOnOutput(output->name())) return false;
     return m_desktopStage->transferTabletSessionToSpread(output,
         [this](const auto &projection, const auto &commit) {

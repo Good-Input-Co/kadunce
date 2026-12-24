@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# A Board window given back to the desktop stays there: by the keys, and let
+# go by its title bar at the display's bottom edge. Its title bar let go
+# anywhere else puts it back on the Board. The title bar of a Stack's front,
+# held still, shows the Stack; drawn up its card goes in where it is let go,
+# and drawn aside it is carried.
+#
+# Needs the tablet fixture, whose second display can hold a Board. Every
+# check is reported, so a failure does not hide the ones after it.
+set -uo pipefail
+[[ ${XDG_RUNTIME_DIR:-} == /tmp/kadunce-unload-*/runtime ]] || exit 1
+probe() { qdbus6 org.kde.KWin /UnloadProbe "$@"; }
+client() { qdbus6 co.goodinput.UnloadClient /Client "$@"; }
+kad() { qdbus6 org.kde.KWin /Kadunce "$@"; }
+board() { qdbus6 org.kde.KWin /Kadunce/Board co.goodinput.Kadunce.Board."$@"; }
+failures=0 on=Virtual-0
+check() {
+    local name=$1; shift
+    if "$@" >/dev/null 2>&1; then echo "ok: $on: $name"; else
+        echo "FAIL: board release: $on: $name: $*" >&2; failures=$((failures + 1))
+        echo "state $(board boardState | jq -c '[.[] | {id: .id[0:4], output, behind, stack, drawn, frame, active}]') $(probe windowFacts | jq -c 'map(select(.normal) | {caption, id: .id[0:4], output, x, y, width, height})')"
+    fi
+}
+is() { test "$1" = "$2"; }
+idOf() { probe windowIdByCaption "$1"; }
+use() { probe activateWindowId "$1" >/dev/null; sleep .8; }
+open() { client titledCompanion "$1" 240 160; sleep 1.2; }
+of() { board boardState | jq -c --arg id "$1" "first(.[] | select(.id == \$id)) | $2"; }
+onBoard() { board boardState | jq --arg id "$1" 'any(.[]; .id == $id)'; }
+stack() { of "$1" .stack; }
+waits() { of "$1" .behind; }
+facts() { probe windowFacts | jq -c --arg id "$1" "first(.[] | select(.id == \$id)) | $2"; }
+title_of() { probe titleBarOf "$1" | jq -r '"\(.x | floor) \(.y | floor)"'; }
+ladder() { kad nativeCarryState | jq -c .scrubPlace; }
+for attempt in {1..40}; do
+    if qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kadunce_unload_probe; then break; fi
+    sleep .1
+done
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kwin4_effect_kadunce
+sleep .5
+"${KADUNCE_UNLOAD_PROBE_BUILD}/bin/unload-client" &
+client_pid=$!
+trap 'kill "$client_pid" 2>/dev/null || true' EXIT
+sleep 1
+probe minimizeWindow "$(probe windowFacts | jq -r 'first(.[] | select(.class == "unload-client")) | .id')" true >/dev/null; sleep .6
+
+for on in Virtual-0 Virtual-1; do
+    read -r mx my mw mh < <(kad workspaceContext | jq -r --arg on "$on" '.displayContext.displays[] | select(.name == $on) | .geometry | "\(.x) \(.y) \(.width) \(.height)"')
+    cx=$((mx + mw / 2)) cy=$((my + mh / 2))
+    check "it takes a Board" is "$(board setBoard "$on" true)" on; sleep .4
+    probe pointer "$cx" "$cy" >/dev/null
+    first=N second=M third=O; [[ $on == Virtual-1 ]] && first=P second=Q third=R
+    open "$first"; open "$second"; open "$third"
+    one=$(idOf "$first") two=$(idOf "$second") three=$(idOf "$third")
+    for id in "$one" "$two" "$three"; do probe serverDecorate "$id" >/dev/null; done; sleep .8
+
+    use "$one"
+    probe keyHeld 14 1 125 42 >/dev/null; sleep 2.5
+    check "the keys give it to the desktop, and it stays" is "$(onBoard "$one") $(facts "$one" .output)" "false \"$on\""
+    check "smaller than the screen" test "$(facts "$one" "(.width < $mw * .95 and .height < $mh * .95)")" = true
+    check "in use" is "$(kad workspaceContext | jq -r '.applications[] | select(.focused) | .windowId')" "$one"
+    use "$two"; use "$one"
+    read -r x y < <(title_of "$one")
+    check "and stays when the Board is used and left" is "$(onBoard "$one")" false
+    check "over the Board while it is in use" is "$(probe windowAt "$x" "$y" | jq -r .target.caption)" "$first"
+    probe pointer "$x" "$y" >/dev/null; sleep .2
+    probe contactButton true >/dev/null; sleep .1
+    probe contactMotion $((x + 30)) $((y + 30)) >/dev/null; sleep .1
+    probe contactMotion "$cx" "$cy" >/dev/null; sleep .3
+    probe contactButton false >/dev/null; sleep 2
+    check "let go elsewhere by its title bar, it is back" is "$(onBoard "$one")" true
+
+    use "$two"
+    read -r x y < <(title_of "$two")
+    probe pointer "$x" "$y" >/dev/null; sleep .2
+    probe contactButton true >/dev/null; sleep .1
+    probe contactMotion $((x + 30)) $((y + 40)) >/dev/null; sleep .1
+    probe contactMotion "$cx" $((my + mh / 2)) >/dev/null; sleep .1
+    probe contactMotion "$cx" $((my + mh - 2)) >/dev/null; sleep .4
+    check "at the bottom edge it is offered the desktop" test "$(kad workspaceContext | jq '[.. | strings | select(. == "returnToDesktop")] | length')" -ge 1
+    probe contactButton false >/dev/null; sleep 2.5
+    check "let go there, it is on the desktop" is "$(onBoard "$two") $(facts "$two" .output)" "false \"$on\""
+    check "within the display" test "$(facts "$two" "(.x >= $mx and .y >= $my and .x + .width <= $mx + $mw and .y + .height <= $my + $mh)")" = true
+
+    # The first and the third as one Stack, the third in front.
+    use "$one"; use "$three"
+    probe keyHeld 31 1 125 42 >/dev/null; sleep 1
+    check "two in a Stack" is "$(stack "$three") $(waits "$one")" "2 true"
+    hold() { read -r x y < <(title_of "$three"); probe pointer "$x" "$y" >/dev/null; sleep .2; probe contactButton true >/dev/null; sleep 1.2; }
+    hold
+    check "held still, its Stack shows" is "$(ladder)" 0
+    # The pointer stops at the screen's edge, and the hand goes on.
+    for step in 1 2 3 4 5 6 7 8; do probe contactNudge 0 -10 >/dev/null; sleep .03; done
+    check "drawn up, it passes one" is "$(ladder)" 1
+    probe contactButton false >/dev/null; sleep 1
+    check "let go, the other is in front" is "$(waits "$three") $(waits "$one") $(ladder)" "true false -1"
+    use "$three"; hold
+    probe wheel -1 >/dev/null; sleep .2
+    check "a turn of the wheel passes one" is "$(ladder)" 1
+    probe key 1 0 >/dev/null; sleep .8; probe contactButton false >/dev/null; sleep .8
+    check "Escape leaves it as it was" is "$(waits "$three") $(ladder)" "false -1"
+    hold
+    probe contactMotion $((x + 60)) $((y + 30)) >/dev/null; sleep .2
+    check "drawn aside, it is carried" is "$(ladder)" -1
+    probe key 1 0 >/dev/null; sleep .8; probe contactButton false >/dev/null; sleep .8
+    hold
+    probe contactMotion "$x" $((y + 40)) >/dev/null; sleep .2
+    check "and so it is drawn straight down" is "$(ladder)" -1
+    probe key 1 0 >/dev/null; sleep .8; probe contactButton false >/dev/null; sleep .8
+done
+# Its display unplugged, a window on the desktop stays one, and so once back.
+check "one is on the desktop there" is "$(onBoard "$two")" false
+kscreen-doctor output.Virtual-1.disable >/dev/null 2>&1; sleep 2.5
+check "unplugged, it is on the other desktop" is "$(onBoard "$two") $(facts "$two" .output)" 'false "Virtual-0"'
+kscreen-doctor output.Virtual-1.enable >/dev/null 2>&1; sleep 3.5
+check "plugged in, it is no card anywhere" is "$(onBoard "$two") $(kad workspaceContext | jq --arg id "$two" 'first(.applications[] | select(.windowId == $id)) | .hasCard or .pane')" "false false"
+check "no window has two owners" test -z "$(kad ownershipViolations)"
+if ((failures)); then echo "FAIL: board release: $failures checks failed" >&2; exit 1; fi
+echo 'PASS: a Board window goes to the desktop and stays, and a held title bar shows its Stack'

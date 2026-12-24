@@ -1,0 +1,198 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+// An application another program carries over a Board (REQUESTS.md), as the
+// dock does with one pulled up out of its row. It is named the same places a
+// window in hand is, by the same map (BoardCarry.cpp), and let go there it
+// takes the place: a window already open at once, one just started as it opens.
+
+#include "BoardCarry.h"
+#include "BoardInput.h"
+#include "BoardStage.h"
+#include "EffectInternal.h"
+
+#include <core/output.h>
+#include <effect/effecthandler.h>
+#include <window.h>
+
+namespace Kadunce
+{
+namespace
+{
+// A requester that says nothing for this long is not carrying any more.
+constexpr int QuietMs = 30000;
+}
+
+BoardStage::Asked BoardStage::askedFor(const QStringList &applicationIds, const QString &windowId)
+{
+    Asked asked;
+    asked.application = PendingLaunch::make(applicationIds, QStringLiteral("carry"));
+    QString requested = windowId.trimmed();
+    requested.remove(QLatin1Char('{')).remove(QLatin1Char('}'));
+    asked.running = !requested.isEmpty();
+    if (!asked.running) return asked;
+    for (auto *candidate : KWin::effects->stackingOrder())
+        if (candidate && !candidate->isDeleted() && candidate->window()
+            && windowIdentity(candidate).compare(requested, Qt::CaseInsensitive) == 0) asked.window = candidate;
+    return asked;
+}
+
+void BoardStage::carryApplication(const QStringList &applicationIds, const QString &windowId)
+{
+    if (!m_effect->callerMayDrive(this)) return;
+    if (m_carry && m_carry->asked) endAsked(false);
+    m_askEscaped = false;
+    m_asked = askedFor(applicationIds, windowId);
+}
+
+void BoardStage::noteNeed(const KWin::EffectWindow *window, QSizeF need)
+{
+    m_needs.insert(applicationIdentity(window), need);
+}
+
+KWin::EffectWindow *BoardStage::carriedAs() const
+{
+    if (!m_carry || !m_carry->window || !m_carry->asked || !m_effect->m_desktopStage)
+        return m_carry ? m_carry->window.data() : nullptr;
+    KWin::EffectWindow *front = m_effect->m_desktopStage->boardFrontOf(m_carry->window);
+    return front ? front : m_carry->window.data();
+}
+
+std::optional<PlacementAimKind> BoardStage::aimAsked(QPointF at)
+{
+    if (m_askEscaped) return PlacementAimKind::None;
+    KWin::LogicalOutput *output = KWin::effects->screenAt(at.toPoint());
+    const bool mine = output && isOn(output) && QRectF(output->geometry()).contains(at) && m_effect->m_desktopStage;
+    // An empty Board has no places to name: the application opens there.
+    if (!mine || m_effect->m_desktopStage->boardCards(output->name(), nullptr).isEmpty()) {
+        endAsked(false);
+        return std::nullopt;
+    }
+    if (at.y() >= QRectF(output->geometry()).bottom() - PlacementDockBand) {
+        endAsked(false);
+        return PlacementAimKind::None;
+    }
+    if (m_carry && !m_carry->asked) return PlacementAimKind::None;
+    if (m_carry && m_carry->output != output->name()) endAsked(false);
+    if (!m_carry) {
+        m_carry = std::make_unique<BoardCarry>();
+        m_marks = {};
+        m_carry->asked = true;
+        m_carry->running = m_asked.running && m_asked.window;
+        m_carry->window = m_asked.window;
+        m_carry->output = output->name();
+        m_carry->contact = m_carry->now = at;
+        if (m_asked.application) {
+            m_carry->name = m_asked.application->identities.first();
+            for (auto need = m_needs.cbegin(); !m_carry->running && need != m_needs.cend(); ++need)
+                if (m_asked.application->matches(need.key())) m_carry->need = need.value();
+        }
+        m_carry->edge.setSingleShot(true);
+        connect(&m_carry->edge, &QTimer::timeout, this, [this] { carryPage(); });
+        m_carry->rest.setSingleShot(true);
+        connect(&m_carry->rest, &QTimer::timeout, this, [this] { carryAim(); });
+        m_carry->quiet.setSingleShot(true);
+        m_carry->quiet.setInterval(QuietMs);
+        // Queued: it ends the carry that holds the timer.
+        connect(&m_carry->quiet, &QTimer::timeout, this, [this, over = m_carry.get()] {
+            if (m_carry.get() == over) endAsked(false);
+        }, Qt::QueuedConnection);
+        qInfo() << "Kadunce" << Revision << "Board on" << m_carry->output << "is asked for a place for" << m_carry->name
+                << (m_carry->running ? "already open" : "not open yet") << "least size" << m_carry->need;
+    }
+    m_carry->quiet.start();
+    carryMove(at);
+    return m_carry && m_carry->aim.kind != DesktopStageController::BoardAim::Kind::None ? PlacementAimKind::Place
+                                                                                         : PlacementAimKind::None;
+}
+
+bool BoardStage::openBeside(const QStringList &applicationIds)
+{
+    m_beside.reset();
+    auto application = PendingLaunch::make(applicationIds, QStringLiteral("beside"));
+    const KWin::LogicalOutput *output = KWin::effects->activeScreen();
+    if (!application || !output || !isOn(output) || !m_effect->m_desktopStage) return false;
+    m_beside = Beside{std::move(*application), m_effect->m_desktopStage->boardSpreadSelected(output->name()), {}};
+    m_beside->since.start();
+    return true;
+}
+
+std::optional<BoardStage::Beside> BoardStage::takeBeside(const KWin::EffectWindow *window)
+{
+    if (!m_beside || m_beside->since.elapsed() > Effect::PlacementLaunchTimeoutMs
+        || !m_beside->application.matches(applicationIdentity(window))) return std::nullopt;
+    return std::exchange(m_beside, std::nullopt);
+}
+
+void BoardStage::endAsked(bool commit)
+{
+    if (!m_carry || !m_carry->asked) return;
+    settleRooms(commit);
+    if (!commit) seeOffGuest();
+    m_carry.reset();
+    repaint(Repaint::Tick);
+}
+
+void BoardStage::dropAsked()
+{
+    m_askEscaped = false;
+    endAsked(false);
+}
+
+bool BoardStage::escapeAsked()
+{
+    if (!(m_carry && m_carry->asked) && !m_effect->m_placementAim) return false;
+    qInfo() << "Kadunce" << Revision << "Escape: the application carried from elsewhere goes nowhere";
+    m_effect->clearPlacementAim();
+    m_askEscaped = true;
+    return true;
+}
+
+void BoardStage::letGoAsked(const QStringList &applicationIds, const QString &windowId)
+{
+    m_letGo.reset();
+    m_asked = {};
+    if (!m_carry || !m_carry->asked || m_carry->aim.kind == DesktopStageController::BoardAim::Kind::None) return;
+    Placed placed{askedFor(applicationIds, windowId), m_carry->output, m_carry->aim, {}};
+    placed.since.start();
+    qInfo() << "Kadunce" << Revision << "Board on" << placed.output << "lets go of" << applicationIds << "at" << m_carry->now;
+    m_letGo = placed;
+    // Its neighbour keeps the room it made only for one that comes at once.
+    endAsked(placed.what.running && placed.what.window);
+}
+
+void BoardStage::forgetAsked()
+{
+    const auto was = std::exchange(m_letGo, std::nullopt);
+    // Its neighbour made room for it, and takes its whole place again.
+    if (was && m_effect->m_desktopStage) m_effect->m_desktopStage->boardPlaceAll(was->output, true);
+}
+
+bool BoardStage::landAsked(KWin::EffectWindow *window, KWin::LogicalOutput *output)
+{
+    // A window already open is let go now; one just started was let go before.
+    const auto was = std::exchange(m_letGo ? m_letGo : m_placed, std::nullopt);
+    if (!was || !m_effect->m_desktopStage) return false;
+    const Placed &placed = *was;
+    DesktopStageController &desktop = *m_effect->m_desktopStage;
+    if (!window || !window->window() || !output || output->name() != placed.output || !isOn(output)) {
+        desktop.boardPlaceAll(placed.output, true);
+        return false;
+    }
+    if (placed.landed) return true;
+    if (desktop.boardHolding(window) == placed.output && !window->isMinimized()) {
+        // One that waits in a Stack comes to its front, and the Stack goes whole.
+        if (desktop.boardFrontOf(window)) (void)desktop.boardCallForward(window);
+        const bool done = desktop.boardDrop(placed.output, window, placed.aim);
+        if (done) KWin::effects->activateWindow(window);
+        // Refused after all, its neighbour takes its whole place again.
+        else desktop.boardPlaceAll(placed.output, true);
+        return done;
+    }
+    // From its icon, or from another display, it lands as it arrives.
+    m_visitor = Visitor{window, placed.output, placed.aim, {}, {}};
+    m_visitor->since.start();
+    if (window->isMinimized()) window->unminimize();
+    if (window->screen() != output) sendAway(window, output);
+    KWin::effects->activateWindow(window);
+    return true;
+}
+}

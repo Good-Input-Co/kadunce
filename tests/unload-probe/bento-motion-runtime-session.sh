@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # CARD-LIFECYCLE.md §5, §8 and §12 on the display that can own cards, in
 # motion. A pair's panes keep gliding to their places when a hidden card
-# closes as they go; a pane that yields to an arrival fades where it stood
-# rather than vanishing, and comes back to its place when the arrival closes;
+# closes as they go; an arrival leaves the pair whole and stands alone over it;
 # and when the layout falls to one pane, that pane grows from where it stood
 # into the Active place rather than jumping there.
 #
@@ -36,8 +35,8 @@ probe contactObserve
 probe contactStart >/dev/null
 client colouredCompanion "Neighbour" "c03a3a" 700 500
 client colouredCompanion "Aside" "2e8b57" 560 420
-# A card that stays hidden behind the layout throughout, so the yielding
-# pane joins cards that are held, as it does in use.
+# A card that stays hidden behind the layout throughout, so the arrival
+# joins cards that are held, as it does in use.
 client colouredCompanion "Spare" "8a6d3b" 560 420
 sleep .8
 neighbour=$(probe windowIdByCaption "Neighbour")
@@ -83,43 +82,43 @@ report paired
 check "a Bento pair" context '.desktopStage.active'
 check "the hidden card is gone" context --arg id "$aside" '[.applications[] | select(.windowId == $id)] | length == 0'
 
-# An arrival at the full pair takes one pane's place; the pane that yields
-# fades where it stood as the arrival takes its place.
+# §5: a full pair stays whole. An arrival is the Active card, no pane yields
+# to it, and the pair is one entry in Spread.
 client colouredCompanion "Arrival" "1e6fc8" 600 450
 fading=()
 for sample in {1..40}; do
     fading+=("$(kad nativeCarryState | jq -c '.yieldingPanes[]')")
     sleep .02
 done
-printf '%s\n' "${fading[@]}" | grep . | sed 's/^/yielding /'
-check "the pane that yields fades where it stood" \
-    jq -se 'map(select(.opacity > 0 and .opacity < 1)) | length > 0' < <(printf '%s\n' "${fading[@]}" | grep .)
+check "no pane yields to the arrival" test -z "$(printf '%s\n' "${fading[@]}" | grep .)"
 sleep 1
 report arrived
 arrival=$(probe windowIdByCaption "Arrival")
-yielded=$(printf '%s\n' "${fading[@]}" | grep . | head -1 | jq -r '.window')
-check "the yielded pane is one of the pair" test -n "$yielded"
-check "the yielded pane is a card" context --arg id "$yielded" 'first(.applications[] | select(.windowId == $id)) | .hasCard'
-check "the layout shows the arrival" context '.desktopStage.active'
-survivor=$main
-[[ $yielded == "$main" ]] && survivor=$neighbour
-# Once it has faded, the yielded pane stands in the Active card's place, as
-# the hidden card does, so its card in Spread shows the whole window rather
-# than a pane's strip between bands of backing.
-echo "yielded at $(probe windowGeometry "$yielded" | jq -c .), hidden card at $(probe windowGeometry "$spare" | jq -c .)"
-check "the yielded pane stands in the Active card's place" \
-    test "$(probe windowGeometry "$yielded" | jq -c .)" = "$(probe windowGeometry "$spare" | jq -c .)"
-check "the yielded pane is under both panes" \
-    jq -e --arg y "$yielded" --arg a "$arrival" --arg s "$survivor" \
-        'map(.id) | index($y) < index($a) and index($y) < index($s)' < <(probe windowFacts)
+check "the arrival is the Active card" context --arg id "$arrival" \
+    '.cardStage.presentation == "active" and .cardStage.selectedCardId == $id and (.desktopStage.active | not)'
+check "the pair is one entry in Spread" context --arg m "$main" --arg n "$neighbour" \
+    '[.applications[] | select(.windowId == $m or .windowId == $n) | .entry] | length == 2 and .[0] != null and .[0] == .[1]'
+check "the arrival takes the Active card's place" \
+    test "$(probe windowGeometry "$arrival" | jq -c .)" = "$(probe windowGeometry "$spare" | jq -c .)"
 
-# The arrival closes, and the pane it pushed out comes back to its place.
+# The arrival closes, and the pair is what the display shows again.
 client closeCompanion "Arrival"
 sleep 1
 report returned
-check "the pane the arrival pushed out is a pane again" context --arg id "$yielded" \
-    'first(.applications[] | select(.windowId == $id)) | .hasCard | not'
-check "the layout shows the pair again" context '.desktopStage.active'
+check "the layout shows the pair again" context --arg m "$main" --arg n "$neighbour" \
+    '.desktopStage.active and ([.applications[] | select((.windowId == $m or .windowId == $n) and .hasCard)] | length == 0)'
+
+# A waiting card called forward leaves the pair whole too.
+probe activateWindowId "$spare" >/dev/null
+sleep 1
+report called
+check "a called card is the Active card" context --arg id "$spare" \
+    '.cardStage.presentation == "active" and .cardStage.selectedCardId == $id and (.desktopStage.active | not)'
+probe activateWindowId "$neighbour" >/dev/null
+sleep 1
+report recalled
+check "a pane called brings its pair back whole" context --arg m "$main" --arg n "$neighbour" \
+    '.desktopStage.active and ([.applications[] | select((.windowId == $m or .windowId == $n) and .hasCard)] | length == 0)'
 
 # The neighbour closes and the layout falls to one pane, which becomes the
 # Active card: it grows from where it stood into the Active place.
@@ -148,4 +147,4 @@ probe contactDrop
 kill "$client_pid"; wait "$client_pid" 2>/dev/null
 
 if ((failures)); then echo "FAIL: bento motion: $failures checks failed" >&2; exit 1; fi
-echo 'PASS: a pair glides on as a hidden card closes, a yielding pane fades and comes back, and the last pane grows into the Active place'
+echo 'PASS: a pair glides on as a hidden card closes, an arrival or a called card leaves the pair whole, and the last pane grows into the Active place'

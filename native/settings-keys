@@ -2,9 +2,10 @@ ActiveCardGutter
 CardCornerRadius
 SleepingDimmed
 StackPauseMs
-StackBehind
-SpreadPeek
 CardShadow
+HoldPlaceMs
+HoldStackMs
+HoldEdgeMs
 EdgeSwipeLeft
 EdgeSwipeRight
 PulledOutTab

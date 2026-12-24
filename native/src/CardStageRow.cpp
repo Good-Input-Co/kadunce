@@ -21,6 +21,14 @@ constexpr int ThrownCloseWait = 2000;
 // How long a flicked app that draws after it was asked to close has to go
 // before what it drew counts as a question asked inside its own window.
 constexpr int ThrownQuestionWait = 400;
+
+// The cards an entry is entered by from the left and from the right: a
+// Stack's ends, or a pair's two panes.
+std::vector<int> nearEnds(const SpreadModel &model)
+{
+    const int id = model.selectedId();
+    return model.joinedForId(id) ? model.entryFacesForId(id) : model.stackMembersForId(id);
+}
 }
 
 void CardStageController::pageHorizontal(int delta)
@@ -38,7 +46,7 @@ void CardStageController::pageHorizontal(int delta)
     // a card on its own walks the row. In Spread the row moves.
     bool activeStack = false;
     if (wasActive) {
-        const ActiveStep step = activeStep(m_workspace.stackSizeForId(m_workspace.selectedId()),
+        const ActiveStep step = activeStep(m_workspace.entrySizeForId(m_workspace.selectedId()),
             m_workspace.selectedIndex(), m_workspace.count(), delta);
         activeStack = step.along == ActiveStep::Along::Stack;
         delta = step.delta;
@@ -68,7 +76,7 @@ void CardStageController::pageHorizontal(int delta)
         m_workspace.page(delta);
         // Arriving at a Stack from beside it, an open card starts at its
         // near end, so the walk goes through every card.
-        const auto members = m_workspace.model().stackMembersForId(m_workspace.selectedId());
+        const auto members = nearEnds(m_workspace.model());
         if (wasActive && members.size() > 1)
             (void)m_workspace.selectCard(delta > 0 ? members.front() : members.back());
     }
@@ -263,7 +271,7 @@ void CardStageController::pageStack(int delta)
 {
     if (!m_active || m_presentation != CardPresentation::Spread
         || delta == 0
-        || m_workspace.stackSizeForId(m_workspace.selectedId()) <= 1) {
+        || m_workspace.entrySizeForId(m_workspace.selectedId()) <= 1) {
         return;
     }
     m_host->cancelInputForCardStage();
@@ -376,7 +384,7 @@ bool CardStageController::beginScrub()
 {
     if (!m_active || m_presentation != CardPresentation::Spread || m_cardGrabActive
         || m_launcherGuestActive || !m_row.still() || m_lift.phase != Lift::Phase::None
-        || m_workspace.stackSizeForId(m_workspace.selectedId()) <= 1) {
+        || m_workspace.entrySizeForId(m_workspace.selectedId()) <= 1) {
         return false;
     }
     if (m_arrivalWindow) clearCardTransition();
@@ -404,17 +412,17 @@ KWin::EffectWindow *CardStageController::cardAt(KWin::LogicalOutput *output,
                                                 const QPointF &position) const
 {
     // Nearest the eye first: the centred face, then every other face, then
-    // the cards fanned behind them.
+    // the cards behind them, each depth in turn.
     QList<KWin::EffectWindow *> order;
     if (auto *selected = selectedWindow()) order.append(selected);
-    for (int pass = 0; pass < 2; ++pass) {
+    for (int depth = 0; depth < m_workspace.windows().size(); ++depth) {
         for (const auto &window : std::as_const(m_workspace.windows())) {
             if (!window || window->isDeleted() || order.contains(window.data())
                 || thrownAway(window) || paintSlot(window) == 99) continue;
             const int cardId = liveCardIndex(window) + 1;
-            const bool face = m_workspace.model().stackPositionForId(cardId)
-                == m_workspace.model().stackActivePositionForId(cardId);
-            if (face == (pass == 0)) order.append(window.data());
+            const int count = std::max(1, m_workspace.stackSizeForId(cardId));
+            if ((m_workspace.stackActivePositionForId(cardId) - m_workspace.stackPositionForId(cardId) + count)
+                % count == depth) order.append(window.data());
         }
     }
     for (auto *window : std::as_const(order)) {
@@ -565,7 +573,9 @@ bool CardStageController::releaseFromStack(KWin::EffectWindow *window)
     const int cardId = liveCardIndex(window) + 1;
     if (cardId <= 0 || m_workspace.stackSizeForId(cardId) <= 1) return false;
     forgetFromPaneStacks(window);
+    const auto half = cardsOfHalf(window);
     if (!m_workspace.releaseMember(cardId)) return false;
+    standOutOfHalf(half);
     syncSelectedStackingOrder();
     if (m_active) syncSelectedElevation();
     KWin::effects->addRepaintFull();
@@ -583,7 +593,17 @@ bool CardStageController::pullOut(KWin::EffectWindow *window, bool group)
     if (group && cardId > 0 && m_workspace.stackSizeForId(cardId) > 1)
         for (auto *member : stackFrontToBack(window))
             if (member != window) { next = member; break; }
+    // §4: pulled down out of a Single pair, a pane with no Stack parts the pair as one
+    // carried out of it does: both stand as cards, side by side, and the
+    // layout ends.
+    QPointer<KWin::EffectWindow> pairPartner;
+    if (group && !next && cardId > 0 && m_workspace.joinedForId(cardId)) {
+        const auto pair = m_workspace.entryFacesForId(cardId);
+        pairPartner = m_workspace.windowForId(pair.front() == cardId ? pair.back() : pair.front());
+        (void)m_workspace.unjoin(cardId);
+    }
     KWin::EffectWindow *holder = group ? nullptr : paneHolding(window);
+    const auto half = group ? QList<QPointer<KWin::EffectWindow>>{} : cardsOfHalf(window);
     const bool pulled = cardId > 0
         && (next ? handProjectedPaneTo(window, next) && m_workspace.releaseMember(cardId)
             : group ? takePaneOutOfLayout(window)
@@ -592,6 +612,14 @@ bool CardStageController::pullOut(KWin::EffectWindow *window, bool group)
         clearCardTransition();
         KWin::effects->addRepaintFull();
         return false;
+    }
+    standOutOfHalf(half);
+    if (pairPartner && !pairPartner->isDeleted() && !pairPartner->isMinimized()) {
+        if (inProjectedLayout(pairPartner)) (void)detachProjectedPane(pairPartner);
+        settleCardsInActivePlace({pairPartner});
+        standStackAsOne(pairPartner);
+        qInfo() << "Kadunce" << Revision << "pulled" << logNameOf(window) << "out of the Single pair with"
+                << logNameOf(pairPartner);
     }
     m_slideLeavers = true;
     syncSelectedElevation();
@@ -640,7 +668,7 @@ bool CardStageController::handProjectedPaneTo(KWin::EffectWindow *pane, KWin::Ef
     KWin::effects->setElevatedWindow(pane, false);
     m_host->retireBentoProjectionForCardStage({pane});
     // §3: the card stands in the Active card's place, as every card does.
-    if (!pane->isMinimized()) settleCardsInActivePlace({pane});
+    if (!pane->isDeleted() && pane->window() && !pane->isMinimized()) settleCardsInActivePlace({pane});
     ++m_restoreGeneration;
     qInfo() << "Kadunce" << Revision << "handed the pane of" << logNameOf(pane)
             << "to" << logNameOf(card);
@@ -714,8 +742,10 @@ bool CardStageController::detachProjectedPane(KWin::EffectWindow *pane)
         m_bentoProjectionPaneWindows.removeAll(pane);
         m_host->retireBentoProjectionForCardStage({pane});
     }
-    // §3: the card stands in the Active card's place, as every card does.
+    // §3: the card stands in the Active card's place, as every card does, and
+    // the Stack it fronted with it.
     if (!pane->isMinimized()) settleCardsInActivePlace({pane});
+    standStackAsOne(pane);
     ++m_restoreGeneration;
     qInfo() << "Kadunce" << Revision << "took" << logNameOf(pane) << "out of the layout";
     return true;
@@ -862,6 +892,12 @@ CardStageController::SpreadTap CardStageController::tapSpread(const QPointF &pos
     if (entry < 0) return SpreadTap::None;
     const auto &model = m_workspace.model();
     const bool face = model.stackPositionForId(cardId) == model.stackActivePositionForId(cardId);
+    // A Single pair opens with the pane tapped in use.
+    if (face && model.joinedForId(cardId)) {
+        (void)m_workspace.selectCard(cardId);
+        qInfo() << "Kadunce" << Revision << "tap opens the pair at entry" << entry + 1 << "with card" << cardId << "in use";
+        return SpreadTap::Open;
+    }
     if (!face && entry == m_workspace.selectedIndex()) {
         // A card fanned behind the centred Stack's face comes forward, and
         // Spread stays open to see it.
@@ -909,7 +945,7 @@ void CardStageController::cancelStroke()
 KWin::EffectWindow *CardStageController::activeStepPeek(int delta) const
 {
     if (!m_active || m_presentation != CardPresentation::Active || delta == 0) return nullptr;
-    const ActiveStep step = activeStep(m_workspace.stackSizeForId(m_workspace.selectedId()),
+    const ActiveStep step = activeStep(m_workspace.entrySizeForId(m_workspace.selectedId()),
         m_workspace.selectedIndex(), m_workspace.count(), delta);
     if (step.along == ActiveStep::Along::None) return nullptr;
     // The same step pageHorizontal takes, on a copy of the row.
@@ -918,12 +954,8 @@ KWin::EffectWindow *CardStageController::activeStepPeek(int delta) const
         model.pageStack(step.delta);
     } else {
         model.page(step.delta);
-        const auto members = model.stackMembersForId(model.selectedId());
-        if (members.size() > 1) {
-            const int wanted = step.delta > 0 ? members.front() : members.back();
-            for (int turn = 0; turn < int(members.size()) && model.selectedId() != wanted; ++turn)
-                model.pageStack(1);
-        }
+        const auto members = nearEnds(model);
+        if (members.size() > 1) (void)model.bringForward(step.delta > 0 ? members.front() : members.back());
     }
     KWin::EffectWindow *peek = m_workspace.windowForId(model.selectedId());
     return peek == selectedWindow() ? nullptr : peek;

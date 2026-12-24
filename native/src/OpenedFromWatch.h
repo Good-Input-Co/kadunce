@@ -24,6 +24,8 @@ public:
     std::function<QStringList(KWin::EffectWindow *)> askers;
     // Told when a ticket that follows its window names a card for it.
     std::function<void(KWin::EffectWindow *)> lateCard;
+    // A window already open that its application asks to be shown.
+    std::function<void(KWin::EffectWindow *)> calledForward;
     // Which windows opened from a card are placed by where they opened from,
     // and the pairs that say where: kept in kaduncerc's [Stacks] group as
     // Opened and Pairs. Off unless set; JoinOpener, from before there were
@@ -300,6 +302,7 @@ private:
             qInfo().noquote() << "Kadunce" << Revision << "window origin:" << logNameOf(window) << since
                               << "called forward with" << ticketWords(ticket) << ';'
                               << pressedWords(pressFor(ticket, presenting));
+            if (!justOpened && presenting && calledForward) calledForward(presenting);
             return;
         }
         m_openedWithTicket = OpenedFrom::ticketNumber(ticket.toStdString()) >= 0;

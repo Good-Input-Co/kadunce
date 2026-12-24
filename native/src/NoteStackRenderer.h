@@ -196,6 +196,36 @@ public:
         blit(renderTarget, viewport, texture, box, 1.0);
     }
 
+    // Every note of one card, worked out afresh from where the card and its
+    // window are drawn this frame, so the notes ride it through every motion.
+    // `lifted` is the note in hand, which leaves a faint place behind; notes
+    // under `held`, a card above the row, are left out. What was drawn on is
+    // added to `drawn`.
+    void renderCard(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const NotesCard &card,
+                    const StuckNotesEntry &entry, const QString &lifted, const QRectF &held, QList<QRectF> &drawn)
+    {
+        for (const auto &mark : cardNoteMarks(card.rect, card.face, card.window, entry)) {
+            if (!held.isEmpty() && mark.reach.intersects(held)) continue;
+            if (mark.kind == CardNoteMark::Kind::Dot) {
+                renderDot(renderTarget, viewport, mark.rect, entry.notes.first().colourHex, mark.count);
+                drawn << mark.rect;
+                continue;
+            }
+            if (mark.kind == CardNoteMark::Kind::Stack) {
+                QStringList colours;
+                for (const int note : mark.sheetNotes) colours.append(entry.notes.at(note).colourHex);
+                renderStack(renderTarget, viewport, mark.sheets, colours, entry.notes.at(mark.note).title, mark.count);
+                drawn << mark.sheets;
+                continue;
+            }
+            // One standing in its place is faint while its notes are put away.
+            const auto &note = entry.notes.at(mark.note);
+            renderNote(renderTarget, viewport, mark.rect, note,
+                       !lifted.isEmpty() && lifted == note.id ? 0.35 : entry.shown ? 1.0 : NoteGeometry::PutAwayOpacity);
+            drawn << mark.rect;
+        }
+    }
+
 private:
     static QImage canvas(const QSizeF &size)
     {

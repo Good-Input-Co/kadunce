@@ -156,8 +156,11 @@ void Effect::finishBezelSpreadFromInput(double rise, double speed, bool cancelle
     } else if (speed >= BezelFlickSpeed) {
         // A flick opens as surely as a pull past halfway, even one that lifts
         // before the row has begun to form.
-        if (gesture.mode == Mode::Idle) gesture.mode = beginSpreadGesture();
-        if (gesture.mode == Mode::Follow) {
+        // On a Board it is the Board's Spread that has followed the finger.
+        SessionScope scope(this, m_currentSession, gesture.key);
+        const bool board = gesture.mode == Mode::Idle && m_board && m_board->followSpread(1.0);
+        if (gesture.mode == Mode::Idle && !board) gesture.mode = beginSpreadGesture();
+        if (board || gesture.mode == Mode::Follow) {
             gesture.progress = 1.0;
         } else if (gesture.mode == Mode::Commit) {
             gesture.mode = Mode::Opened;
@@ -209,14 +212,24 @@ void Effect::pageStackFromInput(int delta)
     pageStack(delta);
 }
 
+// A swipe beside the Active card toward a Single pair never draws one pane
+// of it alone: the hand moves nothing, and the pair comes in whole as its
+// layout, sliding, once the swipe has gone far enough or was a tap.
 void Effect::dragActiveSlideFromInput(int side, double travel)
 {
+    if (m_cardStage->presentation() == CardPresentation::Active
+        && m_cardStage->activeStepLandsOnPair(side < 0 ? -1 : 1)) return;
     m_cardStage->dragActiveSlide(side, travel);
 }
 
 void Effect::releaseActiveSlideFromInput(int side, double travel, double speed)
 {
     if (m_cardStage->launcherGuestActive()) dismissLauncherGuestFromInput();
+    const int step = side < 0 ? -1 : 1;
+    if (m_cardStage->presentation() == CardPresentation::Active && m_cardStage->activeStepLandsOnPair(step)) {
+        if (std::abs(travel) < 12.0 || std::abs(travel) > 48.0) pageHorizontal(step);
+        return;
+    }
     m_cardStage->releaseActiveSlide(side, travel, speed);
 }
 
@@ -324,7 +337,10 @@ void Effect::quietCardGap(const QPointF &position)
             // A panel, or a popup of one lying over a divider, keeps its
             // own pointer, as its clicks are its own.
             const bool panel = isPanelPoint(position);
-            if (!panel)
+            // On a Board display the Board says what a press there takes.
+            const auto board = panel || !m_board ? std::nullopt : m_board->pressAt(position);
+            if (board) place.divider = board->line;
+            else if (!panel)
                 for (const auto &rail : m_desktopStage->grabRails())
                     if (rail.hitArea.contains(position)) {
                         place.divider = rail.both ? 3 : rail.vertical ? 1 : 2;
@@ -333,10 +349,14 @@ void Effect::quietCardGap(const QPointF &position)
                     }
             // The dock, the keys and Search beside the Active card keep their
             // own pointer.
-            if (!panel && !inputPanelContainsForInput(position)
+            if (board) place.activeSide = board->side;
+            else if (!panel && !inputPanelContainsForInput(position)
                 && !(launcherGuestActiveForInput() && launcherGuestContainsForInput(position)))
-                place.activeSide = isTabletPoint(position) ? activeSideForPoint(position)
-                                                           : stackSideForPoint(position);
+                // Beside a Solo layout the margin pages as beside the Active
+                // card, so it shows the same page tab.
+                place.activeSide = isTabletPoint(position)
+                    ? (activeSideForPoint(position) != 0 ? activeSideForPoint(position) : layoutSideForInput(position))
+                    : stackSideForPoint(position);
             place.cardGap = !panel && place.divider == 0 && inCardGap(position);
             held = heldPointer(place);
         }
@@ -384,6 +404,17 @@ void Effect::touchBeganForInput()
     m_heldPointer = HeldPointer::None;
     m_gapHeld = false;
     KWin::effects->stopMouseInterception(this);
+    // KWin aimed this touch at nothing while the hold stood, and aims once a
+    // touch: its title bar or window is given to it here, as KWin does.
+    KWin::TouchInputRedirection *touch = KWin::input() ? KWin::input()->touch() : nullptr;
+    if (!touch || touch->touchPointCount() != 1 || KWin::effects->isMouseInterception()) return;
+    touch->update();
+    KWin::Window *under = touch->hover();
+    if (!under || touch->decoration() || touch->focus()) return;
+    if (under->decoratedWindow() && !under->clientGeometry().contains(touch->position()))
+        touch->setDecoration(under->decoratedWindow());
+    else
+        touch->setFocus(under);
 }
 
 // Outside every window's frame, but inside the margin a card or pane keeps
@@ -412,6 +443,68 @@ bool Effect::inCardGap(const QPointF &position) const
             && m_ownership.ownerOf(reinterpret_cast<quintptr>(effectWindow)) != CardOwner::Native;
     }
     return false;
+}
+
+// The cards a presented layout hides stand behind its panes at the Active
+// card's size, so their frames and resize borders reach past the panes into
+// the gutter and the margins, where nothing of the layout is drawn. A press
+// there would go to the hidden card, which KWin raises and the layout then
+// calls into a pane, swapping a pane out from under the person.
+bool Effect::hiddenCardTakesForInput(const QPointF &position) const
+{
+    if (!m_cardStage->presentsBento()) return false;
+    for (const auto &rail : m_desktopStage->grabRails())
+        if (rail.hitArea.contains(position)) return false;
+    const auto stack = KWin::workspace()->stackingOrder();
+    for (auto it = stack.crbegin(); it != stack.crend(); ++it) {
+        KWin::Window *window = *it;
+        if (!window || window->isDeleted() || !window->isShown() || !window->isOnCurrentDesktop()
+            || window->isHiddenByShowDesktop()) continue;
+        if (!window->frameGeometry().contains(position) && !window->hitTest(position)) continue;
+        return window->effectWindow() && m_cardStage->liveCardIndex(window->effectWindow()) >= 0;
+    }
+    return false;
+}
+
+int Effect::layoutSideForInput(const QPointF &position) const
+{
+    KWin::LogicalOutput *tablet = tabletOutput();
+    if (!m_board || !m_board->switchedOn() || !m_cardStage->presentsBento() || !tablet || connectedForCardStage()
+        || !tablet->geometry().contains(position.toPoint())) return 0;
+    for (const auto &rail : m_desktopStage->grabRails())
+        if (rail.hitArea.contains(position)) return 0;
+    const auto panes = m_desktopStage->panesOn(tablet);
+    if (panes.isEmpty()) return 0;
+    double left = tablet->geometry().right(), right = tablet->geometry().x();
+    for (const auto *pane : panes) {
+        const QRectF frame(pane->frameGeometry());
+        left = std::min(left, frame.left());
+        right = std::max(right, frame.right());
+    }
+    return position.x() < left ? -1 : position.x() >= right ? 1 : 0;
+}
+
+// A press beside a Solo layout pages as one beside the Active card does: the
+// layout goes to Spread as its one entry, the row steps that side, and the
+// entry there opens, a lone card Active, a pair as its layout. At a row end
+// the layout stays as it was.
+void Effect::pageBesideLayoutFromInput(int side)
+{
+    onThisStageLater(0, [this, side] {
+        KWin::LogicalOutput *tablet = tabletOutput();
+        if (!tablet || !m_cardStage->presentsBento() || side == 0) return;
+        startPageSlide(side);
+        toggleOwnedPresentation(false);
+        if (m_cardStage->presentation() != CardPresentation::Spread) return;
+        const int from = m_cardStage->selectedEntryForInput();
+        m_cardStage->pageHorizontal(side);
+        const bool stepped = m_cardStage->selectedEntryForInput() != from;
+        if (!stepped) m_pageSlide.reset();
+        qInfo() << "Kadunce" << Revision << "press beside the layout" << (side < 0 ? "left" : "right")
+                << (stepped ? "pages to entry" : "is at the row's end; the layout stays, entry")
+                << m_cardStage->selectedEntryForInput() + 1;
+        activateSelectedFromInput();
+    });
 }
 
 int Effect::activeSideForPoint(const QPointF &position) const
@@ -455,12 +548,29 @@ void Effect::beginCardGrab(const QPointF &position)
     if (m_cardStage->cardGrabActive()) takeCarriedDialogs(m_cardStage->selectedWindow());
 }
 
+void Effect::lookAgainUnderCardGrab()
+{
+    // The row may bring a card under a finger held still, or take one from
+    // it: the side offered is then another, though nothing was moved.
+    if (!m_cardStage->cardGrabActive() || m_cardStage->heldInStack()) return;
+    const auto third = m_cardStage->pairDropAt(m_lastCarryContact);
+    const QRectF now = third ? third->outline : QRectF();
+    if (now == m_pairLookedFor) return;
+    m_pairLookedFor = now;
+    onThisStageLater(0, [this] {
+        if (!m_cardStage->cardGrabActive()) return;
+        updateCardGrab(m_lastCarryContact);
+        KWin::effects->addRepaintFull();
+    });
+}
+
 void Effect::updateCardGrab(const QPointF &position)
 {
     const auto previousDestination = m_lineDestination;
     m_linePreview.reset();
     m_lineDestination.reset(); m_lineDestinationWindow.clear();
     m_lineCardEntryOutput.clear();
+    m_cardStage->offerRoom(nullptr, false);
     // The place named over a pane before, so a hand resting on a boundary
     // keeps it. A window carried by its title bar keeps the map as its own.
     const QPointer<KWin::EffectWindow> placePaneBefore = m_carryPlacePane;
@@ -513,7 +623,7 @@ void Effect::updateCardGrab(const QPointF &position)
     for (auto *output : KWin::effects->screens()) {
         if (!QRectF(output->geometry()).contains(position)) continue;
         const bool wholeStack = m_cardStage->heldWholeStack();
-        if (wholeStack && (m_cardStage->canOwnCards(output) || !isCardDisplay(output) || !m_scopedSession)) break;
+        if (wholeStack && !m_cardStage->canOwnCards(output) && (!isCardDisplay(output) || !m_scopedSession)) break;
         const auto edge = carryEdgeAt(output, position);
         std::optional<BentoSidePlacement> side;
         // §11: over another display, away from its edges, the card in hand is
@@ -544,6 +654,24 @@ void Effect::updateCardGrab(const QPointF &position)
             }
             KWin::effects->addRepaintFull();
         }
+        // §5: over the left or right third of the centred entry, a card or a
+        // gathered Stack pairs with it on that side, taking a third.
+        if (m_cardStage->canOwnCards(output) && !edge) {
+            if (const auto third = m_cardStage->pairDropAt(position)) {
+                m_lineDestination = m_desktopStage->prepareCardDrop(held, output,
+                    KWin::RectF(QRectF(m_cardStage->cardGrabTarget()).translated(m_cardStage->cardGrabOffset())),
+                    DesktopStageController::CardDropIntent::ActivateBento,
+                    BentoSidePlacement{third->right, false}, third->partner);
+                if (m_lineDestination) {
+                    m_linePreview = KWin::RectF(third->outline);
+                    m_cardStage->offerRoom(third->partner, third->right);
+                    m_lineDestinationWindow = held;
+                    m_lineDestinationContact = position;
+                }
+                break;
+            }
+        }
+        if (wholeStack && m_cardStage->canOwnCards(output)) break;
         // Over a display holding cards and no layout, a gathered Stack will
         // stand there as that display's Active card (moveCardToDisplay): that
         // place shows.
@@ -623,7 +751,7 @@ void Effect::finishCardGrab(bool commit)
 {
     m_cardStage->finishCardGrab(commit);
     m_lineDestination.reset(); m_lineDestinationWindow.clear();
-    m_lineCardEntryOutput.clear();
+    m_lineCardEntryOutput.clear(); m_pairLookedFor = {};
     if (!m_carriedWindow) forgetPaneMap();
     if (m_dialogsLead) m_carriedDialogsRelease.start();
 }
@@ -669,8 +797,10 @@ bool Effect::finishCardGrabOnOutput(const QPointF &position)
         // following in the same transfer (§11, admitCardToDesktopStage);
         // anywhere else it goes back.
         KWin::LogicalOutput *there = KWin::effects->screenAt(position.toPoint());
-        if (there && QRectF(there->geometry()).contains(position) && there == tabletOutput()) return false;
-        if (there && m_lineCardEntryOutput == there) {
+        if (there && QRectF(there->geometry()).contains(position) && there == tabletOutput()) {
+            // Or beside the centred entry, as its other half (§5).
+            if (!m_lineDestination) return false;
+        } else if (there && m_lineCardEntryOutput == there) {
             // A display with no layout: the Stack moves there whole in one
             // transfer and stands as its Active card, in front.
             QPointer<KWin::EffectWindow> face = selectedWindow();
@@ -679,15 +809,16 @@ bool Effect::finishCardGrabOnOutput(const QPointF &position)
             qInfo() << "Kadunce" << Revision << (moved ? "moved" : "could not move") << "the gathered Stack of"
                     << logNameOf(face) << "to" << there->name();
             return true;
-        }
-        // Into a layout there it takes a lone card's way, its Stack following
-        // (admitCardToDesktopStage); anywhere else it goes back.
-        if (!there || !QRectF(there->geometry()).contains(position) || !isCardDisplay(there) || !m_lineDestination) {
+        } else if (!there || !QRectF(there->geometry()).contains(position) || !isCardDisplay(there)
+                   || !m_lineDestination) {
             finishCardGrab(false);
             return true;
+        } else {
+            // Into a layout there it takes a lone card's way, its Stack
+            // following (admitCardToDesktopStage).
+            qInfo() << "Kadunce" << Revision << "lets the gathered Stack of" << logNameOf(selectedWindow())
+                    << "go into the layout on" << there->name();
         }
-        qInfo() << "Kadunce" << Revision << "lets the gathered Stack of" << logNameOf(selectedWindow())
-                << "go into the layout on" << there->name();
     }
     if (m_lineCardEntryOutput) {
         // §10: nothing distinct to pair with, so the carried card becomes the
@@ -801,8 +932,9 @@ void Effect::followSpreadGestureOn(qreal progress, KWin::LogicalOutput *output)
     if (!gesture.key) gesture.key = output ? stageKeyFor(output) : m_scopedKey;
     SessionScope scope(this, m_currentSession, gesture.key);
     noteDisplayInUse(output);
-    if (gesture.mode == Mode::Idle) gesture.mode = beginSpreadGesture();
     gesture.progress = std::clamp(double(progress), 0.0, 1.0);
+    if (gesture.mode == Mode::Idle && m_board && m_board->followSpread(gesture.progress)) return;
+    if (gesture.mode == Mode::Idle) gesture.mode = beginSpreadGesture();
     if (gesture.mode == Mode::Follow) {
         m_cardStage->followOpenSpread(gesture.progress);
     } else if (gesture.mode == Mode::Commit && gesture.progress > 0.5) {
@@ -815,6 +947,10 @@ void Effect::finishSpreadGesture()
 {
     SessionScope scope(this, m_currentSession, m_spreadGesture.key);
     // Past halfway Spread opens; short of it the card springs back.
+    if (m_spreadGesture.mode == SpreadGesture::Mode::Idle && m_board && m_board->finishSpread(m_spreadGesture.progress > 0.5)) {
+        m_spreadGesture = {};
+        return;
+    }
     if (m_spreadGesture.mode == SpreadGesture::Mode::Follow)
         m_cardStage->finishOpenSpread(m_spreadGesture.progress > 0.5);
     m_spreadGesture = {};

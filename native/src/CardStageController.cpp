@@ -266,11 +266,7 @@ bool CardStageController::selectCardEntry(KWin::EffectWindow *window)
     const int offset = spreadEntryOffset(m_workspace.model(), cardId);
     if (offset < 0) return false;
     m_workspace.page(offset);
-    for (int step = 0; step < m_workspace.stackSizeForId(cardId)
-         && m_workspace.selectedId() != cardId; ++step) {
-        m_workspace.pageStack(1);
-    }
-    return m_workspace.selectedId() == cardId;
+    return m_workspace.bringForward(cardId) && m_workspace.selectedId() == cardId;
 }
 
 bool CardStageController::isEligiblePartner(const KWin::EffectWindow *window) const
@@ -293,7 +289,7 @@ bool CardStageController::isEligiblePartner(const KWin::EffectWindow *window) co
 }
 
 KWin::EffectWindow *CardStageController::partnerForSideSnap(
-    const KWin::EffectWindow *carried, bool leftEdge, QString *why, bool wholeStacks) const
+    const KWin::EffectWindow *carried, bool leftEdge, QString *why) const
 {
     const auto say = [why](const QString &text) { if (why) *why = text; };
     const auto app = [](const KWin::EffectWindow *window) {
@@ -322,11 +318,11 @@ KWin::EffectWindow *CardStageController::partnerForSideSnap(
     }
     // §3: the Active card was carried, so the partner is the card used just
     // before it, whichever edge was contacted.
-    // §4: a stacked card, or one waiting behind a pane, reaches Bento only
-    // with its Stack, never pulled out of it as a partner.
+    // §6: a card in a Stack brings its Stack behind its half, so one of the
+    // carried card's own Stack, or one waiting behind a pane, is no partner.
     if (m_usedActive == carried && m_usedBefore && m_usedBefore != carried
         && isEligiblePartner(m_usedBefore) && !paneHolding(m_usedBefore)
-        && stackFrontToBack(m_usedBefore).isEmpty()) {
+        && !stackFrontToBack(m_usedBefore).contains(carried)) {
         say(QStringLiteral("%1, the card used before the Active card").arg(app(m_usedBefore)));
         return m_usedBefore;
     }
@@ -343,13 +339,8 @@ KWin::EffectWindow *CardStageController::partnerForSideSnap(
     for (int step = 1; step < m_workspace.count(); ++step) {
         const int face = m_workspace.faceAtStepsFrom(carriedId, direction * step);
         if (face <= 0 || face == carriedId) break;
-        // §4: a search passes over every ordinary stack, so no walk breaks a
-        // composed group. A stacked card reaches Bento only as the Active card.
+        // A Stack answers with its front card, the rest of it behind that half.
         auto *candidate = m_workspace.windowForId(face).data();
-        if (m_workspace.stackSizeForId(face) > 1 && !wholeStacks) {
-            passed.append(QStringLiteral("a Stack fronted by %1").arg(app(candidate)));
-            continue;
-        }
         if (candidate && candidate != carried && isEligiblePartner(candidate) && !paneHolding(candidate)) {
             say(before + QStringLiteral("%1, the nearest card to the %2 of the Active card in Spread order%3")
                 .arg(app(candidate), side,
@@ -445,10 +436,12 @@ bool CardStageController::arrangeEntries(const QList<QList<KWin::EffectWindow *>
             continue;
         }
         const int id = liveCardIndex(entry.first()) + 1;
+        const bool parted = m_workspace.stackSizeForId(id) > 1 && m_workspace.joinedForId(id) && m_workspace.unjoin(id);
         for (int guard = 0; m_workspace.stackSizeForId(id) > 1 && guard < 64; ++guard) {
             if (!m_workspace.releaseMember(id)) break;
             changed = true;
         }
+        if (parted) joinSpreadPair();
     }
     if (order) {
         // Each face in turn is moved to its place; the entries before it are
@@ -712,7 +705,9 @@ bool CardStageController::enterActive()
     if (!ownSize && client->isFullScreen()) {
         client->setFullScreen(false);
     }
-    if (!ownSize && client->maximizeMode() != KWin::MaximizeRestore) {
+    // What was last asked: a layout just ended may have asked its window to
+    // fill the screen again, which its application has yet to answer.
+    if (!ownSize && client->requestedMaximizeMode() != KWin::MaximizeRestore) {
         client->maximize(KWin::MaximizeRestore);
     }
     if (client->quickTileMode() != KWin::QuickTileMode{}) {
@@ -827,6 +822,13 @@ void CardStageController::standStackAt(const QList<KWin::EffectWindow *> &stack,
         settleCardsInActivePlace(behind, pane->screen(), pane->window()->moveResizeGeometry());
         return;
     }
+    // §11: a Stack that is half of a pair keeps the half's size.
+    if (const auto half = pairPlaceOf(stack.first())) {
+        QList<QPointer<KWin::EffectWindow>> behind;
+        for (auto *card : stack) if (!inProjectedLayout(card)) behind.append(card);
+        settleCardsInActivePlace(behind, nullptr, half);
+        return;
+    }
     // Each card comes forward already at the Stack's width.
     for (auto it = byDisplay.cbegin(); it != byDisplay.cend(); ++it)
         settleCardsInActivePlace(it.value(), it.key(),
@@ -863,7 +865,7 @@ void CardStageController::settleCardsInActivePlace(const QList<QPointer<KWin::Ef
             continue;
         }
         if (client->isFullScreen()) client->setFullScreen(false);
-        if (client->maximizeMode() != KWin::MaximizeRestore) client->maximize(KWin::MaximizeRestore);
+        if (client->requestedMaximizeMode() != KWin::MaximizeRestore) client->maximize(KWin::MaximizeRestore);
         if (client->quickTileMode() != KWin::QuickTileMode{})
             client->setQuickTileMode(KWin::QuickTileMode{}, window->frameGeometry().center());
         if (client->moveResizeGeometry() == target) continue;
@@ -989,7 +991,7 @@ void CardStageController::holdCardInActivePlace(KWin::EffectWindow *window)
     QTimer::singleShot(0, &m_activeSettleTimer, [this, held] {
         if (!held || held->isDeleted() || !held->window() || !m_active
             || liveCardIndex(held) < 0 || m_activeRestore.window == held) return;
-        settleCardsInActivePlace({held});
+        settleCardsInActivePlace({held}, nullptr, pairPlaceOf(held));
     });
 }
 
@@ -1351,8 +1353,7 @@ void CardStageController::stageWindowArrival(KWin::EffectWindow *window)
     const int id = liveCardIndex(window) + 1;
     for (int i = 0; i < m_workspace.count() && !m_workspace.sameStack(id, m_workspace.selectedId()); ++i)
         m_workspace.page(1);
-    for (int i = 0; i < m_workspace.stackSizeForId(id) && m_workspace.selectedId() != id; ++i)
-        m_workspace.pageStack(1);
+    (void)m_workspace.bringForward(id);
     if (replacesGuest && m_workspace.count() == 2)
         m_workspace.setPairNeighborSide(m_launcherGuestPrimarySide);
     startArrivalTimer(window);
@@ -1360,7 +1361,7 @@ void CardStageController::stageWindowArrival(KWin::EffectWindow *window)
     KWin::effects->addRepaintFull();
 }
 
-bool CardStageController::handleWindowAdded(KWin::EffectWindow *window)
+bool CardStageController::handleWindowAdded(KWin::EffectWindow *window, bool fromLayout)
 {
     KWin::LogicalOutput *tablet = m_host->tabletOutputForCardStage();
     if (!m_active || !window || !tablet || !window->isNormalWindow()
@@ -1376,7 +1377,7 @@ bool CardStageController::handleWindowAdded(KWin::EffectWindow *window)
     // A new card changes the row under a moving hand: land it on a card first.
     dropRowMotion();
 
-    const bool animateArrival = m_presentation == CardPresentation::Spread
+    const bool animateArrival = !fromLayout && m_presentation == CardPresentation::Spread
         && !m_launcherGuestActive && !m_cardGrabActive;
     m_host->cancelInputForCardStage();
     if (animateArrival) captureCardTransition();
@@ -1475,7 +1476,7 @@ void CardStageController::handleWindowClosed(KWin::EffectWindow *window)
         endLift();
     }
 
-    if (m_workspace.count() == 3 && m_workspace.stackSizeForId(closedIndex + 1) == 1)
+    if (m_workspace.count() == 3 && m_workspace.entrySizeForId(closedIndex + 1) == 1)
         captureCardTransition();
     else if (m_presentation == CardPresentation::Spread && (flicked || !m_launcherGuestActive))
         captureCardTransition(false, true); // The row closes the gap it left.
@@ -1484,7 +1485,11 @@ void CardStageController::handleWindowClosed(KWin::EffectWindow *window)
     if (closedActive) {
         m_activeRestore = ActiveRestoreSnapshot{};
     }
+    // §6: a pane's card closed at the front of its Stack leaves the pane to the next.
+    if (const auto stack = stackFrontToBack(window); inProjectedLayout(window) && stack.size() > 1)
+        (void)handProjectedPaneTo(window, stack.first() == window ? stack.at(1) : stack.first());
     forgetManagedRestore(window);
+    const bool fromPair = m_workspace.joinedForId(closedIndex + 1);
     const bool removed = m_workspace.removeAt(closedIndex);
     if (m_workspace.windows().isEmpty()) {
         // Closed from Spread, the last card leaves Spread open and empty; closed
@@ -1505,6 +1510,15 @@ void CardStageController::handleWindowClosed(KWin::EffectWindow *window)
     } else if (closedActive) {
         m_presentation = CardPresentation::Spread;
         formRowFromActive();
+    }
+    // §5: a Single layout down to one pane ends, as it does outside Spread;
+    // the pane left stands as a lone card, at a card's size.
+    if (removed && m_presentation == CardPresentation::Spread && !m_host->connectedForCardStage()
+        && m_bentoProjectionSession && m_bentoProjectionSession->panes.size() == 1) {
+        const QPointer<KWin::EffectWindow> survivor = m_bentoProjectionSession->panes.first().window;
+        if (survivor && detachProjectedPane(survivor))
+            qInfo() << "Kadunce" << Revision << "ended the layout: only" << logNameOf(survivor) << "was left"
+                    << (fromPair ? "of the Single pair" : "");
     }
     syncSelectedElevation();
     KWin::effects->addRepaintFull();
@@ -1618,12 +1632,7 @@ void CardStageController::handleWindowActivated(KWin::EffectWindow *window)
         (void)resumeSelectedBentoProjection();
         return;
     }
-    const int stackSize = m_workspace.stackSizeForId(targetId);
-    for (int step = 0;
-         step < stackSize && m_workspace.selectedId() != targetId;
-         ++step) {
-        m_workspace.pageStack(1);
-    }
+    (void)m_workspace.bringForward(targetId);
 
     syncSelectedElevation();
     if (!enterActive()) {
@@ -1857,7 +1866,7 @@ void CardStageController::sizingChanged(KWin::EffectWindow *window)
     } else {
         QScopedValueRollback<bool> applying(m_applyingWindowState, true);
         if (client->isFullScreen()) client->setFullScreen(false);
-        if (client->maximizeMode() != KWin::MaximizeRestore) client->maximize(KWin::MaximizeRestore);
+        if (client->requestedMaximizeMode() != KWin::MaximizeRestore) client->maximize(KWin::MaximizeRestore);
         client->moveResize(KWin::RectF(activePlacement(tablet)));
         m_activeSettleRemaining = std::max(m_activeSettleRemaining, 2);
         m_activeSettleTimer.start();

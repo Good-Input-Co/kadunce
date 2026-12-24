@@ -13,11 +13,6 @@ namespace Kadunce
 
 namespace
 {
-// Half the middle grab's round plate, which is also its reach.
-constexpr double MiddleGrabRadius = 18.0;
-// How near, in pixels, a line between rows clicks level with another column's.
-constexpr double RowSnapReach = 16.0;
-
 // A surface laid over one pane at its size, as Gooseberry's notes are over
 // the window they belong to, covers that pane and nothing beside it, so no
 // divider of the layout is hidden behind it.
@@ -244,7 +239,8 @@ QList<DesktopStageController::GrabRail> DesktopStageController::grabRails() cons
         auto *output = outputForKey(session.outputName);
         // KWin owns the edges between panes in its zones. A pane short of its
         // place still shares the divider at its place's edge.
-        if (!output || session.applying || !session.zones.isEmpty()
+        // A Board draws its own lines (boardGrabRails).
+        if (!output || session.applying || !session.zones.isEmpty() || isBoardSession(session)
             || !sessionGeometryMatches(session, true)) continue;
         const QRectF area(stageArea(output));
         for (int i = 0; i < int(session.rects.size()); ++i) {
@@ -343,6 +339,7 @@ QList<DesktopStageController::GrabRail> DesktopStageController::grabRails() cons
         if (!rail.both) rail.pill.setSize(rail.vertical ? QSizeF(4,48) : QSizeF(48,4));
         rail.pill.moveCenter(center);
     }
+    for (auto board = m_boards.keyBegin(); board != m_boards.keyEnd(); ++board) rails += boardGrabRails(*board);
     return rails;
 }
 
@@ -384,7 +381,8 @@ bool DesktopStageController::railValid() const
 
 bool DesktopStageController::beginRail(QPointF position)
 {
-    if (m_railDrag) return false;
+    if (m_railDrag || m_boardRail) return false;
+    if (const QString board = boardKeyAt(position); !board.isEmpty()) return boardBeginRail(board, position);
     for (const auto &rail : grabRails()) {
         // Claim the entire shared divider at down, before Plasma sees a hold.
         // The centered pill is feedback, not the extent of the input target.
@@ -410,6 +408,7 @@ bool DesktopStageController::beginRail(QPointF position)
 
 void DesktopStageController::updateRail(QPointF position)
 {
+    if (m_boardRail) { boardUpdateRail(position); return; }
     if (!railValid()) { finishRail(false); return; }
     m_railRevealed = true;
     auto &drag = *m_railDrag;
@@ -474,6 +473,7 @@ void DesktopStageController::updateRail(QPointF position)
 QList<QRectF> DesktopStageController::railPreview(const QString &output) const
 {
     QList<QRectF> boxes;
+    if (m_boardRail && m_boardRail->key == output) return boardRailPreview();
     if (!m_railRevealed || !railValid() || m_railDrag->rail.output != output) return boxes;
     const auto &a = m_railDrag->area;
     for (const auto &r : makePixelBentoLayout(m_railDrag->preview.rects, a.x(), a.y(), a.width(), a.height()))
@@ -498,6 +498,7 @@ QList<DesktopStageController::RailMark> DesktopStageController::railMarks(const 
 
 void DesktopStageController::finishRail(bool commit)
 {
+    if (m_boardRail) { boardFinishRail(commit); return; }
     if (!m_railDrag) return;
     const bool valid = commit && railValid();
     auto drag = std::move(*m_railDrag);

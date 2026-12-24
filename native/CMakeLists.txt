@@ -31,6 +31,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
     SOURCES
         src/SpreadModel.cpp
         src/SpreadModel.h
+        src/SpreadPairs.h
         src/SpreadLayout.cpp
         src/SpreadLayout.h
         src/ProjectedCardGeometry.h
@@ -58,6 +59,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/BringHere.h
         src/NewWindowApps.h
         src/CardStagePoses.cpp
+        src/CardStagePairs.cpp
         src/CardStageKeyboard.cpp
         src/CardStageCarry.cpp
         src/CardStageBento.cpp
@@ -73,6 +75,31 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/DesktopStageArrivals.cpp
         src/DesktopStageLayouts.cpp
         src/DesktopStageDividers.cpp
+        src/DesktopStageBoard.cpp
+        src/BoardStage.cpp
+        src/BoardCarry.cpp
+        src/BoardMarks.cpp
+        src/BoardAsleep.cpp
+        src/BoardNotes.cpp
+        src/BoardBars.cpp
+        src/BoardLadder.cpp
+        src/DesktopStageBoardBars.cpp
+        src/BoardRelease.cpp
+        src/LeftPlaces.cpp
+        src/BoardPlacement.cpp
+        src/CardRail.cpp
+        src/BoardSpreadStage.cpp
+        src/BoardSpreadTouch.cpp
+        src/BoardGather.cpp
+        src/DesktopStageBoardAsleep.cpp
+        src/DesktopStageBoardHand.cpp
+        src/DesktopStageBoardSpread.cpp
+        src/DesktopStageBoardSaved.cpp
+        src/DesktopStageBoardStacks.cpp
+        src/DesktopStageBoardBooks.cpp
+        src/BoardStage.h
+        src/WindowMenu.cpp
+        src/WindowMenu.h
         src/WorkspaceInputRouter.cpp
         src/WorkspaceInputRouter.h
         src/TouchEdge.h
@@ -99,6 +126,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/EffectOffers.cpp
         src/EffectOpenedFrom.cpp
         src/EffectLeaving.cpp
+        src/EffectPageSlide.cpp
         src/EffectReveal.cpp
         src/EffectPaint.cpp
         src/EffectAreaPaint.cpp
@@ -143,6 +171,9 @@ qt_add_resources(kwin4_effect_kadunce "kadunce_table"
 target_compile_definitions(kwin4_effect_kadunce PRIVATE
     KADUNCE_BUILT_KWIN="${KWin_VERSION}"
     KADUNCE_REVISION="${PROJECT_VERSION}")
+
+# Stand-ins for headers that KWin's own include and does not install.
+target_include_directories(kwin4_effect_kadunce PRIVATE src/kwin-missing)
 
 target_link_libraries(kwin4_effect_kadunce
     PRIVATE KDecoration3::KDecoration
@@ -248,6 +279,11 @@ if(BUILD_TESTING)
     target_include_directories(kadunce-carry-row-test PRIVATE src)
     target_compile_options(kadunce-carry-row-test PRIVATE -UNDEBUG)
     add_test(NAME carry-row COMMAND kadunce-carry-row-test)
+    add_executable(kadunce-box-clip-test tests/BoxClipTest.cpp)
+    target_include_directories(kadunce-box-clip-test PRIVATE src)
+    target_link_libraries(kadunce-box-clip-test PRIVATE Qt6::Core)
+    target_compile_options(kadunce-box-clip-test PRIVATE -UNDEBUG)
+    add_test(NAME box-clip COMMAND kadunce-box-clip-test)
     add_executable(kadunce-keys-test tests/KadunceKeysTest.cpp)
     target_include_directories(kadunce-keys-test PRIVATE src)
     target_link_libraries(kadunce-keys-test PRIVATE Qt6::Core)
@@ -392,6 +428,31 @@ if(BUILD_TESTING)
     target_include_directories(kadunce-room-offer-test PRIVATE src)
     target_link_libraries(kadunce-room-offer-test PRIVATE Qt6::Core)
     add_test(NAME room-offer COMMAND kadunce-room-offer-test)
+    add_executable(kadunce-board-books-test tests/BoardBooksTest.cpp)
+    target_include_directories(kadunce-board-books-test PRIVATE src)
+    target_link_libraries(kadunce-board-books-test PRIVATE Qt6::Core)
+    add_test(NAME board-books COMMAND kadunce-board-books-test)
+    add_executable(kadunce-board-whole-views-test tests/BoardWholeViewsTest.cpp)
+    target_include_directories(kadunce-board-whole-views-test PRIVATE src)
+    target_link_libraries(kadunce-board-whole-views-test PRIVATE Qt6::Core)
+    add_test(NAME board-whole-views COMMAND kadunce-board-whole-views-test)
+    add_executable(kadunce-board-layout-test tests/BoardLayoutTest.cpp)
+    target_include_directories(kadunce-board-layout-test PRIVATE src)
+    target_link_libraries(kadunce-board-layout-test PRIVATE Qt6::Core)
+    add_test(NAME board-layout COMMAND kadunce-board-layout-test)
+    add_executable(kadunce-board-camera-test tests/BoardCameraTest.cpp)
+    target_include_directories(kadunce-board-camera-test PRIVATE src)
+    target_link_libraries(kadunce-board-camera-test PRIVATE Qt6::Core)
+    add_test(NAME board-camera COMMAND kadunce-board-camera-test)
+
+    add_executable(kadunce-board-view-test tests/BoardViewTest.cpp)
+    target_include_directories(kadunce-board-view-test PRIVATE src)
+    target_link_libraries(kadunce-board-view-test PRIVATE Qt6::Core)
+    add_test(NAME board-view COMMAND kadunce-board-view-test)
+    add_executable(kadunce-board-spread-test tests/BoardSpreadTest.cpp)
+    target_include_directories(kadunce-board-spread-test PRIVATE src)
+    target_link_libraries(kadunce-board-spread-test PRIVATE Qt6::Core)
+    add_test(NAME board-spread COMMAND kadunce-board-spread-test)
     add_executable(kadunce-stack-scrub-test tests/StackScrubTest.cpp)
     target_include_directories(kadunce-stack-scrub-test PRIVATE src)
     add_test(NAME stack-scrub COMMAND kadunce-stack-scrub-test)
@@ -448,6 +509,13 @@ if(BUILD_TESTING)
     )
     target_include_directories(kadunce-spread-model-test PRIVATE src)
     add_test(NAME spread-model COMMAND kadunce-spread-model-test)
+    add_executable(kadunce-spread-pairs-test
+        tests/SpreadPairsTest.cpp
+        src/SpreadModel.cpp
+    )
+    target_include_directories(kadunce-spread-pairs-test PRIVATE src)
+    target_link_libraries(kadunce-spread-pairs-test PRIVATE Qt6::Core)
+    add_test(NAME spread-pairs COMMAND kadunce-spread-pairs-test)
 
     add_executable(kadunce-spread-layout-test
         tests/SpreadLayoutTest.cpp

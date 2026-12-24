@@ -184,6 +184,7 @@ bool CardStageController::admitBentoStack(const BentoProjectionSession &projecti
     // own, and each pane's Stack whole around it.
     settlePaneStacks();
     if (projection.lead) (void)selectCardEntry(projection.lead);
+    joinSpreadPair();
     // The pane in front shrinks from where it stood into its card in the row,
     // as the Active card does, and the cards beside it slide in.
     formRowFromActive();
@@ -282,6 +283,9 @@ bool CardStageController::stackCardOnto(KWin::EffectWindow *card, KWin::EffectWi
     if (!card || !onto || card == onto || liveCardIndex(card) < 0 || liveCardIndex(onto) < 0) return false;
     QList<KWin::EffectWindow *> behind = stackFrontToBack(onto);
     if (behind.isEmpty()) behind.append(onto);
+    // A Stack goes on whole, its front first.
+    const auto own = stackFrontToBack(card);
+    if (!own.contains(onto)) behind = own + behind;
     behind.removeAll(card);
     if (!restack(card, behind)) return false;
     KWin::effects->addRepaintFull();
@@ -298,14 +302,28 @@ bool CardStageController::restack(KWin::EffectWindow *face, const QList<KWin::Ef
     if (members.size() < 2) return false;
     // Already the Stack it should be: nothing moves.
     if (stackFrontToBack(face) == members) return true;
+    // Half of a pair is taken apart and put together as a Stack of its own;
+    // the pair closes again around it, whatever came of it.
+    bool parted = false;
     for (auto *member : std::as_const(members)) {
         const int id = liveCardIndex(member) + 1;
-        for (int guard = 0; m_workspace.stackSizeForId(id) > 1 && guard < 64; ++guard)
-            if (!m_workspace.releaseMember(id)) return false;
+        if (m_workspace.joinedForId(id)) parted = m_workspace.unjoin(id) || parted;
     }
-    QList<QPointer<KWin::EffectWindow>> rest;
-    for (int i = 1; i < members.size(); ++i) rest.append(members.at(i));
-    if (!m_workspace.stackBehind(face, rest)) return false;
+    const bool stacked = [&] {
+        for (auto *member : std::as_const(members)) {
+            const int id = liveCardIndex(member) + 1;
+            for (int guard = 0; m_workspace.stackSizeForId(id) > 1 && guard < 64; ++guard)
+                if (!m_workspace.releaseMember(id)) return false;
+        }
+        QList<QPointer<KWin::EffectWindow>> rest;
+        for (int i = 1; i < members.size(); ++i) rest.append(members.at(i));
+        return m_workspace.stackBehind(face, rest);
+    }();
+    if (parted) {
+        joinSpreadPair();
+        (void)m_workspace.selectCard(liveCardIndex(face) + 1);
+    }
+    if (!stacked) return false;
     syncSelectedStackingOrder();
     standStackAsOne(face);
     return true;
@@ -411,6 +429,9 @@ bool CardStageController::resumeSelectedBentoProjection()
                 [&] {
                     if (!m_active || !selectedIsBentoGroup()
                         || !m_workspace.commitGroupRemoval(*departure)) return false;
+                    // With its two panes gone, a pair whose halves were both
+                    // Stacks would leave the cards behind them joined.
+                    partJoinedCards({});
                     m_transferGuard.invalidate();
                     m_host->cancelInputForCardStage();
                     clearCardTransition();
@@ -549,8 +570,10 @@ void CardStageController::standPanesInCardPlace()
     for (const auto &window : std::as_const(m_bentoProjectionWindows)) {
         KWin::Window *client = window && !window->isDeleted() ? window->window() : nullptr;
         if (!client || window->isMinimized()) continue;
+        // A Single pair stands in Spread as it stood on the display.
+        if (m_workspace.joinedForId(liveCardIndex(window) + 1)) continue;
         if (client->isFullScreen()) client->setFullScreen(false);
-        if (client->maximizeMode() != KWin::MaximizeRestore)
+        if (client->requestedMaximizeMode() != KWin::MaximizeRestore)
             client->maximize(KWin::MaximizeRestore);
         if (client->quickTileMode() != KWin::QuickTileMode{})
             client->setQuickTileMode(KWin::QuickTileMode{}, window->frameGeometry().center());
@@ -585,8 +608,8 @@ void CardStageController::growCardsIntoSpreadPlace(KWin::LogicalOutput *output, 
             || card->screen() != output || card->isMinimized() || m_bentoProjectionWindows.contains(card)
             || m_host->sizesItselfForCardStage(card)
             || card->window()->isInteractiveMove() || card->window()->isInteractiveResize()) continue;
-        // Its own place: a Stack's width, or the width its kind wants.
-        const KWin::RectF place(activeTargetFor(output, card));
+        // Its own place: its half of a pair, a Stack's width, or the width its kind wants.
+        const KWin::RectF place = pairPlaceOf(card).value_or(KWin::RectF(activeTargetFor(output, card)));
         const KWin::RectF placed = card->window()->moveResizeGeometry();
         const bool smaller = placed.width() < place.width() - 1 || placed.height() < place.height() - 1;
         const bool larger = placed.width() > place.width() + 1 || placed.height() > place.height() + 1;
@@ -704,6 +727,20 @@ bool CardStageController::releasePairToBento(KWin::EffectWindow *carried,
                 << m_active << "guest" << m_launcherGuestActive << "presentation" << int(m_presentation);
         return false;
     }
+    // §6: a Stack fills one half, its other cards behind the one that is
+    // shown. Read before the grab ends: a card pulled out of a Stack to be
+    // carried goes alone, a gathered Stack whole.
+    QList<std::pair<QPointer<KWin::EffectWindow>, QList<KWin::EffectWindow *>>> stacks;
+    if (partner) {
+        for (KWin::EffectWindow *half : {partner, carried}) {
+            QList<KWin::EffectWindow *> behind = stackFrontToBack(half);
+            behind.removeAll(partner);
+            behind.removeAll(carried);
+            if (!behind.isEmpty()) stacks.append({half, behind});
+        }
+        // Two cards of one Stack part it: what is left waits behind the partner.
+        if (stacks.size() == 2 && stackFrontToBack(partner).contains(carried)) stacks.removeLast();
+    }
     finishCardGrab(false);
     QList<QPointer<KWin::EffectWindow>> pair;
     if (partner) pair.append(partner);
@@ -750,6 +787,8 @@ bool CardStageController::releasePairToBento(KWin::EffectWindow *carried,
     // §11, Connected: a Stack fills one pane. Two cards that are now two
     // panes wait behind neither, or Spread would join them again.
     for (const auto &window : pair) forgetFromPaneStacks(window);
+    for (const auto &[half, behind] : std::as_const(stacks)) notePaneStack(half, behind);
+    if (!stacks.isEmpty()) settlePaneStacks();
     for (const auto &window : pair) {
         if (window && !window->isDeleted()) {
             KWin::effects->setElevatedWindow(window, false);
@@ -867,7 +906,7 @@ bool CardStageController::admitCardFromOtherDisplay(
         // Spread can draw it on this display.
         QScopedValueRollback<bool> applying(m_applyingWindowState, true);
         if (client->isFullScreen()) client->setFullScreen(false);
-        if (client->maximizeMode() != KWin::MaximizeRestore)
+        if (client->requestedMaximizeMode() != KWin::MaximizeRestore)
             client->maximize(KWin::MaximizeRestore);
         if (client->quickTileMode() != KWin::QuickTileMode{})
             client->setQuickTileMode(KWin::QuickTileMode{}, arrival->frameGeometry().center());
@@ -1095,7 +1134,7 @@ int CardStageController::returnCardsToDisplay(bool every)
         // KWin may have given the window back a state it held on that layout.
         // A card holds none of them; its restore record keeps the originals.
         if (client->isFullScreen()) client->setFullScreen(false);
-        if (client->maximizeMode() != KWin::MaximizeRestore)
+        if (client->requestedMaximizeMode() != KWin::MaximizeRestore)
             client->maximize(KWin::MaximizeRestore);
         if (client->quickTileMode() != KWin::QuickTileMode{})
             client->setQuickTileMode(KWin::QuickTileMode{}, window->frameGeometry().center());

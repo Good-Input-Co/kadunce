@@ -4,6 +4,7 @@
 */
 
 // Where a new, carried or dropped window lands in a layout.
+#include "BoardStage.h"
 #include "DesktopStageInternal.h"
 
 namespace Kadunce
@@ -16,6 +17,7 @@ bool DesktopStageController::handleWindowAdded(KWin::EffectWindow *window)
     if (!window || !m_host->isManagedWindowForDesktopStage(window)) {
         return false;
     }
+    if (boardAdmits(window)) return true;
     Session *session = sessionForOutput(window->screen());
     if (!session) {
         return false;
@@ -65,6 +67,12 @@ bool DesktopStageController::admitArrival(Session *session, KWin::EffectWindow *
         visible = true;
     }
     if (!visible) {
+        // A Solo pair is one entry in Spread and stays whole: the arrival is
+        // a card of its own, and the caller retires the pair beside it.
+        if (keepsFullPair(outputForKey(key))) {
+            qInfo() << "Kadunce" << Revision << "keeps the pair whole; what opened is its own card";
+            return false;
+        }
         // Full: the arrival takes the one slot it fits, and the rest of the
         // layout keeps its shape and its places.
         const auto slot = slotForArrival(live, window);
@@ -115,6 +123,7 @@ void DesktopStageController::releaseWindow(KWin::EffectWindow *window)
 void DesktopStageController::handleWindowMinimizedChanged(KWin::EffectWindow *window)
 {
     if (m_restoring || m_parking || !window || !window->window()) return;
+    if (boardMinimizedChanged(window)) return;
     QString key;
     std::optional<RestoreSnapshot> picked;
     for (auto it = m_sessions.begin(); it != m_sessions.end(); ++it) {
@@ -316,6 +325,17 @@ std::optional<int> DesktopStageController::paneCap(const KWin::LogicalOutput *ou
     if (m_host->isTabletOutputForDesktopStage(output) || m_host->holdsOwnCardsForDesktopStage(output))
         return sizingPaneCap(DisplaySizing::Solo);
     return std::nullopt;
+}
+
+bool DesktopStageController::keepsFullPair(const KWin::LogicalOutput *output) const
+{
+    if (!output || !m_host->boardStage() || !m_host->boardStage()->switchedOn()
+        || paneCap(output) != std::optional<int>(sizingPaneCap(DisplaySizing::Solo))) return false;
+    const auto session = m_sessions.constFind(outputKey(output));
+    if (session == m_sessions.cend()) return false;
+    // A sleeping pane leaves room, which the layout still grows into.
+    return std::count_if(session->windows.cbegin(), session->windows.cend(), [](const auto &pane) {
+        return pane && !pane->isDeleted() && !pane->isMinimized(); }) >= sizingPaneCap(DisplaySizing::Solo);
 }
 
 bool DesktopStageController::admitCardToLiveBento(KWin::EffectWindow *window,
@@ -571,7 +591,7 @@ QList<KWin::EffectWindow *> DesktopStageController::panesOn(const KWin::LogicalO
     const auto *session = sessionForOutput(output);
     if (!session) return panes;
     for (const auto &window : session->windows)
-        if (window && !window->isDeleted() && !window->isMinimized()) panes.append(window.data());
+        if (window && !window->isDeleted() && !window->isMinimized() && !boardFrontOf(window)) panes.append(window.data());
     return panes;
 }
 

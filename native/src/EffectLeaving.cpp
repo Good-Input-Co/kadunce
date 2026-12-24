@@ -17,10 +17,12 @@ void Effect::dropDrawingHolds(KWin::EffectWindow *window)
     // beside are freed at once, with no closing animation to wait for.
     m_previewRefs.remove(window);
     m_sleepingShown.remove(window);
+    if (m_board) m_board->dropAsleep(window);
     m_roomOfferShown.remove(window);
     m_stackScrubShown.remove(window);
     m_sentAway.remove(window);
     m_drawnDialogs.erase(window);
+    if (m_pageSlide && m_pageSlide->leaving.contains(window)) m_pageSlide.reset();
 }
 
 void Effect::grabPaneClosing(KWin::EffectWindow *window)

@@ -210,12 +210,10 @@ public:
     // eligible card on the contacted side of the carried card in Spread order. Read-only — a prepared carry embeds the workspace
     // revision, so naming a partner must not move selection or the pair side.
     // With `why`, the same walk says in words how it named the partner, or
-    // why it named none, for the journal. With `wholeStacks`, as Meta+B on a
-    // display sized Connected lays out every card there, a Stack's front is a
-    // partner too, and its Stack goes with it.
+    // why it named none, for the journal. A Stack's front is a partner, and
+    // its Stack goes with it (§6).
     [[nodiscard]] KWin::EffectWindow *partnerForSideSnap(
-        const KWin::EffectWindow *carried, bool leftEdge, QString *why = nullptr,
-        bool wholeStacks = false) const;
+        const KWin::EffectWindow *carried, bool leftEdge, QString *why = nullptr) const;
     // Why a title-bar drag of this window cannot be carried as the Active
     // card, in words for the journal; empty when it can.
     [[nodiscard]] QString nativeCarryRefusal(KWin::EffectWindow *window) const;
@@ -273,6 +271,58 @@ public:
     [[nodiscard]] bool resumeSelectedBentoProjection();
     // Whether Spread holds the display's layout, as its panes' cards.
     [[nodiscard]] bool hasBentoGroup() const;
+    // CARD-LIFECYCLE.md §4, Spread: a Single pair, the two panes of a live
+    // layout on a display sized Single, stands as one entry (CardStagePairs.cpp).
+    // kaduncerc [Spread] PairsAsOne, on unless set false.
+    [[nodiscard]] bool pairsAsOne() const;
+    void joinSpreadPair();
+    // The Board was switched on or off: a pair is one entry, or two cards.
+    void settleSpreadPair();
+    // Parts every joined entry but the one holding these cards.
+    void partJoinedCards(const QList<int> &keep);
+    // Counts every change of the row, and the row as it would stand with a
+    // layout's windows back in it, for the dock's rail.
+    [[nodiscard]] quint64 rowRevision() const { return m_workspace.revision(); }
+    [[nodiscard]] auto rowWith(const QList<QPointer<KWin::EffectWindow>> &windows) const { return m_workspace.rowWith(windows); }
+    [[nodiscard]] std::optional<BentoRect> halfShare(const KWin::EffectWindow *window) const { return bentoProjectionRect(paneOfHalf(window)); }
+    // Where a card of a pair's half stands: its pane's place. None for any other card.
+    std::optional<KWin::RectF> pairPlaceOf(const KWin::EffectWindow *card) const;
+    // The cards of a half before one leaves it, and those no longer in it
+    // brought to a card's size after.
+    QList<QPointer<KWin::EffectWindow>> cardsOfHalf(const KWin::EffectWindow *card) const;
+    void standOutOfHalf(const QList<QPointer<KWin::EffectWindow>> &cards);
+    // The layout's own window in a card's half of a pair, or the card itself.
+    [[nodiscard]] const KWin::EffectWindow *paneOfHalf(const KWin::EffectWindow *window) const;
+    // A half's whole share of the entry's place, whatever stands in it.
+    [[nodiscard]] KWin::Rect pairHalfTarget(const KWin::EffectWindow *window, const KWin::Rect &place) const;
+    // Whether a card belongs to a Stack stepping back inside a pair's half.
+    [[nodiscard]] bool stepsInHalf(const KWin::EffectWindow *window) const;
+    // A card of a joined pair is drawn in its half, a Stack's stepped back.
+    [[nodiscard]] KWin::Rect pairPaneTarget(const KWin::EffectWindow *window, const KWin::Rect &place) const;
+    // §5: over the left or right third of the centred lone card, the held
+    // lone card would pair with it on that side.
+    struct PairDrop {
+        KWin::EffectWindow *partner = nullptr;
+        bool right = false;
+        QRectF outline;
+    };
+    [[nodiscard]] std::optional<PairDrop> pairDropAt(const QPointF &position) const;
+    // The card the held one would pair with makes room on that side; none
+    // named, it takes its room back. `roomGiven` is how far a card has come,
+    // as cardInRoom (SpreadPairs.h) reads it, its Stack with it.
+    void offerRoom(KWin::EffectWindow *partner, bool right);
+    [[nodiscard]] double roomGiven(const KWin::EffectWindow *window) const;
+    // The room the row has parted for the held card, where it would land.
+    [[nodiscard]] std::optional<QRectF> carryGapBox(KWin::LogicalOutput *output) const;
+    // §6: a card carried over a pair's entry joins the half under the hand.
+    // partPairUnderHand parts that pair and names the half; any other entry
+    // is itself.
+    int partPairUnderHand(int entryId);
+    [[nodiscard]] bool pairHalfUnderHand(const KWin::EffectWindow *window) const;
+    void closePairAgain(KWin::EffectWindow *held, KWin::EffectWindow *partner, bool heldLeft);
+    // A joined pair's name stands under the whole pair.
+    [[nodiscard]] QRectF pairLabelPlace(KWin::LogicalOutput *output, const KWin::EffectWindow *window,
+                                        const QRectF &drawn) const;
     // CARD-LIFECYCLE.md §11, Connected: the layout resumes whichever entry
     // is selected, so a picked card can join it. A refused
     // resume leaves the selection where it was.
@@ -639,6 +689,12 @@ public:
     }
     // Whether this stage is presenting the display's Bento layout rather than
     // its own cards, so a caller can route an activation to the layout.
+    [[nodiscard]] int selectedEntryForInput() const { return m_workspace.selectedIndex(); } bool selectEntryOf(KWin::EffectWindow *window) { return selectCardEntry(window); }
+    // Whether a step of the Active card lands on a Single pair.
+    [[nodiscard]] bool activeStepLandsOnPair(int delta) const {
+        const KWin::EffectWindow *window = activeStepPeek(delta);
+        return window && m_workspace.joinedForId(liveCardIndex(window) + 1);
+    }
     [[nodiscard]] bool presentsBento() const {
         return m_active && m_presentation == CardPresentation::Bento;
     }
@@ -683,7 +739,9 @@ public:
     // The display's Bento layout ended, so this stage cannot still be
     // presenting one. §12: what this stage owns returns to Spread.
     void leaveBentoPresentation();
-    [[nodiscard]] bool handleWindowAdded(KWin::EffectWindow *window);
+    // fromLayout: opened over a layout that just became an entry in Spread,
+    // it is Active at once, never by way of the row.
+    [[nodiscard]] bool handleWindowAdded(KWin::EffectWindow *window, bool fromLayout = false);
     void stageWindowArrival(KWin::EffectWindow *window);
     void handleWindowClosed(KWin::EffectWindow *window);
     // A window KWin keeps above applications, opened while a card is drawn
@@ -1107,6 +1165,10 @@ private:
         int gap = 0;
         QPointer<KWin::EffectWindow> selectedBefore;
         QPointer<KWin::EffectWindow> faceBefore;
+        // A pane lifted out of a Single pair's entry: the pane left, and
+        // whether the held one stood on the left.
+        QPointer<KWin::EffectWindow> pairPartner;
+        bool pairLeft = false;
         CarryAim aim;
         CarryAim candidate;
         QElapsedTimer candidateSince;
@@ -1116,6 +1178,15 @@ private:
         bool animating = false;
     };
     Carry m_carry;
+    // Room given to a held card, by the card giving it. After the carry each
+    // closes from where it stood as `m_roomsClosing` began.
+    struct RoomGiven {
+        QPointer<KWin::EffectWindow> card;
+        double given = 0.0;
+        double wanted = 0.0;
+    };
+    QList<RoomGiven> m_rooms;
+    QElapsedTimer m_roomsClosing;
     // Spread opening under three fingers, and let go short of halfway, its
     // way back to the Active card from `m_openReturnFrom`.
     std::optional<double> m_openProgress;

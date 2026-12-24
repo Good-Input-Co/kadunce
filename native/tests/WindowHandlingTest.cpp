@@ -330,18 +330,22 @@ int main(int argc, char **argv)
     tune("StackPauseMs", "50", [] { return Kadunce::cardTuning().stackPauseMs == 100; });
     tune("StackPauseMs", "2500", [] { return Kadunce::cardTuning().stackPauseMs == 2000; });
     tune("StackPauseMs", "800", [] { return Kadunce::cardTuning().stackPauseMs == 800; });
-    // Spread's own shorter rest keeps its share of the pause.
+    // Each wait follows the hold until it has a time of its own.
+    require(Kadunce::cardTuning().placeMs() == 800 && Kadunce::cardTuning().stackMs() == 1600 && Kadunce::cardTuning().edgeMs() == 1600);
+    tune("HoldStackMs", "300", [] { return Kadunce::cardTuning().stackMs() == 300 && Kadunce::cardTuning().edgeMs() == 1600; });
+    tune("HoldStackMs", "0", [] { return Kadunce::cardTuning().stackMs() == 1600; });
     require(Kadunce::paneStackDwell() == 800);
-    require(Kadunce::carryJoinDwell() == std::lround(Kadunce::CarryJoinDwell * 800.0 / 450.0));
-    tune("StackBehind", "none", [] { return !Kadunce::cardTuning().stackBehindShown; });
+    require(Kadunce::carryJoinDwell() == std::lround(Kadunce::CarryJoinDwell * 800.0 / Kadunce::CardTuning::DefaultStackPauseMs));
+    // How a row of cards draws a Stack and its neighbours; a Board has its own.
+    Kadunce::cardTuningStore().stackBehindShown = false;
     require(!Kadunce::makeOpenStackPose(0, 3, 1, 400).visible && Kadunce::makeOpenStackPose(1, 3, 1, 400).visible);
     require(!Kadunce::makeClosedStackPose(0, 3, 1024).visible && Kadunce::makeClosedStackPose(2, 3, 1024).visible);
-    tune("SpreadPeek", "1", [] { return Kadunce::cardTuning().spreadPeek == 1.0; });
+    Kadunce::cardTuningStore().spreadPeek = 1.0;
     // A wider peek narrows the space between Spread's cards, the cards
     // themselves keeping their size.
     const auto wide = Kadunce::makeSpreadLayout(0, 0, 1000, 800);
     require(std::abs(wide.gutter - 20.0) < 1e-9 && std::abs(wide.cards[1].width - 540.0) < 1e-9);
-    tune("SpreadPeek", "0", [] { return Kadunce::cardTuning().spreadPeek == 0.0; });
+    Kadunce::cardTuningStore().spreadPeek = 0.0;
     require(std::abs(Kadunce::makeSpreadLayout(0, 0, 1000, 800).gutter - 120.0) < 1e-9);
     // Unset, no card casts a shadow; set, it reaches furthest below the card.
     require(!Kadunce::cardShadowShape(Kadunce::CardTuning{}.shadow).cast());

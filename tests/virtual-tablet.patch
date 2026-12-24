@@ -8,3 +8,14 @@
      m_touchOutputName = touchOutputName(outputs, devices);
      // A touchscreen that arrives after KWin, or is plugged in later, gives
      // the edges to Kadunce's own router.
+--- a/native/src/DesktopStageBoard.cpp
++++ b/native/src/DesktopStageBoard.cpp
+@@ -620,7 +620,7 @@
+     const double gap = bentoPaneGap();
+     layout.setGap(gap);
+     if (const BoardStage *stage = m_host->boardStage()) layout.setOpens(stage->opensOn(output));
+-    layout.setSizesAlone(!output->isInternal());
++    layout.setSizesAlone(output->name() != QLatin1String("Virtual-0"));
+     if (layout.books()) layout.setBooks(Board::Books::measure(boardRect(output->geometry()).size(), gap));
+     layout.setArea(boardRect(stageArea(output)).adjusted(-gap / 2.0, -gap / 2.0, gap / 2.0, gap / 2.0));
+ }

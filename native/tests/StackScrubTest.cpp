@@ -44,6 +44,14 @@ int main()
     small.begin(3, 0, 0.0);
     require(small.ladderCount() == 3 && small.ladderStart() == 0, "A small Stack shows whole");
 
+    // One taken up third of six is drawn down to the front as well as up.
+    StackScrub deep;
+    deep.begin(6, 2, 0.0);
+    deep.bothWays = true;
+    require(deep.follow(-Kadunce::StackScrubStep - 1) == 3, "Up, one deeper");
+    require(deep.follow(Kadunce::StackScrubStep + 1) == 1, "Down, one nearer");
+    require(deep.follow(900.0) == 0, "It stops at the front");
+
     // A face of five let go two back: the two it passed come forward.
     const std::vector<int> behind{2, 3, 4, 5};
     require(Kadunce::stackScrubOrder(1, behind, 2) == std::vector<int>{2, 3, 1, 4, 5},

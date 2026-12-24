@@ -100,8 +100,7 @@ public:
             const int offset = spreadEntryOffset(model, id);
             if (offset < 0) return false;
             model.page(offset);
-            for (int step = 0; step < model.stackSizeForId(id) && model.selectedId() != id; ++step) model.pageStack(1);
-            return model.selectedId() == id;
+            return model.bringForward(id) && model.selectedId() == id;
         };
         for (int depth = 1; depth <= behind.size(); ++depth) {
             const int id = indexOf(behind[depth - 1]) + 1;
@@ -257,6 +256,13 @@ public:
         if (!applyAdmission(result, model, planned)) return std::nullopt;
         return result;
     }
+    // The row as it would stand with these windows admitted, for reading only.
+    std::optional<std::pair<SpreadModel, QList<Handle>>> rowWith(const QList<Handle> &windows) const {
+        const auto admission = prepareRowAdmission(windows);
+        std::pair<SpreadModel, QList<Handle>> row{m_model, m_windows};
+        if (!admission || !applyAdmission(*admission, row.first, row.second)) return std::nullopt;
+        return row;
+    }
     // Synchronous source-model callback only: no native operations, signals,
     // or destination mutations. Validate destination before touching source,
     // then publish immediately, with no externally observable calls between.
@@ -324,11 +330,17 @@ public:
     int stackSizeForId(int cardId) const { return m_model.stackSizeForId(cardId); }
     int stackPositionForId(int cardId) const { return m_model.stackPositionForId(cardId); }
     int stackActivePositionForId(int cardId) const { return m_model.stackActivePositionForId(cardId); }
+    bool bringForward(int cardId) { ++m_revision; return m_model.bringForward(cardId); }
+    int entrySizeForId(int cardId) const { return m_model.entrySizeForId(cardId); }
+    std::vector<int> entryFacesForId(int cardId) const { return m_model.entryFacesForId(cardId); }
     std::vector<int> stackMembersForId(int cardId) const { return m_model.stackMembersForId(cardId); }
     int faceAtStepsFrom(int cardId, int steps) const { return spreadFaceAtStepsFrom(m_model, cardId, steps); }
     Handle windowForId(int cardId) const { return m_windows.value(cardId - 1); }
     std::vector<int> stackPaintOrderForId(int cardId) const { return m_model.stackPaintOrderForId(cardId); }
     bool selectedIsStandalone() const { return m_model.selectedIsStandalone(); }
+    bool joinedForId(int cardId) const { return m_model.joinedForId(cardId); }
+    bool join(int leftId, int rightId) { ++m_revision; ++m_ownershipRevision; return m_model.join(leftId, rightId); }
+    bool unjoin(int cardId) { ++m_revision; ++m_ownershipRevision; return m_model.unjoin(cardId); }
     bool hasDetachedMember() const { return m_model.hasDetachedMember(); }
     void setPairNeighborSide(int side) { ++m_revision; return m_model.setPairNeighborSide(side); }
     void page(int delta) { ++m_revision; return m_model.page(delta); }
@@ -340,9 +352,7 @@ public:
         if (entry < 0) return false;
         ++m_revision;
         m_model.selectIndex(entry);
-        for (int step = 0; step < m_model.stackSizeForId(cardId) && m_model.selectedId() != cardId; ++step)
-            m_model.pageStack(1);
-        return m_model.selectedId() == cardId;
+        return m_model.bringForward(cardId) && m_model.selectedId() == cardId;
     }
     void moveSelected(int delta) { ++m_revision; ++m_ownershipRevision; return m_model.moveSelected(delta); }
     bool stackSelectedWith(int destinationId, int insertionIndex = -1) { ++m_revision; ++m_ownershipRevision; return m_model.stackSelectedWith(destinationId, insertionIndex); }

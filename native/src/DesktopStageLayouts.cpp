@@ -157,6 +157,7 @@ bool DesktopStageController::reflowSession(Session &session,
                                 bool invalidateApplication,
                                 QList<QPointer<KWin::EffectWindow>> *evicted)
 {
+    if (isBoardSession(session)) return boardKeeps(session, "reflowSession");
     if (invalidateApplication) m_applicationGuard.invalidate();
     return planSession(session, preferred, requirePreferred, evicted);
 }
@@ -165,6 +166,11 @@ bool DesktopStageController::planSession(Session &session,
     KWin::EffectWindow *preferred, bool requirePreferred,
     QList<QPointer<KWin::EffectWindow>> *evicted) const
 {
+    // A Board has a place for every window, so none is ever short of one.
+    if (isBoardSession(session)) {
+        boardHolds(session);
+        return true;
+    }
     KWin::LogicalOutput *output = outputForKey(session.outputName);
     if (!output) {
         return false;
@@ -931,7 +937,7 @@ bool DesktopStageController::layoutEndsIntoCards(const Session &session) const
 
 void DesktopStageController::endLayoutIntoCardOwnership(const QString &key)
 {
-    if (m_restoring) return;
+    if (m_restoring || m_boards.contains(key)) return;
     if (m_interactionWindow || m_railDrag) {
         m_heldDepartures.insert(key);
         return;
@@ -1046,6 +1052,7 @@ bool DesktopStageController::shedUnshowable(const QString &key, Session probe,
 bool DesktopStageController::applySession(Session &session, bool activateLead,
                                           KWin::EffectWindow *focus)
 {
+    if (isBoardSession(session)) return applyBoard(session, activateLead, focus);
     if (session.participationDirty) {
         // §7's participation change is settled by whoever observed it, because
         // it can owe an eviction and this is already committed to placing
@@ -1310,6 +1317,7 @@ bool DesktopStageController::replacePaneShortOfPlace(KWin::EffectWindow *window)
 
 bool DesktopStageController::sessionGeometryMatches(const Session &session, bool shortOfPlace) const
 {
+    if (isBoardSession(session)) return true;
     auto *output = outputForKey(session.outputName);
     if (!output || session.windows.size() != static_cast<int>(session.rects.size())) return false;
     const auto area = stageArea(output);
@@ -1387,6 +1395,9 @@ void DesktopStageController::restoreSession(const QString &key, bool outputRemov
     }
     const Session session = it.value();
     m_sessions.erase(it);
+    // A Board's windows are its own no longer before any is given back, so
+    // none is parked again on the way.
+    boardDiscard(key);
     if (outputRemoving) m_givenBack.clear();
     QPointer<KWin::LogicalOutput> fallbackOutput = outputForKey(key);
     QPointer<KWin::LogicalOutput> replacementOutput;
@@ -1712,13 +1723,23 @@ bool DesktopStageController::holdOutput(KWin::LogicalOutput *output, KWin::Effec
 QList<QPointer<KWin::EffectWindow>> DesktopStageController::panesOn(const QString &outputName) const
 {
     const auto session = m_sessions.constFind(outputName);
-    return session == m_sessions.cend() ? QList<QPointer<KWin::EffectWindow>>{} : session->windows;
+    if (session == m_sessions.cend()) return {};
+    QList<QPointer<KWin::EffectWindow>> panes = session->windows;
+    // One waiting behind a Stack's front on a Board is no pane of its own.
+    if (isBoardSession(*session)) panes.removeIf([this](const auto &window) { return boardFrontOf(window) != nullptr; });
+    return panes;
 }
 
 std::vector<BentoRect> DesktopStageController::paneShapesOn(const QString &outputName) const
 {
     const auto session = m_sessions.constFind(outputName);
-    return session == m_sessions.cend() ? std::vector<BentoRect>{} : session->rects;
+    if (session == m_sessions.cend()) return {};
+    if (!isBoardSession(*session)) return session->rects;
+    // One for each of panesOn, in its order.
+    std::vector<BentoRect> shapes;
+    for (qsizetype i = 0; i < session->windows.size() && std::size_t(i) < session->rects.size(); ++i)
+        if (!boardFrontOf(session->windows.at(i))) shapes.push_back(session->rects[std::size_t(i)]);
+    return shapes;
 }
 
 bool DesktopStageController::standPanesAt(KWin::LogicalOutput *output,
@@ -1863,7 +1884,9 @@ OwnFill paneFillOf(const KWin::Window *client)
 void DesktopStageController::keepPaneInPlace(KWin::EffectWindow *window)
 {
     if (!window) return;
-    if (window->isDeleted() || !window->window() || outputHoldingPane(window).isEmpty()) {
+    if (m_boardIds.contains(window)) boardFillChanged(window);
+    if (window->isDeleted() || !window->window() || outputHoldingPane(window).isEmpty()
+        || m_boards.contains(outputHoldingPane(window))) {
         m_paneHolds.remove(window);
         return;
     }

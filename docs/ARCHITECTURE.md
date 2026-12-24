@@ -56,7 +56,8 @@ over Spread's centre, speak for themselves.
 
 `CardWorkspaceState<Handle>` is the mutable authority for Spread membership and
 its `SpreadModel`. `SpreadModel`, `SpreadLayout`, `BentoLayout`, and the value
-transfer planners are headlessly testable domain primitives. Rendering consumes
+transfer planners are headlessly testable domain primitives; `SpreadPairs.h`
+is a Single pair's. Rendering consumes
 controller views and never mutates a controller.
 
 The renderer still inside `Effect` may move behind a typed boundary, as long as

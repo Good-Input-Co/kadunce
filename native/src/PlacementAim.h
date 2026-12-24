@@ -9,7 +9,8 @@ namespace Kadunce {
 // Where a placement request would put an application, read from one global
 // logical point. The answer is the destination outline Kadunce shows while the
 // request is aimed, and a request is placed only where it was last aimed.
-enum class PlacementAimKind { None, Card, Left, Right, Top, Display };
+// Place is a place on a Board, which its own place map names (BoardPlacement.cpp).
+enum class PlacementAimKind { None, Card, Left, Right, Top, Display, Place };
 
 struct PlacementOutput {
     QString name;
@@ -53,6 +54,7 @@ inline QString placementAimName(PlacementAimKind kind)
     case PlacementAimKind::Right: return QStringLiteral("right");
     case PlacementAimKind::Top: return QStringLiteral("top");
     case PlacementAimKind::Display: return QStringLiteral("display");
+    case PlacementAimKind::Place: return QStringLiteral("place");
     case PlacementAimKind::None: break;
     }
     return QStringLiteral("none");

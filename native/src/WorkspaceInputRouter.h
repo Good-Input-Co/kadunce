@@ -69,9 +69,11 @@ public:
     // event before routing it and lets it go after.
     virtual void enterInputScope(const QPointF &, InputReach, qint64) {}
     virtual void leaveInputScope(InputReach, qint64) {}
-    virtual bool beginRailFromInput(QPointF) { return false; }
+    virtual bool beginRailFromInput(QPointF, bool bottomSwipe = false) { Q_UNUSED(bottomSwipe) return false; }
     virtual void updateRailFromInput(QPointF) {}
     virtual void finishRailFromInput(bool) {}
+    // Pressed and let go where it was.
+    virtual void clickRailFromInput() { finishRailFromInput(false); }
 
     [[nodiscard]] virtual WorkspacePresentation presentationForInput() const = 0;
     // A press arrives: a chosen card still growing into Active is there now,
@@ -204,6 +206,14 @@ public:
     // Outside every window's frame, where only the invisible resize border of
     // a card or pane reaches.
     [[nodiscard]] virtual bool inCardGapForInput(const QPointF &) const { return false; }
+    // A card a presented layout hides would take a press here, in the
+    // layout's gutter or margin: the press is the layout's, and goes nowhere.
+    [[nodiscard]] virtual bool hiddenCardTakesForInput(const QPointF &) const { return false; }
+    // Beside a Solo layout on the tablet, in the margin left or right of its
+    // panes: -1 or 1, and a press there pages to the Spread entry that side,
+    // as one beside the Active card does. 0 elsewhere.
+    [[nodiscard]] virtual int layoutSideForInput(const QPointF &) const { return 0; }
+    virtual void pageBesideLayoutFromInput(int) {}
     // Edge swipes (INPUT.md): the key a swipe in from a touchscreen's side
     // edge sends, -1 the left, 1 the right; none leaves the edge as it was.
     [[nodiscard]] virtual bool edgeSwipeSetForInput(int) const { return false; }
@@ -404,6 +414,11 @@ private:
     QPointF m_bottomCandidateStart;
     // A contact at a bare side edge whose swipe in sends that edge's key.
     qint32 m_sideCandidateId = -1;
+    // A tap beside a layout, which pages on its lift.
+    qint32 m_layoutSideTouch = -1;
+    int m_layoutSide = 0;
+    QPointF m_layoutSideStart;
+    QPointF m_layoutSideLast;
     QPointF m_sideCandidateStart;
     int m_sideCandidateSide = 0;
     // The committed bezel swipe that is opening Spread: where it committed,

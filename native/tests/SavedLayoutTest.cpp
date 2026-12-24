@@ -2,10 +2,15 @@
 // Behavioral coverage of saved layouts: how a desk reads as groups, how a
 // requested layout is cleaned up and matched against the windows open, how
 // launched windows are claimed once, and the order the row is arranged in.
+#include "BoardLayout.h"
 #include "SavedLayout.h"
+#include "WheelSpin.h"
 
 #include <cstdlib>
 #include <iostream>
+#include <limits>
+#include <random>
+#include <tuple>
 
 using namespace Kadunce::SavedLayouts;
 
@@ -21,44 +26,150 @@ QVariantMap requested(const QStringList &apps, bool stack)
 {
     return {{s("apps"), apps}, {s("stack"), stack}};
 }
+
+// A Board read as a saved layout keeps it, as the shares of its display each
+// place has, and stood again on another holding the same windows any way.
+QList<BoardPlace> readBoard(const Kadunce::Board::Layout &board)
+{
+    QList<BoardPlace> places;
+    const double half = board.gap() / 2.0;
+    const QRectF room = board.area().adjusted(half, half, -half, -half);
+    int run = 0;
+    for (const auto &view : board.books()->views()) {
+        for (const auto &book : view.books)
+            for (const auto &row : book.rows) {
+                const QRectF at = board.rectOf(board.placeOf(row.window)).adjusted(half, half, -half, -half);
+                places.append({row.window, run, {(at.x() - room.x()) / room.width(), (at.y() - room.y()) / room.height(),
+                                                 at.width() / room.width(), at.height() / room.height()}});
+            }
+        ++run;
+    }
+    return places;
+}
+
+void boardsComeBack()
+{
+    using namespace Kadunce::Board;
+    std::mt19937 dice(7);
+    const auto roll = [&dice](int below) { return int(dice() % unsigned(below)); };
+    for (int round = 0; round < 400; ++round) {
+        const QSizeF display = round % 2 ? QSizeF(2195, 1463) : QSizeF(1280, 800);
+        const auto fresh = [&display](int windows) {
+            Layout board(QRectF(QPointF(0, 0), display - QSizeF(0, 76)), 10.0);
+            board.setBooks(2);
+            for (int id = 1; id <= windows; ++id) (void)board.add({WindowId(id), QSizeF(200, 120), {}, {}, {}});
+            return board;
+        };
+        const int windows = 1 + roll(9);
+        Layout first = fresh(windows);
+        BookList columns;
+        QList<qsizetype> runs;
+        for (int id = 1; id <= windows;) {
+            Book book{0.3 + 0.1 * roll(5), {}};
+            const int rows = std::min(windows - id + 1, 1 + roll(3) / 2);
+            const double top = 0.3 + 0.1 * roll(5);
+            for (int row = 0; row < rows; ++row) book.rows.append(Row{WindowId(id++), rows == 1 ? 1.0 : row ? 1.0 - top : top});
+            columns.append(book);
+            if (runs.isEmpty() || roll(3) == 0) runs.append(1);
+            else ++runs.last();
+        }
+        (void)first.standAs(columns, runs);
+        Layout second = fresh(windows + roll(3));
+        const auto saved = readBoard(first);
+        const auto [as, counts] = boardColumns(saved, 2, roll(2) == 1);
+        (void)second.standAs(as, counts);
+        require(first.books()->views().size() <= second.books()->views().size(), "every run comes back");
+        for (int id = 1; id <= windows; ++id) {
+            const QRectF was = first.rectOf(first.placeOf(WindowId(id)));
+            const QRectF is = second.rectOf(second.placeOf(WindowId(id)));
+            require(std::abs(was.x() - is.x()) < 0.5 && std::abs(was.y() - is.y()) < 0.5 && std::abs(was.width() - is.width()) < 0.5
+                        && std::abs(was.height() - is.height()) < 0.5,
+                    "each window stands where its layout has it");
+        }
+        require(!second.standAs(as, counts), "and stood already, nothing moves");
+    }
+    // Kept before runs were: what was in view, then the rest beside it, or
+    // each by itself where windows open alone.
+    const QList<BoardPlace> old{{1, -1, {0.5, 0.0, 0.5, 1.0}}, {2, -1, {0.0, 0.0, 0.49, 1.0}}, {3, -1, {}}, {4, -1, {}}};
+    const auto beside = boardColumns(old, 2, false);
+    require(beside.second == QList<qsizetype>{4} && beside.first.at(0).rows.first().window == 2 && beside.first.at(2).rows.first().window == 3,
+            "an old layout is one run");
+    require(boardColumns(old, 2, true).second == (QList<qsizetype>{2, 1, 1}), "or a pair and each other alone");
+}
+
+void wheelSpins()
+{
+    using namespace std::chrono_literals;
+    const auto spun = [](int notches, std::chrono::microseconds apart, int all) {
+        Kadunce::WheelSpin wheel;
+        int books = 0;
+        for (int n = 0; n < notches; ++n) books += wheel.moves(1, 5s + n * apart, all);
+        return books;
+    };
+    const int few[]{0, 1, 1, 2, 3, 4, 5, 5};
+    const int many[]{0, 1, 1, 5, 10, 15, 20, 20};
+    for (int notches = 1; notches < 8; ++notches) {
+        require(spun(notches, 40ms, 6) == few[notches] && spun(notches, 40ms, 21) == many[notches], "a quick spin goes by quarters of the Board");
+        require(spun(notches, 0ms, 6) == few[notches], "as one turned all at once does");
+        require(spun(notches, 300ms, 21) == notches, "notches turned apart move one each");
+    }
+    Kadunce::WheelSpin wheel;
+    for (int n = 0; n < 6; ++n) (void)wheel.moves(1, 5s + n * 30ms, 6);
+    require(wheel.moves(-1, 5s + 200ms, 6) == 1 && wheel.moves(-1, 5s + 230ms, 6) == 0, "turned the other way, it counts anew");
+}
+
+void wheelStaysWithWhatItBegan()
+{
+    using namespace std::chrono_literals;
+    const QPointF here(500, 400);
+    Kadunce::WheelHold wheel;
+    require(wheel.onStack(true, here, 5s) && wheel.onStack(true, here, 5s + 300ms), "over a Stack, each notch steps it");
+    require(!wheel.onStack(false, here + QPointF(300, 0), 5s + 500ms), "moved to another card, it is the row's at once");
+    require(!wheel.onStack(true, here + QPointF(310, 4), 5s + 1400ms) && !wheel.onStack(true, here + QPointF(300, 0), 5s + 2300ms),
+            "a Stack that slides under it does not take it");
+    require(wheel.onStack(true, here + QPointF(300, 0), 5s + 3400ms), "until the wheel has rested");
+    require(!wheel.onStack(false, here, 9s) && wheel.onStack(true, here + QPointF(60, 0), 9s + 100ms), "or the pointer goes to a Stack");
+    require(!wheel.onStack(false, here + QPointF(60, 0), 9s + 200ms), "and with no Stack there, there is none to step");
+}
 } // namespace
 
 int main()
 {
-    // The desk reads entry by entry; each app once, in its first group.
+    // The desk reads entry by entry; each app once for each of its windows.
     {
         const auto groups = deskGroups({
             {s("com.mitchellh.ghostty"), s("claude")},
             {s("zen")},
             {s("")},
-            {s("zen"), s("org.kde.kate")},
-            {s("claude.desktop"), s("")},
+            {s("org.kde.kate"), s("")},
+            {s("com.mitchellh.ghostty")},
         });
-        require(groups.size() == 3, "an empty entry and an entry of apps already seen are left out");
+        require(groups.size() == 4, "an empty entry is left out");
         require(groups.at(0) == Group{{s("com.mitchellh.ghostty"), s("claude")}, true}, "a Stack front first");
         require(groups.at(1) == Group{{s("zen")}, false}, "a lone card");
         require(groups.at(2) == Group{{s("org.kde.kate")}, false},
-                "a Stack left with one new app stands alone");
+                "a Stack left with one app stands alone");
+        require(groups.at(3) == Group{{s("com.mitchellh.ghostty")}, false}, "a second window of an app stands for itself");
         require(toVariant(groups.at(0)).value(s("stack")).toBool()
                     && toVariant(groups.at(0)).value(s("apps")).toStringList().size() == 2,
                 "a group reads out as apps and stack");
     }
 
-    // A request is cleaned: blanks and repeats go, a group of several apps
+    // A request is cleaned: blanks go, a group of several apps
     // that is not a Stack stands each alone.
     {
         const auto groups = groupsFrom({
-            requested({s("ghostty"), s(" claude "), s("ghostty")}, true),
+            requested({s("ghostty"), s(" claude "), s("")}, true),
             requested({s("zen"), s("org.kde.kate")}, false),
-            requested({s(""), s("claude")}, true),
+            requested({s(""), s("ghostty")}, true),
             requested({s("mail")}, true),
             {},
         });
-        require(groups.size() == 4, "four groups remain");
+        require(groups.size() == 5, "five groups remain");
         require(groups.at(0) == Group{{s("ghostty"), s("claude")}, true}, "a Stack keeps its order");
         require(groups.at(1) == Group{{s("zen")}, false} && groups.at(2) == Group{{s("org.kde.kate")}, false},
                 "a group that is not a Stack stands each app alone");
-        require(groups.at(3) == Group{{s("mail")}, false}, "a Stack of one stands alone");
+        require(groups.at(3) == Group{{s("ghostty")}, false} && groups.at(4) == Group{{s("mail")}, false}, "a Stack of one stands alone, a second window too");
         require(groupsFrom({requested({}, true)}).isEmpty(), "a request naming no app is empty");
 
         QStringList many;
@@ -85,6 +196,32 @@ int main()
                 "the front-most window of an open app goes to its place at once");
         require(plan.places.at(0).state == Slot::State::Waiting && plan.places.at(2).group == 1,
                 "launched apps wait, each in its group");
+    }
+
+    // An app named more than once has a window for each time.
+    {
+        const QList<Group> two{{{s("ghostty")}, false}, {{s("kcalc")}, false}, {{s("ghostty.desktop")}, false}};
+        const auto fresh = planArrangement(two, {});
+        require(fresh.launch == QStringList{s("ghostty"), s("kcalc"), s("ghostty.desktop")} && fresh.again == QStringList{s("ghostty.desktop")},
+                "one is launched, and then opens another window");
+        LayoutRun run(s("two"), fresh);
+        require(run.claim(s("ghostty"), s("g1")) && run.claim(s("ghostty"), s("g2")) && !run.claim(s("ghostty"), s("g3")), "each of its windows has a place");
+        require(run.slotFor(s("g1"))->group == 0 && run.slotFor(s("g2"))->group == 2, "in the order they come");
+        LayoutRun single(s("single"), fresh);
+        require(single.opensFurther().isEmpty(), "none is given up before the first has come");
+        require(single.claim(s("ghostty"), s("g1")) && single.opensFurther().size() == 1, "then the further one is waited for");
+        single.doWithout(single.opensFurther().first());
+        require(single.opensFurther().isEmpty() && single.missed() == 1 && single.places().at(1).state == Slot::State::Waiting, "and gone without, the rest as they were");
+        const auto one = planArrangement(two, {{s("ghostty"), s("w1")}});
+        require(one.alreadyOpen == QStringList{s("ghostty")} && one.again == QStringList{s("ghostty.desktop")}, "with one open it opens one more");
+        const auto both = planArrangement(two, {{s("ghostty"), s("w1")}, {s("ghostty"), s("w2")}, {s("kcalc"), s("k")}});
+        require(both.launch.isEmpty() && both.places.at(2).windowId == QLatin1String("w2"), "with both open, nothing is launched");
+        const auto away = planArrangement(two, {{s("ghostty"), s("w1"), true}, {s("ghostty"), s("w2")}});
+        require(away.places.at(0).windowId == QLatin1String("w2") && away.places.at(2).elsewhere == QLatin1String("w1") && away.again == QStringList{s("ghostty.desktop")},
+                "one on another workspace stays there while another is opened");
+        LayoutRun over(s("over"), planArrangement(two, {{s("ghostty"), s("w1"), true}}));
+        require(over.claim(s("ghostty"), s("g1")) && over.opensAnother().size() == 1 && over.bringOver(s("w1")) && over.slotFor(s("w1"))->group == 2,
+                "one that opens a single other window has the one elsewhere come over for its further place");
     }
 
     // A run: launched windows are claimed once, placed, and the row comes
@@ -218,6 +355,63 @@ int main()
                 "a display the layout already uses stands for no other");
         require(displayStandingFor(s("eDP-1"), {s("DP-2")}, saved).isEmpty(), "a monitor never stands for the built-in screen");
     }
+
+    // A Board's groups keep their run, and a shape out of view with it.
+    {
+        Entry entry;
+        entry.apps = {s("zen")};
+        entry.display = s("DP-1");
+        entry.pane = true;
+        entry.run = 2;
+        entry.shape = {1.5, 0.0, 0.5, 1.0};
+        const auto groups = deskGroups({entry});
+        require(groups.first().pane && groups.first().run == 2 && groups.first().shape == entry.shape, "read with its run");
+        const auto back = groupsFrom({toVariant(groups.first())});
+        require(back == groups, "and asked for as it was read");
+        auto off = toVariant(groups.first());
+        off.remove(s("run"));
+        require(!groupsFrom({off}).first().pane, "a shape out of view is no pane without one");
+    }
+    // An application open on another workspace is launched for another window,
+    // and the one it has comes over only when none opens.
+    {
+        const auto groups = groupsFrom({requested({s("claude")}, false), requested({s("spotify")}, false), requested({s("mail")}, false)});
+        const Plan plan = planArrangement(groups, {{s("claude"), s("c1"), true}, {s("spotify"), s("s1"), true},
+                                                   {s("mail"), s("m1"), true}, {s("mail"), s("m2"), false}});
+        require(plan.launch == QStringList{s("claude"), s("spotify")} && plan.again == plan.launch, "both are to open another");
+        require(plan.alreadyOpen == QStringList{s("mail")}, "one on this workspace is used");
+        LayoutRun run(s("t"), plan);
+        require(run.opensAnother().size() == 2 && !run.finished(), "they are waited for");
+        require(run.claim(s("claude"), s("c2")) && run.opensAnother().size() == 1, "a new window takes the place");
+        require(!run.bringOver(s("c1")), "so the old one stays");
+        require(run.bringOver(s("s1")) && !run.bringOver(s("s1")) && run.opensAnother().isEmpty(), "one that opens none comes over, once");
+        (void)run.admitted(s("c2"));
+        for (const auto &slot : run.ready()) (void)run.settle(slot.windowId, true);
+        require(run.finished() && run.placed() == 3, "and all three stand");
+        const auto stood = run.stood({0, 1, 2});
+        require(stood.size() == 3 && stood.first().windows == QStringList{s("c2")} && stood.first().run == -1, "each group with its windows");
+    }
+    // Two displays' Boards opened on one: a run of one never joins a run of the other.
+    {
+        QList<QVariantMap> asked;
+        for (const auto &[app, display, x] : {std::tuple{"a", "DP-1", 0.0}, {"b", "DP-1", 0.5}, {"c", "eDP-1", 0.0}, {"d", "eDP-1", 0.5}})
+            asked.append({{s("apps"), QStringList{s(app)}}, {s("display"), s(display)}, {s("pane"), true}, {s("run"), 0},
+                          {s("x"), x}, {s("y"), 0.0}, {s("width"), 0.5}, {s("height"), 1.0}});
+        LayoutRun run(s("t"), planArrangement(groupsFrom(asked), {}));
+        for (const char *app : {"a", "b", "c", "d"}) {
+            require(run.claim(s(app), s(app)) && run.admitted(s(app)) && run.settle(s(app), true), "each comes");
+        }
+        QList<BoardPlace> places;
+        for (const auto &stood : run.stood({0, 1, 2, 3})) places.append({Kadunce::Board::WindowId(places.size() + 1), stood.run, stood.shape});
+        const auto [columns, runs] = boardColumns(places, 2, false);
+        require(runs == (QList<qsizetype>{2, 2}) && columns.at(1).rows.first().window == 2 && columns.at(2).rows.first().window == 3,
+                "two displays on one are two runs");
+        asked[0][s("x")] = std::numeric_limits<double>::quiet_NaN();
+        require(!groupsFrom(asked).first().pane, "a shape that is no number is no pane's");
+    }
+    boardsComeBack();
+    wheelSpins();
+    wheelStaysWithWhatItBegan();
 
     std::cout << "saved layout checks passed\n";
     return 0;

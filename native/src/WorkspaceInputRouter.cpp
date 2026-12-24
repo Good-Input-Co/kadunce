@@ -41,6 +41,8 @@ constexpr double SidePull = 60.0;
 // One notch of a mouse wheel; a touchpad's travel adds up to the same step.
 constexpr double TableWheelStep = 15.0;
 constexpr double CardHoldMotion = 12.0;
+// A swipe from beside a layout pages once it has gone this far across.
+constexpr double LayoutSwipeTravel = 48.0;
 // A gap swipe carries the Active card's strip once it has gone this far across.
 constexpr double ActiveSwipeLock = 12.0;
 constexpr int CardHoldDelay = 300;
@@ -216,6 +218,22 @@ bool WorkspaceInputRouter::routePointerButton(KWin::PointerButtonEvent *event)
         m_forwardedPointerButtons.insert(event->button);
         return false;
     }
+    if (event->state == KWin::PointerButtonState::Pressed && event->button == Qt::LeftButton
+        && !pointerTransactionHeld() && m_drainingPointerButtons.isEmpty() && m_forwardedPointerButtons.isEmpty()) {
+        // Beside a layout as beside the Active card, a panel keeps what lands on it.
+        if (const int side = m_target->isPanelPoint(event->position) ? 0 : m_target->layoutSideForInput(event->position)) {
+            m_drainingPointerButtons.insert(event->button);
+            m_target->pageBesideLayoutFromInput(side);
+            return true;
+        }
+    }
+    if (event->state == KWin::PointerButtonState::Pressed && !pointerTransactionHeld()
+        && m_drainingPointerButtons.isEmpty() && m_forwardedPointerButtons.isEmpty()
+        && m_target->hiddenCardTakesForInput(event->position)) {
+        qInfo() << "Kadunce press" << event->position << "is the layout's: a card it hides lies under it";
+        m_drainingPointerButtons.insert(event->button);
+        return true;
+    }
     if (event->state == KWin::PointerButtonState::Pressed) m_target->settleChosenCardForInput(event->position);
     if (m_target->tableOpenForInput() || m_tablePointer) {
         // A button already held by a client when Table opened ends there.
@@ -246,7 +264,9 @@ bool WorkspaceInputRouter::routePointerButton(KWin::PointerButtonEvent *event)
         m_railPointer = false;
         m_railHoldTimer.stop();
         // A click that never moved leaves the split as it was.
-        m_target->finishRailFromInput(commit && m_railReady && m_railPosition != m_railStart);
+        const bool moved = m_railPosition != m_railStart;
+        if (commit && !moved) m_target->clickRailFromInput();
+        else m_target->finishRailFromInput(commit && m_railReady);
         m_railReady = false;
         if (commit) return true;
     }
@@ -597,7 +617,7 @@ bool WorkspaceInputRouter::routeTouchDown(KWin::TouchDownEvent *event)
     if (m_observedTouchIds.size() == 1 && !m_railPointer && !m_pointerPressed
         && m_forwardedPointerButtons.isEmpty() && m_panelPointerButtons.isEmpty()
         && !m_target->nativeWindowInteractionForInput() && !m_target->launcherGuestActiveForInput()
-        && !m_target->isPanelPoint(event->pos) && m_target->beginRailFromInput(event->pos)) {
+        && !m_target->isPanelPoint(event->pos) && m_target->beginRailFromInput(event->pos, bottomBand)) {
         bottomNote("is a Bento divider's");
         m_railTouch = event->id;
         m_railStart = m_railPosition = event->pos;
@@ -680,7 +700,10 @@ bool WorkspaceInputRouter::routeTouchDown(KWin::TouchDownEvent *event)
         m_topCandidateId = event->id;
         m_topCandidateStart = event->pos;
         m_topCandidateLast = event->pos;
-        m_topCandidateOwned = (aboveActive || m_target->inCardGapForInput(event->pos))
+        // A card a layout hides behind its panes, drawing its own title bar,
+        // reaches up here with its resize border: the strip is Kadunce's.
+        m_topCandidateOwned = (aboveActive || m_target->inCardGapForInput(event->pos)
+                                  || m_target->hiddenCardTakesForInput(event->pos))
             && !m_target->isPanelPoint(event->pos);
         if (m_topCandidateOwned) m_ownedTouchIds.insert(event->id);
         return m_topCandidateOwned;
@@ -741,10 +764,29 @@ bool WorkspaceInputRouter::routeTouchDown(KWin::TouchDownEvent *event)
             && m_target->presentationForInput() != WorkspacePresentation::Spread
             && !m_target->tableOpenForInput() && !m_target->cardGrabActiveForInput()
             && !m_target->inCardGapForInput(event->pos) && !m_target->inputPanelContainsForInput(event->pos)
-            && m_target->edgeSwipeSetForInput(side)) {
+            && !m_target->isPanelPoint(event->pos) && m_target->edgeSwipeSetForInput(side)) {
             m_sideCandidateId = event->id;
             m_sideCandidateStart = event->pos;
             m_sideCandidateSide = side;
+        }
+        if (m_touchId < 0 && m_observedTouchIds.size() == 1) {
+            if (const int layoutSide = m_target->isPanelPoint(event->pos) ? 0 : m_target->layoutSideForInput(event->pos)) {
+                // Beside a layout the margin is the layout's, as the gap
+                // beside the Active card is: a tap pages that side, and a
+                // swipe across pages the way it goes, the edge key included.
+                if (m_sideCandidateId == event->id) m_sideCandidateId = -1;
+                m_layoutSideTouch = event->id;
+                m_layoutSideLast = event->pos;
+                m_layoutSide = layoutSide;
+                m_layoutSideStart = event->pos;
+                m_drainingTouchIds.insert(event->id);
+                return true;
+            }
+        }
+        if (m_sideCandidateId != event->id && m_target->hiddenCardTakesForInput(event->pos)) {
+            qInfo() << "Kadunce touch" << event->pos << "is the layout's: a card it hides lies under it";
+            m_drainingTouchIds.insert(event->id);
+            return true;
         }
         return false;
     }
@@ -809,6 +851,7 @@ bool WorkspaceInputRouter::routeTouchMotion(KWin::TouchMotionEvent *event)
         return true;
     }
     const bool native = reconcileNativeInteraction();
+    if (event->id == m_layoutSideTouch) m_layoutSideLast = event->pos;
     if (m_drainingTouchIds.contains(event->id)) return true;
     if (native) return false;
     if (event->id == m_topCandidateId) {
@@ -998,6 +1041,15 @@ bool WorkspaceInputRouter::routeTouchUp(KWin::TouchUpEvent *event)
     }
     reconcileNativeInteraction();
     m_observedTouchIds.remove(event->id);
+    if (event->id == m_layoutSideTouch) {
+        m_layoutSideTouch = -1;
+        const QPointF moved = m_layoutSideLast - m_layoutSideStart;
+        qInfo() << "Kadunce touch beside the layout lifted after moving" << moved;
+        if (std::abs(moved.x()) > LayoutSwipeTravel && std::abs(moved.x()) > std::abs(moved.y()))
+            m_target->pageBesideLayoutFromInput(moved.x() > 0 ? -1 : 1);
+        else if (std::hypot(moved.x(), moved.y()) <= CardHoldMotion)
+            m_target->pageBesideLayoutFromInput(m_layoutSide);
+    }
     if (m_drainingTouchIds.remove(event->id)) return true;
     if (m_bottomCandidateId == event->id) m_bottomCandidateId = -1;
     if (m_sideCandidateId == event->id) m_sideCandidateId = -1;
@@ -1045,6 +1097,7 @@ bool WorkspaceInputRouter::touchCancel()
 
 bool WorkspaceInputRouter::routeTouchCancel()
 {
+    m_layoutSideTouch = -1;
     // A cancelled swipe takes the strip back to the card it started on.
     if (m_activeSwipe.live) {
         m_activeSwipe = {};
@@ -1330,7 +1383,9 @@ WorkspaceInputRouter::touchModeAt(const QPointF &position) const
     if (presentation == WorkspacePresentation::Spread) {
         return TouchMode::Spread;
     }
-    const int side = m_target->activeSideForPoint(position);
+    // A panel reaching the display's edge keeps its own touches there, as it
+    // keeps its clicks.
+    const int side = m_target->isPanelPoint(position) ? 0 : m_target->activeSideForPoint(position);
     if (side < 0) {
         return TouchMode::ActiveLeft;
     }

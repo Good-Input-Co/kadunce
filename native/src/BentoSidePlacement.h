@@ -26,8 +26,9 @@ struct BentoSidePlacement {
     // Connected only: the top quarter of a side edge puts the card on top of
     // that side, over what the side holds or over the room left open.
     bool over = false;
-    // Connected only: the share of the display's width a wheel turned while
-    // holding the card at the edge gave its column; nothing turned, none.
+    // The share of the display's width the card takes: on Connected, what a
+    // wheel turned while holding it at the edge gave its column; on Solo, an
+    // even half where the map of places named the side. Else none.
     double share = 0.0;
     // Connected only: the card was carried in from another display over a
     // pane and names a place by it (PanePlaces.h): `place` beside the pane
@@ -190,6 +191,7 @@ inline std::optional<std::vector<BentoRect>> bentoProportionalSideLayout(
     const double desired = choice.connected
         ? (choice.share > 0.0 ? choice.share
                               : 1.0 / double(std::min<std::size_t>(companions.size() + 1, 3)))
+        : choice.share > 0.0 ? choice.share
         : choice.large ? 2.0/3.0 : 1.0/3.0;
     std::optional<std::vector<BentoRect>> best;
     double bestDistance = 2.0;

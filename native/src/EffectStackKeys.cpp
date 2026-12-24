@@ -23,10 +23,22 @@ QList<KWin::EffectWindow *> movedInStack(QList<KWin::EffectWindow *> order, KWin
 }
 }
 
+KWin::EffectWindow *Effect::windowForStackKeys() const
+{
+    // The one in use; in a Board's Spread the one it stands on, so that the
+    // keys do there what they do on the Board.
+    // One that is minimized has no Stack to act on, nor has the one behind it.
+    if (KWin::EffectWindow *chosen = m_board && m_board->spreadTakesKeys() ? m_board->spreadSelected() : nullptr) {
+        if (m_desktopStage->managesWindow(chosen)) return chosen;
+        if (chosen->isMinimized()) return nullptr;
+    }
+    return KWin::effects->activeWindow();
+}
+
 void Effect::stackByKeys()
 {
     // A pane: the ladder, as Meta+Shift+Up was (stepKeyLadder).
-    KWin::EffectWindow *focused = KWin::effects->activeWindow();
+    KWin::EffectWindow *focused = windowForStackKeys();
     if (m_stackScrubByKeys || (focused && m_desktopStage->managesWindow(focused))) {
         stepKeyLadder(1);
         return;
@@ -71,17 +83,18 @@ void Effect::moveInStackByKeys(int delta)
 {
     // The card moved stays the one moved while it is in that Stack; else the
     // Stack's front card is the one.
-    KWin::EffectWindow *focused = KWin::effects->activeWindow();
+    KWin::EffectWindow *focused = windowForStackKeys();
     const bool pane = focused && m_desktopStage->managesWindow(focused);
     if (pane) {
         SessionScope scope(this, m_scopedSession, stageKeyOf(focused));
         QList<KWin::EffectWindow *> order{focused};
-        order.append(m_cardStage->paneStack(focused));
+        order.append(behindPane(*m_desktopStage, m_cardStage, focused));
         if (order.size() < 2) return;
         KWin::EffectWindow *card = order.contains(m_movingInStack.data()) ? m_movingInStack.data() : focused;
         const QList<KWin::EffectWindow *> moved = movedInStack(order, card, delta);
         if (moved == order) return;
         m_movingInStack = card;
+        if (m_desktopStage->boardOrderStack(focused, moved)) return;
         KWin::EffectWindow *face = moved.first();
         m_cardStage->forgetPaneStack(focused);
         m_cardStage->notePaneStack(face, moved.mid(1));
@@ -118,10 +131,12 @@ void Effect::sendFocusedToDesktop()
     // As the bottom edge does: a pane leaves its layout for the place it had
     // before it, a card goes back to its own size, and the desktop is shown
     // with it on the display that showed cards.
-    KWin::EffectWindow *window = KWin::effects->activeWindow();
+    // In a Board's Spread, the card it stands on.
+    KWin::EffectWindow *window = windowForStackKeys();
     KWin::LogicalOutput *output = window ? window->screen() : nullptr;
     if (!window || !output) return;
     const QPointer<KWin::EffectWindow> released = window;
+    if (m_board && m_board->giveToDesktop(window)) return;
     if (m_desktopStage->managesWindow(window)) {
         SessionScope scope(this, m_scopedSession, stageKeyOf(window));
         m_desktopStage->releaseWindow(window);

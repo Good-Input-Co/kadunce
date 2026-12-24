@@ -5,6 +5,7 @@
 
 // Every display's stages: the desktop and display a card stage belongs to,
 // the card book, cards moving between displays, and displays coming and going.
+#include "BoardStage.h"
 #include "EffectInternal.h"
 #include "SizesItself.h"
 #include <QFile>
@@ -79,6 +80,7 @@ CardStageController *Effect::stageKeepingStackOf(const KWin::EffectWindow *windo
 bool Effect::anySpreadShown() const
 {
     if (!m_scopedSession) return false;
+    if (m_board && m_board->spreadOpenAnywhere()) return true;
     for (const auto &display : m_scopedSession->displays)
         if (display.second->cards->isActive()
             && display.second->cards->presentation() == CardPresentation::Spread) return true;
@@ -92,8 +94,9 @@ bool Effect::floatsAsideForSpread(const KWin::EffectWindow *window) const
     // Spread's row and hide the cards a person is choosing from, so it steps
     // aside while its display shows Spread and stands where it was after.
     // Shuffle's own surfaces float by choice and keep to their own rules.
-    if (!m_currentSession || !floatsAtItsOwnSize(window) || window->isMinimized()
-        || applicationIdentity(window).startsWith(QStringLiteral("co.goodinput.Shuffle."), Qt::CaseInsensitive)) return false;
+    if (!m_currentSession || (!floatsAtItsOwnSize(window) && !(m_board && m_board->isLoose(window))) || window->isMinimized()
+        || isShuffleSurface(window)) return false;
+    if (m_board && m_board->spreadOpenOn(window->screen())) return true;
     const QString key = stageKeyFor(window->screen());
     for (const auto &display : m_currentSession->displays)
         if (display.first == key && display.second->cards->isActive()
@@ -292,6 +295,8 @@ void Effect::refreshCardOutput()
     qInfo() << "Kadunce" << Revision << (m_cardsOnEveryDisplay ? "the primary display is" : "cards belong to")
             << (name.isEmpty() ? QStringLiteral("no display") : name)
             << (previous.isEmpty() ? QString() : QStringLiteral("after ") + previous);
+    // The primary display holds no Board, and one that was may hold it again.
+    if (m_board) QTimer::singleShot(0, m_board.get(), &BoardStage::reload);
     if (m_cardsOnEveryDisplay) {
         // §11: every display keeps its own Spread and cards. The primary
         // display moves nothing; it is where a window or Search goes when
@@ -557,6 +562,31 @@ BentoSidePlacement Effect::sideChoiceOn(const KWin::LogicalOutput *output, bool 
     return bentoSideChoice(right, y, geometry.center().y(), previous);
 }
 
+double Effect::soloPairShare(const KWin::LogicalOutput *output) const
+{
+    // §5: a pane moved to the other side of its pair keeps the width it has,
+    // so the split set by hand survives; anything else starts at halves.
+    const auto panes = m_desktopStage->panesOn(output->name());
+    if (panes.size() != 2 || !m_carriedWindow || !panes.contains(m_carriedWindow.data())) return 0.5;
+    const KWin::EffectWindow *other = panes[0] == m_carriedWindow ? panes[1] : panes[0];
+    if (!other) return 0.5;
+    const double own = m_carryPickup.width(), rest = other->frameGeometry().width();
+    if (own <= 0.0 || rest <= 0.0) return 0.5;
+    return (own + bentoSideHalfGap()) / (own + rest + 2.0 * bentoSideHalfGap());
+}
+
+QRectF Effect::soloPaneBesideCarry(const KWin::LogicalOutput *output) const
+{
+    // The place a pane in hand would land is drawn round the pane beside it,
+    // which stands or slides there in plain view, never under the frost.
+    if (!output || !m_carriedWindow || connectedOutputForDesktopStage(output)
+        || !m_desktopStage->managesWindow(m_carriedWindow)) return {};
+    for (KWin::EffectWindow *pane : m_desktopStage->panesOn(output->name()))
+        if (pane && pane != m_carriedWindow)
+            return roomPreviewRect(pane).value_or(QRectF(pane->frameGeometry()));
+    return {};
+}
+
 bool Effect::holdsOwnCardsForDesktopStage(const KWin::LogicalOutput *output) const
 {
     // Asked for its own display, no display is another's: each holds its
@@ -596,6 +626,8 @@ bool Effect::holdDisplaysInCards(KWin::EffectWindow *arrival)
     bool held = false;
     for (KWin::LogicalOutput *output : KWin::effects->screens()) {
         if (!isCardDisplay(output) || (arrival && arrival->screen() != output)) continue;
+        // A display whose Board is on holds no cards.
+        if (m_board && m_board->isOn(output)) continue;
         SessionScope scope(this, m_currentSession, stageKeyFor(output));
         if (startTabletInCards(arrival)) held = true;
     }
@@ -902,8 +934,13 @@ bool Effect::sizesItselfForCardStage(const KWin::EffectWindow *window) const
     // sizes itself whatever is chosen: Cards can only fit it in its place.
     const bool fixed = client->minSize().width() > 0.0 && client->minSize().height() > 0.0
         && client->minSize() == client->maxSize();
-    const auto known = m_sizesItself.constFind(window);
-    if (known != m_sizesItself.cend() && known->named == named) return known->sizes || (fixed && known->launched);
+    // One on a Board has a place there like any other, so it stays a card.
+    const bool onBoard = fixed && m_board && m_board->isOn(window->screen());
+    const auto known = m_sizesItself.find(window);
+    if (known != m_sizesItself.end() && known->named == named) {
+        known->launched = known->launched || onBoard;
+        return known->sizes || (fixed && known->launched);
+    }
     if (known != m_sizesItself.cend())
         qInfo() << "Kadunce" << Revision << logNameOf(window) << "renamed itself from" << known->named;
     const qint64 pid = client->pid();
@@ -936,7 +973,7 @@ bool Effect::sizesItselfForCardStage(const KWin::EffectWindow *window) const
         return true;
     }
     const bool sizes = sizesItself(origin, choice, launcherChoice) || (fixed && startedByLauncher(origin));
-    m_sizesItself.insert(window, {named, sizes, lineage, startedByLauncher(origin)});
+    m_sizesItself.insert(window, {named, sizes, lineage, onBoard || startedByLauncher(origin)});
     if (sizes && pid > 1) m_sizesItselfProcesses.insert(pid);
     if (sizes)
         qInfo() << "Kadunce" << Revision << logNameOf(window) << "sizes itself: Cards places it at its own size"
@@ -1016,6 +1053,17 @@ void Effect::openWhereLastUsed(KWin::EffectWindow *window)
     if (!window || !window->window() || !isApplicationWindow(window) || !window->isNormalWindow()
         || dependentLead(window) || m_placementLaunch || m_bringBack || anySpreadShown()
         || m_launcherGuestLaunchPending || !m_launcherGuestOwner.isEmpty()) return;
+    // One that comes back as the person signs in goes to the display whose
+    // Board kept its place.
+    constexpr qint64 ComesBackMs = 60000;
+    KWin::LogicalOutput *kept = steadyMs() - m_sessionStartedMs < ComesBackMs && window->isOnCurrentDesktop()
+        ? m_desktopStage->boardWaitingFor(window) : nullptr;
+    if (kept) {
+        if (kept == window->screen()) return;
+        qInfo() << "Kadunce" << Revision << logNameOf(window) << "goes back to its Board on" << kept->name();
+        window->window()->sendToOutput(kept);
+        return;
+    }
     KWin::LogicalOutput *here = displayLastUsed();
     if (!here || here == window->screen()) return;
     qInfo() << "Kadunce" << Revision << logNameOf(window) << "opens on" << here->name()
@@ -1502,6 +1550,40 @@ void Effect::moveCardsToJoinedDisplay()
     std::vector<DesktopSession *> sessions;
     for (const auto &entry : m_sessions) sessions.push_back(entry.second.get());
     int moved = 0;
+    // Where both have a Board, the windows that stood on this one when it was
+    // unplugged come back to it, and the other display keeps its own.
+    const bool boards = m_board && m_board->everywhere() && m_board->isOn(from) && m_board->isOn(to);
+    const auto before = m_leftPlaces ? m_leftPlaces->takeCameFrom(to->uuid()) : QList<KWin::Window *>{};
+    for (DesktopSession *session : sessions) {
+        auto home = session->layouts->boardTakeUnplugged(join->to);
+        for (KWin::Window *window : before)
+            if (window->effectWindow() && !home.contains(window->effectWindow()) && session->layouts->boardHolding(window->effectWindow()) == join->from) home.append(window->effectWindow());
+        if (boards) {
+            SessionScope here(this, session, join->from);
+            QList<KWin::EffectWindow *> gone;
+            for (const auto &window : home) {
+                if (!window || window->isDeleted() || gone.contains(window)) continue;
+                // Its Stack goes with it, but for what joined it meanwhile.
+                (void)m_desktopStage->boardCallForward(window);
+                QList<KWin::EffectWindow *> with, others;
+                for (auto *member : m_desktopStage->boardBehind(window)) (home.contains(member) ? with : others).append(member);
+                if (!m_desktopStage->handoffPaneToOutput(window, to) || m_desktopStage->boardHolding(window) == join->from) continue;
+                gone += with;
+                moved += 1 + int(with.size());
+                if (!others.isEmpty()) m_desktopStage->boardStays(window, others);
+                SessionScope there(this, session, join->to);
+                rejoinStack(window, with);
+            }
+        }
+    }
+    if (boards) {
+        qInfo() << "Kadunce" << Revision << "gave" << moved << "windows back to the Board on" << join->to;
+        if (moved > 0) {
+            observeCardOwnership();
+            Q_EMIT workspaceContextChanged();
+        }
+        return;
+    }
     for (DesktopSession *session : sessions) {
         const auto found = session->displays.find(join->from);
         if (found == session->displays.end()) continue;
@@ -1616,7 +1698,7 @@ bool Effect::settleCardsOnThisDisplay()
             && window->isOnCurrentDesktop()
             && !window->isUserMove() && !window->isUserResize()
             && window != m_carriedWindow && window != m_nativeCarry
-            && !sessionHolding(window);
+            && !sessionHolding(window) && !(m_board && m_board->isLoose(window));
     };
     QList<QPointer<KWin::EffectWindow>> arrivals;
     for (KWin::EffectWindow *window : KWin::effects->stackingOrder())
@@ -1634,6 +1716,8 @@ bool Effect::settleCardsOnThisDisplay()
         && m_desktopStage->hasSessionOnOutput(tablet->name()) && m_cardStage->startBehindLayout();
     // With no card owned and no layout nothing is hidden, so an arrival is an
     // ordinary window there until ownership starts the ordinary way.
+    // A Board there, though it stood empty, takes in what arrived.
+    if (m_board && !arrivals.isEmpty()) m_board->gatherSoon();
     if (!m_cardStage->isActive() || (arrivals.isEmpty() && !strayed && !moved)) return false;
     cancelInputForCardStage();
     // A client can still acknowledge the placement KWin asked of it before the
@@ -1692,6 +1776,14 @@ void Effect::restackCarriedDecks()
             ++it;
             continue;
         }
+        // On a Board each goes in front of the next, from the back.
+        if (const QString key = m_desktopStage->boardHolding(alive.first()); !key.isEmpty()
+            && std::all_of(alive.cbegin(), alive.cend(), [this, &key](KWin::EffectWindow *window) { return m_desktopStage->boardHolding(window) == key; })) {
+            const bool stands = m_desktopStage->boardBehind(alive.first()) == alive.mid(1);
+            for (qsizetype at = alive.size() - 2; at >= 0 && !stands; --at) (void)m_desktopStage->boardStack(alive[at], alive[at + 1]);
+            it = decks.erase(it);
+            continue;
+        }
         // Stacked onto a pane, or carried as one, it stacks as Table does on
         // the desktop shown (stackOnPlaces): onto the first pane after its front.
         int anchorAt = -1;
@@ -1712,6 +1804,7 @@ void Effect::restackCarriedDecks()
 void Effect::observeCardOwnership()
 {
     observeCardBook();
+    if (m_board) m_board->gatherSoon();
     hintZonesOnce();
     // One ledger over every desktop: a window has one owner across all of
     // them. A display has at most one layout per desktop, so another desktop's

@@ -309,6 +309,16 @@ void CardStageController::beginCardGrab(const QPointF &position)
     pickup.translate(qRound(pickupPose.x), qRound(pickupPose.y));
     (void)applyPoseTransition(window, pickup, pickupPose);
     if (pickup.isEmpty()) return;
+    // §4: a pane held out of a Single pair's entry parts the pair while it is
+    // held; let go where it was, the pair closes again.
+    QPointer<KWin::EffectWindow> pairPartner;
+    bool pairLeft = false;
+    if (m_workspace.joinedForId(cardId)) {
+        const auto pair = m_workspace.entryFacesForId(cardId);
+        pairLeft = m_workspace.stackMembersForId(pair.front()) == m_workspace.stackMembersForId(cardId);
+        pairPartner = m_workspace.windowForId(pairLeft ? pair.back() : pair.front());
+        (void)m_workspace.unjoin(cardId);
+    }
     const QPointer<KWin::EffectWindow> selectedBefore = selectedWindow();
     const int rowIndexBefore = m_workspace.selectedIndex();
     const QPointer<KWin::EffectWindow> faceBefore = m_workspace.windows().value(
@@ -322,9 +332,11 @@ void CardStageController::beginCardGrab(const QPointF &position)
         m_carry.selectedBefore = selectedBefore;
         restoreCarryOrigin();
         m_carry = {};
+        if (pairPartner) closePairAgain(window, pairPartner, pairLeft);
         clearCardTransition();
         return;
     }
+    m_rooms.clear();
     m_cardGrabActive = true;
     m_pickupTransition = m_poseTransition;
     m_stackStepTransition = m_poseTransition && inStack;
@@ -372,6 +384,8 @@ void CardStageController::beginCardGrab(const QPointF &position)
     m_carry.lean = carryLeanStart(position.x(), frame->screenLeft, frame->screenWidth);
     m_carry.selectedBefore = selectedBefore;
     m_carry.faceBefore = faceBefore;
+    m_carry.pairPartner = pairPartner;
+    m_carry.pairLeft = pairLeft;
     m_carry.animating = true;
     if (!m_motionClock.isValid()) m_motionClock.start();
     KWin::effects->setElevatedWindow(window, true);
@@ -482,6 +496,9 @@ void CardStageController::aimCarry()
     auto *tablet = m_host->tabletOutputForCardStage();
     const auto frame = carryFrame(tablet);
     if (!m_cardGrabActive || !m_carry.moved || m_carry.inStack || !frame) return;
+    // Over a side third of the centred card the row holds still, so the
+    // card the pair would be made with stays where the hand found it.
+    if (pairDropAt(m_cardGrabStart + m_cardGrabOffset)) return;
     // The held card's centre, along the row.
     const QRectF held = QRectF(cardGrabTarget()).translated(m_cardGrabOffset);
     const double centre = carryRowAt(held.center().x(), *frame);
@@ -602,8 +619,12 @@ void CardStageController::advanceCarry(double seconds)
     m_carry.scale = scale;
     if (m_carry.moved)
         m_carry.position = under - (heldX - frame->centreX) / std::max(m_carry.scale, 0.05);
+    // A pane held out of a pair keeps its shape inside a card's height.
+    const double heldFit = m_cardGrabTarget.height() > 0
+        ? std::min(frame->width, frame->height * m_cardGrabTarget.width() / m_cardGrabTarget.height())
+        : frame->width;
     const double heldTarget = m_carry.moved
-        ? frame->width * carryHeldFraction(m_carry.scale)
+        ? heldFit * carryHeldFraction(m_carry.scale)
         : m_cardGrabTarget.width() * carryHeldFraction(1.0);
     ease(m_carry.heldWidth, heldTarget, seconds, 0.08, 0.3);
     // Carried, the card comes to sit centred under the finger, so where it
@@ -617,7 +638,10 @@ void CardStageController::advanceCarry(double seconds)
                  seconds, 0.09, 0.3);
             m_carry.sliding = false;
         } else {
-            const double speed = onTablet
+            // A pair offered under the hand holds the row until the hand
+            // leaves that card's side, so its outline stays on the card.
+            const bool offered = pairDropAt(m_cardGrabStart + m_cardGrabOffset).has_value();
+            const double speed = onTablet && !offered
                 ? carrySlideSpeed(finger, m_carry.lean, frame->screenLeft, frame->screenWidth,
                                   m_carry.scale) : 0.0;
             const double before = m_carry.position;
@@ -679,6 +703,8 @@ void CardStageController::advanceCarry(double seconds)
     if (riseTarget == 0.0 && m_carry.rise == 0.0) {
         m_carry.riseIndex = -1;
     }
+    for (RoomGiven &room : m_rooms) ease(room.given, room.wanted, seconds, 0.07, 0.002);
+    m_rooms.removeIf([](const RoomGiven &room) { return !room.card || (room.given == 0.0 && room.wanted == 0.0); });
     // A card resting on another, or over a new gap, is still waiting to count.
     if (!(m_carry.candidate == m_carry.aim) && m_carry.moved) moving = true;
     m_carry.animating = moving;
@@ -734,6 +760,7 @@ void CardStageController::finishCardGrab(bool commit)
     const bool home = m_carry.inStack ? m_carry.paging.place == m_carry.home
                                       : aim.kind == CarryAim::Kind::Gap && aim.index == m_carry.home;
     bool stacked = false;
+    bool ontoPair = false;
     const char *outcome = "stayed";
     if (!commit || still || home) {
         // Cancelled, let go still, or where it was: back as it was.
@@ -759,7 +786,11 @@ void CardStageController::finishCardGrab(bool commit)
         // RESTACK: a gathered Stack joins the one it rests on whole, its
         // front card as it stood in front, every card of both kept.
         const int entry = m_carry.items[std::size_t(aim.index)].entry;
-        const int destinationId = m_workspace.idAtOffset(entry - m_workspace.selectedIndex());
+        // §6: over a pair it joins the half under the hand, and that half's
+        // Stack keeps its place in the layout.
+        const int overId = m_workspace.idAtOffset(entry - m_workspace.selectedIndex());
+        ontoPair = m_workspace.joinedForId(overId);
+        const int destinationId = partPairUnderHand(overId);
         const int faceBefore = liveCardIndex(m_carry.faceBefore) + 1;
         if (faceBefore > 0 && m_workspace.model().sameStack(faceBefore, m_workspace.selectedId()))
             (void)m_workspace.selectCard(faceBefore);
@@ -768,7 +799,11 @@ void CardStageController::finishCardGrab(bool commit)
         outcome = stacked ? "merged" : "stayed";
     } else if (aim.kind == CarryAim::Kind::Card) {
         const int entry = m_carry.items[std::size_t(aim.index)].entry;
-        const int destinationId = m_workspace.idAtOffset(entry - m_workspace.selectedIndex());
+        // §6: over a pair it joins the half under the hand, and that half's
+        // Stack keeps its place in the layout.
+        const int overId = m_workspace.idAtOffset(entry - m_workspace.selectedIndex());
+        ontoPair = m_workspace.joinedForId(overId);
+        const int destinationId = partPairUnderHand(overId);
         // A pane joining a Stack leaves its own slot first; the Stack it
         // joins fills one pane, never two.
         const bool left = !(grabbed && inProjectedLayout(grabbed))
@@ -788,8 +823,33 @@ void CardStageController::finishCardGrab(bool commit)
             (void)m_workspace.selectCard(faceBefore);
         outcome = movement != 0 ? "moved" : "stayed";
     }
+    const QPointer<KWin::EffectWindow> pairPartner = m_carry.pairPartner;
+    const bool pairLeft = m_carry.pairLeft;
     resetCardGrabState(grabbed, stacked);
     if (stacked) standStackAsOne(selectedWindow());
+    if (pairPartner && grabbed) {
+        const bool parted = !qstrcmp(outcome, "moved") || !qstrcmp(outcome, "joined")
+            || !qstrcmp(outcome, "merged");
+        if (!parted) {
+            closePairAgain(grabbed, pairPartner, pairLeft);
+        } else {
+            // Out of the pair, a half's Stack whole: the layout ends, and both stand as cards.
+            auto half = stackFrontToBack(grabbed);
+            if (half.isEmpty()) half.append(grabbed);
+            for (auto *member : std::as_const(half))
+                if (inProjectedLayout(member)) { (void)detachProjectedPane(member); break; }
+            if (!pairPartner->isDeleted() && !pairPartner->isMinimized()) {
+                settleCardsInActivePlace({pairPartner});
+                standStackAsOne(pairPartner);
+            }
+            qInfo() << "Kadunce" << Revision << "took" << logNameOf(grabbed) << "out of the Single pair with"
+                    << logNameOf(pairPartner);
+        }
+    } else if (ontoPair) {
+        // The half it joined stands beside the other again.
+        joinSpreadPair();
+        syncSelectedElevation();
+    }
     qInfo() << "Kadunce" << Revision << "released Spread card"
             << m_workspace.selectedId() << outcome << "at entry" << m_workspace.selectedIndex() + 1;
 }
@@ -813,6 +873,7 @@ void CardStageController::resetCardGrabState(
     m_cardGrabScaleTimer.invalidate();
     m_cardGrabDestinationOutput.clear();
     m_carry = {};
+    m_roomsClosing.start();
     syncSelectedElevation();
     KWin::effects->addRepaintFull();
 }
@@ -890,7 +951,7 @@ void CardStageController::syncSelectedElevation()
             const bool elevated = m_presentation == CardPresentation::Spread
                 && !m_launcherGuestActive
                 && index + 1 == selectedId
-                && m_workspace.stackSizeForId(selectedId) > 1;
+                && m_workspace.entrySizeForId(selectedId) > 1;
             KWin::effects->setElevatedWindow(window, elevated);
             cardsElevated = cardsElevated || elevated;
         }
@@ -929,8 +990,12 @@ void CardStageController::syncSelectedStackingOrder()
     }
     if (m_cardGrabActive) return;
     const int faceId = m_workspace.selectedId();
-    const std::vector<int> paintOrder =
-        m_workspace.stackPaintOrderForId(faceId);
+    std::vector<int> paintOrder;
+    // A pair's halves in turn, the one in use last.
+    for (const int face : m_workspace.entryFacesForId(faceId)) {
+        const auto half = m_workspace.stackPaintOrderForId(face);
+        paintOrder.insert(face == faceId ? paintOrder.end() : paintOrder.begin(), half.cbegin(), half.cend());
+    }
     if (paintOrder.size() <= 1) {
         return;
     }

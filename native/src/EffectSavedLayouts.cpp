@@ -10,6 +10,8 @@
 #include "EffectInternal.h"
 #include "NewWindowApps.h"
 
+#include <options.h>
+
 #include <QDBusArgument>
 #include <QTimer>
 
@@ -86,6 +88,17 @@ QVariantMap Effect::currentLayout()
             // A pane's Stack is the pane and the cards waiting behind it, as a
             // display showing its layout keeps one, read from the stage holding
             // it; front-most pane first. Its shape is the layout's own.
+            for (const auto &place : m_desktopStage->boardSaved(output->name())) {
+                auto entry = entryOf(place.windows, output);
+                if (entry.apps.isEmpty()) continue;
+                entry.pane = true;
+                entry.run = place.run;
+                entry.shape = {place.shape.x, place.shape.y, place.shape.width, place.shape.height};
+                entry.shown = place.inView();
+                // One out of view is parked somewhere that says nothing.
+                if (!entry.shown) entry.picture = {};
+                paneEntries.append(entry);
+            }
             const auto panes = m_desktopStage->panesOn(output->name());
             const auto shapes = m_desktopStage->paneShapesOn(output->name());
             for (auto it = stack.crbegin(); it != stack.crend(); ++it) {
@@ -189,26 +202,17 @@ QVariantMap Effect::arrangeLayout(const QString &requestToken, const QList<QVari
     if (m_layoutRun || m_bringBack) return refused(QStringLiteral("busy"));
     const auto groups = SavedLayouts::groupsFrom(requested);
     if (requestToken.isEmpty() || groups.isEmpty()) return refused(QStringLiteral("empty"));
+    // Front-most first, a shown one before a minimized one. One that stands
+    // on another workspace stays there while its application opens another.
     QList<SavedLayouts::OpenWindow> open;
     const auto stack = KWin::effects->stackingOrder();
-    for (auto it = stack.crbegin(); it != stack.crend(); ++it) {
-        KWin::EffectWindow *window = *it;
-        if (!window || window->isDeleted() || window->isMinimized()) continue;
-        // An app that keeps a single window and is open on another workspace
-        // is brought over, not launched: launched, it would only raise that
-        // window where it is. One that offers New window, a terminal or a
-        // browser, opens a fresh one, leaving the other workspace's alone.
-        const QString app = layoutAppIdentity(window, true);
-        if (!app.isEmpty() && (window->isOnCurrentDesktop() || !offersNewWindow(app)))
-            open.append({app, windowIdentity(window)});
-    }
-    // A minimized window still stands for its app, after every one shown.
-    for (auto it = stack.crbegin(); it != stack.crend(); ++it) {
-        KWin::EffectWindow *window = *it;
-        if (!window || window->isDeleted() || !window->isMinimized()) continue;
-        const QString app = layoutAppIdentity(window, true);
-        if (!app.isEmpty() && (window->isOnCurrentDesktop() || !offersNewWindow(app)))
-            open.append({app, windowIdentity(window)});
+    for (const bool minimized : {false, true}) {
+        for (auto it = stack.crbegin(); it != stack.crend(); ++it) {
+            KWin::EffectWindow *window = *it;
+            if (!window || window->isDeleted() || window->isMinimized() != minimized) continue;
+            if (const QString app = layoutAppIdentity(window, true); !app.isEmpty())
+                open.append({app, windowIdentity(window), !window->isOnCurrentDesktop()});
+        }
     }
     const auto plan = SavedLayouts::planArrangement(groups, open);
     KWin::VirtualDesktop *desktop = KWin::effects->currentDesktop();
@@ -218,6 +222,15 @@ QVariantMap Effect::arrangeLayout(const QString &requestToken, const QList<QVari
     m_layoutReadySince.clear();
     m_layoutSent.clear();
     m_layoutRun.emplace(requestToken, plan);
+    m_layoutRun->startedMs = steadyMs();
+    // An application called forward on another workspace while the layout opens
+    // comes here: KWin showing that workspace instead would leave the layout.
+    if (const auto policy = KWin::options->activationDesktopPolicy(); policy == KWin::Options::SwitchToOtherDesktop) {
+        KWin::options->setActivationDesktopPolicy(KWin::Options::BringToCurrentDesktop);
+        m_layoutRun->whileItLasts = std::shared_ptr<void>(nullptr, [policy](void *) {
+            if (KWin::options) KWin::options->setActivationDesktopPolicy(policy);
+        });
+    }
     const auto generation = ++m_layoutGeneration;
     QTimer::singleShot(LayoutWaitMs, this, [this, generation] {
         if (generation == m_layoutGeneration && m_layoutRun) m_layoutRun->expire();
@@ -228,10 +241,15 @@ QVariantMap Effect::arrangeLayout(const QString &requestToken, const QList<QVari
         if (generation == m_layoutGeneration) settleLayout();
     });
     qInfo() << "Kadunce" << Revision << "arranges a layout of" << groups.size() << "groups;"
-            << plan.launch.size() << "apps to launch," << plan.alreadyOpen.size() << "already open";
+            << plan.launch.size() << "apps to launch," << plan.again.size() << "of them as another window,"
+            << plan.alreadyOpen.size() << "already open here";
+    QStringList newWindow;
+    for (const QString &app : plan.again)
+        if (offersNewWindow(app)) newWindow.append(app);
     return {
         {QStringLiteral("accepted"), true},
         {QStringLiteral("launch"), plan.launch},
+        {QStringLiteral("newWindow"), newWindow},
         {QStringLiteral("alreadyOpen"), plan.alreadyOpen},
     };
 }
@@ -249,6 +267,7 @@ bool Effect::claimLayoutWindow(KWin::EffectWindow *window)
     const QString app = layoutAppIdentity(window);
     const QString id = windowIdentity(window);
     if (app.isEmpty() || !m_layoutRun->claim(app, id)) return false;
+    m_layoutRun->cameMs = steadyMs();
     const auto claimed = m_layoutRun->slotFor(id);
     qInfo() << "Kadunce" << Revision << "layout claims" << logNameOf(window) << "on" << (window->screen() ? window->screen()->name() : QString())
             << "for display" << displayOfGroup(m_layoutRun, claimed ? claimed->group : -1, m_layoutOutput);
@@ -278,17 +297,54 @@ void Effect::completeLayoutForWindow(KWin::EffectWindow *window)
 bool Effect::layoutWindowSettled(KWin::EffectWindow *window, KWin::LogicalOutput *output,
                                  KWin::VirtualDesktop *desktop)
 {
-    if (window->screen() != output || !window->isOnDesktop(desktop) || window->isOnAllDesktops()) return false;
+    if (window->screen() != output || !window->isOnDesktop(desktop) || window->desktops().size() != 1) return false;
     if (desktop != KWin::effects->currentDesktop() || !m_currentSession) return true;
     SessionScope scope(this, m_currentSession, stageKeyFor(output));
+    // One that fills the screen is no card, and is where it belongs.
+    if (window->isFullScreen()) return true;
     // A display that holds cards takes it as one; a pane keeps its layout.
-    if (!m_cardStage->canOwnCards(output)) return true;
+    if (!m_cardStage->canOwnCards(output) && !(m_board && m_board->isOn(output))) return true;
     return m_cardStage->liveCardIndex(window) >= 0 || m_desktopStage->managesWindow(window);
+}
+
+void Effect::bringLayoutWindowsOver()
+{
+    // An application open on another workspace opens another window for the
+    // layout where it can. One that calls the window it has forward instead,
+    // or opens none in time, keeps a single window, and that one comes over.
+    const qint64 now = steadyMs();
+    KWin::VirtualDesktop *desktop = KWin::VirtualDesktopManager::self()->desktopForId(m_layoutDesktop);
+    if (!desktop) desktop = KWin::effects->currentDesktop();
+    for (const auto &slot : m_layoutRun->opensAnother()) {
+        KWin::EffectWindow *window = nullptr;
+        for (KWin::EffectWindow *candidate : KWin::effects->stackingOrder())
+            if (candidate && !candidate->isDeleted() && windowIdentity(candidate) == slot.elsewhere) window = candidate;
+        if (!window) continue;
+        const qint64 called = m_layoutRun->calledForward.value(slot.elsewhere, now);
+        const qint64 waited = now - (slot.further ? std::max(m_layoutRun->startedMs, m_layoutRun->cameMs) : m_layoutRun->startedMs);
+        if (!window->isOnDesktop(desktop) && now - called < LayoutCalledMs
+            && waited < (offersNewWindow(slot.appId) ? LayoutNewWindowMs : LayoutAnotherMs)) continue;
+        if (!m_layoutRun->bringOver(slot.elsewhere)) continue;
+        const auto desktops = window->desktops();
+        qInfo() << "Kadunce" << Revision << "layout brings" << logNameOf(window) << "over from workspace"
+                << (desktops.isEmpty() ? QString() : desktops.first()->name()) << "on"
+                << (window->screen() ? window->screen()->name() : QString()) << "after" << waited << "ms: no other window of it opened";
+    }
+    // One that keeps to a single window leaves its further places empty.
+    const qint64 quiet = now - std::max(m_layoutRun->startedMs, m_layoutRun->cameMs);
+    for (const auto &slot : m_layoutRun->opensFurther()) {
+        if (quiet < (offersNewWindow(slot.appId) ? LayoutNewWindowMs : LayoutAnotherMs)) continue;
+        qInfo() << "Kadunce" << Revision << "layout goes on without a further window of" << slot.appId;
+        m_layoutRun->doWithout(slot);
+    }
 }
 
 void Effect::settleLayout()
 {
     if (!m_layoutRun) return;
+    bringLayoutWindowsOver();
+    // Only what the layout asked for comes here; the person's own calls go where they go.
+    if (m_layoutRun->opensAnother().isEmpty()) m_layoutRun->whileItLasts.reset();
     KWin::VirtualDesktop *desktop = m_layoutDesktop.isEmpty()
         ? nullptr : KWin::VirtualDesktopManager::self()->desktopForId(m_layoutDesktop);
     if (!desktop) desktop = KWin::effects->currentDesktop();
@@ -315,7 +371,7 @@ void Effect::settleLayout()
             // windows, and then as a placement request's window to the
             // middle of the display, which makes it a card there.
             m_layoutSent.insert(slot.windowId);
-            if (!window->isOnDesktop(desktop) || window->isOnAllDesktops()) {
+            if (!window->isOnDesktop(desktop) || window->desktops().size() != 1) {
                 const qsizetype before = window->desktops().size();
                 KWin::effects->windowToDesktops(window, {desktop});
                 // Traced: a window already open was left on two workspaces.
@@ -338,7 +394,16 @@ void Effect::settleLayout()
                 qInfo() << "Kadunce" << Revision << "layout lets" << logNameOf(window) << "go from"
                         << (window->screen() ? window->screen()->name() : QString()) << "for" << output->name();
             }
-            if (desktop == KWin::effects->currentDesktop() && m_currentSession) {
+            if (desktop == KWin::effects->currentDesktop() && m_currentSession && m_board && m_board->isOn(output)) {
+                // A Board takes it as one that opens there, at the size of
+                // its place: shown first as a lone card, it would be asked
+                // for two sizes at once, and an app may keep the wrong one.
+                if (window->window() && window->screen() != output) window->window()->sendToOutput(output);
+                SessionScope scope(this, m_currentSession, stageKeyFor(output));
+                if (!m_desktopStage->handleWindowAdded(window))
+                    qInfo() << "Kadunce" << Revision << "layout could not place" << logNameOf(window) << "on the Board of" << output->name();
+                observeCardOwnership();
+            } else if (desktop == KWin::effects->currentDesktop() && m_currentSession) {
                 bool ownsCards = false;
                 {
                     SessionScope scope(this, m_currentSession, stageKeyFor(output));
@@ -355,6 +420,8 @@ void Effect::settleLayout()
             }
         } else if (!settled && now - since > LayoutSettleMs) {
             settled = true;
+            // One no Board can hold, as too large for it, stands there as it is.
+            placed = m_board && m_board->isOn(output) && window->screen() == output && window->isOnDesktop(desktop) && !window->isMinimized();
             // Which of layoutWindowSettled's conditions held it back.
             int card = -2;
             bool managed = false;
@@ -363,7 +430,7 @@ void Effect::settleLayout()
                 card = m_cardStage->canOwnCards(output) ? m_cardStage->liveCardIndex(window) : -3;
                 managed = m_desktopStage->managesWindow(window);
             }
-            qInfo() << "Kadunce" << Revision << "layout missed" << logNameOf(window) << "on"
+            qInfo() << "Kadunce" << Revision << (placed ? "layout leaves" : "layout missed") << logNameOf(window) << "on"
                     << (window->screen() ? window->screen()->name() : QString()) << "for" << output->name()
                     << "on its workspace" << window->isOnDesktop(desktop) << "everywhere" << window->isOnAllDesktops()
                     << "shown" << (desktop == KWin::effects->currentDesktop()) << "card" << card << "managed" << managed
@@ -411,7 +478,13 @@ void Effect::arrangeLayoutCards(bool order)
         groupsOn[name].insert(group);
     }
     if (names.removeAll(m_layoutOutput) > 0) names.append(m_layoutOutput);
+    QStringList boards;
     for (const QString &name : std::as_const(names)) {
+        if (KWin::LogicalOutput *output = screenNamed(name); output && m_board && m_board->isOn(output)) {
+            standLayoutOnBoard(name, m_layoutRun->stood(groupsOn[name]), m_layoutDesktop, order, order ? LayoutStandTries : 0, generation);
+            boards.append(name);
+            continue;
+        }
         // The card that was seen on the display is the one in use there.
         QString seen;
         for (int group = 0; seen.isEmpty() && group < m_layoutRun->groups().size(); ++group)
@@ -427,6 +500,7 @@ void Effect::arrangeLayoutCards(bool order)
     for (int group = 0; group < m_layoutRun->groups().size(); ++group)
         if (const QString front = m_layoutRun->frontOf(group); !front.isEmpty()) fronts.insert(group, front);
     for (const QString &name : std::as_const(names)) {
+        if (boards.contains(name)) continue;
         const auto shapes = SavedLayouts::paneShapes(m_layoutRun->groups(), groupsOn[name], fronts);
         // One pane has no shape to take: it fills what its display gives it.
         if (shapes.size() < 2) continue;
@@ -495,6 +569,69 @@ void Effect::arrangeLayoutCards(bool order)
         };
         (*attempt)(LayoutStandTries);
     }
+}
+
+void Effect::standLayoutOnBoard(const QString &outputName, const QList<SavedLayouts::LayoutRun::Stood> &stood,
+                                const QString &desktopId, bool order, int tries, quint64 generation)
+{
+    KWin::LogicalOutput *output = screenNamed(outputName);
+    KWin::VirtualDesktop *current = KWin::effects->currentDesktop();
+    if (generation != m_layoutStandGeneration || !output || !current) return;
+    // Left before it stood, it stands when its workspace is shown again; in
+    // Spread, once that closes. Neither wait uses up its tries.
+    const auto again = [this, outputName, stood, desktopId, order, tries, generation] {
+        QTimer::singleShot(LayoutStandRetryMs, this, [=, this] { standLayoutOnBoard(outputName, stood, desktopId, order, tries, generation); });
+    };
+    if (!m_currentSession || current->id() != desktopId) {
+        if (order) connect(KWin::effects, &KWin::EffectsHandler::desktopChanged, this, again, Qt::SingleShotConnection);
+        return;
+    }
+    // A hand moving a window since leaves the desk to it.
+    const bool held = m_carriedWindow || m_nativeCarry || m_releasing;
+    if (held && tries < LayoutStandTries) return;
+    if (order && (held || m_desktopStage->boardBusy(outputName))) return again();
+    QList<DesktopStageController::BoardSavedPlace> places;
+    KWin::EffectWindow *seen = nullptr, *seenLast = nullptr;
+    bool all = true;
+    for (const auto &group : stood) {
+        DesktopStageController::BoardSavedPlace place;
+        for (const QString &id : group.windows)
+            for (KWin::EffectWindow *candidate : KWin::effects->stackingOrder())
+                if (candidate && !candidate->isDeleted() && windowIdentity(candidate) == id) {
+                    if (m_desktopStage->boardHolding(candidate) == outputName) place.windows.append(candidate);
+                    // One it can't hold, or that fills the screen, is not waited for.
+                    else if (!candidate->isFullScreen() && m_desktopStage->boardCanHold(outputName, candidate)) all = false;
+                }
+        if (place.windows.isEmpty()) continue;
+        place.run = group.run;
+        place.shape = {group.shape.x, group.shape.y, group.shape.width, group.shape.height};
+        if (group.shown) {
+            if (!seen) seen = place.windows.first();
+            seenLast = place.windows.first();
+        }
+        places.append(place);
+    }
+    SessionScope scope(this, m_currentSession, stageKeyFor(output));
+    const bool done = !places.isEmpty() && m_desktopStage->boardStandAs(outputName, places);
+    if (!order) return;
+    if (done) {
+        observeCardOwnership();
+        // The view it was kept in, with its first window in use.
+        KWin::EffectWindow *first = seen ? seen : places.first().windows.first();
+        if (all || tries <= 0) {
+            if (seenLast) m_desktopStage->boardReveal(seenLast);
+            m_desktopStage->boardReveal(first);
+        }
+        if (all || tries == LayoutStandTries) (void)activateApplicationWindow(windowIdentity(first));
+        if (all) return;
+    }
+    if (tries <= 0) {
+        qInfo() << "Kadunce" << Revision << "could not stand a layout whole on the Board of" << outputName;
+        return;
+    }
+    QTimer::singleShot(LayoutStandRetryMs, this, [this, outputName, stood, desktopId, order, tries, generation] {
+        standLayoutOnBoard(outputName, stood, desktopId, order, tries - 1, generation);
+    });
 }
 
 QString Effect::layoutRoleOf(KWin::EffectWindow *window)

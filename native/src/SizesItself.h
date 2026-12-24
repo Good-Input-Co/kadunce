@@ -89,7 +89,8 @@ struct SizingAnswer {
     QString named;
     bool sizes = false;
     QList<qint64> lineage;
-    // A launcher started it, whatever was chosen for its size.
+    // A launcher started it, whatever was chosen for its size, or a Board has
+    // held it: at a fixed size, it is a card all the same.
     bool launched = false;
 };
 

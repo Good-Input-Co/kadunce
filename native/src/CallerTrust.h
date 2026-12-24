@@ -26,6 +26,7 @@ namespace Kadunce
         QStringLiteral("shuffle-keyboard"),
         QStringLiteral("plasma-keyboard"),
         QStringLiteral("split-rock-core"),
+        QStringLiteral("shuffle-settings"),
     };
 }
 

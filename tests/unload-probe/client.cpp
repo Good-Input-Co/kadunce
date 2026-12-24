@@ -23,6 +23,7 @@
 #include <QtGui/qguiapplication_platform.h>
 #include <xcb/xcb.h>
 #include <QScreen>
+#include <QShortcut>
 #include <QThread>
 #include <QTimer>
 #include <LayerShellQt/Window>
@@ -114,6 +115,31 @@ private:
  int m_band;
  bool m_reserving = true, m_yielded = false;
 };
+// A stand-in for Gooseberry on this private bus: one note stuck to one window,
+// in its corner stack, moved when asked, and every ask kept for the scene.
+class NotesStandIn : public QObject {
+ Q_OBJECT
+ Q_CLASSINFO("D-Bus Interface", "io.github.carlsonjm.Gooseberry.StuckNotes")
+public:
+ QString on;
+ QStringList asked;
+public Q_SLOTS:
+ Q_SCRIPTABLE QVariantList Windows() const {
+  if (on.isEmpty()) return {};
+  const QVariantMap note{{"id", "note-1"}, {"title", "Milk"}, {"colourHex", "#f7d774"}};
+  return {QVariantMap{{"windowIds", QStringList{on}}, {"caption", ""}, {"app", ""}, {"count", 1}, {"shown", true}, {"notes", QVariantList{note}}}};
+ }
+ Q_SCRIPTABLE void Pause(bool paused) { asked << (paused ? "pause" : "resume"); }
+ Q_SCRIPTABLE void Show(const QString &window, const QString &, const QString &) { asked << "show " + bare(window); }
+ Q_SCRIPTABLE void Write(const QString &note, const QString &window, const QString &, const QString &) { asked << "write " + note + " " + bare(window); }
+ Q_SCRIPTABLE void StickTo(const QString &note, const QString &window, const QString &, const QString &) {
+  asked << "stick " + note + " " + bare(window); on = bare(window); Q_EMIT WindowsChanged(Windows());
+ }
+Q_SIGNALS:
+ Q_SCRIPTABLE void WindowsChanged(const QVariantList &windows);
+private:
+ static QString bare(QString id) { return id.remove('{').remove('}'); }
+};
 // Takes as long to draw as a browser laying a page out again, so each size the
 // compositor asks for reaches the screen that much later.
 class SlowPaint : public QWidget {
@@ -179,6 +205,22 @@ public:
 private:
  int m_row;
 };
+// A client that opens at the size it remembers whatever it is asked, as a
+// browser does, then takes every size.
+class Remembers : public QObject {
+public:
+ Remembers(QWidget *w, int answers) : QObject(w), m_size(w->size()), m_left(answers) { w->installEventFilter(this); }
+ bool eventFilter(QObject *watched, QEvent *e) override {
+  auto *w = static_cast<QWidget *>(watched);
+  if (e->type()!=QEvent::Resize || m_left <= 0 || w->size()==m_size || !w->isVisible()) return false;
+  --m_left;
+  w->resize(m_size);
+  return false;
+ }
+private:
+ QSize m_size;
+ int m_left;
+};
 class Client : public QWidget {
  Q_OBJECT
 public:
@@ -237,6 +279,16 @@ public Q_SLOTS:
  // A named window with a minimum size, so a scene can decide how many fit a
  // layout without depending on the layout's own pane count.
  void titledCompanion(const QString &title, int width, int height) { auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle(title); w->setMinimumSize(width, height); w->resize(width, height); w->show(); }
+ // Opens at that size and answers so many other sizes with it before it takes one.
+ void rememberingCompanion(const QString &title, int width, int height, int answers) {
+  auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle(title); w->setMinimumSize(200, 120); w->resize(width, height);
+  new Remembers(w, answers); w->show();
+ }
+ // A window of another application, by its desktop file id.
+ void appCompanion(const QString &app, const QString &title, int width, int height) {
+  const QString own = QGuiApplication::desktopFileName(); QGuiApplication::setDesktopFileName(app);
+  titledCompanion(title, width, height); QGuiApplication::setDesktopFileName(own);
+ }
  void largeCompanion() { auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Large admission probe"); w->setMinimumSize(1000,700); w->resize(1000,700); w->show(); }
  // Fits the 0.62 pane of a two-pane landscape layout on a 1280x800 output and
  // nothing smaller, so it can only be admitted by growing the layout and can
@@ -259,6 +311,11 @@ public Q_SLOTS:
  // application restoring its saved state does at sign-in.
  void lateMaximizedCompanion(const QString &title, const QString &hex, int delayMs) { auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle(title); tint(w, QColor(QLatin1Char('#') + hex)); w->resize(560, 420); w->show(); QTimer::singleShot(delayMs, w, [w] { w->showMaximized(); }); }
  void crossCompanion() { auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Cross ownership probe"); tint(w, QColor(0x2e, 0x8b, 0x57)); w->resize(400,300); w->show(); }
+ // A person closes the window of that name.
+ void closeTitled(const QString &title) {
+  for (auto *w : QApplication::topLevelWidgets())
+   if (w->isWindow() && w->windowTitle() == title) { w->close(); return; }
+ }
  // A client whose own minimum grows while its layout is not live, the way one
  // does on a font or scale change. The rect its session stored is then a size
  // the client will not take, and the compositor clamps the placement to what
@@ -346,6 +403,18 @@ public Q_SLOTS:
   Q_EMIT band_->dockExtentChanged("Virtual-0");
   QTimer::singleShot(500, band_, [this] { Q_EMIT band_->dockExtentChanged("Virtual-0"); });
  }
+ // One note stuck to a window, by Gooseberry's stand-in; then what it was asked.
+ void stickNote(const QString &window) {
+  if (!notes_) {
+   notes_ = new NotesStandIn;
+   QDBusConnection::sessionBus().registerObject("/StuckNotes", notes_,
+    QDBusConnection::ExportScriptableSlots | QDBusConnection::ExportScriptableSignals);
+  }
+  notes_->on = window; notes_->asked.clear();
+  if (!QDBusConnection::sessionBus().registerService("io.github.carlsonjm.gooseberry")) qWarning("no notes name");
+  Q_EMIT notes_->WindowsChanged(notes_->Windows());
+ }
+ QString notesAsked() { return notes_ ? notes_->asked.join(", ") : QString(); }
  QString bandState() { return band_ ? QString::fromUtf8(QJsonDocument(band_->state()).toJson(QJsonDocument::Compact)) : QString("{}"); }
  // A window that asks for text input and reports no cursor at all.
  void blindTextCompanion() {
@@ -492,6 +561,23 @@ void linesTextCompanion() {
   }
   w->resize(420, 300); w->show();
  }
+ // A panel's popup that takes the keys while it is open, as the calendar
+ // and the tray's do, at the top of a named display.
+ void keyedPopup(const QString &display) {
+  if (qGuiApp->platformName() != "wayland") return;
+  auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setObjectName("popup"); w->setWindowTitle("Keyed popup probe"); tint(w, QColor(0x8a, 0x2b, 0xe2));
+  w->winId();
+  for (QScreen *screen : qGuiApp->screens()) if (screen->name() == display) w->windowHandle()->setScreen(screen);
+  if (auto *layer = LayerShellQt::Window::get(w->windowHandle())) {
+   layer->setScope(QStringLiteral("notification"));
+   layer->setLayer(LayerShellQt::Window::LayerTop);
+   layer->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop));
+   layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityExclusive);
+   layer->setScreenConfiguration(LayerShellQt::Window::ScreenFromQWindow);
+  }
+  QObject::connect(new QShortcut(QKeySequence(Qt::Key_Escape), w), &QShortcut::activated, w, &QWidget::close);
+  w->resize(300, 200); w->show();
+ }
  // A popup band across the whole display's middle, over whatever card
  // stands there, as a panel applet's popup stands over a card.
  void popupBand() {
@@ -518,6 +604,20 @@ void linesTextCompanion() {
  }
  // A window that keeps its own size, as a fixed dialog-like app does.
  void fixedCompanion(const QString &title, const QString &hex, int width, int height) { auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle(title); tint(w, QColor(QLatin1Char('#') + hex)); w->setFixedSize(width, height); w->show(); }
+ // A client that draws the nearest size of its own to the one it is given,
+ // as a terminal keeps whole rows and columns.
+ void steppedCompanion(const QString &title, const QString &hex, int step) {
+  struct Stepped : QWidget {
+   int step = 1;
+   void resizeEvent(QResizeEvent *event) override {
+    QWidget::resizeEvent(event);
+    const QSize whole(width() - width() % step, height() - height() % step);
+    if (whole != size()) QTimer::singleShot(0, this, [this, whole] { resize(whole); });
+   }
+  };
+  auto *w = new Stepped; w->step = std::max(1, step); w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle(title);
+  tint(w, QColor(QLatin1Char('#') + hex)); w->resize(500, 400); w->show();
+ }
  void ordinaryCompanion() { auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Ordinary neighbor probe"); tint(w, QColor(0xc8, 0x8a, 0x1e)); w->resize(560,420); w->show(); }
  void oversizedCompanion() { auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Oversized ownership probe"); w->setMinimumSize(1500,900); w->resize(1500,900); w->show(); }
  // A client that changes its own frame, the way a terminal does on a font or
@@ -539,7 +639,7 @@ void linesTextCompanion() {
  QString targetState() { return QString::fromUtf8(QJsonDocument(QJsonObject{{"press",targetPresses},{"release",targetReleases},{"click",targetClicks}}).toJson(QJsonDocument::Compact)); }
  QString state() { return QString::fromUtf8(QJsonDocument(QJsonObject{{"touchDown",downs},{"touchUp",ups},{"cancel",cancels},{"press",presses},{"release",releases}}).toJson(QJsonDocument::Compact)); }
  void reset() { downs=ups=cancels=presses=releases=0; }
-private: BandStandIn *band_ = nullptr;
+private: BandStandIn *band_ = nullptr; NotesStandIn *notes_ = nullptr;
  bool moveArmed = false, resizeArmed = false; int downs=0,ups=0,cancels=0,presses=0,releases=0;
  int targetPresses=0,targetReleases=0,targetClicks=0;
 };

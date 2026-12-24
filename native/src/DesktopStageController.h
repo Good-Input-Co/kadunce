@@ -6,6 +6,9 @@
 #pragma once
 
 #include "BentoLayout.h"
+#include "BoardCamera.h"
+#include "BoardSpread.h"
+#include "BoardView.h"
 #include "BentoSidePlacement.h"
 #include "LoneCardPlace.h"
 #include "NaturalSize.h"
@@ -15,11 +18,14 @@
 #include "DeferredCommandGuard.h"
 #include "PreparedCarrySource.h"
 #include "RestoredMinimization.h"
+#include "StackBars.h"
+#include "StackScrub.h"
 
 #include <effect/effectwindow.h>
 
 #include <QElapsedTimer>
 #include <QHash>
+#include <QJsonArray>
 #include <QList>
 #include <QPointer>
 #include <QSet>
@@ -28,6 +34,7 @@
 
 #include <vector>
 #include <functional>
+#include <utility>
 
 namespace KWin
 {
@@ -36,6 +43,9 @@ class LogicalOutput;
 
 namespace Kadunce
 {
+class BoardStage;
+struct BoardDrawn;
+enum class BoardStep;
 
 // Cross-stage operations stay explicit. Desktop Stage owns physical monitor
 // composition; its host owns tablet admission and product-wide window rules.
@@ -108,6 +118,8 @@ public:
     // The display no longer has a Bento layout. Whatever else owns windows on
     // it can no longer be presenting one behind these panes.
     virtual void retireOutputFromDesktopStage(KWin::LogicalOutput *) {}
+    // The per-display Board switch and drawing (BoardStage.h); none in a host without it.
+    [[nodiscard]] virtual BoardStage *boardStage() const { return nullptr; }
     virtual QRectF bentoPresentationRect(KWin::EffectWindow *window) const {
         return window && !window->isMinimized() ? QRectF(window->frameGeometry()) : QRectF{};
     }
@@ -161,6 +173,7 @@ public:
 class DesktopStageController final
 {
 public:
+    struct BoardAim;
     explicit DesktopStageController(DesktopStageHost *host);
     [[nodiscard]] std::optional<PreparedCarrySource> prepareNativeCarrySource(KWin::EffectWindow *window) const;
     [[nodiscard]] bool nativeCarrySourceValid(const PreparedCarrySource &source) const;
@@ -225,6 +238,22 @@ public:
     // size; otherwise nothing moves and `false` says so in the log.
     bool standPanesAt(KWin::LogicalOutput *output, const QList<KWin::EffectWindow *> &windows,
         const std::vector<BentoRect> &shapes);
+    // The same of a whole Board (DesktopStageBoardSaved.cpp), read from the
+    // Board itself: each place left to right, the front of a Stack first, the
+    // run of books it is in, and where it stands in shares of the room its
+    // display gives, those out of view beyond it.
+    struct BoardSavedPlace {
+        QList<KWin::EffectWindow *> windows;
+        int run = -1;
+        BentoRect shape;
+        [[nodiscard]] bool inView() const { return shape.x > -.01 && shape.x + shape.width < 1.01; }
+    };
+    [[nodiscard]] QList<BoardSavedPlace> boardSaved(const QString &key) const;
+    // Stands windows a Board holds as they were kept, whatever else is there
+    // after them as it stood. One kept with no shape stands after the rest.
+    bool boardStandAs(const QString &key, const QList<BoardSavedPlace> &places);
+    // Its Spread is open or a card of it is in the hand: it is stood once that is over.
+    [[nodiscard]] bool boardBusy(const QString &key) const;
     // §5: a layout down to one pane ends into card ownership where its display
     // holds Spread, as after Spread moves onto a display that showed one card.
     void endLonePanes();
@@ -263,12 +292,19 @@ public:
     struct GrabRail { QString output; int index; bool vertical; QRectF pill; QRectF hitArea;
         bool both = false; int rowIndex = -1; bool wholeRow = false; bool alone = false; };
     QList<GrabRail> grabRails() const;
+    // The middle grab's round plate, and how near a line between rows comes to
+    // one in another column to stand level with it, in logical pixels.
+    static constexpr double MiddleGrabRadius = 18.0;
+    static constexpr double RowSnapReach = 16.0;
     // Why the layout on `output` draws no dividers, for the workspace
     // context; empty when nothing withholds them.
     [[nodiscard]] QString dividersWithheld(KWin::LogicalOutput *output) const;
     bool beginRail(QPointF position);
     void updateRail(QPointF position);
     void finishRail(bool commit);
+    // Clicked, a divider stays as it is; the room beside a window that fills
+    // its view turns the view.
+    void clickRail();
     // Two full-height panes side by side on `outputName`: `window` takes
     // `share` of the width, the other the rest, as a divider moved there would.
     bool setPaneShare(const QString &outputName, KWin::EffectWindow *window, double share);
@@ -322,6 +358,9 @@ public:
     // `takesFocus` the window in use stays in use.
     // With `ownPlace`, a card a pane's arrival pushed out takes its own slot
     // back while that arrival stands there; only a card woken from the dock asks.
+    // CARD-LIFECYCLE.md §5: a display sized Solo showing a full pair keeps
+    // both panes; what opens or is called there becomes a card of its own.
+    [[nodiscard]] bool keepsFullPair(const KWin::LogicalOutput *output) const;
     [[nodiscard]] bool admitCardToLiveBento(KWin::EffectWindow *window,
         const std::function<bool()> &commitSource, bool growOnly = false, bool takesFocus = true,
         bool ownPlace = false);
@@ -766,6 +805,533 @@ private:
     QSet<const KWin::EffectWindow *> m_paneLooks;
     void settlePaneInPlace(const QPointer<KWin::EffectWindow> &window);
     QElapsedTimer m_paneClock;
+
+public:
+    // The Board (DesktopStageBoard.cpp): on a display whose switch is on,
+    // windows take places on a Board instead of Bento's layouts.
+    bool boardStep(BoardStep step, QPointF at);
+    void boardSwitched(const QString &outputName, bool on);
+    // Windows the display holds some other way take places on its Board, in
+    // the order given, each `release`d by its owner first. Returns how many.
+    int boardGather(const QString &outputName, const QList<KWin::EffectWindow *> &windows, KWin::EffectWindow *inUse,
+                    const std::function<bool(KWin::EffectWindow *)> &release);
+    // The layout there is a Board's.
+    [[nodiscard]] bool boardLaidOut(const QString &outputName) const { return m_boards.contains(outputName); }
+    void boardClearLayout(const QString &outputName) { if (!boardLaidOut(outputName)) restoreSession(outputName); }
+    void boardSettle(const QString &outputName);
+    // A window on a Board whose views are whole asked for more than its place
+    // was given for: it is placed again.
+    void boardNeedGrew(KWin::EffectWindow *window);
+    // Meta+wheel over a Board display: the next (+1) or previous (-1)
+    // screenful. Returns whether the pointer was over a Board display.
+    bool boardPage(QPointF at, int direction, bool asked = true);
+    // In the outer gutter of a Board display, beside the first or last
+    // window wholly on screen (a sliver of a column partly shown included):
+    // -1 at the left, 1 at the right, 0 elsewhere.
+    [[nodiscard]] int boardGutterSide(QPointF at) const;
+    [[nodiscard]] bool boardCanPage(QPointF at, int direction) const;
+    // The Board's lines a press at `at` would take: 1 between columns, 2
+    // between rows, 3 both, where they meet.
+    // With `edges`, those of a window alone in its view, else any line.
+    [[nodiscard]] int boardLineAt(QPointF at, bool edges = false) const;
+    // How wide the book of a window in view is, the least it takes and the
+    // most the wheel gives it, in shares of the view `across` pixels wide.
+    struct BoardWidth { double share = 1.0; double least = 0.0; double most = 1.0; double across = 0.0; double gap = 0.0; };
+    [[nodiscard]] std::optional<BoardWidth> boardWidthOf(const QString &key, const KWin::EffectWindow *window) const;
+    bool boardWiden(const QString &key, const KWin::EffectWindow *window, double share);
+    [[nodiscard]] bool boardLineHeld() const { return m_boardRail.has_value(); }
+    // A window on a Board came into use: its place is brought on screen.
+    // Whether the window was the last in use, and a panel's popup or Search
+    // only had the keys meanwhile.
+    void boardReveal(KWin::EffectWindow *window, bool handedBack = false);
+    // A window on a Board was maximized or made full screen, or given back:
+    // it stands over the Board while it is in use, and then in its place.
+    void boardFillChanged(KWin::EffectWindow *window);
+    // The Board as the dock's rail shows it, and a slide along it: at once
+    // under a finger, or to the nearest resting place.
+    [[nodiscard]] QString boardRailState(const QString &key) const;
+    bool boardSlideTo(const QString &key, double offset, bool rest);
+    bool boardGoToColumn(const QString &key, int column);
+    // A window carried and let go where nothing takes it glides back to its
+    // place, still in use. The Board goes back to `offset`, where the carry
+    // began, when it is cancelled or that place is no longer whole in view.
+    void boardPutBack(const QString &key, KWin::EffectWindow *carried, double offset, bool cancelled);
+    [[nodiscard]] double boardOffset(const QString &key) const;
+    // Where the view rests next on that side of `offset`.
+    [[nodiscard]] double boardOffsetBeside(const QString &key, double offset, int side) const;
+    // Where a window stands in a place: all of it, or its middle when the
+    // window cannot be as large.
+    [[nodiscard]] static QRectF boardStanding(const QRectF &place, const KWin::EffectWindow *window);
+    // The last window a Board held has left it for another display.
+    void boardEmptied(const QString &key);
+    // How long a saved Board keeps places for windows after the last that
+    // came back; boardForgetLate lets them go, saving the Board while `shown`.
+    static constexpr int BoardKeepsPlacesMs = 20000;
+    bool boardForgetLate(const QString &key, bool shown);
+    // Lets every waiting place go, Spread and a window filling the screen end,
+    // and the window in use is brought into view.
+    void boardTidy(const QString &key);
+    // Whether a Board shows views to turn there: not pulled back, nor under a
+    // window that fills the screen. And one turned by a person's own hand.
+    [[nodiscard]] bool boardUsesViews(const QString &key) const;
+    void boardTurned(const QString &key);
+    // The Board there lets its windows go and is no longer kept in memory.
+    void boardDiscard(const QString &key);
+    // Meta+Shift+Left or Right: the window in use trades places with its
+    // neighbour on that side. False when the window in use is on no Board.
+    bool boardSwapActive(KWin::EffectWindow *active, Board::Side side);
+    // The windows waiting behind a Board window in its place, front to back,
+    // and the front one a window waits behind.
+    [[nodiscard]] QList<KWin::EffectWindow *> boardBehind(const KWin::EffectWindow *front) const;
+    // Which of its Stack's cards the front is, from 1.
+    [[nodiscard]] int boardStackPosition(const KWin::EffectWindow *front) const;
+    [[nodiscard]] KWin::EffectWindow *boardFrontOf(const KWin::EffectWindow *window) const;
+    // A window goes in front of another's Stack, its own behind it coming
+    // too. Refused where the place cannot give one of them its size.
+    [[nodiscard]] bool boardStacksOn(const QString &key, const KWin::EffectWindow *window, Board::WindowId onto, QSizeF need = {}) const;
+    bool boardStack(KWin::EffectWindow *window, KWin::EffectWindow *onto, int at = 0);
+    bool boardOrderStack(KWin::EffectWindow *front, const QList<KWin::EffectWindow *> &order);
+    bool boardStepStack(KWin::EffectWindow *front, int delta);
+    bool boardCallForward(KWin::EffectWindow *window);
+    bool boardPullOut(KWin::EffectWindow *front);
+    // Whether a Board shows there, so a press on a line is its line's.
+    [[nodiscard]] bool boardHoldsRailAt(QPointF position);
+    // Those in one view with `window`, itself included, from the left and the
+    // top, where each stands, and the size of its place where it is to keep
+    // it. Alone where a view is not whole.
+    struct BoardStands { QPointer<KWin::EffectWindow> window; QRectF at; QSizeF size; };
+    [[nodiscard]] QList<BoardStands> boardViewOf(KWin::EffectWindow *window, bool wholeRun = false) const;
+    // The display whose Board keeps a saved place for this window, none where
+    // two might: one it is on already comes first.
+    [[nodiscard]] KWin::LogicalOutput *boardWaitingFor(KWin::EffectWindow *window) const;
+    // They come here from another workspace, and stand together again.
+    void boardKeepTogether(const QList<BoardStands> &view);
+    // The windows a Board showed when its display was unplugged, from the
+    // left; asked for as it is plugged in again, and then forgotten.
+    [[nodiscard]] const QHash<QString, QList<QPointer<KWin::EffectWindow>>> &boardUnplugged() const { return m_boardUnplugged; }
+    [[nodiscard]] QList<QPointer<KWin::EffectWindow>> boardTakeUnplugged(const QString &key) { return m_boardUnplugged.take(key); }
+    // The window whose place on its Board is next to this one's on that side.
+    [[nodiscard]] KWin::EffectWindow *boardNeighbour(const KWin::EffectWindow *window, Board::Side side) const;
+    // Whether a window shares its place or its view, and it leaving them for
+    // a view of its own just after.
+    [[nodiscard]] bool boardCanPart(const KWin::EffectWindow *window) const;
+    bool boardPart(KWin::EffectWindow *window);
+    // By the keys: a card alone in its view gets the card beside it for
+    // company, and one with company a view of its own, with its Stack.
+    bool boardPairOrPart(KWin::EffectWindow *window);
+    // `members` wait behind `front` once both are on its Board.
+    void boardFollow(KWin::EffectWindow *front, const QList<KWin::EffectWindow *> &members);
+    void boardLeaves(const QList<KWin::EffectWindow *> &members);
+    void boardStays(KWin::EffectWindow *front, const QList<KWin::EffectWindow *> &members);
+    // Where a Board window stood before the Board had it, and its leaving
+    // the Board for the stage that takes it.
+    // The Stacks of a Board switched off, each front first, told once.
+    [[nodiscard]] QList<QList<QPointer<KWin::EffectWindow>>> takeBoardStacks() { return std::exchange(m_boardStacksLeft, {}); }
+    [[nodiscard]] std::optional<NativeMoveSnapshot> boardRecord(KWin::EffectWindow *window) const;
+    bool boardGiveUp(KWin::EffectWindow *window);
+    // The display whose Board holds a window, empty when none does.
+    [[nodiscard]] QString boardHolding(const KWin::EffectWindow *window) const;
+    [[nodiscard]] bool boardHoldsActive(const KWin::EffectWindow *active) const;
+    // The size it had before the Board, for one given back to the desktop.
+    [[nodiscard]] QSizeF boardSizeBefore(const KWin::EffectWindow *window) const;
+    // A Board display's Spread is its Board pulled back (BoardSpread.h,
+    // DesktopStageBoardSpread.cpp). `pulled` is how far: a gesture opens it
+    // part way, and only a whole one stays.
+    [[nodiscard]] const Board::Spread *boardSpread(const QString &key) const;
+    bool boardOpenSpread(const QString &key, double pulled = 1.0);
+    // Closes onto `chosen`, brought on screen and into use, or back to the
+    // screenful the display showed before.
+    bool boardCloseSpread(const QString &key, KWin::EffectWindow *chosen = nullptr);
+    // One that travels comes to rest, a whole view in the middle.
+    bool boardSlideSpread(const QString &key, double distance, bool travel = false);
+    // How far that is from here, going `ahead` further first; 0 at
+    // rest, with a card in the hand, or where no view is whole.
+    [[nodiscard]] double boardToRest(const QString &key, double ahead) const;
+    bool boardZoomSpread(const QString &key, double factor, QPointF about, bool travel = false);
+    // By one book, which stands in the middle then.
+    bool boardTurnSpread(const QString &key, int direction);
+    // A card lifted there (DesktopStageBoardHand.cpp): the row stands as it
+    // did until the hand rests over a place, closes up behind the card as it
+    // parts for that one, slides as it leans to a side,
+    // and is drawn smaller, up to `out` of 1, as it is pulled down. That
+    // answers with how much smaller the row now is than when it was lifted.
+    bool boardTakeUp(const QString &key, KWin::EffectWindow *window, QPointF from);
+    [[nodiscard]] bool boardInHand(const QString &key) const;
+    [[nodiscard]] bool boardParted(const QString &key) const;
+    // Where the row ends at the bottom, drawn as it was when a card was lifted.
+    [[nodiscard]] double boardFoot(const QString &key) const;
+    // Whether that is the place the row has already opened.
+    [[nodiscard]] bool boardOpenAt(const QString &key, const BoardAim &aim) const;
+    bool boardLean(const QString &key, double distance);
+    double boardPull(const QString &key, double out, QPointF about);
+    void boardLetGo(const QString &key, bool lands, QPointF at);
+    // The same row parts for a window that is not in it, carried in from
+    // another display or the dock; false where that display has no such row.
+    bool boardHost(const QString &key);
+    void boardSeeOff(const QString &key);
+    [[nodiscard]] bool boardHosts(const QString &key) const;
+    bool boardStepSpread(const QString &key, Board::Side side);
+    [[nodiscard]] KWin::EffectWindow *boardSpreadWindowAt(const QString &key, QPointF at, bool behindToo = false) const;
+    // The title bars of a Stack in Spread (DesktopStageBoardBars.cpp): the one
+    // under a point, and the Stack it is in, by its front.
+    struct BoardBarAt { KWin::EffectWindow *front = nullptr; KWin::EffectWindow *card = nullptr; int index = 0; };
+    [[nodiscard]] std::optional<BoardBarAt> boardBarAt(const QString &key, QPointF at) const;
+    // One held: the hand's travel up and the wheel's notches pass it through
+    // the others, and it goes in where it is let go.
+    bool boardHoldBar(const QString &key, const BoardBarAt &bar);
+    [[nodiscard]] KWin::EffectWindow *boardHeldBar(const QString &key) const;
+    [[nodiscard]] int boardHeldFrom(const QString &key) const;
+    bool boardMoveBar(const QString &key, double travel, int notches);
+    void boardLetBar(const QString &key, bool commit);
+    // One card of a Stack goes into the hand, the rest staying as they stand;
+    // put back, everything is as it was.
+    bool boardTakeCard(const QString &key, KWin::EffectWindow *card, QPointF from);
+    void boardReturnCard(const QString &key);
+    void boardKeepCard(const QString &key);
+    // The place open among a Stack's title bars for the card in the hand, and
+    // on to those further in; which way there are more under the hand.
+    [[nodiscard]] QRectF boardOpenRung(const QString &key) const;
+    bool boardRungsOn(const QString &key, int by);
+    [[nodiscard]] int boardRungsMore(const QString &key) const;
+    // Over the rest, with the cards behind it in their order under it.
+    void boardRaise(KWin::EffectWindow *front) const;
+    [[nodiscard]] KWin::EffectWindow *boardSpreadSelected(const QString &key) const;
+    [[nodiscard]] bool boardEmpty(const QString &key) const;
+    // Draws every window where its place is now, gliding there or at once.
+    void boardPlaceAll(const QString &key, bool travel);
+
+private:
+    // A card lifted in Spread, and the rest of the Board without it.
+    struct BoardInHand {
+        Board::WindowId id = Board::NoWindow;
+        bool guest = false; // it comes from elsewhere, and left no place here
+        QList<Board::WindowId> of; // who stood on the Board as it was lifted
+        // The row as it is drawn, the card's place in it left open: the one it
+        // was lifted from, until the hand rests over another.
+        Board::Layout row;
+        QSharedPointer<const BoardAim> open;
+        // The hand rests at that place, and how far along the Board the row
+        // is drawn so that it is under the hand.
+        bool parted = false;
+        double along = 0.0;
+        // Where it was picked up, and how the row and the card stood then.
+        QPointF from;
+        double scale = 1.0;
+        double centre = 0.0;
+        double home = 0.0;
+        bool slid = false;
+        // How far down the hand is now, and whether it was well down before:
+        // coming back up from there, a wide space around is its place.
+        double down = 0.0;
+        bool pulled = false;
+        // It came out of a Stack, and has no place in the row.
+        bool taken = false;
+    };
+    struct BoardOnDisplay {
+        Board::Layout layout;
+        // The screenful of the Board its display shows (BoardView.h).
+        Board::View view;
+        QHash<Board::WindowId, QPointer<KWin::EffectWindow>> windows;
+        // The windows waiting behind the front one of a Stack, by that one.
+        QHash<Board::WindowId, QList<QPointer<KWin::EffectWindow>>> behind;
+        [[nodiscard]] bool waits(const KWin::EffectWindow *window) const
+        {
+            return std::any_of(behind.cbegin(), behind.cend(), [window](const auto &stack) {
+                return std::any_of(stack.cbegin(), stack.cend(), [window](const auto &member) { return member == window; });
+            });
+        }
+        // Pulled back, while its display shows Spread, and how far.
+        std::optional<Board::Spread> spread;
+        std::optional<BoardInHand> hand;
+        double pulled = 1.0;
+        // A Stack's title bar held in Spread.
+        struct HeldBar { Board::WindowId front = Board::NoWindow; StackScrub scrub; };
+        std::optional<HeldBar> held;
+        // The title bars the hand is over with a card, the first one shown,
+        // and the place open among them.
+        struct Rungs { Board::WindowId onto = Board::NoWindow; int start = 0, open = 0; };
+        std::optional<Rungs> rungs;
+        // A card taken out of its Stack, and the Board as it was before.
+        struct Taken {
+            Board::WindowId id = Board::NoWindow, onto = Board::NoWindow, selected = Board::NoWindow;
+            int at = 0;
+            Board::Layout layout;
+            QHash<Board::WindowId, QList<QPointer<KWin::EffectWindow>>> behind;
+            QSet<Board::WindowId> all;
+        };
+        std::optional<Taken> taken;
+        // The Board as Spread shows it, with the windows minimized off it
+        // standing among the rest, and who those are; none while there are none.
+        std::optional<Board::Layout> shelf;
+        QHash<Board::WindowId, QPointer<KWin::EffectWindow>> asleep;
+        QList<Board::Books::Sleeper> sleepers;
+        [[nodiscard]] const Board::Layout &row() const { return spread && shelf ? *shelf : layout; }
+        [[nodiscard]] KWin::EffectWindow *windowOf(Board::WindowId id) const
+        {
+            const auto held = windows.constFind(id);
+            return held != windows.cend() ? held->data() : asleep.value(id).data();
+        }
+        // The window in use as Spread opened: focus handed back to it, by
+        // Search closing, picks nothing. Nor does focus moving on by itself
+        // as a window closes.
+        QPointer<KWin::EffectWindow> inUse;
+        QElapsedTimer lost;
+        // How often a person paged it: by a wheel, a key or the screen's edge,
+        // not with a window in hand. The dock's rail opens as it changes.
+        int paged = 0;
+        // The window a person maximized or made full screen, over the Board.
+        QPointer<KWin::EffectWindow> filled;
+        // The two the keys last set apart: the same key puts them together.
+        QPointer<KWin::EffectWindow> parted, partedFrom;
+        // Where a rectangle on the Board is on its display.
+        [[nodiscard]] QRectF onScreen(const QRectF &onBoard, QPointF standsBy = {}) const
+        {
+            const QRectF from = view.toScreen(onBoard.translated(standsBy));
+            if (!spread) return from;
+            const QRectF to = spread->cardAt(row(), onBoard);
+            return QRectF(from.topLeft() + (to.topLeft() - from.topLeft()) * pulled,
+                          from.size() + (to.size() - from.size()) * pulled);
+        }
+        // The saved Board, its places waiting for their windows, which take
+        // no room until each comes back. Let go once none has come back for
+        // a while (`opened`), or a person has arranged the Board since
+        // (`keptAt`, its changes by hand when it last gave the Board).
+        std::optional<Board::Layout> kept;
+        int keptAt = 0;
+        QElapsedTimer opened;
+        // The Stacks of the saved Board, each front to back. Those that have
+        // come back stand together again as the rest do.
+        struct KeptCard {
+            QString app, title, self;
+            Board::WindowId id = Board::NoWindow;
+        };
+        QList<QList<KeptCard>> stacksKept;
+        // Those minimized when it was saved, until the windows they stood
+        // between are back: each by its own mark, and its neighbours'.
+        QJsonArray asleepKept;
+        QString reclaimed; // the title kept for the place taken last
+        // Several windows arrive together: each goes beside the one before it.
+        bool gathering = false;
+    };
+    // The Stacks a saved Board keeps, and one of their cards coming back:
+    // behind those of its Stack that are ahead of it, or, given a place of
+    // its own, in front of those that belong behind it.
+    [[nodiscard]] QJsonArray boardStacksSaved(const BoardOnDisplay &board, bool keeps) const;
+    static void boardStacksRead(BoardOnDisplay &board, const QJsonArray &saved);
+    bool boardBackBehind(BoardOnDisplay &board, KWin::EffectWindow *window, const Board::Arrival &coming);
+    void boardBackInFront(BoardOnDisplay &board, KWin::EffectWindow *window, Board::WindowId id, bool reclaimed);
+    // One that came back with its Stack another way is waited for no longer.
+    void boardStackCardCame(BoardOnDisplay &board, const KWin::EffectWindow *window) const;
+    // The window to take over when the one in use is no longer whole in view:
+    // the whole one nearest the middle; none when nothing need change.
+    KWin::EffectWindow *boardTakesOver(const BoardOnDisplay &board) const;
+    // The window a column, at its place on the Board, is brought into use with.
+    [[nodiscard]] Board::WindowId boardColumnWindow(const BoardOnDisplay &board, const QRectF &place) const;
+    bool m_boardUnderFinger = false;
+    QHash<QString, BoardOnDisplay> m_boards;
+    QHash<const KWin::EffectWindow *, Board::WindowId> m_boardIds;
+    // Where a minimized Board window stood: beside which window, on which
+    // side of it, and its share of the two. Restoring returns it there.
+    struct BoardAddress {
+        Board::WindowId beside = Board::NoWindow;
+        Board::Side side = Board::Side::Right;
+        double share = 0.5;
+        // It stood in a Stack with that window instead.
+        bool stacked = false;
+    };
+    QHash<const KWin::EffectWindow *, BoardAddress> m_boardAddresses;
+    // Minimized off a Board of whole views, which knows it by its id there.
+    [[nodiscard]] QJsonArray boardAsleepSaved(const BoardOnDisplay &board, const QString &key) const;
+    void boardAsleepRead(BoardOnDisplay &board, const QString &key);
+    struct BoardAway { QPointer<KWin::EffectWindow> window; Board::WindowId id = Board::NoWindow; QString key; };
+    QHash<const KWin::EffectWindow *, BoardAway> m_boardAway;
+    // The place a window left on each display it went from, its own there if
+    // it comes back.
+    QHash<std::pair<const KWin::EffectWindow *, QString>, BoardAway> m_boardHomes;
+    [[nodiscard]] bool boardSendAway(BoardOnDisplay &board, const QString &key, Board::WindowId id);
+    void boardComeHome(const BoardOnDisplay &board, const QString &key, KWin::EffectWindow *window);
+    // The window an arrival opens beside.
+    [[nodiscard]] Board::WindowId boardBeside(const BoardOnDisplay &board, const KWin::EffectWindow *arrival) const;
+    // Adds an arrival to a Board, in its saved place where one waits for it;
+    // answers whether one did.
+    static bool boardPlace(BoardOnDisplay &board, const Board::Arrival &arrival, Board::WindowId inUse);
+    // The saved Board as it still holds beside what is on the Board now.
+    static void boardTrimKept(BoardOnDisplay &board);
+    void boardRemember(const QString &key, KWin::EffectWindow *window);
+    bool boardReturn(BoardOnDisplay &board, KWin::EffectWindow *window, const Board::Arrival &coming,
+                     const std::optional<Board::Books> &before);
+    Board::WindowId m_nextBoardWindow = 1;
+    QSet<QString> m_boardLogged;
+    // Stacks on a Board (DesktopStageBoardStacks.cpp).
+    [[nodiscard]] static QString boardAppOf(const KWin::EffectWindow *window);
+    // The window itself, by which it finds its own place when Kadunce starts
+    // again while it stayed open, and whether one of those is still here.
+    [[nodiscard]] static QString boardSelfOf(const KWin::EffectWindow *window);
+    [[nodiscard]] static bool boardWindowHere(const QString &self);
+    [[nodiscard]] QSizeF boardNeed(const BoardOnDisplay &board, const KWin::EffectWindow *front) const;
+    // A window leaves its Board. The next of its Stack has its place, and is
+    // returned; alone, its place closes.
+    KWin::EffectWindow *boardTakeOut(BoardOnDisplay &board, Board::WindowId id);
+    // At that place among them, counted from the front.
+    bool boardJoin(BoardOnDisplay &board, Board::WindowId id, Board::WindowId onto, int at = 0);
+    // The same for one that has only just come: where every view is whole, the
+    // rest stand as they did `before` it.
+    bool boardJoinFrom(BoardOnDisplay &board, const std::optional<Board::Books> &before, const Board::Arrival &coming,
+                       Board::WindowId onto, int at = 0);
+    bool boardShowFront(const QString &key, KWin::EffectWindow *front, bool use);
+    // Members on their way to a front window's Board, and off this one.
+    struct BoardFollow {
+        QPointer<KWin::EffectWindow> front;
+        QList<QPointer<KWin::EffectWindow>> order;
+        QElapsedTimer since;
+    };
+    QHash<const KWin::EffectWindow *, BoardFollow> m_boardFollows;
+    QList<QPointer<KWin::EffectWindow>> m_boardLeaving;
+    QList<QList<BoardStands>> m_boardTogether;
+    QHash<QString, QList<QPointer<KWin::EffectWindow>>> m_boardUnplugged;
+    void boardUnplug(const QString &key);
+    void boardStandTogether(BoardOnDisplay &board, KWin::EffectWindow *window, Board::WindowId id);
+    // Those that never went are given back a place.
+    void boardLeaversStay(const QList<QPointer<KWin::EffectWindow>> &leavers);
+    QList<QList<QPointer<KWin::EffectWindow>>> m_boardStacksLeft;
+    bool boardTakesFollower(BoardOnDisplay &board, const Session &session, KWin::EffectWindow *window);
+    void boardMeasure(Board::Layout &layout, KWin::LogicalOutput *output);
+    [[nodiscard]] bool isBoardSession(const Session &session) const;
+    Board::WindowId boardId(KWin::EffectWindow *window);
+    // In Spread the title bars of a Stack's cards stand over its front.
+    static void boardFan(const BoardOnDisplay &board, QList<BoardDrawn> &drawn);
+    // A Stack's cards as they are shown, from the front, one held at its new
+    // place and an open place empty.
+    struct BoardBars {
+        QList<QPointer<KWin::EffectWindow>> cards;
+        int start = 0, held = -1, open = -1;
+    };
+    [[nodiscard]] static BoardBars boardBars(const BoardOnDisplay &board, Board::WindowId front);
+    [[nodiscard]] static QRectF boardPlaceOf(const BoardOnDisplay &board, Board::WindowId front);
+    [[nodiscard]] std::optional<BoardAim> boardAimRung(const BoardOnDisplay &board, const Board::Layout &closed, const Board::Arrival &coming,
+                                                       Board::WindowId target, QPointF at, bool front) const;
+    static bool boardOpenRungs(BoardOnDisplay &board, const BoardAim &aim);
+    static void boardRaiseAll(const QList<QPointer<KWin::EffectWindow>> &cards);
+    BoardOnDisplay &openBoard(const QString &key);
+    bool boardAdmits(KWin::EffectWindow *window, bool returning = false);
+    void boardStandDown(KWin::EffectWindow *window);
+    // Those that opened on a Board, and when.
+    QList<std::pair<QPointer<KWin::EffectWindow>, QElapsedTimer>> m_boardOpened;
+    bool boardRemoved(const QString &key, KWin::EffectWindow *window);
+    bool boardMinimizedChanged(KWin::EffectWindow *window);
+    static void boardHolds(Session &session);
+    bool boardKeeps(Session &session, const char *path);
+    // A divider held on a Board display: the line between two places.
+    struct BoardRail {
+        QString key;
+        // Both ways where lines meet; each with where it began.
+        QList<Board::Divider> lines;
+        QList<double> startedAt;
+        // The Board as it would be, drawn as glass while the lines are held;
+        // the windows stay where they are until they are let go.
+        std::optional<Board::Layout> preview;
+        QList<Board::WindowId> windows;
+    };
+    std::optional<BoardRail> m_boardRail;
+    [[nodiscard]] QList<QRectF> boardRailPreview() const;
+    // A Board's lines as a layout's dividers, and where its columns and rows
+    // meet; while some are held, where they would stand.
+    [[nodiscard]] QList<GrabRail> boardGrabRails(const QString &key) const;
+    bool boardBeginRail(const QString &key, QPointF position);
+public:
+    // Where a window carried by its title bar over a Board display would go:
+    // beside a card on one of its sides, in a card's place (swap), or along
+    // the Board's own edge. None over its own card, or off the Board.
+    struct BoardAim {
+        // Whole: the display's top edge, which gives it the whole screen.
+        // Home: the place it left on this display. Stand: where one with a
+        // view to itself would stand in it.
+        enum class Kind { None, Beside, Swap, Edge, Stack, Alone, Whole, Home, Desktop, Stand };
+        Kind kind = Kind::None;
+        Board::WindowId target = Board::NoWindow;
+        Board::Side side = Board::Side::Right;
+        // On screen: the card under the hand (the Board shown, for an edge),
+        // and the zone it names.
+        QRectF card;
+        QRectF named;
+        std::optional<PanePlace> place;
+        Board::Stand stand;
+        // The width the wheel gave it in the hand, a share of the view.
+        double wide = 0.0;
+        // Where it opens a column of its own, or where views are whole: the
+        // place it would stand in, and where each card would then stand.
+        struct Step { QRectF card; KWin::EffectWindow *window = nullptr; QRectF to; };
+        QRectF lands;
+        QList<Step> steps;
+        // Lifted in Spread: the Board with the card there, and how far along
+        // it is drawn (BoardInHand).
+        QSharedPointer<const Board::Layout> after;
+        double shift = 0.0;
+        // In Spread, the place among a Stack's title bars it goes in at.
+        std::optional<int> rung;
+    };
+    // Whether that display could show the window at all.
+    [[nodiscard]] bool boardCanHold(const QString &key, const KWin::EffectWindow *window) const;
+    // The place a window left on that display, where the view there shows it.
+    [[nodiscard]] BoardAim boardAimHome(const QString &key, const KWin::EffectWindow *window) const;
+    // Its own place, as wide as the wheel made it in the hand.
+    [[nodiscard]] static BoardAim boardAimSized(const BoardOnDisplay &board, Board::WindowId window, double wide);
+    [[nodiscard]] BoardAim boardAim(const QString &key, KWin::EffectWindow *carried, QPointF at,
+                                    const BoardAim &previous, QSizeF need = {}) const;
+    // Over the Board, as its maximize button does, until another is used.
+    void boardFill(KWin::EffectWindow *window);
+    [[nodiscard]] bool boardFills(const KWin::EffectWindow *window) const;
+    // Carried off the top edge again, one that fills the screen has its place back.
+    void boardUnfill(const QString &key, KWin::EffectWindow *window);
+    static void boardAimLands(const BoardOnDisplay &board, const Board::Arrival &coming, BoardAim &aim);
+    // Where every view is whole (DesktopStageBoardBooks.cpp).
+    [[nodiscard]] static bool boardWholeViews();
+    [[nodiscard]] bool boardEverywhere() const;
+    [[nodiscard]] BoardAim boardAimBooks(const BoardOnDisplay &board, const Board::Arrival &coming, QPointF at,
+                                         const BoardAim &previous) const;
+    static bool boardAimLandsBooks(const BoardOnDisplay &board, const Board::Arrival &coming, BoardAim &aim);
+    // Where in its view one carried there would stand, from under the hand.
+    [[nodiscard]] static BoardAim boardAimStands(const BoardOnDisplay &board, const Board::Arrival &coming, QPointF at, double wide);
+    // Takes a window with a view to itself a step to that side in it.
+    bool boardStepAlone(KWin::EffectWindow *window, Board::Side side);
+    [[nodiscard]] static BoardOnDisplay boardAsShown(const BoardOnDisplay &board);
+    static void boardKeepHand(BoardOnDisplay &board);
+    // Lays the windows minimized off it among the rest, for its Spread.
+    void boardShelve(BoardOnDisplay &board, const QString &key);
+    // Which places of a card one in hand can take, and whether its Stack can.
+    struct BoardOffers {
+        QRectF card;
+        bool left = false, right = false, top = false, bottom = false, middle = false, stacks = false;
+    };
+    [[nodiscard]] BoardOffers boardOffers(const QString &key, KWin::EffectWindow *carried, Board::WindowId target, QSizeF need) const;
+    // How many books the row under a point has.
+    [[nodiscard]] int boardBooksAt(QPointF at) const;
+    [[nodiscard]] BoardAim boardAimInHand(const BoardOnDisplay &board, const Board::Arrival &coming, QPointF at,
+                                          const BoardAim &previous) const;
+    // Parts the row for what `aim` names, or closes it; whether it is parted.
+    bool boardPartFor(const QString &key, const BoardAim &aim, std::optional<QPointF> hand = {});
+    // Where in view the window, and each card there, would stand in `after`.
+    static void boardAimShows(const BoardOnDisplay &board, const Board::Layout &after, Board::WindowId window, BoardAim &aim);
+    static bool boardLand(Board::Layout &layout, Board::WindowId id, const BoardAim &aim);
+    bool boardPutAway(BoardOnDisplay &board, const QString &key, KWin::EffectWindow *window, Board::WindowId id);
+    void boardForgetAway();
+    bool boardDrop(const QString &key, KWin::EffectWindow *carried, const BoardAim &aim);
+    // Beside the window it came out of, or beside the Stack that holds it.
+    bool boardSetBeside(KWin::EffectWindow *window, KWin::EffectWindow *source, Board::Side side);
+    [[nodiscard]] KWin::EffectWindow *boardWindow(const QString &key, Board::WindowId id) const;
+    // An application whose window has one size only.
+    [[nodiscard]] static bool keepsOneSize(const KWin::EffectWindow *window);
+    // What a hand can pull there: the lines between windows, and the edges of
+    // one alone in its view that has another size.
+    [[nodiscard]] QList<Board::Divider> boardLines(const BoardOnDisplay &board, const Board::View &view, const Board::Layout &layout) const;
+    // On screen, every Board card of the display but `except`.
+    [[nodiscard]] QList<QRectF> boardCards(const QString &key, const KWin::EffectWindow *except) const;
+private:
+    void boardUpdateRail(QPointF position);
+    void boardFinishRail(bool commit);
+    bool applyBoard(Session &session, bool activate, KWin::EffectWindow *focus, bool geometryNow = true);
+    void saveBoard(const QString &key) const;
+    [[nodiscard]] QString boardKeyAt(QPointF at) const;
 };
 
 } // namespace Kadunce

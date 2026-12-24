@@ -6,6 +6,7 @@
 // Where each card is drawn: row slots, carry geometry, transitions, poses and
 // the Active place's target.
 #include "CardStageInternal.h"
+#include "SpreadPairs.h"
 
 namespace Kadunce
 {
@@ -293,14 +294,17 @@ KWin::Rect CardStageController::carryTarget(KWin::LogicalOutput *output,
         + (carryItemPosition(item, frame->pitch) - m_carry.position) * m_carry.scale;
     double scale = m_carry.scale;
     double lift = 0.0;
-    if (item == m_carry.riseIndex) {
+    // Over a pair only the half the held card would join rises.
+    const int id = liveCardIndex(window) + 1;
+    if (item == m_carry.riseIndex
+        && (!m_workspace.joinedForId(id) || pairHalfUnderHand(window))) {
         scale *= 1.0 + (CarryJoinRise - 1.0) * m_carry.rise;
         lift = 0.04 * frame->height * m_carry.scale * m_carry.rise;
     }
     const double width = frame->width * scale;
     const double height = frame->height * scale;
-    return KWin::Rect(qRound(centreX - width / 2.0), qRound(frame->centreY - height / 2.0 - lift),
-                      qRound(width), qRound(height));
+    return pairPaneTarget(window, KWin::Rect(qRound(centreX - width / 2.0),
+        qRound(frame->centreY - height / 2.0 - lift), qRound(width), qRound(height)));
 }
 
 bool CardStageController::animationsRunning() const
@@ -311,6 +315,7 @@ bool CardStageController::animationsRunning() const
         || (m_cardGrabActive && (m_carry.animating || (m_cardGrabScaleTimer.isValid()
             && m_cardGrabScaleTimer.elapsed() < motion(HeldPickupDuration))))
         || (m_previewTransition.isValid() && m_previewTransition.elapsed() < transitionDuration())
+        || (!m_cardGrabActive && !m_rooms.isEmpty() && m_roomsClosing.isValid() && m_roomsClosing.elapsed() < motion(RoomCloseDuration))
         || (m_stackOutlineFade.isValid() && m_stackOutlineFade.elapsed() < motion(StackOutlineFadeDuration))
         || (m_openProgress && m_openReturn.isValid())
         || (m_launcherGuestTransitionTimer.isValid()
@@ -396,7 +401,7 @@ KWin::Rect CardStageController::cardTargetForSlot(
         if (!reserves || centre < 0 || index < 0 || index >= spread.count()) return {0.0, 0.0};
         const int id = spread.idAtOffset(index - spread.selectedIndex());
         const int memberCount = spread.stackSizeForId(id);
-        if (memberCount <= 1) return {0.0, 0.0};
+        if (memberCount <= 1 || spread.joinedForId(id)) return {0.0, 0.0};
         // A Stack parted for a held card keeps room for the cards either side
         // of its seam.
         if (m_cardGrabActive && offset == 0) {
@@ -554,6 +559,8 @@ KWin::Rect CardStageController::restingPreviewTarget(
     if (!output || slot == 99) return {};
     auto target = m_launcherGuestActive && !m_launcherGuestArrival ? launcherGuestTargetForSlot(output, slot)
                                        : cardTargetForSlot(output, slot);
+    // A Single pair's panes share their entry's place as the display shows them.
+    target = pairPaneTarget(window, target);
     if (m_rowPageTransition && visibleSlot(window) == 99) {
         const auto work = workArea(output);
         target.translate(slot < 0 ? work.x() - target.right() - 32
@@ -569,8 +576,12 @@ KWin::Rect CardStageController::restingPreviewTarget(
         const double p = spreadOpenProgress();
         const bool fromActive = window == selectedWindow();
         const QRectF to(target.x(), target.y(), target.width(), target.height());
-        QRectF from = fromActive ? QRectF(activeTargetFor(output, window)) : to;
-        if (!fromActive) from.translate(slot * output->geometry().width() / 2.0, 0);
+        // A Single pair's panes leave from where the layout stands them,
+        // both together, as one entry, as they come back to it.
+        const bool pane = m_workspace.joinedForId(liveCardIndex(window) + 1);
+        QRectF from = pane ? QRectF(paneOfHalf(window)->frameGeometry())
+            : fromActive ? QRectF(activeTargetFor(output, window)) : to;
+        if (!fromActive && !pane) from.translate(slot * output->geometry().width() / 2.0, 0);
         const auto blend = [p](double a, double b) { return qRound(a + (b - a) * p); };
         return KWin::Rect(blend(from.x(), to.x()), blend(from.y(), to.y()),
                           blend(from.width(), to.width()), blend(from.height(), to.height()));
@@ -729,6 +740,12 @@ CardStackPose CardStageController::stackPoseForWindow(const KWin::EffectWindow *
     const int memberIndex = spread.stackPositionForId(cardId);
     const int activeIndex = spread.stackActivePositionForId(cardId);
     CardStackPose pose{0.0, 0.0, 0.0, true};
+    // A Single pair's panes stand side by side in their place, never fanned:
+    // a half's Stack steps back inside it (pairPaneTarget).
+    if (spread.joinedForId(cardId)) {
+        pose.visible = (activeIndex - memberIndex + memberCount) % std::max(1, memberCount) < PairStackShown;
+        return pose;
+    }
     if (memberCount > 1) {
         // Compact neighbors around their selected face, not storage order.
         // Keep the same visible identities as the open fan (three shoulders).

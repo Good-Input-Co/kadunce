@@ -5,6 +5,7 @@
 #include "ContactProbe.h"
 #include "NativeCarryHandoff.h"
 #include "CarryWindowPaint.h"
+#include <array>
 #include <keyboard_input.h>
 #include <effect/effect.h>
 #include <input.h>
@@ -139,16 +140,16 @@ struct EdgeOrderProbe final : KWin::InputEventFilter {
     QPointF touchPosition;
 };
 
-// A vertical scroll step, not inverted. Newer KWin also asks whether it is an
+// A scroll step, not inverted. Newer KWin also asks whether it is an
 // autoscroll, before the time; older KWin has no such flag.
 template<typename Pointer>
-void verticalAxis(Pointer *pointer, qreal delta, qint32 deltaV120, KWin::PointerAxisSource source,
+void scrollAxis(Pointer *pointer, KWin::PointerAxis axis, qreal delta, qint32 deltaV120, KWin::PointerAxisSource source,
                   std::chrono::microseconds time)
 {
-    if constexpr (requires { pointer->processAxis(KWin::PointerAxis::Vertical, delta, deltaV120, source, false, false, time); }) {
-        pointer->processAxis(KWin::PointerAxis::Vertical, delta, deltaV120, source, false, false, time);
+    if constexpr (requires { pointer->processAxis(axis, delta, deltaV120, source, false, false, time); }) {
+        pointer->processAxis(axis, delta, deltaV120, source, false, false, time);
     } else {
-        pointer->processAxis(KWin::PointerAxis::Vertical, delta, deltaV120, source, false, time);
+        pointer->processAxis(axis, delta, deltaV120, source, false, time);
     }
 }
 
@@ -399,7 +400,7 @@ public Q_SLOTS:
         QJsonArray list;
         for (auto *w : KWin::workspace()->stackingOrder()) {
             if (w->isDeleted() || !w->isClient()) continue;
-            const auto g = w->frameGeometry();
+            const auto g = w->frameGeometry(), asked = w->moveResizeGeometry();
             // Whether one display there now shows the whole frame. KWin names
             // an output for every window, one standing off every display too.
             bool onDisplay = false;
@@ -419,9 +420,21 @@ public Q_SLOTS:
                 {"output", w->output() ? w->output()->name() : QString()},
                 {"onCurrentDesktop", w->isOnCurrentDesktop()},
                 {"desktops", QJsonArray::fromStringList(w->desktopIds())},
+                // An application on another workspace may draw the size asked
+                // of it only once it is shown again.
+                {"asked", QJsonArray{asked.x(), asked.y(), asked.width(), asked.height()}},
                 {"x", g.x()}, {"y", g.y()}, {"width", g.width()}, {"height", g.height()}});
         }
         return QString::fromUtf8(QJsonDocument(list).toJson(QJsonDocument::Compact));
+    }
+    // The displays there are, whether or not Kadunce runs.
+    QString displays() {
+        QJsonObject all;
+        for (auto *o : KWin::workspace()->outputs()) {
+            const auto g = o->geometry();
+            all.insert(o->name(), QJsonArray{g.x(), g.y(), g.width(), g.height()});
+        }
+        return QString::fromUtf8(QJsonDocument(all).toJson(QJsonDocument::Compact));
     }
     // The order KWin draws windows in, which an elevated window leaves.
     QString drawOrder() {
@@ -711,14 +724,30 @@ public Q_SLOTS:
     // A continuous vertical scroll, as a touchpad or finger source sends one
     // per frame: no notch, only a delta, down for a positive one.
     void fingerScroll(double delta) {
-        verticalAxis(KWin::input()->pointer(), delta, 0, KWin::PointerAxisSource::Finger, now());
+        scrollAxis(KWin::input()->pointer(), KWin::PointerAxis::Vertical, delta, 0, KWin::PointerAxisSource::Finger, now());
         KWin::input()->pointer()->processFrame();
+    }
+    // A two-finger swipe across a touchpad in ten fine steps, both ways at
+    // once as fingers move, with a modifier's code held around it.
+    void fingerSwipe(int across, int down, int modifier) {
+        auto *keyboard = KWin::input()->keyboard();
+        if (modifier > 0) keyboard->processKey(modifier, KWin::KeyboardKeyState::Pressed, now());
+        for (int i = 0; i < 10; ++i) {
+            if (across != 0) scrollAxis(KWin::input()->pointer(), KWin::PointerAxis::Horizontal, across / 10.0, 0, KWin::PointerAxisSource::Finger, now());
+            if (down != 0) scrollAxis(KWin::input()->pointer(), KWin::PointerAxis::Vertical, down / 10.0, 0, KWin::PointerAxisSource::Finger, now());
+            KWin::input()->pointer()->processFrame();
+        }
+        // The fingers lift.
+        for (const auto axis : {KWin::PointerAxis::Horizontal, KWin::PointerAxis::Vertical})
+            scrollAxis(KWin::input()->pointer(), axis, 0.0, 0, KWin::PointerAxisSource::Finger, now());
+        KWin::input()->pointer()->processFrame();
+        if (modifier > 0) keyboard->processKey(modifier, KWin::KeyboardKeyState::Released, now());
     }
     // Mouse wheel notches, down for a positive count.
     void wheel(int notches) {
         const int sign = notches < 0 ? -1 : 1;
         for (int i = 0; i < std::abs(notches); ++i) {
-            verticalAxis(KWin::input()->pointer(), 15.0 * sign, 120 * sign, KWin::PointerAxisSource::Wheel, now());
+            scrollAxis(KWin::input()->pointer(), KWin::PointerAxis::Vertical, 15.0 * sign, 120 * sign, KWin::PointerAxisSource::Wheel, now());
             KWin::input()->pointer()->processFrame();
         }
     }
@@ -743,6 +772,15 @@ public Q_SLOTS:
         }
         if (second > 0) keyboard->processKey(second, KWin::KeyboardKeyState::Released, now());
         if (modifier > 0) keyboard->processKey(modifier, KWin::KeyboardKeyState::Released, now());
+    }
+    // A key pressed once while Meta, Control and Shift are all held.
+    void keyWithAll(int code) {
+        auto *keyboard = KWin::input()->keyboard();
+        const std::array held{125, 29, 42};
+        for (const int modifier : held) keyboard->processKey(modifier, KWin::KeyboardKeyState::Pressed, now());
+        keyboard->processKey(code, KWin::KeyboardKeyState::Pressed, now());
+        keyboard->processKey(code, KWin::KeyboardKeyState::Released, now());
+        for (const int modifier : held) keyboard->processKey(modifier, KWin::KeyboardKeyState::Released, now());
     }
     bool bentoInterrupt() { return bento.interrupt(); }
     bool sourcePrepare(bool bentoSource) { return bento.sourcePrepare(bentoSource); }

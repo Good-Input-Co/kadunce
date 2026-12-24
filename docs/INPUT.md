@@ -1,14 +1,13 @@
 # Input
 
-Every gesture and key Kadunce handles, and what happens. Anything else goes to the application. A refused gesture
-springs back with a note why. `CARD-LIFECYCLE.md` says what each
-result does to a window.
+Every gesture and key Kadunce handles. All else goes to applications. A refused gesture
+springs back with a note why. `CARD-LIFECYCLE.md` says what each does.
 
 | Task | Touch | Keyboard |
 | --- | --- | --- |
 | Spread | Swipe up from the bottom edge | `Meta+S` |
 | Active card | Tap a card in Spread | `Enter` in Spread |
-| Bento | Drag a window to the left or right edge | `Meta+B` |
+| Bento | Drag a window to the left or right edge of a card | `Meta+Shift+B` |
 | Table | Pull down from the top edge | `Meta+W` |
 | Plasma desktop | Switch Cards off in the tray | `Meta+Esc` |
 
@@ -25,13 +24,14 @@ Apps and Files.
 | `Meta+S` | Spread opens or closes; a layout shrinks into the row as its panes' cards. |
 | Drag the row sideways | It follows, coasts and springs back at each end. |
 | Wheel over the row | It moves one card. |
+| `-`, `=` | The cards get smaller or larger. |
 | Arrow keys, `Meta+Left`, `Meta+Right` in Spread | The row, or the centred Stack, moves one card. |
 | Tap or click empty space, or `Escape` | Back to where Spread opened. |
 | Type | Search opens holding what you typed. |
 | Flick a card up | Its application closes, or one that asks first comes forward. A short lift springs back. |
 | Pull down on a pane's card | That pane leaves its layout as its own card. |
 | Hold a card | It rises to be carried; held off the middle, the row slides under it. |
-| Pull a held card down | The row zooms out until pushed up. |
+| Carry a card below the row | The row zooms out till pushed up. |
 | Let a held card go in a gap | It lands there as the row regrows to three across. |
 | Let a held card go on another card, once it has risen | They become a Stack; on a pane's card, it fills that pane. |
 | Let a held card go on another display | It becomes that display's card or pane. |
@@ -47,13 +47,14 @@ bottom edge is theirs.
 | Input | What happens |
 | --- | --- |
 | A slow sideways stroke begun on the centred Stack | Its cards come forward; a quick one moves the row. |
-| Wheel over the centred Stack | Steps through it. |
-| Tap or click a card fanned behind the centred Stack's front | It comes to the front. |
-| Pull a Stack's card down, or `Meta+Shift+U` | It leaves the Stack, which keeps its place, a card after it. |
+| Wheel over a Stack | It steps. |
+| Tap or click one behind the front | It comes forward. |
+| Hold one, then pull or turn the wheel | It goes in where let go. |
+| Drag one, or hold and draw aside | Its card comes out; let go on title bars, one goes in there. |
+| Pull a Stack's card down, or `Meta+Shift+U` | It becomes a card just after it. |
 | `Meta+Shift+S` on the centred or Active card | It joins the card used before; again, one deeper. |
 | `Meta+Shift+PgDown`, `PgUp` | The front card moves back or forward. |
-| `Delete` | The centred card's app closes, as flicked up. |
-| Hold a Stack's card | It lifts out and the Stack parts at an outlined place; sideways moves it, left toward back, and it goes where let go. Held longer, the whole Stack carries. |
+| `Delete` | The centred card's app closes. |
 
 ## Active card
 
@@ -66,46 +67,39 @@ bottom edge is theirs.
 | Drag a window onto a card display | It becomes its card. |
 | Pull a tab out by touch or mouse | Its card follows like a title bar drag; let go, it settles as `PulledOutTab` says. |
 | Swipe in from a touchscreen's side edge | Sends that edge's key from Settings › Shortcuts › Edge swipes; with none, the window keeps it. |
-| Tap, click or swipe inward in the gap beside the Active card, or another display's lone card | The card before (left) or after (right) slides in, round a Stack's ring. |
-| Wheel in the gap beside the Active card | Up: the card before; down: the one after. |
-| `Meta+Left`, `Meta+Right` | The card before or after opens, round a Stack. |
-| `Meta+Tab`, `Meta+Shift+Tab` | The next or previous card of the Stack. |
-| `Meta+Ctrl+Shift+Left`, `Right` | It and its Stack go to the workspace beside. |
+| Tap, click or swipe inward in the gap beside the Active card, or another display's lone card | The card before (left) or after (right) slides in, round a Stack; panels keep theirs. |
+| Wheel in the gap beside the Active card | Up: the card before; down: after. |
+| `Meta+Ctrl+Shift+Left`, `Right` | It and its Stack go to the workspace beside; in Spread, the centred card's. |
 | Control Center or tray keyboard, a tap on the typing line or a terminal | The keys rise; the Active card makes room. Taps bring none for 10 minutes after keyboard typing. |
 | Point in any other gutter | An arrow; nothing resizes there. |
 
 ## Bento
 
+Every display's windows stand in one row, its Board: a card fills a view, or
+shares it side by side.
+
 | Input | What happens |
 | --- | --- |
-| Drag a window by its title bar to the left or right edge of a display | Within 96 px on a monitor, it pairs on your side with the Active card, or the Active card with the one used before, the upper half larger; else it is the Active card. Connected: `CARD-LIFECYCLE.md` §5. |
-| `Meta+B` | Starts or ends Bento on the display in use. Connected, every card takes a pane, an Active card before a layout too, Spread closing first. |
-| `Meta+Shift+B` | Displays kept as windows switch between filling themselves and your `Meta+T` zones. |
-| Drag a window to an edge of a display kept as windows | Alone it takes half at a side, or the Active card's size on top; with more, one layout. |
-| Hold or click a divider, then drag | Both panes resize, rows per column; where lines meet, both ways. Alone, any edge or corner. |
-| Drag a Bento pane onto another pane of its layout | They swap. Connected, held until it leans in, it joins that pane's Stack. |
-| Minimize a pane | It leaves the layout as a sleeping card; a one-pane layout ends. |
-| `Meta+Ctrl+Shift+Left`, `Right` | The pane alone goes to that workspace. |
+| Drag a window by its title bar to the left or right edge of a card | It stands beside that card, sharing its view where both fit; at the top or bottom, one above the other. Marks on that card show each place it can take, and the one aimed at fills before the cards make way. |
+| Let it go over another card's middle | They trade places; held there first, they become a Stack. |
+| Hold it at the display's left or right edge | The view turns that way. |
+| Hold it at the top or bottom edge | It fills the screen; it returns to the Plasma desktop. |
+| `Meta`'s arrows, a swipe or wheel in the gap beside the cards, `Meta` and the wheel anywhere | The card or view beside, then the display beyond. In Spread `Meta`'s arrows choose a card. One notch is one book; a quick spin of three goes a quarter of it a notch, six the end. |
+| `Meta+Shift+Left`, `Right` | The card trades places with the one there, or goes to that display. |
+| `Meta+Shift+Up`, `Down` | It fills the screen, or gives it back; alone on a monitor, half, quarter, whole view. In Spread they rest. |
+| `Meta+Tab`, `Meta+Shift+Tab`, or a touchscreen's bottom swipe | Its Stack steps in place. |
+| `Meta+Shift+S`, `U`, `PgDown`, `PgUp` | As in Spread (§ Stacks). |
+| Hold a title bar, then drag up or turn the wheel | Its Stack's title bars show; its card goes in where let go. |
+| Right-click a title bar, tap its icon, hold it and let go, or `Alt+F3` | The window's menu: the shell's own where one draws it, else KWin's, which holding doesn't open. |
+| Drag the line between two cards, or `Meta+[`, `Meta+]` | Both resize, down to what each app needs. |
+| On a monitor, drag a lone card's edge or corner | It resizes, pausing at halves, thirds and quarters. |
+| Drop it at a side, or `Meta+Shift+arrows` | That half; near a corner, that quarter. |
+| Turn the wheel while holding a card on a Board | It gets narrower or wider. |
+| `Meta+Shift+B` | The card parts from the one beside it, or a neighbour joins it. |
+| `Meta+B` | Evens out the cards in view; rests in Spread. |
+| Minimize a card | The row closes up; it sleeps in Spread, where a tap wakes it in its place. |
+| Drag a window from another display | The row there parts where it would stand. |
 | `Escape` or another finger while dragging | The drag cancels. |
-
-## Connected
-
-On a display sized Connected (`CARD-LIFECYCLE.md` §5):
-
-| Input | What happens |
-| --- | --- |
-| Tap a card, or `Enter` | It joins the layout beside the card in use; full, the pane used longest ago leaves. A pane opens the layout. |
-| `Meta`'s arrows on a pane | The focus goes that way, past the edge to that display. |
-| `Meta+Shift+Left`, `Right` on a pane or lone card | It swaps with the pane there, or takes the room, or goes to that display. |
-| `Meta+[`, `Meta+]` | The pane's divider moves. |
-| `Meta+Tab`, `Meta+Shift+Tab` on a pane, or a touchscreen's bottom swipe | Its Stack steps in place. |
-| `Meta+Shift+Up` on a pane | Alone, it steps up its corners, then stands whole; `Meta+Shift+Down` returns it. |
-| `Meta+Shift+Down` on a pane | Alone, it steps down its corners; else, outside a Stack, Spread. |
-| `Meta+Shift+S` on a pane | It joins the pane used before; again, one deeper. |
-| Hold a pane's title bar, then drag up or turn the wheel | Its Stack's title bars show; its card goes in where let go. |
-| Wheel while dragging on a monitor | It resizes in place, its app keeping that width; whole, it fills; slow turns pause at common widths. |
-| Drag from another display onto a pane | Rest in middle: Stack; top, bottom: column; side: new column. |
-| Click a picture in room a side snap left | It fills that room; `Escape` declines. |
 
 ## Table
 
@@ -142,5 +136,5 @@ On a display sized Connected (`CARD-LIFECYCLE.md` §5):
 | Input | What happens |
 | --- | --- |
 | Switch Cards off in the tray, or `Meta+Esc` | Every window returns to the desktop, then Kadunce unloads. |
-| Drag the Active card or a pane to the bottom edge, or `Meta+Shift+Backspace` | It returns to the Plasma desktop; other cards wait in Spread. |
+| Drag the Active card or a pane to the bottom edge, or `Meta+Shift+Backspace` | It returns to the Plasma desktop; other cards wait in Spread. On a Board, dragged elsewhere, it goes back. |
 | Switch Cards on in the tray | Every display's windows become cards, the one in use Active. |

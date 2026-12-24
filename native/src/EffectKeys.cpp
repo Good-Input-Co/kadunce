@@ -680,6 +680,7 @@ QString Effect::keyStageKey() const
         if (m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread
             && (open.isEmpty() || m_scopedKey == m_inUseKey)) open = m_scopedKey;
     });
+    if (m_board) open = m_board->spreadKeysStage(open);
     if (!open.isEmpty()) return open;
     KWin::EffectWindow *focused = KWin::effects->activeWindow();
     if (focused && isCardDisplay(focused->screen())) return stageKeyOf(focused);
@@ -694,13 +695,15 @@ bool Effect::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat, co
     if (KWin::waylandServer() && KWin::waylandServer()->isKeyboardShortcutsInhibited()) return false;
     const QString stage = keyStageKey();
     SessionScope scope(this, m_scopedSession, stage);
+    if (m_board && m_board->answerKey(key, modifiers, repeat)) return true;
     KeyContext context;
     context.table = true;
     context.cardsShown = m_cardsShownForKeys.value(m_scopedKey);
     KWin::EffectWindow *focused = KWin::effects->activeWindow();
     // The card a display sized Solo shows, other than the primary display's,
     // answers the keys as a pane: Meta and the arrows reach the display beside.
-    context.pane = focused && (m_desktopStage->managesWindow(focused)
+    if (KWin::EffectWindow *chosen = windowForStackKeys(); chosen != focused) context.pane = chosen && m_desktopStage->managesWindow(chosen);
+    else context.pane = focused && (m_desktopStage->managesWindow(focused)
         || (context.cardsShown && m_cardsOnEveryDisplay && !connectedForCardStage()
             && tabletOutput() != primaryOutput()
             && m_cardStage->presentation() == CardPresentation::Active
@@ -732,12 +735,17 @@ bool Effect::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat, co
     if (m_searchTyping && m_searchTyping->present() && !repeat && !m_table.isOpen()) {
         if (isSearchSurface(focused)) m_searchTyping->settle();
         const bool begun = m_searchTyping->carrying();
-        if ((context.spreadShown || begun) && keyStartsSearch(text, modifiers, begun)) {
+        if ((context.spreadShown || begun || (m_board && m_board->spreadTakesKeys())) && keyStartsSearch(text, modifiers, begun)) {
             noteDisplayInUse(screenNamed(m_scopedKey));
             m_searchTyping->type(text);
             return true;
         }
     }
+    // What Search can't be given (it isn't running, a space first, a key held
+    // down) is still never typed into a window behind the Spread of a Board
+    // that any display may have. One in use on another display is typed into.
+    if (m_board && m_board->everywhere() && m_board->spreadTakesKeys() && keyStartsSearch(text, modifiers, true)
+        && (!focused || focused->screen() == screenNamed(m_scopedKey))) return true;
     const KeyAction action = keyActionFor(key, modifiers, context);
     // Every Meta key, as received, so a key that does the wrong thing names what it was taken for.
     if ((modifiers & Qt::MetaModifier) && !repeat)
@@ -769,7 +777,12 @@ void Effect::runKeyAction(KeyAction action)
     case KeyAction::StackPrevious: pageStackUp(); break;
     case KeyAction::StackNext: pageStackDown(); break;
     case KeyAction::Bento: toggleBento(); break;
-    case KeyAction::ZoneMode: switchZoneMode(); break;
+    case KeyAction::ZoneMode:
+        // Zones are for displays kept as windows; with a Board on every one
+        // there is nothing to switch.
+        if (const auto screens = KWin::effects->screens(); !m_board
+            || std::any_of(screens.cbegin(), screens.cend(), [this](const auto *output) { return !m_board->isOn(output); })) switchZoneMode();
+        break;
     case KeyAction::Release: release(); break;
     case KeyAction::Open: activateSelectedFromInput(); break;
     case KeyAction::Back:
@@ -793,7 +806,7 @@ void Effect::runKeyAction(KeyAction action)
             if (const auto place = m_desktopStage->aloneRectOf(focused)) {
                 if (const auto lower = loneRectStepped(*place, true))
                     (void)m_desktopStage->placeAloneAt(focused, *lower, "by the keys");
-            } else if (m_cardStage->paneStack(focused).isEmpty()) {
+            } else if (behindPane(*m_desktopStage, m_cardStage, focused).isEmpty()) {
                 letPaneGo();
             }
         }
@@ -801,9 +814,9 @@ void Effect::runKeyAction(KeyAction action)
     case KeyAction::Unstack:
         if (m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread)
             (void)m_cardStage->pullOutSelected();
-        else if (KWin::EffectWindow *focused = KWin::effects->activeWindow();
+        else if (KWin::EffectWindow *focused = windowForStackKeys();
                  focused && m_desktopStage->managesWindow(focused)) {
-            if (!m_cardStage->paneStack(focused).isEmpty()) letPaneGo();
+            if (!behindPane(*m_desktopStage, m_cardStage, focused).isEmpty()) letPaneGo(focused);
         } else letActiveCardGo();
         break;
     case KeyAction::DividerLeft: moveDividerByKey(-1); break;
@@ -877,6 +890,23 @@ void Effect::focusToward(KeyDirection direction)
     if (!from) return;
     QList<KWin::EffectWindow *> targets = keyTargets();
     targets.removeAll(from);
+    // On a Board the neighbour is the one whose place is next, in view or
+    // not: those out of view all wait at one spot off the display.
+    if (const QString board = m_board && m_board->everywhere() ? m_desktopStage->boardHolding(from) : QString(); !board.isEmpty()) {
+        const Board::Side side = direction == KeyDirection::Left ? Board::Side::Left
+            : direction == KeyDirection::Right ? Board::Side::Right
+            : direction == KeyDirection::Up ? Board::Side::Above : Board::Side::Below;
+        if (KWin::EffectWindow *next = m_desktopStage->boardNeighbour(from, side)) {
+            KWin::effects->activateWindow(next);
+            return;
+        }
+        targets.removeIf([&](const KWin::EffectWindow *target) { return m_desktopStage->boardHolding(target) == board; });
+    }
+    // On another display's Board it is one that display shows.
+    targets.removeIf([&](const KWin::EffectWindow *target) {
+        return !m_desktopStage->boardHolding(target).isEmpty() && target->screen()
+            && !QRectF(target->screen()->geometry()).contains(QRectF(target->frameGeometry()).center());
+    });
     QList<QRectF> rects;
     for (auto *target : std::as_const(targets)) rects.append(QRectF(target->frameGeometry()));
     const int to = keyNeighbour(QRectF(from->frameGeometry()), rects, direction);
@@ -995,8 +1025,14 @@ void Effect::stepKeyLadder(int delta)
     // A ladder a hand is holding is the hand's.
     if (m_stackScrub.active() && !m_stackScrubByKeys) return;
     if (!m_stackScrub.active()) {
-        KWin::EffectWindow *pane = KWin::effects->activeWindow();
+        KWin::EffectWindow *pane = windowForStackKeys();
         if (!pane || !m_desktopStage->managesWindow(pane) || delta <= 0) return;
+        if (!m_desktopStage->boardBehind(pane).isEmpty()) {
+            // On a Board each press goes one deeper at once.
+            m_movingInStack = pane;
+            moveInStackByKeys(1);
+            return;
+        }
         if (m_cardStage->paneStack(pane).isEmpty()) {
             // With no Stack it joins the one of the pane used before it, as a
             // pane rested on another does.
@@ -1036,7 +1072,7 @@ void Effect::keyReleased(int key)
 void Effect::letPaneGo(KWin::EffectWindow *pane)
 {
     if (!pane) pane = KWin::effects->activeWindow();
-    if (!pane || !m_desktopStage->managesWindow(pane)) return;
+    if (!pane || !m_desktopStage->managesWindow(pane) || m_desktopStage->boardPullOut(pane)) return;
     // Its Stack is kept by the stage of the display it stands on.
     SessionScope scope(this, m_scopedSession, stageKeyOf(pane));
     const QList<KWin::EffectWindow *> behind = m_cardStage->paneStack(pane);
@@ -1067,6 +1103,7 @@ void Effect::letPaneGo(KWin::EffectWindow *pane)
             SessionScope scope(this, m_scopedSession, key);
             const bool joined = released && !released->isDeleted()
                 && m_cardStage->liveCardIndex(released) >= 0
+                && !m_desktopStage->keepsFullPair(released->screen())
                 && m_desktopStage->admitCardToLiveBento(released,
                     [this, released] { return m_cardStage->releaseCardToLiveBento(released); });
             if (joined) {

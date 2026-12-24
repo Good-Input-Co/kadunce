@@ -97,19 +97,20 @@ workspace. It does not make cards of:
 - Desktop surfaces
 - Tooltips or menus
 - Temporary popups
-- Child dialogs that must follow a parent
-- Windows explicitly excluded from normal task switching
-- Windows set to appear on every workspace
-- Screenshot captures and desktop portal dialogs
+- Child dialogs that follow a parent
+- Windows excluded from task switching
+- Windows on every workspace
+- Screenshot captures, desktop portal dialogs, and on a Board a finished
+  screenshot
 - Windows that keep their own size, floating centred; Shuffle Settings at the
-  tablet's card size
+  tablet's card size. Shuffle's start page is a card like any app's
 
 A dependent dialog follows its application's card. Over that card, or its pane,
 it floats at its own size. Behind, it waits hidden with that card and the
 application wants attention; brought forward, it shows on top. In Spread a
-waiting dialog is drawn on its application's card. A carried card takes its
+waiting dialog shows on its application's card. A carried card takes its
 dialogs, each landing in the same place on it, or its middle when wider, wholly
-on the display. Switching Cards off gives every waiting dialog back. A dialog
+on the display. Switching Cards off gives waiting dialogs back. A dialog
 that names its application late, as Electron's do, follows it from then on.
 
 ## 4. What you see
@@ -146,11 +147,15 @@ shown on top of live panes (§5, Arrivals).
 
 ### Spread
 
-Spread shows every card, every Stack, and each pane of the display's layout as a
-card of its own. While Spread is open a new window becomes its selected entry.
+Spread shows every card, every Stack, and the display's layout. On a Single
+display a two-pane layout is one entry, drawn as shown and paged as one step. Tapping a pane opens the layout with it in use; a pane flicked up
+closes alone; dropping a held pane in a gap parts the pair into two cards.
+A Stack's title bars stand inside its place.
+Other layouts, and `[Spread] PairsAsOne=false` in
+`kaduncerc` show each pane as a card of its own. While
+Spread is open a new window becomes its selected entry.
 
-With nothing open, Spread still opens, empty, as closing the last card from it
-leaves it. It ends as any Spread does, or with a press off the panels.
+With nothing open, Spread still opens, empty. It ends as any does, or with a press off the panels.
 
 Spread has one order. Its entries are cards, Stacks and the cards of the
 layout's panes, which stand side by side in the layout's order, left to right,
@@ -201,30 +206,30 @@ On a display with cards and no live layout, a left or right snap asks for a
 pair of exactly two named windows: the carried window and a partner.
 
 - When the carried window is not the Active card, a window still on the native
-  desktop, the partner is the Active card. A card carried in Spread never pairs.
+  desktop, the partner is the Active card.
+- A card or gathered Stack carried in Spread onto a side third of the centred
+  card or Stack pairs there, the card giving a third; the middle stacks.
 - When it is the Active card, the partner is the card Active just before it,
-  from either side. Failing that, it is the nearest eligible card on the
-  contacted side in Spread order, walking round from the carried window's
-  entry.
+  from either side. Failing that, it is the nearest eligible card in Spread
+  order. It shows under the hand: a side pairs even halves, the middle stacks.
 
-The carried window takes the side it was released into, with the share its
-half asked for; the partner takes the other. Both become panes and no other
-window joins. The partner named at the edge stays the partner through the
-carry. With no eligible partner, nothing pairs: the carried window becomes, or
-stays, the Active card. A pair commits whole or not at all; one that cannot be
-prepared leaves both windows as they were.
+The carried window takes the side it was released into, at a screen edge the
+share its half asked for; the Active card takes half. Both become panes and no
+other window joins. The partner named at the edge stays the partner through the
+carry. With no eligible partner, the carried window becomes, or
+stays, the Active card. A pair commits whole or not at all; otherwise
+both windows stay as they were.
 
-A side snap also carries a size intent, larger or smaller, taken from where the
-edge was touched; contact near the edge's midpoint keeps the previous choice.
+A pane moved across its own pair keeps the split. Other side snaps carry a
+size intent, larger or smaller, from where the edge was touched, held near its midpoint.
 
 ### Who can be a partner
 
 The partner is on the current display and workspace, a card, and awake. The
 carried window, a pane's card, a live pane and a native window never are. The
-Active card is a partner whether it stands alone or fronts a Stack; pairing
-takes a named Stack member out and leaves the rest. A partner search passes
-over every entry that fails this test, and every Stack: a card leaves a Stack
-for a layout only when you named it by using it.
+Active card is a partner whether it stands alone or fronts a Stack; a Stack
+takes its half whole (§6). A partner search passes over every entry that fails
+this test, and the carried card's own Stack.
 
 ### Standing alone
 
@@ -236,7 +241,7 @@ or Spread calls it alone, and `Meta+B`, a Stack or an edge lays it out (§7).
 ### Meta+B
 
 `Meta+B` lays out without a carried window. It belongs to the display in use,
-or, with the windows setting, to the largest display without cards, else the
+or, by the windows setting, to the largest display without cards, else the
 primary. On a Solo display it pairs as a side snap from the right does, the
 Active card keeping the left; with no card to pair, nothing happens. On
 Connected every card takes a pane, Spread closing first. On a display without
@@ -262,23 +267,22 @@ that will not fit leaves, and it waits behind the layout, never over it.
 
 ### Arrivals at a live layout
 
-On a display showing its layout, every arrival goes into the layout: a new
-window, a card you call forward, a card sent from another display or workspace.
-An arrival is never parked, and a new window shows once it has drawn its pane,
-as the panes draw back.
+A display showing its layout answers every arrival: a new window, a card you
+call forward or send there. A new window shows once it has drawn its pane.
 
 - If the layout can grow to show it, the arrival becomes a pane.
-- If the layout is full, it claims one slot and only that slot's occupant
-  leaves, becoming a card; every other pane keeps its window, size and place.
-  The slot is the smallest whose size the arrival's minimum permits. The layout
-  never reshapes to make room.
+- On a Solo display that owns cards, a full pair stays whole: the arrival, new
+  or called, becomes the Active card, and the pair one entry in Spread beside it.
+- On any other full layout it claims one slot and only that slot's occupant
+  leaves, becoming a card. The slot is the smallest whose size the arrival's
+  minimum permits. The layout never reshapes to make room.
 - If no slot fits, the arrival becomes the Active card and the layout a
-  separate Spread entry; it does not stay on screen behind the card.
+  separate Spread entry.
 
 A stated intent comes first: a card released into a side edge of a live layout
 takes that side, and the pane there yields, shown while dragging; no history
 decides it. A layout never begins a second pair. A card called forward names no
-side, so the rule above decides.
+side.
 
 ### Making room while dragging
 
@@ -294,7 +298,7 @@ Nothing is placed until the drop; another place or a cancel closes the room.
 | A picked card or new window | Becomes Active | One fills the display, two stand as halves, a third goes under the half holding fewest, never a third strip; full, the pane used longest ago yields |
 | A side snap | Takes its half's share; unpaired, the rest offers sleeping cards | Names a place: an edge's middle half beside, full height; its bottom quarter under, at that column's foot, its top quarter over; alone, it keeps a place of its own, any width and height, its open room offering other cards |
 | A dock launch | Opens Active | Names a place, as a side snap does |
-| A full layout | The arrival takes the smallest slot it fits | Auto-fill lays all out past minimum sizes, keeping a snapped card's side; else the fitting pane used longest ago yields, never that card |
+| A full layout | The pair stays whole, one entry in Spread; the arrival is the Active card | Auto-fill lays all out past minimum sizes, keeping a snapped card's side; else the fitting pane used longest ago yields, never that card |
 | A pane leaving | §7 | §7; only a snap's room reopens |
 
 `Meta+Shift+Left` and `Right` move a pane: it swaps with the pane beside, else
@@ -334,10 +338,10 @@ stays in the Stack. The Stack shows whichever member is then in front.
 
 ### In a pane
 
-On Connected a Stack fills one pane, the rest behind; stepping it or closing its
+A Stack fills one pane or half, the rest behind; stepping it or closing its
 front plays the next card in that slot, and a card called comes forward. A card
-or pane rested on a pane, or on the display's lone card, joins its Stack in
-front.
+or pane rested on a pane, on a pair's half in Spread, or on the display's lone
+card, joins its Stack in front.
 
 ### Leaving a Stack
 
@@ -347,7 +351,7 @@ front card gives way to its nearest neighbour. On Solo an Active card let go
 stays shown, the Stack waiting in Spread; on Connected the Active card and
 the Stack it left are laid out side by side, then the layout fills as `Meta+B`
 fills it. A pane's `Meta+Shift+U` puts its next card in the slot, and the
-card let go takes a pane of its own, else waits in Spread. A release that does
+card let go takes a pane of its own, else, as beside a full pair, waits in Spread. A release that does
 not complete leaves the Stack unchanged.
 
 A member given to the desktop (§7) leaves its Stack, and the rest stay one; a

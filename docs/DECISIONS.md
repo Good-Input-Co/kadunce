@@ -8,6 +8,14 @@ Git history.
 
 ## Behavior and authority
 
+### A pair stands in Spread as it stands on the display
+
+December 2026: a Single display's two-pane layout stood in Spread as two
+resized cards, so a pair read as two windows and paged as two steps. It is now
+one entry drawn as the display shows it (`CARD-LIFECYCLE.md` §4). Rejected: two
+cards with a shared outline, which still page twice. Cost: a pane fronting a
+Stack keeps the two-card view for now.
+
 ### A dialog waits with its application
 
 A dialog is part of the application that opened it,
@@ -131,30 +139,24 @@ produces.
 A window is never shown on top of live panes (`CARD-LIFECYCLE.md` §5). Rejected:
 growth-only admission, which drew the arrival over a full layout, the one state
 §2 does not name.
-Both arrival paths, launch and activation, retire the layout into a Spread group
-before an arrival no slot holds becomes a card, and the card stage refuses a new
-window while its display presents Bento, so code, not each caller, keeps the
-order.
+Both arrival paths retire the layout into a Spread group before an arrival no
+slot holds becomes a card, so code, not each caller, keeps the order.
 
-The accepted cost: a window that opens on its own can take a pane. With room the
-layout grows; on a two-pane display the exchange is visible, and the displaced
-window is one Spread entry away. Hiding a
-called window behind a layout was judged worse.
+On a Solo display that owns cards the arrival never takes a pane of a full pair:
+it is the Active card, and the pair stays one entry. Rejected after use: giving it
+a half, which broke a pair chosen by hand whenever an app opened from the dock.
+Elsewhere it can take a pane; the displaced window is one Spread entry away.
 
-It is unseen until it has drawn its pane, 150 ms at most; the panes wait, then
-draw back. Rejected: moving at once, the arrival mid-display at its own
-size.
+It is unseen until it has drawn its pane, 150 ms at most.
 
 ### The arrival claims one slot, and only its occupant leaves
 
+This holds wherever a full layout still gives a slot, so not for a Solo pair.
 A full layout is not re-solved around an arrival (`CARD-LIFECYCLE.md` §5).
-Rejected after physical review: re-solving while keeping the
-most recently used resident, which moved two windows when you asked for
-one and changed the survivor's size and side. Fit alone answers what recency was
-for: a window that fits either pane takes the narrower, so a small tool never
-evicts the large window. What fit cannot answer is a small window you
-want in the wide pane; the side gesture outranks the rule where it exists, and on
-the tablet a Spread drop names its pane (`CARD-LIFECYCLE.md` §5).
+Rejected after physical review: re-solving while keeping the most recently used
+resident, which moved two windows when you asked for one. Fit alone decides: a
+window that fits either pane takes the narrower, so a small tool never evicts the
+large window. The side gesture outranks the rule where it exists.
 
 What a display owns and can hold decides what a gesture means, never its name.
 Rejected: scoping automatic admission to external displays, a name-prefix guess
@@ -400,15 +402,14 @@ The keys reserve no workspace; the Active card they
 type into gives up their room, its bottom edge resting a gutter above them.
 Rejected: panning to the text cursor, which left the box covered.
 
-While the keys move, the card is drawn a gutter above them each frame; its
-client is asked for a size once a motion, not every frame, which made it trail the keys.
+While the keys move, the card is drawn above them each frame and sized once a
+motion.
 
 KWin's own lift of the focused window would be a second authority, so Kadunce
 declines `OverlayVirtualKeyboardOnWindows` while loaded, as it does edge tiling.
 Only keys on screen typing into the card or its own dialog make room. Cards
-are laid out in the work area as it stood when the keys came until the dock
-takes its room back. Rejected: the live work area, which gave a card chosen
-meanwhile the dock's room. KWin moves only
+keep the work area as it stood when the keys came until the dock takes its
+room back. KWin moves only
 windows touching a moved edge, so a panel taking or giving up room places the
 Active card again.
 
@@ -475,8 +476,7 @@ just opened has to appear. Rejected: overflow on another desktop.
 
 On the tablet a person names each window it pairs; a monitor is where Plasma
 windows pile up under a mouse, and the value is organizing the pile in one move. Rejected:
-pairing on the monitor, which traded that for control, and sending overflow to
-the tablet, which moved windows between screens without you.
+pairing on the monitor, and sending overflow to the tablet.
 
 Switched to zones, those drawn with Meta+T are the layout: KDE draws any
 arrangement, and its edges replace the dividers. KWin ignores minimum sizes, so
@@ -565,10 +565,9 @@ its Stack in one step; a display plugged in takes the dock display's, so
 docking moves everything. The primary display is chosen, else the
 touchscreen's, else the largest; Kadunce finds the touched display as KWin
 places the touchscreen, never by name; of two, the built-in. It takes
-the cards of a display that goes away and answers the keys when no window is
-in use. Rejected: one Spread holding every display's cards, which re-homed
-cards as it moved and blurred whose line said what; cards only on a
-touched display; one device's helper deciding it. `[Spread]
+the cards of a display that goes away. Rejected: one Spread holding every
+display's cards, which re-homed cards as they moved; cards only on a touched
+display. `[Spread]
 OtherDisplays=windows` keeps one Spread and the plain-window rule as the
 one-step way back.
 

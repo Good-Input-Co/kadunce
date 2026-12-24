@@ -111,7 +111,8 @@ void Effect::handleWindowOutputChanged()
 {
     auto *client = qobject_cast<KWin::Window *>(sender());
     const QPointer<KWin::EffectWindow> window = client ? client->effectWindow() : nullptr;
-    if (!window) return;
+    // Kept off screen by its Board, unless it is sent to another display.
+    if (!window || (m_board && m_board->parkedAtHome(window))) return;
     // The window learns how large it may grow on the display it is on now, and
     // a pane it fell short of there is asked for again within those bounds.
     if (sendDisplayBounds(client, client->moveResizeOutput()) && m_desktopStage->managesWindow(window))
@@ -135,12 +136,11 @@ void Effect::handleWindowOutputChanged()
         }
         // A pane sent to another display leaves its layout there as one
         // carried there by its title bar does. Spread moves no pane.
-        CardStageController *keeper = window ? stageKeepingStackOf(window) : nullptr;
-        const QList<KWin::EffectWindow *> behind = keeper ? keeper->paneStack(window)
-                                                          : QList<KWin::EffectWindow *>{};
+        const QList<KWin::EffectWindow *> behind = window
+            ? behindPane(*m_desktopStage, stageKeepingStackOf(window), window) : QList<KWin::EffectWindow *>{};
         if (window && !m_releasing && window->window() && !window->isUserMove()
             && !window->isUserResize() && window != m_carriedWindow && window != m_nativeCarry
-            && !stageHolding(window) && !anySpreadShown()
+            && !stageHolding(window) && (!anySpreadShown() || (m_board && m_board->holds(window)))
             && m_desktopStage->handoffPaneToOutput(window, there)) {
             // §11, Every display: on a display holding its own cards and no
             // layout it is the card shown there, and its Stack goes with it.
@@ -152,8 +152,9 @@ void Effect::handleWindowOutputChanged()
                 SessionScope scope(this, m_scopedSession, stageKeyFor(there));
                 if (!m_desktopStage->managesWindow(window)) claimWindowForItsDisplay(window);
                 rejoinStack(window, behind);
-            }
-            KWin::effects->activateWindow(window);
+            } else m_desktopStage->boardStays(window, behind);
+            // One come to wait behind its Stack's front is not what was sent.
+            if (!m_desktopStage->boardFrontOf(window)) KWin::effects->activateWindow(window);
             observeCardOwnership();
             Q_EMIT workspaceContextChanged();
             return;
@@ -379,9 +380,12 @@ bool Effect::nothingHoldsTheMove() const
 void Effect::handleWindowMoveResizeStarted(KWin::EffectWindow *window)
 {
     // Answered by the stage holding the window, else its display's.
+    if (m_releasing) return;
     SessionScope scope(this, m_scopedSession, stageKeyOf(window));
     noteDisplayInUse(window ? window->screen() : nullptr);
     if (window && window == m_letGoOnDisplay) m_letGoOnDisplay.clear();
+    // A Board window's title bar on a Board display is the Board's to carry (BoardCarry.cpp).
+    if (m_board && m_board->beginCarry(window)) return;
     if (window && window->window()) {
         qInfo() << "Kadunce sees KWin begin a" << (window->isUserResize() ? "resize" : "move")
                 << "of" << window->window()->resourceClass()
@@ -526,6 +530,7 @@ void Effect::endNativeCarryPresentation()
     if (m_carriedWindow) {
         KWin::effects->setElevatedWindow(m_carriedWindow, false);
         unredirect(m_carriedWindow);
+        if (m_board) m_board->visitorLetGo(m_carriedWindow);
     }
     m_carriedWindow.clear(); m_carryDestination.reset(); m_carryPreview.reset();
     m_carryCardSize.reset(); m_carryCardPop.invalidate(); m_carryCardHeld.invalidate(); m_carryCardBar.invalidate(); m_carryCardToken.clear();
@@ -535,7 +540,7 @@ void Effect::endNativeCarryPresentation()
     m_carryWidthHeld = m_carryWidthInPlace = false;
     m_carryCardEntryOutput.clear(); m_carryCardExitOutput.clear();
     m_carryStackOnto.clear(); m_paneStackAim.clear(); m_paneStackDwell.stop();
-    m_carryPlacePane.clear(); m_carryPanePlace.reset(); m_carryMapOutput.clear(); m_carryPlaceWhole = m_carryPlaceAcross = false;
+    m_carryPlacePane.clear(); m_carryPanePlace.reset(); m_carryMapOutput.clear(); m_carryPlaceWhole = m_carryPlaceAcross = false; m_carryPartner.clear();
     endStackScrub();
     if (m_dialogsLead) m_carriedDialogsRelease.start();
     syncSelectedElevation();
@@ -670,6 +675,7 @@ QString Effect::nativeCarryState() const
         // What a held card would do if let go, where, and how far the row
         // under it has stepped back.
         {QStringLiteral("carryAim"), m_cardStage->carryAimName()},
+        {QStringLiteral("gapRect"), tablet && m_cardStage->carryGapBox(tablet) ? geometryContext(KWin::RectF(*m_cardStage->carryGapBox(tablet)).toRect()) : QJsonObject{}},
         {QStringLiteral("carryWhole"), m_cardStage->heldWholeStack()},
         {QStringLiteral("carryIndex"), m_cardStage->carryAimIndex()},
         {QStringLiteral("carryScale"), m_cardStage->carryScale()}
@@ -681,7 +687,9 @@ void Effect::updateNativeCarryDestination(QPointF contact)
     // Moment 3: a hand over the room open for it aims as it did when the room
     // opened, so the place stays, filled as it was and never a Stack ring;
     // elsewhere, panes are found where the open room has drawn them.
-    const bool inRoom = m_roomOpen && m_roomAim && QRectF(*m_roomAim).contains(contact);
+    // The tablet's map is read from a card that does not move (EffectPageSlide.cpp),
+    // so the hand is free to leave that room for the card's middle or other side.
+    const bool inRoom = m_roomOpen && m_roomAim && !m_carryPartner && QRectF(*m_roomAim).contains(contact);
     if (inRoom) contact = m_roomContact;
     // A Stack being scrubbed has no destination: it goes back in its pane.
     if (m_stackScrub.active()) return;
@@ -730,6 +738,10 @@ void Effect::updateNativeCarryDestination(QPointF contact)
         if (QRectF(o->geometry()).contains(contact)) { target = o; break; }
     KWin::effects->addRepaintFull();
     if (!target) return;
+    // Over a Board the Board's own place map says where it goes.
+    const auto overBoard = qScopeGuard([this, target, contact] {
+        if (m_board && m_board->visit(m_carriedWindow, target, contact)) { m_carryPreview.reset(); m_carryMapOutput.clear(); }
+    });
     // §11, Every display: what the carry would do there is asked of the
     // stage of the display under the contact.
     SessionScope scope(this, m_scopedSession, stageKeyFor(target));
@@ -755,7 +767,15 @@ void Effect::updateNativeCarryDestination(QPointF contact)
     const bool desktopWindow = handoff.source()->isDesktopWindow();
     const bool local = target->name() == handoff.source()->origin().output;
     const bool tablet = isTabletOutput(target);
-    auto edge = carryEdgeAt(target, contact);
+    auto edge = carryEdgeAt(target, contact); if (!edge && local && tablet && !bento && !desktopWindow) edge = aimActiveCarryMap(target, contact, previousPlacePane, previousPanePlace);
+    if (!edge && m_partnerMiddle && m_carryPartner) { // the tablet map's middle: rested there, the card stacks on (EffectPageSlide.cpp)
+        aimingPane = true; holdOverPartner(m_partnerMiddle, contact);
+        if (const auto there = m_carryStackOnto ? monitorDropIntent(target->name(), 0, std::nullopt, CarryEdge::Top) : std::nullopt)
+            previewDrop(*there, [this] { return m_partnerMiddle && !m_partnerMiddle->isDeleted(); },
+                [this, carried = QPointer<KWin::EffectWindow>(m_carriedWindow), output = QPointer<KWin::LogicalOutput>(target)](const PreparedCarrySource &source) {
+                    return cardCarrySourceValid(source) && stackActiveCarryOnPartner(carried, output); });
+        return;
+    }
     // A pane whose wheel was turned over its own place, which reaches into
     // the top band and often a side's, is resized there until it leaves it.
     if (m_carryWidthInPlace && !m_carryPickup.contains(contact)) m_carryWidthInPlace = false;
@@ -784,6 +804,7 @@ void Effect::updateNativeCarryDestination(QPointF contact)
         side = sideChoiceOn(target, *edge == CarryEdge::Right, contact.y(), previousDestination
                 && previousDestination->destinationOutput() == target
                 ? previousDestination->sidePlacement() : std::nullopt);
+    if (side && local && !desktopWindow && !connectedOutputForDesktopStage(target) && (bento || m_carryPartner) && m_board && m_board->switchedOn()) { side->large = true; side->share = soloPairShare(target); } // §5: a pair's own split, else halves
     // §11, Connected: the contact names a place, over, beside or under.
     if (side) side->connected = connectedOutputForDesktopStage(target);
     // A wheel turned at the edge names its width too, until the hand moves to
@@ -895,7 +916,8 @@ void Effect::updateNativeCarryDestination(QPointF contact)
         // selection or the pair side.
         QString partnerReason;
         auto *partner = sideEdge
-            ? m_cardStage->partnerForSideSnap(m_carriedWindow, leftEdge, &partnerReason) : nullptr;
+            ? m_carryPartner ? m_carryPartner.data() // the card the map shows under the hand
+                : m_cardStage->partnerForSideSnap(m_carriedWindow, leftEdge, &partnerReason) : nullptr;
         const auto outcome = planEdgeEntry({
             .edge = *edge,
             // §3: a display with a live layout is owned, whether or not this
@@ -925,6 +947,7 @@ void Effect::updateNativeCarryDestination(QPointF contact)
                        : side && side->over ? "the card alone, over" : "the card alone, under")
                 : outcome == EdgeEntryOutcome::AdoptDisplay ? "cards, starting with this window"
                 : "the Active card";
+            if (m_carryPartner) partnerReason = applicationIdentity(m_carryPartner) + QStringLiteral(", which the map shows");
             const QString line = QStringLiteral("%1 at the %2 edge would make %3%4")
                 .arg(applicationIdentity(m_carriedWindow),
                      *edge == CarryEdge::Top ? QStringLiteral("top")
@@ -1910,7 +1933,7 @@ void Effect::handleWindowMoveResizeStepped(
 
 void Effect::handleWindowMoveResizeFinished(KWin::EffectWindow *window)
 {
-    if (window && window == m_repeatedNativeMove) return;
+    if (window && (window == m_repeatedNativeMove || (m_releasing && window != m_nativeCarry))) return;
     if (m_carryRuntime && m_carryRuntime->handoff.ownsNativeFinish(window->window())) return;
     if (m_carryRuntime && m_carryRuntime->deferredFor(window->window())) m_carryRuntime->clearDeferred();
     traceNativeMove(window, "native-finished");

@@ -240,7 +240,7 @@ public Q_SLOTS:
     Q_SCRIPTABLE bool placeApplication(const QStringList &applicationIds, const QString &windowId,
                                        double x, double y, const QString &requestToken);
     Q_SCRIPTABLE void cancelPlacement(const QString &requestToken);
-    Q_SCRIPTABLE void noteLaunchOrigin(const QStringList &applicationIds, double x, double y, double width, double height);
+    Q_SCRIPTABLE void noteLaunchOrigin(const QStringList &applicationIds, double x, double y, double width, double height); Q_SCRIPTABLE bool openBeside(const QStringList &applicationIds); // the next window of one of them opens beside the card in front
     // Workspace memory (docs/REQUESTS.md § Bringing apps back): the session
     // remembered at the last sign-out, bringing its apps back to their
     // places, and the sets of apps opened together after signing in.
@@ -445,7 +445,7 @@ private:
     // unseen until it has drawn that pane, and then shows where the panes
     // that made room have drawn back (PaneReveal.h).
     struct Opening {
-        QPointer<KWin::EffectWindow> window, over; QElapsedTimer since; QSizeF size; QRectF from, pane; [[nodiscard]] int rise() const; // pane: where its layout placed it
+        QPointer<KWin::EffectWindow> window, over; QElapsedTimer since; QSizeF size; QRectF from, pane; QList<QPointer<KWin::EffectWindow>> pair; [[nodiscard]] int rise() const; // pane: where its layout placed it; pair: the panes it comes up over
         bool asked = false, reported = false, card = false, keys = false, woken = false; qint64 seenAt = -1, kept = 0;
     };
     struct OpeningArrival { QRectF shown; QPointF offset; QPointer<KWin::EffectWindow> over; bool opening = false, beside = false; const char *how = ""; };
@@ -456,7 +456,7 @@ private:
     [[nodiscard]] KWin::EffectWindow *openingAmong(const QList<QPointer<KWin::EffectWindow>> &windows);
     [[nodiscard]] bool openingsWait(); [[nodiscard]] bool openingUnseen(const KWin::EffectWindow *window) const;
     bool revealOpening(KWin::EffectWindow *window, QRectF &clip, KWin::WindowPaintData &data);
-    void openedAsCard(KWin::EffectWindow *window, KWin::EffectWindow *over); // comes up `over` the card shown before, which stays until then
+    void openedAsCard(KWin::EffectWindow *window, KWin::EffectWindow *over, const QList<KWin::EffectWindow *> &pair = {}); // comes up `over` the card or the pair shown before, which stays until then
     void keysLeftOpening(KWin::EffectWindow *activated); [[nodiscard]] bool openingCardDrawn(const KWin::EffectWindow *window) const; // journal: what moved the keys from a window coming into view
     [[nodiscard]] std::optional<bool> paintOpeningCard(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *window, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data);
     struct LeftLayout {
@@ -473,7 +473,7 @@ private:
     bool nothingHoldsTheMove() const;
     // A window opened under a finger still pulling follows it (EffectTouchCarry.cpp).
     bool carryOpenedUnderFinger(KWin::EffectWindow *window, const std::function<void()> &admit, qint64 openedAt);
-    void admitWithoutCarry(KWin::EffectWindow *window, const std::function<void()> &admit); bool carryUnder(KWin::EffectWindow *window, KWin::EffectWindow *source, qint32 contact, QPointF point, const std::function<void()> &admit, std::optional<QPointF> grab = std::nullopt);
+    void endCarryFor(const KWin::EffectWindow *window, const char *what); void admitWithoutCarry(KWin::EffectWindow *window, const std::function<void()> &admit); bool carryUnder(KWin::EffectWindow *window, KWin::EffectWindow *source, qint32 contact, QPointF point, const std::function<void()> &admit, std::optional<QPointF> grab = std::nullopt);
     void touchCarryLifted(qint32 id); void pointerCarryEnded(KWin::EffectWindow *window); bool endDragOf(uint pid, const char *why);
     void watchTouchCarry();
     bool pairCarriedWithSource(KWin::EffectWindow *window, KWin::EffectWindow *source, QPointF lift); bool settlePulledOut(KWin::EffectWindow *window, KWin::EffectWindow *source, QPointF lift);
@@ -496,18 +496,18 @@ private:
     void layoutLeftForOtherDisplayForDesktopStage(KWin::LogicalOutput *output) override;
     // §5: a card a pane became for an arrival takes its place again once the arrival has left the layout.
     void displacedCardMayReturnForDesktopStage(KWin::EffectWindow *card, KWin::LogicalOutput *output) override;
-    // On the card display a divider is Bento's only while Bento is what the
-    // display presents; the cards it hides behind the layout do not take it.
-    bool beginRailFromInput(QPointF p) override {
-        return !m_carriedWindow && !m_cardStage->cardGrabActive()
-            && !(isTabletPoint(p) && m_cardStage->isActive() && !m_cardStage->presentsBento())
+    // On the card display a divider is taken only while Bento or a Board is
+    // what it presents; the cards hidden behind either do not take it.
+    bool beginRailFromInput(QPointF p, bool bottomSwipe = false) override { // a finger from the bottom edge opens a Board's Spread, on a line too
+        return !(bottomSwipe && m_desktopStage->boardHoldsRailAt(p)) && !m_carriedWindow && !m_cardStage->cardGrabActive()
+            && !(isTabletPoint(p) && m_cardStage->isActive() && !m_cardStage->presentsBento() && !m_desktopStage->boardHoldsRailAt(p))
             && m_desktopStage->beginRail(p);
     }
     [[nodiscard]] bool inPaneGutterForInput(const QPointF &p) const override {
         return isTabletPoint(p) && m_cardStage->presentsBento() && m_desktopStage->inPaneGutter(p);
     }
     void updateRailFromInput(QPointF p) override { m_desktopStage->updateRail(p); }
-    void finishRailFromInput(bool commit) override { m_desktopStage->finishRail(commit); }
+    void finishRailFromInput(bool commit) override { m_desktopStage->finishRail(commit); } void clickRailFromInput() override { m_desktopStage->clickRail(); }
     // Spread's row and the card under one finger.
     [[nodiscard]] bool rowMovingForInput() const override { return m_cardStage->rowMoving(); }
     [[nodiscard]] bool rowStillForInput() const override { return m_cardStage->rowStill(); }
@@ -563,7 +563,7 @@ private:
     // Whether the call being answered may bring anything forward: one Kadunce
     // makes itself, or one over D-Bus from a program of the suite's
     // (CallerTrust.h). A stranger is answered with an access error.
-    [[nodiscard]] bool callerMayDrive() const;
+    [[nodiscard]] bool callerMayDrive(const QDBusContext *asked = nullptr) const;
     // Each connection's answer, kept for as long as the bus runs: a
     // connection's unique name is never given to another.
     mutable QHash<QString, bool> m_callerVerdicts;
@@ -704,10 +704,10 @@ private:
     void closeTable(), finishTable(), relayoutTable(), refreshTable();
     void applyTableAction(const TableAction &action);
     void openTableLayout(int layout), applyTableKey(TableGesture::Key key);
-    void moveTableCard(int workspace, int card, KWin::VirtualDesktop *destination, int member = -1);
+    void moveTableCard(int workspace, int card, KWin::VirtualDesktop *destination, int member = -1), moveTableView(int workspace, int card, KWin::VirtualDesktop *destination, int member);
     // TABLE.md: stacking, a Stack's card out, rest and aim timers, landing.
     bool stackTableCard(const TableAction &action), takeTableCardOut(int workspace, int card, int member);
-    void connectTableTimers(), restTable(), aimTable(), sendCardToWorkspace(int step);
+    void connectTableTimers(), restTable(), aimTable(), sendCardToWorkspace(int step, KWin::VirtualDesktop *to = nullptr);
     void landTableCard(KWin::VirtualDesktop *destination, KWin::EffectWindow *face);
     QTimer m_tableRest, m_tableAim;
     int m_tableRestFor = -1;
@@ -715,7 +715,7 @@ private:
     [[nodiscard]] int tableCardAt(const QPointF &local) const;
     [[nodiscard]] bool tableOpenForInput() const override { return m_table.isOpen(); }
     [[nodiscard]] bool aboveActiveCardForInput(const QPointF &position) const override;
-    [[nodiscard]] bool inCardGapForInput(const QPointF &position) const override { return inCardGap(position); } [[nodiscard]] bool edgeSwipeSetForInput(int side) const override; void sendEdgeSwipeKeyFromInput(int side) override;
+    [[nodiscard]] bool inCardGapForInput(const QPointF &position) const override { return inCardGap(position); } [[nodiscard]] bool hiddenCardTakesForInput(const QPointF &position) const override; [[nodiscard]] int layoutSideForInput(const QPointF &position) const override; void pageBesideLayoutFromInput(int side) override; [[nodiscard]] bool edgeSwipeSetForInput(int side) const override; void sendEdgeSwipeKeyFromInput(int side) override;
     void beginTableFromInput(const QPointF &position) override;
     void pressTableFromInput(const QPointF &position, bool touch) override;
     void contextTableFromInput(const QPointF &position) override;
@@ -797,7 +797,6 @@ private:
     // Whether the session may be ending, so that no workspace emptied while
     // it signs out is tidied away (SessionEndHold.h).
     SessionEndHold m_sessionHold;
-
     // Workspace memory (WorkspaceMemory.h): this sign-in's record and the one
     // offered from the last, in the person's data folder; written every
     // minute and once more as the session ends, before cards are given back.
@@ -845,33 +844,33 @@ private:
     void placeBroughtBack(QList<Memory::ReadyPlacement> ready);
     void finishBringBackIfDone();
     [[nodiscard]] QSet<QString> workspacesAwaitedByBringBack() const;
-    // A saved layout being arranged (SavedLayout.h): its windows come to the
-    // workspace and display in use as they open, become cards, and form
-    // their Stacks; the row is put in order once every app has come or the
-    // wait is over. Never at the same time as a bring-back.
+    // A saved layout being arranged (SavedLayout.h): its windows come to the workspace and
+    // display in use as they open and form their Stacks, and the row is put in order once every
+    // app has come or the wait is over. Never at the same time as a bring-back.
     std::optional<SavedLayouts::LayoutRun> m_layoutRun;
     QString m_layoutDesktop;
     QString m_layoutOutput;
-    // When each window became ready, and the windows already sent to their place once, by window id.
+    // When each window became ready, and those already sent to their place, by window id.
     QHash<QString, qint64> m_layoutReadySince;
     QSet<QString> m_layoutSent;
     quint64 m_layoutGeneration = 0;
-    static constexpr int LayoutWaitMs = 60000;
-    static constexpr int LayoutSettleMs = 5000;
-    static constexpr int LayoutTickMs = 150;
+    static constexpr int LayoutWaitMs = 60000, LayoutSettleMs = 5000, LayoutTickMs = 150;
+    // How long a running application has to open another window: one offering New window, any other, and
+    // either once it called its own forward.
+    static constexpr int LayoutNewWindowMs = 8000, LayoutAnotherMs = 3500, LayoutCalledMs = 1200;
     bool claimLayoutWindow(KWin::EffectWindow *window);
     void completeLayoutForWindow(KWin::EffectWindow *window);
     void settleLayout();
-    void arrangeLayoutCards(bool order);
-    // Forms the layout's Stacks and puts its row in order; a Stack that does
-    // not stand yet is tried again `tries` more times.
+    void arrangeLayoutCards(bool order); void bringLayoutWindowsOver();
+    void standLayoutOnBoard(const QString &outputName, const QList<SavedLayouts::LayoutRun::Stood> &stood, const QString &desktopId,
+                            bool order, int tries, quint64 generation);
+    // Forms the layout's Stacks and puts its row in order, tried `tries` more times.
     void standLayout(const QList<QStringList> &ids, const QString &outputName, const QString &desktopId, bool order,
                      int tries, quint64 generation, const QString &seen = {});
     // pane, card, window or gone, as the stage holding it sees it, for the log.
     [[nodiscard]] QString layoutRoleOf(KWin::EffectWindow *window);
     quint64 m_layoutStandGeneration = 0;
-    static constexpr int LayoutStandTries = 30;
-    static constexpr int LayoutStandRetryMs = 200;
+    static constexpr int LayoutStandTries = 30, LayoutStandRetryMs = 200;
     [[nodiscard]] bool layoutWindowSettled(KWin::EffectWindow *window, KWin::LogicalOutput *output,
                                            KWin::VirtualDesktop *desktop);
     [[nodiscard]] QString layoutAppIdentity(KWin::EffectWindow *window, bool anyDesktop = false) const;
@@ -963,7 +962,7 @@ private:
     void commitKeyLadder();
     // The pane given, else the window in use.
     void letPaneGo(KWin::EffectWindow *pane = nullptr);
-    void letActiveCardGo(); void fillPaneByKeys(); void unfillByKeys(); void stackByKeys(); void moveInStackByKeys(int delta); void sendFocusedToDesktop(); QPointer<KWin::EffectWindow> m_movingInStack; // keys: whole, back; stack, deeper; to the desktop (EffectStackKeys.cpp)
+    void letActiveCardGo(); void fillPaneByKeys(); void unfillByKeys(); void stackByKeys(); void moveInStackByKeys(int delta); [[nodiscard]] KWin::EffectWindow *windowForStackKeys() const; void sendFocusedToDesktop(); QPointer<KWin::EffectWindow> m_movingInStack; // keys: whole, back; stack, deeper; to the desktop (EffectStackKeys.cpp)
     // The application window with this KWin identity, if one is open.
     [[nodiscard]] KWin::EffectWindow *applicationWindowWithIdentity(const QString &windowId) const;
     void moveDividerByKey(int delta);
@@ -1188,7 +1187,7 @@ private:
     void pageHorizontal(int delta);
     void pageStack(int delta);
     void beginCardGrab(const QPointF &position) override;
-    void updateCardGrab(const QPointF &position) override;
+    void lookAgainUnderCardGrab(); void updateCardGrab(const QPointF &position) override;
     void finishCardGrab(bool commit) override;
     [[nodiscard]] bool finishCardGrabOnOutput(
         const QPointF &position) override;
@@ -1414,7 +1413,7 @@ private:
     // so; held no longer than its longest wait (900 ms after the Tette Dot)
     // plus the slide itself.
     std::unique_ptr<KWin::EffectWindowVisibleRef> m_leavingKeys;
-    QPointer<KWin::EffectWindow> m_leavingPanel; QElapsedTimer m_keysSentDown; bool stepKeysSentDown(); bool slideKeysSentDown(KWin::EffectWindow *window, KWin::WindowPaintData &data) const; QElapsedTimer m_keysSentAway; void sendKeysAway(KWin::InputMethod &method); // keys sent away: the Keyboard slides them out, or Kadunce does
+    QPointer<KWin::EffectWindow> m_leavingPanel; QElapsedTimer m_keysSentDown; bool stepKeysSentDown(); bool slideKeysSentDown(KWin::EffectWindow *window, KWin::WindowPaintData &data) const; QElapsedTimer m_keysSentAway; void sendKeysAway(KWin::InputMethod &method); struct PageSlide { QList<QPointer<KWin::EffectWindow>> leaving; std::vector<KWin::EffectWindowVisibleRef> keep; QPointer<KWin::LogicalOutput> output; int side = 0; QElapsedTimer clock; QList<KWin::EffectWindow *> traced; }; std::optional<PageSlide> m_pageSlide; QPointer<KWin::EffectWindow> m_carryPartner, m_partnerMiddle; void holdOverPartner(KWin::EffectWindow *partner, const QPointF &contact); std::optional<CarryEdge> aimActiveCarryMap(KWin::LogicalOutput *target, const QPointF &contact, KWin::EffectWindow *beforePane, std::optional<PanePlace> beforePlace); bool stackActiveCarryOnPartner(KWin::EffectWindow *window, KWin::LogicalOutput *output); void startPageSlide(int side); bool stepPageSlide(); [[nodiscard]] bool pageSlideShows(KWin::EffectWindow *window) const; std::optional<bool> paintPageSlide(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *window, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data); // keys sent away: the Keyboard slides them out, or Kadunce does
     QMetaObject::Connection m_leavingKeysUnmap;
     QTimer m_leavingKeysLimit;
     void releaseLeavingKeys();
@@ -1466,7 +1465,7 @@ private:
     QPointer<KWin::LogicalOutput> m_carryCardExitOutput;
     QPointer<KWin::LogicalOutput> m_lineCardEntryOutput;
     QPointer<KWin::EffectWindow> m_lineDestinationWindow;
-    QPointF m_lineDestinationContact;
+    QPointF m_lineDestinationContact; QRectF m_pairLookedFor;
     DeferredCommandGuard m_inputActivationGuard;
     // Every desktop's session, by desktop id. The two stage pointers name the
     // session being worked on: the current desktop's, except inside a
@@ -1486,6 +1485,7 @@ private:
     int m_scopeDepth = 0;
     QString m_inUseKey;
     DesktopStageController *m_desktopStage = nullptr;
+    BoardStage *boardStage() const override { return m_board.get(); } std::unique_ptr<BoardStage> m_board; friend class BoardStage; std::unique_ptr<class WindowMenu> m_windowMenu; friend class WindowMenu;
     CardStageController *m_cardStage = nullptr;
     KWin::LogicalOutput *m_paintingOutput = nullptr;
     std::unique_ptr<AreaPaint> m_areaPaint;
@@ -1663,7 +1663,7 @@ private:
                        const KWin::Region &deviceRegion, KWin::LogicalOutput *screen, QList<QRectF> &overlaid);
     void fillDestinationParts(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                               const QList<QRectF> &parts, const QRectF &box, float fill, float ring,
-                              std::optional<QVector3D> ink = std::nullopt);
+                              std::optional<QVector3D> ink = std::nullopt, std::optional<float> radius = std::nullopt);
     // Where a window will land is frosted glass (FrostedBox.h). What each display frosted
     // in its last frame, by name, is drawn afresh in its next, so the glass never blurs itself.
     FrostedBox m_frostedBox;
@@ -1919,7 +1919,7 @@ private:
     bool m_dependentSyncQueued = false;
     bool m_cardDisplaySettleQueued = false;
     bool m_cardDisplayMoved = false;
-    QElapsedTimer m_displaysChanged;
+    QElapsedTimer m_displaysChanged; class LeftPlaces *m_leftPlaces = nullptr; [[nodiscard]] QHash<KWin::Window *, QString> unpluggedHomes() const; [[nodiscard]] bool onABoard(KWin::Window *window) const;
     int m_cardDisplaySettleRounds = 0;
     struct DisplayJoin {
         QString from;
@@ -1966,7 +1966,7 @@ private:
     // The place a side-edge contact names on `output`: on Connected a
     // quarter, a half and a quarter of the edge (BentoSidePlacement.h),
     // elsewhere its upper or lower half.
-    [[nodiscard]] BentoSidePlacement sideChoiceOn(const KWin::LogicalOutput *output, bool right,
+    [[nodiscard]] double soloPairShare(const KWin::LogicalOutput *output) const; [[nodiscard]] QRectF soloPaneBesideCarry(const KWin::LogicalOutput *output) const; [[nodiscard]] BentoSidePlacement sideChoiceOn(const KWin::LogicalOutput *output, bool right,
         double y, std::optional<BentoSidePlacement> previous = std::nullopt) const;
     [[nodiscard]] std::optional<KWin::RectF> placementPreview(const PlacementAim &aim, QPointF point) const;
     bool placeWindow(KWin::EffectWindow *window, const PlacementAim &aim, QPointF point);

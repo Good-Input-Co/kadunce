@@ -10,7 +10,7 @@ namespace Kadunce
 // ActiveSettings.h. Each stands at Kadunce's own value until it is set.
 struct CardTuning {
     static constexpr double DefaultCornerRadius = 8.0;
-    static constexpr int DefaultStackPauseMs = 450;
+    static constexpr int DefaultStackPauseMs = 250;
     static constexpr double DefaultSpreadPeek = 0.5;
 
     // CardCornerRadius: the paper corner every window is cut to, from 0, square,
@@ -19,9 +19,17 @@ struct CardTuning {
     // SleepingDimmed: whether Spread dims a sleeping card. Unset, it is dimmed
     // unless a context line says it sleeps (CARD-LIFECYCLE.md § Sleeping).
     std::optional<bool> sleepingDimmed;
-    // StackPauseMs: how long a carried card rests on another before they
-    // stack, 100 to 2000 ms. Spread's own shorter pause keeps its proportion.
+    // StackPauseMs: the hold of a card in the hand, 100 to 2000 ms. On a Board
+    // the first shows a place, and a second goes on from it: a Stack, or the
+    // view turning at the display's edge, or Spread's row moving along. Off one
+    // it is how long a card rests on another before they stack.
     int stackPauseMs = DefaultStackPauseMs;
+    // HoldPlaceMs, HoldStackMs, HoldEdgeMs: one of those by itself, as long as
+    // it is set, whatever the hold is.
+    std::optional<int> holdPlaceMs, holdStackMs, holdEdgeMs;
+    [[nodiscard]] int placeMs() const { return holdPlaceMs.value_or(stackPauseMs); }
+    [[nodiscard]] int stackMs() const { return holdStackMs.value_or(2 * stackPauseMs); }
+    [[nodiscard]] int edgeMs() const { return holdEdgeMs.value_or(2 * stackPauseMs); }
     // StackBehind: "hairline" shows the cards behind a Stack's front card at
     // their edges in Spread; "none" shows its front card alone.
     bool stackBehindShown = true;

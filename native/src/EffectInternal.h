@@ -7,7 +7,10 @@
 // the hosts those stages call back through, and the helpers more than one of the
 // files needs. Not for the stages.
 #include "Effect.h"
+#include "BoardStage.h"
+#include "WindowMenu.h"
 #include "EffectShared.h"
+#include "LeftPlaces.h"
 #include "LogName.h"
 #include "MotionTime.h"
 #include <QScopeGuard>
@@ -99,6 +102,9 @@
 
 namespace Kadunce
 {
+// A card's plain backing in `box`, for room its window has not drawn into.
+void paintCardBacking(KWin::GLShader *shader, const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                      const KWin::Region &clip, const QRectF &box, float opacity);
 
 // The version this build is, as the journal names it (CMakeLists.txt).
 #ifndef KADUNCE_REVISION
@@ -118,6 +124,14 @@ inline QString windowIdentity(const KWin::EffectWindow *window)
     return window
         ? window->internalId().toString(QUuid::WithoutBraces)
         : QString();
+}
+
+inline QString applicationIdentity(const KWin::EffectWindow *window);
+
+inline bool isScreenshotTool(const QString &identity)
+{
+    return identity.compare(QStringLiteral("org.kde.spectacle"), Qt::CaseInsensitive) == 0
+        || identity.compare(QStringLiteral("spectacle"), Qt::CaseInsensitive) == 0;
 }
 
 inline QString applicationIdentity(const KWin::EffectWindow *window)
@@ -142,6 +156,16 @@ inline QString applicationIdentity(const KWin::EffectWindow *window)
     return window->windowClass().section(QLatin1Char(' '), -1)
         .trimmed().toLower();
 }
+
+// A window of Shuffle's own that keeps its own place and size. Its start page
+// draws its own window buttons but is a card like any app's: its tour asks a
+// person to step back from it and to put it beside another.
+inline bool isShuffleSurface(const KWin::EffectWindow *window)
+{
+    const QString identity = applicationIdentity(window);
+    return identity.startsWith(QStringLiteral("co.goodinput.Shuffle."), Qt::CaseInsensitive)
+        && identity.compare(QStringLiteral("co.goodinput.Shuffle.Start"), Qt::CaseInsensitive) != 0;
+}
 const QString OverviewEffect = QStringLiteral("overview");
 // The display KWin lists under this name; none when it lists none.
 inline KWin::LogicalOutput *screenNamed(const QString &name)
@@ -159,6 +183,15 @@ inline QList<KWin::EffectWindow *> cardsBehind(const CardStageController &stage,
     for (auto *member : stage.stackFrontToBack(card))
         if (member != card && !behind.contains(member)) behind.append(member);
     return behind;
+}
+
+// The cards waiting behind a pane, front to back: on a Board display its Board
+// keeps them, anywhere else the display's card stage does.
+inline QList<KWin::EffectWindow *> behindPane(const DesktopStageController &layouts, const CardStageController *stage,
+                                              const KWin::EffectWindow *pane)
+{
+    const QList<KWin::EffectWindow *> onBoard = layouts.boardBehind(pane);
+    return !onBoard.isEmpty() || !stage ? onBoard : stage->paneStack(pane);
 }
 
 // One display's card stage on one desktop, its host declared first so it
@@ -520,6 +553,7 @@ public:
         SessionScope scope(m_effect, m_session, on(output));
         return layouts().allowsDesktopStageOnOutput(output);
     }
+    BoardStage *boardStage() const override { return m_effect->m_board.get(); }
     bool isManagedWindowForDesktopStage(const KWin::EffectWindow *window) const override
     {
         SessionScope scope(m_effect, m_session);

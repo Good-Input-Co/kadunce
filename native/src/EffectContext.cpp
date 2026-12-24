@@ -37,6 +37,13 @@ QStringList Effect::namesBehindInSpread(int cardId) const
 
 QString Effect::spreadCardName(KWin::EffectWindow *window, int cardId) const
 {
+    // A Single pair is named as it stands, left to right.
+    if (m_cardStage->model().joinedForId(cardId)) {
+        QStringList both;
+        for (const int id : m_cardStage->model().entryFacesForId(cardId))
+            both.append(applicationDisplayName(m_cardStage->liveCards().value(id - 1).data()));
+        return namesInLine(both);
+    }
     const QStringList behind = namesBehindInSpread(cardId);
     if (!behind.isEmpty()) return stackedApplicationName(applicationDisplayName(window), behind);
     QStringList partners;
@@ -203,7 +210,8 @@ QJsonObject Effect::cardStageContext() const
     // Active -- the state physical review could not tell from a card actually
     // drawn over the layout. `cardLine` is a frozen interface identity; adding
     // a value beside it is not a rename.
-    const QString presentation = !m_cardStage->isActive()
+    const bool boardSpread = m_board && m_board->spreadHere().value_or(false);
+    const QString presentation = boardSpread ? QStringLiteral("cardLine") : !m_cardStage->isActive()
         ? QStringLiteral("inactive")
         : m_cardStage->presentation() == CardPresentation::Spread
             ? QStringLiteral("cardLine")
@@ -217,13 +225,13 @@ QJsonObject Effect::cardStageContext() const
     KWin::EffectWindow *active = m_cardStage->isActive()
         && m_cardStage->presentation() == CardPresentation::Active ? m_cardStage->activeCardIdentity() : nullptr;
     return QJsonObject{
-        {QStringLiteral("active"), m_cardStage->isActive()},
+        {QStringLiteral("active"), boardSpread || m_cardStage->isActive()},
         {QStringLiteral("presentation"), presentation},
         // Said as the closing begins, so what leaves with Spread is gone by
         // the time the card is whole.
         {QStringLiteral("spreadClosing"), m_cardStage->isActive() && m_cardStage->spreadClosing()},
         // Spread is open with no card in it: nothing is open on its display.
-        {QStringLiteral("spreadEmpty"), m_cardStage->emptySpread()},
+        {QStringLiteral("spreadEmpty"), boardSpread ? m_board->spreadEmptyHere() : m_cardStage->emptySpread()},
         {QStringLiteral("launcherGuestActive"), m_cardStage->launcherGuestActive()},
         {QStringLiteral("selectedCardId"), workspace.selectedCardId.isEmpty()
             ? QJsonValue(QJsonValue::Null) : QJsonValue(workspace.selectedCardId)},
@@ -235,6 +243,11 @@ QJsonObject Effect::cardStageContext() const
 
 QJsonValue Effect::spreadEntryContext() const
 {
+    if (KWin::EffectWindow *chosen = m_board ? m_board->spreadSelected() : nullptr)
+        return QJsonObject{{QStringLiteral("cardId"), windowIdentity(chosen)}, {QStringLiteral("name"), applicationDisplayName(chosen)},
+            {QStringLiteral("bento"), false}, {QStringLiteral("stackPosition"), m_desktopStage->boardStackPosition(chosen)},
+            {QStringLiteral("stackSize"), int(m_desktopStage->boardBehind(chosen).size()) + 1},
+            {QStringLiteral("sleeping"), chosen->isMinimized()}};
     if (!m_cardStage->isActive() || m_cardStage->presentation() != CardPresentation::Spread)
         return QJsonValue(QJsonValue::Null);
     const SpreadModel &model = m_cardStage->model();
@@ -522,10 +535,11 @@ QString Effect::workspaceContext() const
             // §11, Connected: the cards waiting behind a pane, front to back.
             {QStringLiteral("paneStack"), [&] {
                 QJsonArray behind;
-                if (keeper)
-                    for (auto *member : keeper->paneStack(window)) behind.append(windowIdentity(member));
+                for (auto *member : behindPane(*m_desktopStage, keeper, window)) behind.append(windowIdentity(member));
                 return behind;
             }()},
+            // Which of that Stack the pane shows, counted from its first.
+            {QStringLiteral("paneStackPosition"), m_desktopStage->boardStackPosition(window)},
         };
         if (card) {
             const CardStageController *cards = view->cards;
@@ -551,6 +565,9 @@ QString Effect::workspaceContext() const
                 const auto pose = cards->stackPoseForWindow(window, rect.width());
                 rect.translate(qRound(pose.x), qRound(pose.y));
                 application.insert(QStringLiteral("spreadRect"), geometryContext(rect));
+                // How much of its place it gives a held card, and which side.
+                if (const double room = cards->roomGiven(window); room != 0.0)
+                    application.insert(QStringLiteral("spreadRoom"), room);
             }
         }
         applications.append(application);
@@ -591,14 +608,16 @@ QString Effect::workspaceContext() const
         if (holdsCards) {
             SessionScope scope(const_cast<Effect *>(this), m_currentSession, stageKeyFor(output));
             own = cardStageContext();
-            own.insert(QStringLiteral("spreadOpen"), m_cardStage->isActive()
-                && m_cardStage->presentation() == CardPresentation::Spread && !m_cardStage->spreadOpening());
+            own.insert(QStringLiteral("spreadOpen"), (m_board && m_board->spreadHere().value_or(false)) || (m_cardStage->isActive()
+                && m_cardStage->presentation() == CardPresentation::Spread && !m_cardStage->spreadOpening()));
         }
         // What the display presents and the windows it shows that way: its
         // own Active card, or a layout's panes.
         QJsonArray shows;
         QString presents = QStringLiteral("none");
-        if (m_desktopStage->hasSessionOnOutput(output->name())) {
+        if (m_board && m_board->spreadOpenOn(output)) {
+            presents = QStringLiteral("cardLine");
+        } else if (m_desktopStage->hasSessionOnOutput(output->name())) {
             presents = QStringLiteral("layout");
             for (const auto &pane : m_desktopStage->panesOn(output->name()))
                 if (pane && !pane->isMinimized()) shows.append(windowIdentity(pane));
@@ -702,6 +721,7 @@ bool Effect::activateApplicationWindow(const QString &windowId)
         KWin::workspace()->activateWindow(window->window(), true);
         // Already active, KWin says nothing; Spread still comes to it.
         if (alreadyActive && m_activationAsked == window) handleWindowActivated(window);
+        if (m_board) m_board->called(window);
         return true;
     }
     return false;
@@ -773,6 +793,7 @@ std::optional<KWin::RectF> Effect::placementPreview(const PlacementAim &aim, QPo
     }
     case PlacementAimKind::Display:
         return KWin::RectF(area);
+    case PlacementAimKind::Place:
     case PlacementAimKind::None:
         break;
     }
@@ -783,7 +804,10 @@ QString Effect::aimPlacement(double x, double y)
 {
     if (!callerMayDrive()) return {};
     const QPointF point(x, y);
-    const auto aim = placementAimAt(point);
+    auto aim = placementAimAt(point);
+    // A Board names its own places, by its own map.
+    if (const auto board = m_board ? m_board->aimAsked(point) : std::nullopt)
+        aim = *board == PlacementAimKind::None ? PlacementAim{} : PlacementAim{*board, aim.output};
     const auto preview = aim.kind == PlacementAimKind::None ? std::nullopt : placementPreview(aim, point);
     m_placementAim = aim;
     m_placementPreview = preview;
@@ -798,6 +822,7 @@ QString Effect::aimPlacement(double x, double y)
 void Effect::clearPlacementAim()
 {
     if (!callerMayDrive()) return;
+    if (m_board) m_board->dropAsked();
     if (!m_placementAim && !m_placementPreview) return;
     m_placementAim.reset();
     m_placementPreview.reset();
@@ -810,8 +835,11 @@ bool Effect::placeApplication(const QStringList &applicationIds, const QString &
 {
     if (!callerMayDrive()) return false;
     const QPointF point(x, y);
-    const auto aim = placementAimAt(point);
+    auto aim = placementAimAt(point);
+    if (const auto board = m_board ? m_board->aimAsked(point) : std::nullopt)
+        aim = *board == PlacementAimKind::None ? PlacementAim{} : PlacementAim{*board, aim.output};
     const auto aimed = m_placementAim;
+    if (m_board) m_board->letGoAsked(applicationIds, windowId);
     clearPlacementAim();
     // A request is placed only where it was last aimed, never where a release
     // happens to land.
@@ -820,13 +848,18 @@ bool Effect::placeApplication(const QStringList &applicationIds, const QString &
         qInfo() << "Kadunce" << Revision << "places nothing for" << applicationIds << windowId << "at" << point
                 << (requestToken.isEmpty() ? "with no request" : aim.kind == PlacementAimKind::None ? "aimed at no place"
                     : !aimed ? "never aimed there" : "aimed elsewhere last");
+        if (m_board) m_board->forgetAsked();
         return false;
     }
     QString requested = windowId.trimmed();
     requested.remove(QLatin1Char('{')).remove(QLatin1Char('}'));
     if (requested.isEmpty()) {
         auto launch = PendingLaunch::make(applicationIds, requestToken);
-        if (!launch) return false;
+        if (!launch) {
+            if (m_board) m_board->forgetAsked();
+            return false;
+        }
+        if (m_board) m_board->keepAsked();
         if (m_placementLaunch)
             Q_EMIT placementSettled(m_placementLaunch->token, QString(), false);
         m_placementLaunch = std::move(*launch);
@@ -845,9 +878,11 @@ bool Effect::placeApplication(const QStringList &applicationIds, const QString &
     }
     if (!window) {
         qInfo() << "Kadunce" << Revision << "places nothing for" << requested << ": no such window";
+        if (m_board) m_board->forgetAsked();
         return false;
     }
     const bool placed = placeWindow(window, aim, point);
+    if (m_board) m_board->forgetAsked();
     Q_EMIT placementSettled(requestToken, windowIdentity(window), placed);
     return placed;
 }
@@ -875,6 +910,11 @@ void Effect::noteLaunchOrigin(const QStringList &applicationIds, double x, doubl
         }
 }
 
+bool Effect::openBeside(const QStringList &applicationIds)
+{
+    return callerMayDrive() && m_board && m_board->openBeside(applicationIds);
+}
+
 QRectF Effect::takeLaunchOrigin(KWin::EffectWindow *window)
 {
     if (!m_launchOrigin || m_launchOrigin->asked.elapsed() > PlacementLaunchTimeoutMs
@@ -891,6 +931,7 @@ void Effect::cancelPlacement(const QString &requestToken)
     ++m_placementGeneration;
     const auto token = m_placementLaunch->token;
     m_placementLaunch.reset();
+    if (m_board) m_board->forgetLaunch();
     Q_EMIT placementSettled(token, QString(), false);
 }
 
@@ -918,6 +959,7 @@ bool Effect::placeWindow(KWin::EffectWindow *window, const PlacementAim &aim, QP
         if (candidate && candidate->name() == aim.output) output = candidate;
     }
     if (!output || !window || window->isDeleted() || !window->window()) return false;
+    if (aim.kind == PlacementAimKind::Place) return m_board && m_board->landAsked(window, output);
     SessionScope scope(this, m_scopedSession, stageKeyFor(output));
     const bool card = m_cardStage->isActive() && m_cardStage->liveCardIndex(window) >= 0;
     if (m_cardStage->canOwnCards(output)) {

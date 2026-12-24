@@ -75,6 +75,10 @@ struct Target : WorkspaceInputTarget {
     int edgeSends = 0, edgeSide = 0;
     bool edgeSwipeSetForInput(int side) const override { return edgeSet == side || edgeSet == 2; }
     void sendEdgeSwipeKeyFromInput(int side) override { ++edgeSends; edgeSide = side; }
+    // The margin beside a layout, and the pages a press there turned.
+    int layoutSide = 0, layoutPages = 0;
+    int layoutSideForInput(const QPointF &) const override { return layoutSide; }
+    void pageBesideLayoutFromInput(int) override { ++layoutPages; }
     // The gap beside the Active card a point is in: -1 left, 1 right.
     int activeSide = 0;
     int activeSideForPoint(const QPointF &) const override { return activeSide; }
@@ -155,6 +159,41 @@ int main(int argc, char **argv) {
         (void)router.touchCancel();
         require(target.slideSettles == 2 && target.slideReleases == 1,
                 "A cancelled touch paged instead of springing back");
+    }
+    // Beside a layout too: the margin pages, but not under a panel.
+    for (const bool panel : {false, true}) {
+        Target target; target.presentation = WorkspacePresentation::Inactive;
+        target.layoutSide = 1;
+        if (panel) target.topPanel = QRectF(0,740,1000,60);
+        WorkspaceInputRouter router(&target);
+        KWin::PointerButtonEvent press{};
+        press.position = QPointF(996,760); press.button = Qt::LeftButton;
+        press.state = KWin::PointerButtonState::Pressed;
+        require(router.pointerButton(&press) == !panel && target.layoutPages == (panel ? 0 : 1),
+                "A click beside a layout went to the wrong one of the panel and the page");
+        press.state = KWin::PointerButtonState::Released;
+        require(router.pointerButton(&press) == !panel, "A click's release went elsewhere than its press");
+        KWin::TouchDownEvent down{411,{996,760},{}};
+        KWin::TouchUpEvent up{411,{}};
+        require(router.touchDown(&down) == !panel && router.touchUp(&up) == !panel
+                    && target.layoutPages == (panel ? 0 : 2),
+                "A tap beside a layout went to the wrong one of the panel and the page");
+    }
+    // A panel that reaches the display's edge beside the Active card keeps a
+    // touch that starts there, as it keeps a click: a slide along it is the
+    // panel's, not a swipe to the next card, nor an edge swipe's key.
+    for (const int keyed : {0, 2}) {
+        Target target; target.presentation = WorkspacePresentation::Active;
+        target.activeSide = 1; target.edgeSet = keyed;
+        target.topPanel = QRectF(0,740,1000,60);
+        WorkspaceInputRouter router(&target);
+        KWin::TouchDownEvent down{410,{996,760},{}};
+        KWin::TouchMotionEvent across{410,{880,762},{}};
+        KWin::TouchUpEvent up{410,{}};
+        require(!router.touchDown(&down) && !router.touchMotion(&across) && !router.touchUp(&up)
+                    && target.slideDrags == 0 && target.slideReleases == 0 && target.actions == 0
+                    && target.edgeSends == 0 && target.cancellations == 0,
+                "A slide that began on a panel at the display's edge paged the cards");
     }
     // Edge swipes: a swipe in from a bare side edge sends that edge's key
     // once, the window under it losing the contact; with no key set, in

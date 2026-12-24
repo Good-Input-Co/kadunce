@@ -63,6 +63,9 @@ scenes=(
     tablet-runtime tablet
     line-runtime tablet
     sleeping-pane-runtime tablet
+    spread-pair-close-runtime tablet
+    spread-pair-drop-runtime tablet
+    solo-stack-halves-runtime tablet
     settle-runtime tablet
     stack-runtime tablet
     empty-spread-runtime tablet
@@ -92,6 +95,7 @@ scenes=(
     gap-runtime tablet
     active-slide-runtime tablet
     bento-top-runtime tablet
+    bento-hidden-gap-runtime tablet
     bento-gap-runtime tablet
     dialog-runtime tablet
     dialog-late-runtime tablet
@@ -123,6 +127,52 @@ scenes=(
     monitor-sent-runtime tablet
     monitor-flee-runtime tablet
     monitor-side-runtime tablet
+    board-gutter-runtime tablet
+    card-rail-runtime tablet
+    board-line-runtime tablet
+    board-placement-runtime tablet
+    board-tab-runtime tablet
+    board-top-runtime tablet
+    board-off-runtime tablet
+    board-any-runtime tablet
+    board-hand-runtime tablet
+    board-bars-runtime tablet
+    board-wheel-runtime tablet
+    board-share-runtime tablet
+    board-layout-runtime tablet
+    board-alone-runtime tablet
+    board-notes-runtime tablet
+    board-edges-runtime tablet
+    board-fresh-runtime tablet
+    board-guest-runtime tablet
+    board-keys-runtime tablet
+    board-arrive-runtime tablet
+    board-day-runtime tablet
+    board-reach-runtime tablet
+    board-update-runtime tablet
+    board-leave-runtime tablet
+    board-release-runtime tablet
+    board-asleep-runtime tablet
+    board-table-runtime tablet
+    board-home-runtime tablet
+    board-unplug-runtime tablet
+    board-big-runtime tablet
+    board-single-runtime tablet
+    board-sent-runtime tablet
+    board-books-runtime tablet
+    board-books-wide-runtime tablet
+    board-books-tall-runtime tablet
+    board-books-switch-runtime tablet
+    board-books-deal-runtime tablet
+    board-books-hand-runtime tablet
+    board-panel-runtime tablet
+    board-return-runtime tablet
+    board-stack-return-runtime tablet
+    board-spread-runtime tablet
+    board-gather-runtime tablet
+    board-safety-runtime tablet
+    board-stack-runtime tablet
+    board-two-runtime tablet
     first-entry-runtime tablet
     bottom-release-runtime tablet
     divider-tablet-runtime tablet

@@ -5,8 +5,10 @@
 
 // Painting: each frame's preparation, the screen, and every window drawn as a card.
 #include "EffectInternal.h"
+#include "BoxClip.h"
 #include "CardTuning.h"
 #include "PointerAbove.h"
+#include "SpreadPairs.h"
 
 namespace Kadunce
 {
@@ -50,14 +52,15 @@ void paintCardSurface(KWin::GLShader *shader, const KWin::RenderTarget &renderTa
     std::optional<QVector3D> outlineInk = std::nullopt, std::optional<QPointF> pivot = std::nullopt)
 {
     if (!shader || box.isEmpty()) return;
+    // Turned about the box's lower-right corner, or about the card's it rings.
+    const QPointF turn = pivot.value_or(box.bottomRight());
     QList<QVector2D> vertices;
-    vertices << QVector2D(box.topLeft()) << QVector2D(box.topRight()) << QVector2D(box.bottomLeft())
-             << QVector2D(box.bottomLeft()) << QVector2D(box.topRight()) << QVector2D(box.bottomRight());
+    for (const auto &part : clip.rects())
+        for (const QPointF &at : trianglesInBox(box, QRectF(viewport.mapFromDeviceCoordinates(KWin::RectF(part))), angle, turn)) vertices << QVector2D(at);
+    if (vertices.isEmpty()) return;
     KWin::ShaderBinder binder(shader);
     auto matrix = viewport.projectionMatrix();
     matrix.scale(viewport.scale(), viewport.scale());
-    // Turned about the box's lower-right corner, or about the card's it rings.
-    const QPointF turn = pivot.value_or(box.bottomRight());
     matrix.translate(turn.x(), turn.y());
     matrix.rotate(float(angle), 0, 0, 1);
     matrix.translate(-turn.x(), -turn.y());
@@ -72,22 +75,19 @@ void paintCardSurface(KWin::GLShader *shader, const KWin::RenderTarget &renderTa
     shader->setColorspaceUniforms(KWin::ColorDescription::sRGB,
         renderTarget.colorDescription(), KWin::RenderingIntent::Perceptual);
     const bool blended = glIsEnabled(GL_BLEND);
-    const bool scissored = glIsEnabled(GL_SCISSOR_TEST);
-    GLint previousScissor[4];
-    glGetIntegerv(GL_SCISSOR_BOX, previousScissor);
     GLint sr, dr, sa, da;
     glGetIntegerv(GL_BLEND_SRC_RGB, &sr); glGetIntegerv(GL_BLEND_DST_RGB, &dr);
     glGetIntegerv(GL_BLEND_SRC_ALPHA, &sa); glGetIntegerv(GL_BLEND_DST_ALPHA, &da);
     glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     auto *buffer = KWin::GLVertexBuffer::streamingBuffer();
-    glEnable(GL_SCISSOR_TEST);
-    buffer->reset(); buffer->setVertices(vertices); buffer->render(clip, GL_TRIANGLES, true);
-    glScissor(previousScissor[0], previousScissor[1], previousScissor[2], previousScissor[3]);
-    if (!scissored) glDisable(GL_SCISSOR_TEST);
+    // The triangles are cut already: a scissor left on would cut them again.
+    const bool scissored = glIsEnabled(GL_SCISSOR_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    buffer->reset(); buffer->setVertices(vertices); buffer->render(GL_TRIANGLES);
+    if (scissored) glEnable(GL_SCISSOR_TEST);
     glBlendFuncSeparate(sr, dr, sa, da);
     if (!blended) glDisable(GL_BLEND);
 }
-
 KWin::Region roundedClip(const KWin::Rect &rect, double radius)
 {
     QPainterPath path;
@@ -136,12 +136,12 @@ void Effect::prePaintScreen(KWin::ScreenPrePaintData &data)
     m_framingTablet = isTabletOutput(data.screen);
     if (m_framingTablet) noteTabletFrameStart();
     // A released row, a returning card or a thrown one moves once per frame.
-    if (isTabletOutput(data.screen)) m_cardStage->advanceMotion();
+    if (isTabletOutput(data.screen)) { m_cardStage->advanceMotion(); lookAgainUnderCardGrab(); }
     // Notes and Search follow the Spread of the display in use, the one a person reaches for last.
     if (isTabletOutput(data.screen) && isInUseDisplay(data.screen)) {
         const bool wasShown = std::exchange(m_notesSpreadShown, m_cardStage->isActive()
             && m_cardStage->presentation() == CardPresentation::Spread);
-        if (!m_notesSpreadShown) m_stuckNotes.cancel();
+        if (!m_notesSpreadShown && !(m_board && m_board->notesAside())) m_stuckNotes.cancel();
         // Spread opening reads every entry again, so a missed signal cannot
         // leave a card's fan disagreeing with its window.
         if (m_notesSpreadShown && !wasShown && m_stuckNotesWatcher) m_stuckNotesWatcher->refresh();
@@ -197,7 +197,7 @@ void Effect::prePaintScreen(KWin::ScreenPrePaintData &data)
         m_continueRepaint = true;
     }
     // Frames come while a window just opened has yet to draw its pane.
-    if (openingsWait()) m_continueRepaint = true; if (stepKeysSentDown()) { data.mask |= PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS; m_continueRepaint = true; }
+    if (openingsWait()) m_continueRepaint = true; if (stepKeysSentDown() || stepPageSlide()) { data.mask |= PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS; m_continueRepaint = true; }
     for (auto it = m_bentoMotions.begin(); it != m_bentoMotions.end();) {
         if (const char *ended = bentoMotionEnd(*it)) {
             reportBentoMotionEnd(*it, ended);
@@ -358,14 +358,16 @@ void Effect::postPaintScreen()
     if (std::exchange(m_framingTablet, false)) noteTabletFrameEnd(continueRepaint);
     // Spread, Bento and the rest open and close along many paths, each ending in a frame, so the context is
     // announced here whenever the presentation it reports changes, or Spread starts closing: the panels follow at once.
-    QString presentation;
+    QString presentation, row;
     eachCardDisplay([&](KWin::LogicalOutput *output) {
+        row += QString::number(m_cardStage->rowRevision()) + QLatin1Char(' ');
         presentation += output->name() + QLatin1Char(' ')
             + QString::number(m_cardStage->isActive() ? int(m_cardStage->presentation()) : -1) + QLatin1String(m_cardStage->spreadClosing() ? " closing " : " ");
     });
     // What a context line says changes the same way, while one is claimed.
     const QString line = m_contextLineClaims.isEmpty() ? QString() : contextLineSignature();
     const bool lineChanged = line != std::exchange(m_reportedContextLine, line);
+    if (m_board) m_board->noteCardRow(presentation + row);
     if (presentation != std::exchange(m_reportedPresentation, presentation) || lineChanged)
         Q_EMIT workspaceContextChanged();
     if (continueRepaint) {
@@ -440,6 +442,7 @@ void Effect::prePaintWindow(KWin::RenderView *view,
         || m_roomOfferShown.contains(window) || stackJoinShrink(window) || stackJoinFan(window)) {
         data.setTransformed(); data.setTranslucent();
     }
+    if ((m_board && m_board->transforms(window)) || pageSlideShows(window)) { data.setTransformed(); data.setTranslucent(); }
     // Left undrawn, so it must not hide what is under it from the scene.
     if (m_previewDesktop ? hiddenByDesktopPreview(window) : hiddenOnOtherDesktop(window)) data.setTranslucent();
     // Left undrawn while Spread draws its notes on the card.
@@ -484,8 +487,9 @@ std::optional<QRectF> Effect::heldDestinationOn(KWin::LogicalOutput *screen)
     const auto cardEntry = m_carriedWindow ? m_carryCardEntryOutput : m_lineCardEntryOutput;
     const auto cardExit = m_carriedWindow ? m_carryCardExitOutput : QPointer<KWin::LogicalOutput>();
     // A window or card rested where it would join a Stack shows that Stack outlined; no box is drawn.
-    if (!m_destinationShader || !screen || !preview || m_carryStackOnto
-        || !(m_carriedWindow || grabStageKey())) return std::nullopt;
+    if (!m_destinationShader || !screen || m_carryStackOnto || !(m_carriedWindow || grabStageKey())) return std::nullopt;
+    // Between Spread's cards the glass stands where the row has parted.
+    if (!preview) return !m_carriedWindow && m_board && m_board->switchedOn() && screen == tabletOutput() ? m_cardStage->carryGapBox(screen) : std::nullopt;
     if (cardEntry == screen || (cardExit && cardExit == screen)
         || (reservation && !cardEntry && reservation->showsPlacementOutline()
             && reservation->destinationOutput() == screen
@@ -497,10 +501,10 @@ std::optional<QRectF> Effect::heldDestinationOn(KWin::LogicalOutput *screen)
 void Effect::drawPlaceMap(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                           const KWin::Region &deviceRegion, KWin::LogicalOutput *screen)
 {
-    // §11, Connected: in hand from another display, each pane of the
-    // layout shows faintly, and the pane under the card its five places
-    // (PanePlaces.h): its middle, and a bar along each side. The place named
-    // is drawn stronger; where the card would land is the frosted box.
+    // §11, Connected: in hand from another display, each pane shows faintly, the one under the card
+    // its five places (PanePlaces.h): its middle, and a bar along each side, the one named stronger;
+    // where the card would land is the frosted box. A Board display draws its own (BoardCarry.cpp).
+    if (m_board) m_board->drawCarry(renderTarget, viewport, deviceRegion, screen);
     if (!(m_carriedWindow || grabStageKey()) || !screen || m_carryMapOutput != screen || !m_destinationShader) return;
     const auto partsOf = [&](const QRectF &box) {
         QList<QRectF> parts;
@@ -516,7 +520,7 @@ void Effect::drawPlaceMap(const KWin::RenderTarget &renderTarget, const KWin::Re
     };
     for (KWin::EffectWindow *pane : m_desktopStage->panesOn(screen))
         if (pane != m_carriedWindow) fill(QRectF(pane->frameGeometry()), 0.03f, 0.35f);
-    if (!m_carryPlacePane || m_carryPlacePane->isDeleted() || !m_carryPanePlace) return;
+    if (!m_carryPlacePane || m_carryPlacePane->isDeleted()) return;
     const QRectF f(m_carryPlacePane->frameGeometry());
     if (m_carryPlaceWhole) return drawWholePaneHold(renderTarget, viewport, partsOf(f), f);
     const auto named = [this](PanePlace place) { return m_carryPanePlace == place; };
@@ -562,7 +566,7 @@ KWin::EffectWindow *Effect::keyboardOutlineWindow(KWin::LogicalOutput *screen)
     // Nothing is outlined while a window is in hand, or while Spread, Table or
     // an open room's offer stands on the display.
     if (m_carriedWindow || grabStageKey()) return nullptr;
-    if (m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread) return nullptr;
+    if ((m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread) || (m_board && m_board->spreadOpenOn(screen))) return nullptr;
     if (m_tablePresenter && m_tablePresenter->visible() && m_tablePresenterOutput == screen) return nullptr;
     if (m_roomOffer && m_roomOffer->output == screen) return nullptr;
     KWin::EffectWindow *active = KWin::effects->activeWindow();
@@ -883,7 +887,7 @@ void Effect::drawSessionEndGlass(const KWin::RenderTarget &renderTarget, const K
 
 void Effect::fillDestinationParts(const KWin::RenderTarget &renderTarget,
     const KWin::RenderViewport &viewport, const QList<QRectF> &parts, const QRectF &box,
-    float fill, float ring, std::optional<QVector3D> fillInk)
+    float fill, float ring, std::optional<QVector3D> fillInk, std::optional<float> radius)
 {
     QList<QVector2D> vertices;
     for (const auto &part : parts) {
@@ -898,7 +902,7 @@ void Effect::fillDestinationParts(const KWin::RenderTarget &renderTarget,
         matrix.scale(viewport.scale(), viewport.scale());
         m_destinationShader->setUniform(KWin::GLShader::Mat4Uniform::ModelViewProjectionMatrix, matrix);
         m_destinationShader->setUniform("destinationBox", QVector4D(box.x(), box.y(), box.width(), box.height()));
-        m_destinationShader->setUniform("outlineRadius", float(cardCornerRadius()));
+        m_destinationShader->setUniform("outlineRadius", radius.value_or(float(cardCornerRadius())));
         const QVector3D ink = fillInk.value_or(SurfaceTone::current().lineInk());
         m_destinationShader->setUniform("surfaceFill", QVector4D(ink, fill));
         m_destinationShader->setUniform("outlineOpacity", ring);
@@ -960,6 +964,12 @@ PaintResult Effect::paintScreen(const KWin::RenderTarget &renderTarget,
     const bool drawn = paintOverScene(renderTarget, viewport, deviceRegion, screen);
     m_paintingOutput = nullptr;
     return paintResult(drawn);
+}
+
+void paintCardBacking(KWin::GLShader *shader, const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                      const KWin::Region &clip, const QRectF &box, float opacity)
+{
+    paintCardSurface(shader, renderTarget, viewport, clip, box, 0.0, opacity, 0.0F);
 }
 
 bool Effect::paintOverScene(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
@@ -1033,7 +1043,7 @@ bool Effect::paintOverScene(const KWin::RenderTarget &renderTarget, const KWin::
     if (const auto held = heldDestinationOn(screen)) {
         const QRectF box = *held;
         // Drawn under the window in hand when it painted; otherwise here.
-        if (m_heldBoxDrawnOn != screen) drawDestinationOutline(renderTarget, viewport, deviceRegion, screen, box);
+        if (m_heldBoxDrawnOn != screen) drawDestinationOutline(renderTarget, viewport, deviceRegion, screen, box, soloPaneBesideCarry(screen));
         overlaid.append(box);
         // The outline above is drawn for a Bento reservation, a Card Stage
         // entry or a card leaving at the bottom edge. §10 gives the bottom edge
@@ -1046,10 +1056,12 @@ bool Effect::paintOverScene(const KWin::RenderTarget &renderTarget, const KWin::
             if (!contextLineClaimed(screen)) m_detachLabel.render(renderTarget, viewport, box);
         }
     }
+    if (const auto box = m_board ? m_board->desktopAimOn(screen) : std::nullopt) { detachShown = true; if (!contextLineClaimed(screen)) m_detachLabel.render(renderTarget, viewport, *box); }
     if (screen && detachShown != (m_detachShownOn == screen))
         m_detachShownOn = detachShown ? screen : nullptr;
     drawStackLadderOutline(renderTarget, viewport, deviceRegion, screen);
     if (m_placeMapDrawnOn != screen) drawPlaceMap(renderTarget, viewport, deviceRegion, screen);
+    if (m_board) m_board->drawMarks(renderTarget, viewport, deviceRegion, screen);
     // The hold ring reads above the card in hand, which covers the pane's middle.
     if (const auto centre = std::exchange(m_stackHoldCentre, std::nullopt))
         m_stackHoldLabel.render(renderTarget, viewport, *centre, stackHoldFilled());
@@ -1073,9 +1085,9 @@ bool Effect::paintOverScene(const KWin::RenderTarget &renderTarget, const KWin::
             if (!window || window->isDeleted() || m_cardStage->paintSlot(window) == 99)
                 continue;
             const int cardId = index + 1;
-            if (model.stackPositionForId(cardId) != model.stackActivePositionForId(cardId)) continue;
+            if (!model.leadsEntry(cardId)) continue;
             const QString applicationName = spreadCardName(window, cardId);
-            const int count = model.stackSizeForId(cardId);
+            const int count = model.joinedForId(cardId) ? 1 : model.stackSizeForId(cardId);
             const auto target = m_cardLabelTargets.constFind(window);
             if (target == m_cardLabelTargets.cend()) continue;
             if (window != held && !heldRect.isEmpty()
@@ -1214,10 +1226,9 @@ void Effect::paintCardShadow(const KWin::RenderTarget &renderTarget, const KWin:
     const CardShadowShape shape = cardShadowShape(cardTuning().shadow);
     // The ring around the card, not the card: it is drawn over by the window.
     QList<QVector2D> vertices;
-    const auto quad = [&vertices](const QRectF &part) {
-        if (part.width() <= 0 || part.height() <= 0) return;
-        vertices << QVector2D(part.topLeft()) << QVector2D(part.topRight()) << QVector2D(part.bottomLeft())
-                 << QVector2D(part.bottomLeft()) << QVector2D(part.topRight()) << QVector2D(part.bottomRight());
+    const auto quad = [&](const QRectF &part) {
+        for (const auto &dirty : deviceRegion.rects())
+            for (const QPointF &at : trianglesInBox(part, QRectF(viewport.mapFromDeviceCoordinates(KWin::RectF(dirty))))) vertices << QVector2D(at);
     };
     // Inside its corners the card is cut away, so the band along each edge reaches in as far as the corners do.
     const double inset = std::min({cardCornerRadius(), card.width() / 2.0, card.height() / 2.0});
@@ -1239,18 +1250,16 @@ void Effect::paintCardShadow(const KWin::RenderTarget &renderTarget, const KWin:
     m_shadowShader->setColorspaceUniforms(KWin::ColorDescription::sRGB,
         renderTarget.colorDescription(), KWin::RenderingIntent::Perceptual);
     const bool blended = glIsEnabled(GL_BLEND);
-    const bool scissored = glIsEnabled(GL_SCISSOR_TEST);
-    GLint previousScissor[4];
-    glGetIntegerv(GL_SCISSOR_BOX, previousScissor);
     GLint sr, dr, sa, da;
     glGetIntegerv(GL_BLEND_SRC_RGB, &sr); glGetIntegerv(GL_BLEND_DST_RGB, &dr);
     glGetIntegerv(GL_BLEND_SRC_ALPHA, &sa); glGetIntegerv(GL_BLEND_DST_ALPHA, &da);
     glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     auto *buffer = KWin::GLVertexBuffer::streamingBuffer();
-    glEnable(GL_SCISSOR_TEST);
-    buffer->reset(); buffer->setVertices(vertices); buffer->render(deviceRegion, GL_TRIANGLES, true);
-    glScissor(previousScissor[0], previousScissor[1], previousScissor[2], previousScissor[3]);
-    if (!scissored) glDisable(GL_SCISSOR_TEST);
+    // The triangles are cut already: a scissor left on would cut them again.
+    const bool scissored = glIsEnabled(GL_SCISSOR_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    buffer->reset(); buffer->setVertices(vertices); buffer->render(GL_TRIANGLES);
+    if (scissored) glEnable(GL_SCISSOR_TEST);
     glBlendFuncSeparate(sr, dr, sa, da);
     if (!blended) glDisable(GL_BLEND);
 }
@@ -1390,11 +1399,11 @@ PaintResult Effect::drawWindow(const KWin::RenderTarget &renderTarget,
             KWin::ShaderManager::instance()->popShader();
             return paintResult(drawn);
         }
-        m_drawnAs.insert(window, QStringLiteral("plain"));
-        // Redirection is otherwise ephemeral. A window Kadunce does not trim,
-        // hidden deck members, and shader failure all return to KWin's exact r20 direct path.
-        unredirect(window);
-        m_previewSourceBounds.remove(window);
+        // Drawn smaller straight from its surfaces, a window is cut where it would leave the screen at full size:
+        // the Board's Spread draws a whole picture of it instead. Any other returns to KWin's direct path.
+        const bool whole = m_board && m_board->drawsWhole(window);
+        m_drawnAs.insert(window, whole ? QStringLiteral("whole picture") : QStringLiteral("plain"));
+        if (whole) { (void)redirectSource(window, false); setShader(window, nullptr); } else { unredirect(window); m_previewSourceBounds.remove(window); }
         if (!painted([&] { return KWin::OffscreenEffect::drawWindow(
             renderTarget, viewport, window, mask, deviceRegion, data); })) return paintResult(false);
         return paintResult(true);
@@ -1407,12 +1416,10 @@ PaintResult Effect::drawWindow(const KWin::RenderTarget &renderTarget,
         m_fanApertureShader.get());
     m_fanApertureShader->setUniform(
         m_fanPaintSizeLocation,
-        QVector2D(static_cast<float>(m_fanPaintSize.width()),
-                  static_cast<float>(m_fanPaintSize.height())));
+        QVector2D(float(m_fanPaintSize.width()), float(m_fanPaintSize.height())));
     m_fanApertureShader->setUniform(
         m_fanApertureOriginLocation,
-        QVector2D(static_cast<float>(m_fanApertureOrigin.x()),
-                  static_cast<float>(m_fanApertureOrigin.y())));
+        QVector2D(float(m_fanApertureOrigin.x()), float(m_fanApertureOrigin.y())));
     m_fanApertureShader->setUniform(
         m_fanApertureSizeLocation,
         QVector2D(static_cast<float>(m_fanApertureSize.width()),
@@ -1420,7 +1427,12 @@ PaintResult Effect::drawWindow(const KWin::RenderTarget &renderTarget,
     m_fanApertureShader->setUniform(
         m_fanApertureRadiusLocation, m_fanApertureRadius);
     m_fanApertureShader->setUniform("tiltedSampling", qFuzzyIsNull(data.rotationAngle()) ? 0.0F : 1.0F);
-    m_fanApertureShader->setUniform("settledEdges", 0.0F); m_fanApertureShader->setUniform("outline", QVector4D());
+    m_fanApertureShader->setUniform("settledEdges", 0.0F);
+    // The keyboard's card keeps its outline while the Board moves or sizes it.
+    const QColor ink = keyboardOutlineInk();
+    const float rim = m_board && m_board->standsLive(window) && !m_board->carries(window) && !bentoMotionRect(window) ? keyboardOutlineOpacity(window, data) * float(ink.alphaF()) : 0.0F;
+    m_fanApertureShader->setUniform("outline", QVector4D(ink.redF(), ink.greenF(), ink.blueF(), rim));
+    m_fanApertureShader->setUniform("outlineWidth", float(keyboardOutlineWidth() * viewport.scale()));
     glActiveTexture(GL_TEXTURE0);
 
     const bool drawn = painted([&] { return KWin::OffscreenEffect::drawWindow(
@@ -1467,7 +1479,7 @@ PaintResult Effect::paintWindow(const KWin::RenderTarget &renderTarget,
     if (m_areaPaint && !m_paintingOutput)
         return paintResult(m_areaPaint->paintWindow(this, renderTarget, viewport, window, mask, deviceRegion, data));
     // A card held in another display's Spread is drawn here by the stage carrying it (HeldDrawScope).
-    HeldDrawScope held(this, window);
+    HeldDrawScope held(this, window); if (const auto slide = paintPageSlide(renderTarget, viewport, window, mask, deviceRegion, data)) return paintResult(*slide); // paging to or from a pair slides (EffectPageSlide.cpp)
     traceSpreadPaint(QJsonObject{{QStringLiteral("title"), window->caption()},
         {QStringLiteral("layer"), window->window() ? int(window->window()->layer()) : -1},
         {QStringLiteral("card"), m_cardStage->liveCardIndex(window) >= 0}});
@@ -1507,11 +1519,12 @@ PaintResult Effect::paintWindow(const KWin::RenderTarget &renderTarget,
         data.setOpacity(1.0);
     } if (slideKeysSentDown(window, data)) mask |= PAINT_WINDOW_TRANSFORMED; // keys Kadunce put away slide down
     // A card flicked closed stays out of sight while its app closes.
-    if (m_cardStage->thrownAway(window)) return paintResult(true);
+    if (m_cardStage->thrownAway(window) || (m_board && m_board->thrownAway(window))) return paintResult(true);
     // A card a Stack steps to waits unseen until it stands in its place, and
     // a window opened into a layout until it has drawn its pane.
     if (steppingInUnseen(window) || openingUnseen(window)) return paintResult(true);
     if (const auto card = paintOpeningCard(renderTarget, viewport, window, mask, deviceRegion, data)) return paintResult(*card);
+    if (const auto board = m_board && !m_previewDesktop ? m_board->paintWindow(renderTarget, viewport, window, mask, deviceRegion, data) : std::nullopt) return paintResult(*board);
     // A previewed desktop is drawn as it stands, with nothing of the current desktop's presentation over or under it.
     if (m_previewDesktop) {
         if (!hiddenByDesktopPreview(window))
@@ -1638,6 +1651,9 @@ PaintResult Effect::paintWindow(const KWin::RenderTarget &renderTarget,
             data.setXTranslation(target.x() - frameRect.x());
             data.setYTranslation(target.y() - frameRect.y());
             logicalRegion = target;
+            // Narrower but taller, or the other way: what the kept picture does not reach is the backing's.
+            if (const QRectF seen = leaned.intersected(plan->clip); layoutMotion->keptFrame.width() < leaned.width() - 0.5 || layoutMotion->keptFrame.height() < leaned.height() - 0.5)
+                paintCardBacking(m_destinationShader.get(), renderTarget, viewport, deviceRegion & KWin::Region(viewport.mapToDeviceCoordinatesAligned(KWin::RectF(seen))), leaned, float(data.opacity()));
         } else if (fitted && frameSize.width() > 0.0 && frameSize.height() > 0.0) {
             // Otherwise the picture its client draws now, at its own size,
             // its frame's top-left corner on the box's: never stretched or
@@ -1857,17 +1873,28 @@ PaintResult Effect::paintWindow(const KWin::RenderTarget &renderTarget,
     // paints around it, so a window drawing margins of its own outside its
     // frame is fitted, cut and backed at the frame.
     const QSizeF frameSize = QRectF(window->frameGeometry()).size();
+    // One stepped back in its half fills its place and is cut to it.
+    const bool stepped = !grabbedWindow && m_cardStage->stepsInHalf(window);
     if (!grabbedWindow && !frameSize.isEmpty()
         && visualTarget.width() > 0 && visualTarget.height() > 0) {
         const QSizeF fitted = frameSize
-            .scaled(QSizeF(visualTarget.width(), visualTarget.height()), Qt::KeepAspectRatio);
+            .scaled(QSizeF(visualTarget.width(), visualTarget.height()), stepped ? Qt::KeepAspectRatioByExpanding : Qt::KeepAspectRatio);
         visualTarget = KWin::Rect(
-            qRound(visualTarget.x() + (visualTarget.width() - fitted.width()) / 2.0),
-            qRound(visualTarget.y() + (visualTarget.height() - fitted.height()) / 2.0),
+            stepped ? target.x() : qRound(visualTarget.x() + (visualTarget.width() - fitted.width()) / 2.0),
+            stepped ? target.y() : qRound(visualTarget.y() + (visualTarget.height() - fitted.height()) / 2.0),
             qRound(fitted.width()), qRound(fitted.height()));
     }
     const bool rotatedFanCard = !qFuzzyIsNull(paintPose.rotation);
-    m_cardLabelTargets.insert(window, QRectF(target));
+    // A card the held one would pair with gives it room (SpreadPairs.h).
+    const double room = grabbedWindow ? 0.0 : m_cardStage->roomGiven(window);
+    const CardInRoom inRoom = cardInRoom(QRectF(target), QRectF(visualTarget), room);
+    visualTarget.translate(qRound(inRoom.shift), 0);
+    QRectF named(target);
+    if (room != 0.0) {
+        named.setLeft(std::max(named.left(), inRoom.left));
+        named.setRight(std::min(named.right(), inRoom.right));
+    }
+    m_cardLabelTargets.insert(window, m_cardStage->pairLabelPlace(tablet, window, named));
     KWin::Effect::setPositionTransformations(
         data, logicalRegion, window, visualTarget,
         Qt::KeepAspectRatio);
@@ -1875,9 +1902,11 @@ PaintResult Effect::paintWindow(const KWin::RenderTarget &renderTarget,
     // which it fits to whole points and may leave a fraction short of the
     // slot. The cut, its corners and the backing all follow that edge, so
     // neither the backing nor anything the window paints past its frame shows beside it.
-    const QRectF face = QRectF(logicalRegion.x(), logicalRegion.y(),
+    QRectF face = QRectF(logicalRegion.x(), logicalRegion.y(),
         window->width() * data.xScale(), window->height() * data.yScale())
         .intersected(QRectF(visualTarget));
+    if (stepped) face = face.intersected(QRectF(target));
+    if (room != 0.0) face.setRight(std::max(face.left(), std::min(face.right(), inRoom.right)));
     {
         // The window's edge fades over its last physical pixel; the backing
         // stops a pixel inside it, so it never rims the card.

@@ -236,12 +236,16 @@ bool DesktopStageController::handoffPaneToOutput(KWin::EffectWindow *window,
     for (auto it = m_sessions.cbegin(); it != m_sessions.cend(); ++it)
         if (it->windows.contains(window)) sourceKey = it.key();
     if (sourceKey.isEmpty() || sourceKey == outputKey(destination)) return false;
+    // On a Board its Stack goes with it, so none of it takes the place meanwhile.
+    const QList<KWin::EffectWindow *> behind = boardBehind(window);
+    boardLeaves(behind);
     if (!handoffWindowToOutput(window, destination, window->frameGeometry())) {
         // A refused transfer keeps the layout it had, the pane back in it.
         qInfo() << "Kadunce" << Revision << "kept" << logNameOf(window) << "in the layout on"
                 << sourceKey << "rather than hand it to" << outputKey(destination);
         auto source = m_sessions.find(sourceKey);
         if (source != m_sessions.end() && applySession(source.value(), false)) scheduleSettle();
+        boardStays(window, behind);
     }
     return true;
 }
@@ -508,6 +512,7 @@ bool DesktopStageController::handoffWindowToOutput(
         if (emptied) m_sessions.remove(sourceKey);
         else m_sessions[sourceKey] = transfer->source;
         publishedPlan = true;
+        if (emptied) boardEmptied(sourceKey);
         // Re-fetch after every native application; it can emit lifecycle signals.
         auto source = m_sessions.find(sourceKey);
         if (source != m_sessions.end() && !applySession(source.value(), false)) return true;
@@ -547,6 +552,7 @@ bool DesktopStageController::handoffWindowToOutput(
         const bool emptied = departure->snapshots.isEmpty();
         if (emptied) m_sessions.remove(sourceKey);
         else m_sessions[sourceKey] = *departure;
+        if (emptied) boardEmptied(sourceKey);
         const auto token = m_applicationGuard.issue();
         const auto valid = [&] {
             return m_applicationGuard.accepts(token) && !m_restoring
@@ -593,6 +599,7 @@ bool DesktopStageController::handoffWindowToOutput(
     if (!committed) return false;
     // Acceptance is permission to commit, not asynchronous placement proof.
     // Never return rejection after source publication and trigger a stale replay.
+    if (departure->snapshots.isEmpty()) boardEmptied(sourceKey);
     if (!accepted || !m_applicationGuard.accepts(token)) return true;
     auto source = m_sessions.find(sourceKey);
     if (source != m_sessions.end() && !applySession(source.value(), false)) return true;
@@ -677,6 +684,7 @@ void DesktopStageController::removeWindow(KWin::EffectWindow *window,
     if (source == m_sessions.end()) {
         return;
     }
+    if (boardRemoved(sourceKey, window)) return;
     if (source->snapshots.isEmpty()) {
         // §11, Connected: a placed card was the layout's last pane, so the
         // display no longer presents one.
@@ -712,6 +720,7 @@ void DesktopStageController::handleScreenRemoved(KWin::LogicalOutput *output)
     if (!m_retiredOutputs.contains(output)) m_retiredOutputs.append(output);
     const QString key = outputKey(output);
     if (m_sessions.contains(key)) {
+        boardUnplug(key);
         restoreSession(key, true);
     }
 }

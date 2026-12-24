@@ -17,8 +17,8 @@ namespace Kadunce {
 inline const QStringList &settingsKeys()
 {
     static const QStringList keys{QStringLiteral("ActiveCardGutter"), QStringLiteral("CardCornerRadius"),
-        QStringLiteral("SleepingDimmed"), QStringLiteral("StackPauseMs"), QStringLiteral("StackBehind"),
-        QStringLiteral("SpreadPeek"), QStringLiteral("CardShadow"),
+        QStringLiteral("SleepingDimmed"), QStringLiteral("StackPauseMs"), QStringLiteral("CardShadow"),
+        QStringLiteral("HoldPlaceMs"), QStringLiteral("HoldStackMs"), QStringLiteral("HoldEdgeMs"),
         QStringLiteral("EdgeSwipeLeft"), QStringLiteral("EdgeSwipeRight"),
         QStringLiteral("PulledOutTab")};
     return keys;
@@ -61,6 +61,13 @@ private:
         tuning.cornerRadius = std::clamp(group.readEntry("CardCornerRadius", CardTuning::DefaultCornerRadius), 0.0, 30.0);
         if (group.hasKey("SleepingDimmed")) tuning.sleepingDimmed = group.readEntry("SleepingDimmed", false);
         tuning.stackPauseMs = std::clamp(group.readEntry("StackPauseMs", CardTuning::DefaultStackPauseMs), 100, 2000);
+        const auto hold = [&group](const char *key) -> std::optional<int> {
+            const int ms = group.readEntry(key, 0);
+            return ms > 0 ? std::optional(std::clamp(ms, 100, 4000)) : std::nullopt;
+        };
+        tuning.holdPlaceMs = hold("HoldPlaceMs");
+        tuning.holdStackMs = hold("HoldStackMs");
+        tuning.holdEdgeMs = hold("HoldEdgeMs");
         tuning.stackBehindShown = group.readEntry("StackBehind", QStringLiteral("hairline")).trimmed().toLower()
             != QStringLiteral("none");
         tuning.spreadPeek = std::clamp(group.readEntry("SpreadPeek", CardTuning::DefaultSpreadPeek), 0.0, 1.0);

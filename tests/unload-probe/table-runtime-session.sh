@@ -257,7 +257,8 @@ keys 14
 test -z "$(table '.renameText')"
 test "$(table '.layout.remove')" != null
 keys 28
-test "$(table '.named | length')" = 0
+# The first workspace, Home, keeps the name a fresh install gives it.
+test "$(table ".named | index(\"$made\") == null")" = true
 escape
 sleep .5
 test "$(count)" = 2

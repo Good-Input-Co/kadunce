@@ -1,9 +1,8 @@
 # Placement requests
 
-Another program can carry an application to a point and ask Kadunce to open it
-there. The Shuffle dock uses this when an app is carried up out of its band.
-The requester names the application and the point. Kadunce decides where the
-point leads and owns every window it places.
+A program can carry an application to a point and ask Kadunce to open it
+there. The Shuffle dock uses this when an app is carried out of its band.
+Kadunce decides where the point leads and owns every window it places.
 
 ## Endpoint
 
@@ -16,11 +15,12 @@ interface: co.goodinput.Kadunce
 | Call | Result |
 | --- | --- |
 | `placementProtocolVersion()` | `1` |
-| `aimPlacement(x, y)` | `card`, `left`, `right`, `top`, `display` or `none`, and the destination outline is shown there |
+| `aimPlacement(x, y)` | `card`, `left`, `right`, `top`, `place`, `display` or `none`, and the destination outline is shown there |
 | `clearPlacementAim()` | the outline goes |
 | `placeApplication(applicationIds, windowId, x, y, requestToken)` | `true` when the request is accepted |
 | `cancelPlacement(requestToken)` | a waiting launch is dropped |
 | `noteLaunchOrigin(applicationIds, x, y, width, height)` | the icon launched from |
+| `openBeside(applicationIds)` | true; its next window opens beside the front card, where both fit |
 | signal `placementSettled(requestToken, windowId, placed)` | where the request ended |
 
 Points are global logical pixels. `applicationIds` names the application,
@@ -34,6 +34,8 @@ desktop file first; `windowId` is its KWin internal id, or empty if not running.
   (§ 3, § 10); anywhere else, the top edge included, makes it the Active card.
   A side edge on a display Kadunce does not yet own makes it the Active card,
   except on a Connected display, where it takes that place alone.
+- On a Board: as a window carried there; `none` where it cannot fit.
+  `carryApplication(applicationIds, windowId)` at `/Kadunce/Board` names it first.
 - On any other display: a side or top edge begins or joins that display's
   layout as a carried window would (§ 10, § 11), and anywhere else opens the
   application there.
@@ -45,9 +47,9 @@ a point that aims anywhere else, and for a request with no aim.
 
 A running application's window is placed at once, as `placementSettled` reports. With an empty `windowId`, Kadunce waits up to 10 seconds for the
 application's first window and returns `true`; the requester launches it.
-Kadunce admits that window like any other arrival and places it, and
-`placementSettled` reports it. A wait that times out, is cancelled or is
-replaced by a newer launch settles with `placed` false.
+Kadunce admits it like any arrival, places it, and `placementSettled` reports
+it. A wait that times out, is cancelled or
+replaced settles with `placed` false.
 
 A card asked onto another display goes there as the Active card carried there
 would, from where it was before it was a card. An ordinary window on another
@@ -117,7 +119,7 @@ its count. A set needs two applications. Nothing is gathered when switched on wi
 
 ## Opened from a card
 
-A window that one application's card opens in another application can land
+A window that a card opens in another application can land
 where the person chose: in front of that card's Stack, beside the card, or on
 its own. Nothing is followed unless set. What is followed, and the pairs, are
 kept in `kaduncerc` `[Stacks]` as `Opened` and `Pairs`.
@@ -177,7 +179,7 @@ Where a window in front stands (`CARD-LIFECYCLE.md` §6, §5):
 A window whose ticket follows it by up to a second joins once the ticket
 comes; it has stood as its own card or pane until then. Taking it out of the
 Stack (`INPUT.md`) undoes the join, and nothing joins it again. An
-application showing the link in a window it has opens none, so nothing joins. Each window's origin is written in the journal on a
+application showing the link in a window it has opens none, so nothing joins. Each window's origin is in the journal on a
 line beginning `window origin:`, switched on or off.
 
 ## Saved layouts
@@ -192,7 +194,7 @@ layouts, launches what is not running and asks Kadunce for the rest.
 | --- | --- |
 | `layoutProtocolVersion()` | `1` |
 | `currentLayout()` | `workspace`, `groups`, `everywhere` and `displays` |
-| `arrangeLayout(requestToken, groups)` | `accepted`, `launch` and `alreadyOpen`, or `reason`: `busy` or `empty` |
+| `arrangeLayout(requestToken, groups)` | `accepted`, `launch`, `newWindow` and `alreadyOpen`, or `reason`: `busy` or `empty` |
 | `cancelLayout(requestToken)` | applications not yet come are missed |
 | signal `layoutAppPlaced(requestToken, appId, placed)` | one application's window went to its place, or could not |
 | signal `layoutFinished(requestToken, placed, missed)` | the arrangement is over |
@@ -201,11 +203,11 @@ layouts, launches what is not running and asks Kadunce for the rest.
 front first, and `stack` true for two or more applications sharing a Stack.
 A group from the desk has its place: `display`, the display's name; for
 a pane, `pane` with `x`, `y`, `width` and `height`, its shape in shares of the
-room its display gives panes; and `pictureX`, `pictureY`, `pictureWidth` and
+room its display gives panes, on a Board also `run`, which of its runs of
+books it is in, its shape then past the display when out of view; and `pictureX`, `pictureY`, `pictureWidth` and
 `pictureHeight`, where its front window was drawn in shares of the display;
-and `shown` for a pane, the card in use, or a window
+and `shown` for a pane in view, the card in use, or a window
 in view. A group sent without a place goes to the display in use.
-An app offering New window, open only elsewhere, launches anew.
 
 ### Reading the desk
 
@@ -220,8 +222,11 @@ application appears once, in its first group.
 
 Groups are cleaned first: blank ids and an application already named go, and a
 group that is not a Stack stands each application alone. An application
-running anywhere uses its front-most window, a shown one before a minimized
+on this workspace uses its front-most window, a shown one before a minimized
 one; every other is in `launch`, and its first window is claimed as it opens.
+One open only on another workspace is to open another window, `newWindow`
+naming those to ask through their New window action; the one it has comes over
+when it is called forward instead or none opens within a few seconds.
 Each window goes to the workspace in use and its group's display, or the
 display in use when that one is not connected, and becomes a card there.
 A Stack forms in the listed order as its applications come; on a display
@@ -233,7 +238,8 @@ each display's row is put in order, the display in use last. Then a display
 with two or more of the layout's panes is stood whole: a pane the layout does
 not name waits in Spread, and the layout's panes take their kept shapes as a
 divider let go leaves them. Where that cannot be done whole, the panes stay
-as the display laid them out and the log says why.
+as the display laid them out and the log says why. A Board takes its windows
+as they come, in the runs, widths and Stacks kept, and shows the view kept.
 A window not in place within 5 seconds is reported not placed. A Stack Cards cannot form at once, as while Search is still closing,
 is tried again for six seconds; the log names why. Applications a layout opens are not counted as opened by hand.
 

@@ -4,10 +4,10 @@ project_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 case ${KADUNCE_PROBE_SESSION:-session.sh} in
     guest-drawer-runtime-session.sh|guest-beside-runtime-session.sh|guest-float-runtime-session.sh|provenance-runtime-session.sh|active-launch-runtime-session.sh|placement-runtime-session.sh|placement-display-runtime-session.sh|companion-guest-runtime-session.sh|companion-focus-runtime-session.sh|adopt-reach-runtime-session.sh|signin-reach-runtime-session.sh|late-maximize-runtime-session.sh|late-maximize-active-runtime-session.sh|late-maximize-signin-runtime-session.sh|fill-return-runtime-session.sh|notes-focus-runtime-session.sh) ;;
     side-runtime-session.sh|escape-carry-runtime-session.sh|touch-after-carry-runtime-session.sh|sleeping-pane-runtime-session.sh|settle-runtime-session.sh|bento-motion-runtime-session.sh) ;;
-    stack-runtime-session.sh|start-cards-runtime-session.sh|minimized-start-runtime-session.sh|minimized-only-runtime-session.sh|sleeping-spread-runtime-session.sh|closing-sleeper-runtime-session.sh|ring-popup-runtime-session.sh|solo-offer-runtime-session.sh|switcher-hidden-runtime-session.sh|gap-runtime-session.sh|active-slide-runtime-session.sh|bento-top-runtime-session.sh|bento-gap-runtime-session.sh|shadow-runtime-session.sh) ;;
-    keyboard-runtime-session.sh|keyboard-minimized-runtime-session.sh|keyboard-chosen-runtime-session.sh|keyboard-dock-runtime-session.sh|keyboard-roll-runtime-session.sh|keyboard-focus-runtime-session.sh|keyboard-search-runtime-session.sh|keyboard-tap-runtime-session.sh|keyboard-table-runtime-session.sh) ;;
+    stack-runtime-session.sh|start-cards-runtime-session.sh|minimized-start-runtime-session.sh|minimized-only-runtime-session.sh|sleeping-spread-runtime-session.sh|closing-sleeper-runtime-session.sh|ring-popup-runtime-session.sh|solo-offer-runtime-session.sh|switcher-hidden-runtime-session.sh|gap-runtime-session.sh|active-slide-runtime-session.sh|bento-top-runtime-session.sh|bento-gap-runtime-session.sh|bento-hidden-gap-runtime-session.sh|shadow-runtime-session.sh) ;;
+    keyboard-runtime-session.sh|keyboard-minimized-runtime-session.sh|keyboard-chosen-runtime-session.sh|keyboard-dock-runtime-session.sh|keyboard-roll-runtime-session.sh|keyboard-focus-runtime-session.sh|keyboard-search-runtime-session.sh|keyboard-tap-runtime-session.sh|keyboard-table-runtime-session.sh|board-home-runtime-session.sh|board-unplug-runtime-session.sh|board-big-runtime-session.sh|board-single-runtime-session.sh) ;;
     keyboard-offscreen-runtime-session.sh|keyboard-spread-runtime-session.sh|keyboard-click-runtime-session.sh|keyboard-first-runtime-session.sh) ;;
-    membership-runtime-session.sh|no-touch-runtime-session.sh|spread-display-runtime-session.sh|connected-runtime-session.sh|connected-stacks-runtime-session.sh|stacks-stress-runtime-session.sh|every-display-runtime-session.sh|every-display-wake-runtime-session.sh|every-display-plug-runtime-session.sh|every-display-carry-runtime-session.sh|every-display-pane-runtime-session.sh|every-display-full-runtime-session.sh|every-display-dragout-runtime-session.sh|connected-keys-runtime-session.sh|connected-bento-key-runtime-session.sh|connected-zones-runtime-session.sh|connected-desk-keys-runtime-session.sh|desktop-bezel-runtime-session.sh|output-unplug-runtime-session.sh|monitor-overflow-runtime-session.sh|monitor-unplug-layout-runtime-session.sh|monitor-lone-runtime-session.sh|monitor-full-runtime-session.sh|monitor-grid-runtime-session.sh|monitor-sent-runtime-session.sh|monitor-flee-runtime-session.sh|monitor-side-runtime-session.sh|first-entry-runtime-session.sh|bottom-release-runtime-session.sh|divider-tablet-runtime-session.sh|monitor-return-runtime-session.sh|monitor-bottom-runtime-session.sh|monitor-zones-runtime-session.sh) ;;
+    membership-runtime-session.sh|no-touch-runtime-session.sh|spread-display-runtime-session.sh|connected-runtime-session.sh|connected-stacks-runtime-session.sh|stacks-stress-runtime-session.sh|every-display-runtime-session.sh|every-display-wake-runtime-session.sh|every-display-plug-runtime-session.sh|every-display-carry-runtime-session.sh|every-display-pane-runtime-session.sh|every-display-full-runtime-session.sh|every-display-dragout-runtime-session.sh|connected-keys-runtime-session.sh|connected-bento-key-runtime-session.sh|connected-zones-runtime-session.sh|connected-desk-keys-runtime-session.sh|desktop-bezel-runtime-session.sh|output-unplug-runtime-session.sh|monitor-overflow-runtime-session.sh|monitor-unplug-layout-runtime-session.sh|monitor-lone-runtime-session.sh|monitor-full-runtime-session.sh|monitor-grid-runtime-session.sh|monitor-sent-runtime-session.sh|monitor-flee-runtime-session.sh|monitor-side-runtime-session.sh|first-entry-runtime-session.sh|bottom-release-runtime-session.sh|divider-tablet-runtime-session.sh|monitor-return-runtime-session.sh|monitor-bottom-runtime-session.sh|monitor-zones-runtime-session.sh|board-gutter-runtime-session.sh|board-line-runtime-session.sh|board-panel-runtime-session.sh|board-stack-return-runtime-session.sh|board-return-runtime-session.sh|card-rail-runtime-session.sh|board-spread-runtime-session.sh|board-gather-runtime-session.sh|board-safety-runtime-session.sh|board-placement-runtime-session.sh|board-tab-runtime-session.sh|board-top-runtime-session.sh|board-off-runtime-session.sh|board-sent-runtime-session.sh|board-books-runtime-session.sh|board-books-wide-runtime-session.sh|board-books-tall-runtime-session.sh|board-any-runtime-session.sh|board-wheel-runtime-session.sh|board-share-runtime-session.sh|board-layout-runtime-session.sh|board-hand-runtime-session.sh|board-bars-runtime-session.sh|board-asleep-runtime-session.sh|board-edges-runtime-session.sh|board-fresh-runtime-session.sh|board-guest-runtime-session.sh|board-arrive-runtime-session.sh|board-day-runtime-session.sh|board-reach-runtime-session.sh|board-keys-runtime-session.sh|board-update-runtime-session.sh|board-leave-runtime-session.sh|board-notes-runtime-session.sh|board-release-runtime-session.sh|board-table-runtime-session.sh|board-home-runtime-session.sh|board-unplug-runtime-session.sh|board-big-runtime-session.sh|board-single-runtime-session.sh|board-books-switch-runtime-session.sh|board-books-deal-runtime-session.sh|board-books-hand-runtime-session.sh|board-stack-runtime-session.sh|board-two-runtime-session.sh|board-alone-runtime-session.sh) ;;
     lifetime-runtime-session.sh|ownership-session.sh|ownership-transition-session.sh) ;;
     spread-fingers-runtime-session.sh|flick-ask-runtime-session.sh|stack-still-runtime-session.sh) ;;
     active-admission-session.sh) ;;
@@ -16,7 +16,7 @@ case ${KADUNCE_PROBE_SESSION:-session.sh} in
     connected-sizes-runtime-session.sh) ;;
     launch-runtime-session.sh) ;;
     native-entry-runtime-session.sh|x11-native-entry-runtime-session.sh|x11-tablet-runtime-session.sh|x11-fill-return-runtime-session.sh|x11-repeat-move-runtime-session.sh) ;;
-    card-exit-runtime-session.sh|bento-exit-partner-runtime-session.sh|spread-bento-top-runtime-session.sh|bento-key-sleeper-runtime-session.sh|first-carry-runtime-session.sh|dialog-runtime-session.sh|dialog-late-runtime-session.sh|dialog-electron-runtime-session.sh|dialog-card-runtime-session.sh|dialog-waiting-runtime-session.sh|desktop-switch-runtime-session.sh|desktop-switch-bento-runtime-session.sh) ;;
+    card-exit-runtime-session.sh|bento-exit-partner-runtime-session.sh|spread-bento-top-runtime-session.sh|spread-pair-close-runtime-session.sh|spread-pair-drop-runtime-session.sh|solo-stack-halves-runtime-session.sh|bento-key-sleeper-runtime-session.sh|first-carry-runtime-session.sh|dialog-runtime-session.sh|dialog-late-runtime-session.sh|dialog-electron-runtime-session.sh|dialog-card-runtime-session.sh|dialog-waiting-runtime-session.sh|desktop-switch-runtime-session.sh|desktop-switch-bento-runtime-session.sh) ;;
     table-preview-runtime-session.sh|table-multidisplay-runtime-session.sh|table-runtime-session.sh|table-pointer-runtime-session.sh|table-stack-runtime-session.sh|table-stack-layout-runtime-session.sh|table-spread-runtime-session.sh|spread-signal-runtime-session.sh|empty-spread-runtime-session.sh|context-line-runtime-session.sh|desktop-settings-runtime-session.sh|caller-fence-runtime-session.sh) ;;
     x11-client-runtime-session.sh|x11-baseline-runtime-session.sh|x11-action-runtime-session.sh|x11-exit-runtime-session.sh) ;;
     session.sh|bento-session.sh|snap-session.sh|contact-session.sh|runtime-session.sh|tablet-runtime-session.sh|line-runtime-session.sh|local-runtime-session.sh|desktop-runtime-session.sh|x11-runtime-session.sh|exit-runtime-session.sh|trace-runtime-session.sh) ;;
@@ -29,6 +29,8 @@ if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == *runtime-session.sh ]]; then outpu
 # The Bento key goes to a monitor while one is attached, so its scene runs
 # the tablet alone.
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == bento-key-sleeper-runtime-session.sh ]]; then output_count=1; fi
+# Two Boards beside the card display, which never takes one.
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-two-runtime-session.sh ]]; then output_count=3; fi
 # Connected is proven on one monitor, which holds Spread for want of a touchscreen.
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == connected-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == connected-stacks-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == stacks-stress-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == connected-sizes-runtime-session.sh ]]; then output_count=1; fi
 if [[ -n ${KADUNCE_TEST_OUTPUT_COUNT:-} ]]; then
@@ -37,16 +39,24 @@ if [[ -n ${KADUNCE_TEST_OUTPUT_COUNT:-} ]]; then
 fi
 # A layout reaches its full pane count only on a monitor-sized display.
 output_width=1280 output_height=800
-if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == monitor-full-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == monitor-grid-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == connected-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == connected-stacks-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == stacks-stress-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == every-display-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == every-display-wake-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == every-display-plug-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == every-display-carry-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == every-display-pane-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == every-display-full-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == every-display-dragout-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == connected-keys-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == connected-bento-key-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == connected-zones-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == connected-desk-keys-runtime-session.sh ]]; then
+export KADUNCE_DAY_SHAPE=${KADUNCE_DAY_SHAPE:-1280x800}
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == monitor-full-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == monitor-grid-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == connected-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == connected-stacks-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == stacks-stress-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == every-display-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == every-display-wake-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == every-display-plug-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == every-display-carry-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == every-display-pane-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == every-display-full-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == every-display-dragout-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == connected-keys-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == connected-bento-key-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == connected-zones-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == connected-desk-keys-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-spread-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-gather-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-safety-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-stack-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-placement-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-tab-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-top-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-off-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-sent-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-books-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-books-hand-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-two-runtime-session.sh ]]; then
     output_width=2560 output_height=1440
 fi
+case ${KADUNCE_PROBE_SESSION:-session.sh} in
+    board-layout-runtime-session.sh) output_width=2195 output_height=1463 ;;
+    board-arrive-runtime-session.sh|board-day-runtime-session.sh|board-reach-runtime-session.sh) output_width=${KADUNCE_DAY_SHAPE%x*} output_height=${KADUNCE_DAY_SHAPE#*x} ;;
+    board-books-wide-runtime-session.sh) output_width=3440 output_height=1440 ;;
+    board-books-deal-runtime-session.sh) output_width=2195 output_height=1463 ;;
+    board-books-tall-runtime-session.sh) output_width=1440 output_height=2560 ;;
+esac
 # A 1080p monitor is Connected, though its panels leave less room than that.
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == connected-sizes-runtime-session.sh ]]; then
     output_width=1920 output_height=1080
 fi
 scale_args=()
 case ${KADUNCE_PROBE_SESSION:-session.sh} in
-    spread-fingers-runtime-session.sh|spread-bento-top-runtime-session.sh|flick-ask-runtime-session.sh) scalable=1 ;;
+    spread-fingers-runtime-session.sh|spread-bento-top-runtime-session.sh|spread-pair-close-runtime-session.sh|spread-pair-drop-runtime-session.sh|solo-stack-halves-runtime-session.sh|flick-ask-runtime-session.sh) scalable=1 ;;
     keyboard-runtime-session.sh|keyboard-offscreen-runtime-session.sh) scalable=1 ;;
     *) scalable=0 ;;
 esac
@@ -106,6 +116,27 @@ case ${KADUNCE_PROBE_SESSION:-session.sh} in
     monitor-*-runtime-session.sh|spread-display-runtime-session.sh|first-entry-runtime-session.sh|placement-display-runtime-session.sh|line-runtime-session.sh|tablet-runtime-session.sh|output-unplug-runtime-session.sh|table-multidisplay-runtime-session.sh)
         kwriteconfig6 --file "$unload_root/config/kaduncerc" --group Spread --key OtherDisplays windows ;;
 esac
+# What came with the Board to a display of cards is on once any display has
+# one. These scenes are about that; the rest run without it, as by default.
+case ${KADUNCE_PROBE_SESSION:-session.sh} in
+    spread-pair-*-runtime-session.sh|solo-stack-halves-runtime-session.sh|bento-hidden-gap-runtime-session.sh|card-rail-runtime-session.sh|sleeping-pane-runtime-session.sh|side-runtime-session.sh|bento-motion-runtime-session.sh|spread-bento-top-runtime-session.sh)
+        kwriteconfig6 --file "$unload_root/config/kaduncerc" --group Board --key Elsewhere true ;;
+esac
+# Every display has a Board. The scenes begin with one switch for each, off, so
+# each says which it is about; only those about the default leave it as it is.
+case ${KADUNCE_PROBE_SESSION:-session.sh} in
+    board-fresh-runtime-session.sh) ;;
+    *) kwriteconfig6 --file "$unload_root/config/kaduncerc" --group Board --key Always false ;;
+esac
+# A Board's views fill the screen, on any display, by default. The Board's own
+# scenes begin without either; those about them turn on what they are about,
+# and Table's and the hand's run as a person has it, with neither named.
+case ${KADUNCE_PROBE_SESSION:-session.sh} in
+    board-table-runtime-session.sh|board-wheel-runtime-session.sh|board-share-runtime-session.sh|board-layout-runtime-session.sh|board-hand-runtime-session.sh|board-bars-runtime-session.sh|board-asleep-runtime-session.sh|board-edges-runtime-session.sh|board-fresh-runtime-session.sh|board-guest-runtime-session.sh|board-arrive-runtime-session.sh|board-day-runtime-session.sh|board-reach-runtime-session.sh|board-keys-runtime-session.sh|board-update-runtime-session.sh|board-leave-runtime-session.sh|board-notes-runtime-session.sh|board-release-runtime-session.sh) ;;
+    board-*-runtime-session.sh)
+        kwriteconfig6 --file "$unload_root/config/kaduncerc" --group Board --key WholeViews false
+        kwriteconfig6 --file "$unload_root/config/kaduncerc" --group Board --key AnyDisplay false ;;
+esac
 xwayland_args=()
 xwayland_launcher=()
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == x11*runtime-session.sh ]]; then
@@ -128,8 +159,8 @@ if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == monitor-zones-runtime-session.sh ]
     session_env+=("QT_LOGGING_RULES=kwin_scripting.debug=true;js.debug=true;qml.debug=true")
 fi
 shortcut_args=(--no-global-shortcuts)
-if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == table-pointer-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == spread-fingers-runtime-session.sh ]]; then
-    # Table's own key and a push into a top-left corner. KWin serves both only with
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == table-pointer-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == spread-fingers-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-gutter-runtime-session.sh ]]; then
+    # Table's own key, a push into a top-left corner, and Meta tapped by itself. KWin serves both only with
     # global shortcuts on; this compositor's input is its own either way.
     shortcut_args=()
 fi
@@ -157,6 +188,11 @@ if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == keyboard-*runtime-session.sh ]]; t
 fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == contact-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == connected-stacks-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == stacks-stress-runtime-session.sh || ${#xwayland_args[@]} != 0 ]]; then
     kwriteconfig6 --file "$unload_root/config/kwinrc" --group org.kde.kdecoration2 --key library org.kde.breeze
+fi
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-*runtime-session.sh && ${KADUNCE_PROBE_SESSION:-session.sh} != board-share-runtime-session.sh ]]; then
+    # A short hold, as those scenes rest a hand only briefly. board-share has
+    # the one Shuffle comes with, and changes it while Kadunce runs.
+    kwriteconfig6 --file "$unload_root/config/kwinrc" --group Effect-kadunce --key StackPauseMs 200
 fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == shadow-runtime-session.sh ]]; then
     # No title bar of KWin's, as Shuffle's windows have none that casts its
@@ -199,6 +235,12 @@ if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == keyboard-offscreen-runtime-session
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == spread-fingers-runtime-session.sh ]]; then session_timeout=180s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == connected-sizes-runtime-session.sh ]]; then session_timeout=180s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == stacks-stress-runtime-session.sh ]]; then session_timeout=480s; fi
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-*-runtime-session.sh ]]; then session_timeout=90s; fi
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-hand-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-bars-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-arrive-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-release-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-leave-runtime-session.sh ]]; then session_timeout=150s; fi
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-wheel-runtime-session.sh ]]; then session_timeout=180s; fi
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-share-runtime-session.sh ]]; then session_timeout=300s; fi
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-@(day|reach)-runtime-session.sh ]]; then session_timeout=${KADUNCE_DAY_TIME:-400s}; fi
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == solo-stack-halves-runtime-session.sh ]]; then session_timeout=150s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == guest-beside-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == table-spread-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == spread-bento-top-runtime-session.sh ]]; then session_timeout=90s; fi
 # Scenes drive Kadunce with bus tools, which it refuses outside a private
 # compositor. The scene that proves the refusal keeps it, in a home of its own.
