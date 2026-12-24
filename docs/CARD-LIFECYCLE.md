@@ -102,8 +102,8 @@ workspace. It does not make cards of:
 - Windows on every workspace
 - Screenshot captures, desktop portal dialogs, and on a Board a finished
   screenshot
-- Windows that keep their own size, floating centred; Shuffle Settings at the
-  tablet's card size. Shuffle's start page is a card like any app's
+- Windows that keep their own size, floating centred. Shuffle's start page,
+  Settings and wallpaper window are cards like any app's
 
 A dependent dialog follows its application's card. Over that card, or its pane,
 it floats at its own size. Behind, it waits hidden with that card and the
