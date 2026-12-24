@@ -51,6 +51,9 @@ constexpr int TipAfterMs = 300;
 // How long an application has to draw a size it was given.
 constexpr qint64 DrawsWithinMs = 1500;
 
+// How much larger than its place would show it a card of another shape may be.
+constexpr double Fits = 1.1;
+
 QString nameOf(const QString &app, const QString &title)
 {
     constexpr int Longest = 48;
@@ -91,10 +94,13 @@ bool BoardStage::barCovered(const Drawn &drawn, const QRectF &box) const
         const QRectF frame(next.window->frameGeometry()), over = drawnNow(next);
         if (frame.isEmpty()) return false;
         // One that keeps a lower size of its own stands there as it is; one
-        // that has yet to draw its place's leaves the rest open for now.
-        const double down = std::min(over.height(), frame.height() * over.width() / frame.width());
+        // that has yet to draw its place's leaves the rest open for now, as
+        // does one that goes up, or keeps a shape too narrow for its place.
+        const double scale = std::min(over.width() / frame.width(), Fits * (over.height() + next.bar->lift) / frame.height());
+        const double down = std::min(over.height(), frame.height() * scale);
         const bool draws = next.resizing && next.resizing->elapsed() < DrawsWithinMs;
-        return (!draws || over.top() + down >= box.bottom() - 2.0) && over.top() <= box.top() + drawn.bar->covered + 2.0
+        return over.bottom() >= box.bottom() - 2.0 && (!draws || over.top() + down >= box.bottom() - 2.0)
+            && frame.width() * scale >= over.width() * 0.97 && over.top() <= box.top() + drawn.bar->covered + 2.0
             && std::abs(over.center().x() - box.center().x()) < box.width() * 0.05;
     }
     return false;
@@ -115,7 +121,6 @@ std::optional<BoardStage::Barred> BoardStage::barred(const Drawn &drawn, const Q
     card.box = box;
     // As wide as its card, and cut below. One that keeps another shape is
     // drawn no larger than its place would show it.
-    constexpr double Fits = 1.1;
     card.scale = std::min(box.width() / frame.width(), Fits * (box.height() + bar.lift * by) / frame.height());
     // Its window's own top is the card's, with nothing drawn in its stead.
     card.shown = shown;
