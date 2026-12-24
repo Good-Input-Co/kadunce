@@ -841,6 +841,27 @@ public:
     [[nodiscard]] std::optional<BoardWidth> boardWidthOf(const QString &key, const KWin::EffectWindow *window) const;
     bool boardWiden(const QString &key, const KWin::EffectWindow *window, double share);
     [[nodiscard]] bool boardLineHeld() const { return m_boardRail.has_value(); }
+    // A layout takes it to another workspace: its place waits for it.
+    void boardKeepPlaceOf(const KWin::EffectWindow *window)
+    {
+        // None is asked for any more.
+        if (!window) m_boardKeepsPlaceOf.clear();
+        else m_boardKeepsPlaceOf.insert(window);
+    }
+    // An unplugged display gives `window` its place back as it returns, and no
+    // other one does. An empty key: none.
+    void boardReturnsTo(const QString &key, KWin::EffectWindow *window);
+    // The place kept on `key` for one of a Stack is `front`'s, unless it has
+    // one of its own there.
+    void boardHomeGoesTo(const QString &key, KWin::EffectWindow *member, KWin::EffectWindow *front);
+    // The windows whose apps keep the held line from going further, on which
+    // display, and whether they would be narrower or shorter.
+    struct LineStop {
+        KWin::LogicalOutput *output = nullptr;
+        QList<KWin::EffectWindow *> windows;
+        bool across = true;
+    };
+    [[nodiscard]] LineStop boardLineStop() const;
     // A window on a Board came into use: its place is brought on screen.
     // Whether the window was the last in use, and a panel's popup or Search
     // only had the keys meanwhile.
@@ -1157,7 +1178,9 @@ private:
     // The place a window left on each display it went from, its own there if
     // it comes back.
     QHash<std::pair<const KWin::EffectWindow *, QString>, BoardAway> m_boardHomes;
-    [[nodiscard]] bool boardSendAway(BoardOnDisplay &board, const QString &key, Board::WindowId id);
+    [[nodiscard]] bool boardSendAway(BoardOnDisplay &board, const QString &key, Board::WindowId id, bool keeps);
+    // Leaving for another workspace, these keep their place here too.
+    QSet<const KWin::EffectWindow *> m_boardKeepsPlaceOf;
     void boardComeHome(const BoardOnDisplay &board, const QString &key, KWin::EffectWindow *window);
     // The window an arrival opens beside.
     [[nodiscard]] Board::WindowId boardBeside(const BoardOnDisplay &board, const KWin::EffectWindow *arrival) const;
@@ -1240,6 +1263,9 @@ private:
         // the windows stay where they are until they are let go.
         std::optional<Board::Layout> preview;
         QList<Board::WindowId> windows;
+        // While the hand is past where a line stops, whose apps stop it.
+        QList<Board::WindowId> stopping;
+        bool across = true;
     };
     std::optional<BoardRail> m_boardRail;
     [[nodiscard]] QList<QRectF> boardRailPreview() const;

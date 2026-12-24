@@ -348,6 +348,12 @@ void DesktopStageController::boardUnplug(const QString &key)
     m_boardUnplugged.insert(key, all);
 }
 
+void DesktopStageController::boardReturnsTo(const QString &key, KWin::EffectWindow *window)
+{
+    for (auto &waiting : m_boardUnplugged) waiting.removeAll(window);
+    if (!key.isEmpty()) m_boardUnplugged[key].append(window);
+}
+
 void DesktopStageController::boardStandTogether(BoardOnDisplay &board, KWin::EffectWindow *window, Board::WindowId id)
 {
     for (qsizetype each = 0; each < m_boardTogether.size(); ++each) {
@@ -639,6 +645,9 @@ bool DesktopStageController::boardTakesFollower(BoardOnDisplay &board, const Ses
     KWin::EffectWindow *front = follow.front;
     if (KWin::EffectWindow *stacked = boardFrontOf(front)) front = stacked;
     if (front == window) return false;
+    // The front takes the number of the place it had first, or this one would
+    // wait behind the number it drops as it comes.
+    boardComeHome(board, session.outputName, front);
     const Board::WindowId id = boardId(window);
     // It may have a place already, having come before the front did.
     board.layout.remove(id);

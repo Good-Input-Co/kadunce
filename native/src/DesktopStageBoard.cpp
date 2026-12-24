@@ -294,6 +294,7 @@ bool DesktopStageController::boardRemoved(const QString &key, KWin::EffectWindow
 {
     m_boardLeaving.removeAll(window);
     m_boardFollows.remove(window);
+    const bool keeps = m_boardKeepsPlaceOf.remove(window);
     auto board = m_boards.find(key);
     if (board == m_boards.end()) {
         m_boardIds.remove(window);
@@ -302,7 +303,7 @@ bool DesktopStageController::boardRemoved(const QString &key, KWin::EffectWindow
     const Board::WindowId id = m_boardIds.value(window, Board::NoWindow);
     BoardStage *drawnBy = m_host->boardStage();
     const bool wasUsed = KWin::effects->activeWindow() == window || (drawnBy && drawnBy->lastUsed() == window);
-    KWin::EffectWindow *next = id != Board::NoWindow && !boardSendAway(*board, key, id) ? boardTakeOut(*board, id) : nullptr;
+    KWin::EffectWindow *next = id != Board::NoWindow && !boardSendAway(*board, key, id, keeps) ? boardTakeOut(*board, id) : nullptr;
     m_boardIds.remove(window);
     board->lost.start();
     boardShelve(*board, key);
@@ -394,7 +395,7 @@ bool DesktopStageController::boardBeginRail(const QString &key, QPointF position
     const QPointF onBoard = position + QPointF(board->view.offset(), 0.0);
     const QList<Board::Divider> lines = Board::Layout::heldAt(boardLines(*board, board->view, board->layout), onBoard, BoardLineReach);
     if (lines.isEmpty()) return false;
-    BoardRail rail{key, lines, {}, {}, board->layout.windows()};
+    BoardRail rail{key, lines, {}, {}, board->layout.windows(), {}};
     for (const Board::Divider &line : lines) {
         rail.startedAt.append(line.at);
         qInfo() << "Kadunce" << Revision << "Board on" << key << "holds the"
@@ -428,8 +429,28 @@ void DesktopStageController::boardUpdateRail(QPointF position)
         }
         if (level) line.at = preview.drag(line, *level);
     }
+    // Said once the hand is well past the stop, and until it is back at it.
+    const double past = m_boardRail->stopping.isEmpty() ? 8.0 : 2.0;
+    m_boardRail->stopping.clear();
+    for (const Board::Divider &line : std::as_const(m_boardRail->lines)) {
+        m_boardRail->across = line.axis == Board::Axis::Across;
+        m_boardRail->stopping = preview.stopping(line, m_boardRail->across ? onBoard.x() : onBoard.y(), past);
+        if (!m_boardRail->stopping.isEmpty()) break;
+    }
     m_boardRail->preview = std::move(preview);
     KWin::effects->addRepaintFull();
+}
+
+DesktopStageController::LineStop DesktopStageController::boardLineStop() const
+{
+    LineStop stop;
+    const auto board = m_boardRail && !m_boardRail->stopping.isEmpty() ? m_boards.constFind(m_boardRail->key) : m_boards.cend();
+    if (board == m_boards.cend()) return stop;
+    for (const Board::WindowId id : m_boardRail->stopping)
+        if (KWin::EffectWindow *window = board->windowOf(id)) stop.windows.append(window);
+    stop.output = stop.windows.isEmpty() ? nullptr : outputForKey(m_boardRail->key);
+    stop.across = m_boardRail->across;
+    return stop;
 }
 
 QList<DesktopStageController::GrabRail> DesktopStageController::boardGrabRails(const QString &key) const
@@ -707,7 +728,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
     for (const Board::WindowId id : held) {
         const auto window = board->windows.value(id);
         if (window && session.windows.contains(window)) continue;
-        if (!boardSendAway(*board, key, id)) (void)boardTakeOut(*board, id);
+        if (!boardSendAway(*board, key, id, false)) (void)boardTakeOut(*board, id);
         // One handed to another display is drawn there, not here, and one
         // another Board has already taken is that Board's.
         if (window && boardHolding(window).isEmpty()) {

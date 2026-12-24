@@ -440,6 +440,43 @@ void stands()
     require(is(3, 0, 0, 1, .5), "where nothing is sized by hand they fill the view");
 }
 
+// Dragged past where it stops, a line names the windows that stop it.
+void aLineSaysWhoStopsIt()
+{
+    Layout b = board();
+    (void)b.add(window(1, {600, 300}), NoWindow);
+    (void)b.add(window(2, {500, 300}), 1);
+    (void)b.add(window(3, {900, 300}), 2);
+    (void)b.add(window(4, {500, 300}), 3);
+    require(b.books()->views().size() == 1, "the four are not one run");
+    Divider line = b.dividers().first();
+    line.at = b.drag(line, line.at - 100.0);
+    require(b.stopping(line, line.at, 8.0).isEmpty(), "a line that follows the hand is stopped");
+    // The third is as wide as the first, out of view.
+    line.at = b.drag(line, 100.0);
+    require(b.stopping(line, 100.0, 8.0) == QList<WindowId>{3}, "the one out of view does not stop it");
+    require(b.stopping(line, line.at - 5.0, 8.0).isEmpty(), "a hand's shake is a stop");
+    line.at = b.drag(line, 2100.0);
+    require(b.stopping(line, 2100.0, 8.0) == QList<WindowId>({2, 4}), "both that stop it are not named");
+    // An app that asks for next to nothing is not what stops it.
+    Layout c = board();
+    (void)c.add(window(1, {0, 0}), NoWindow);
+    (void)c.add(window(2, {500, 300}), 1);
+    Divider only = c.dividers().first();
+    only.at = c.drag(only, 20.0);
+    require(c.stopping(only, 20.0, 8.0).isEmpty(), "an app is named for the Board's own least");
+    // Between rows, the one the hand presses on.
+    (void)c.add(window(3, {300, 600}), 2);
+    require(c.moveBeside(3, 2, Side::Below), "no row below");
+    for (Divider row : c.dividers()) {
+        if (row.axis != Axis::Down) continue;
+        row.at = c.drag(row, 1370.0);
+        require(c.stopping(row, 1370.0, 8.0) == QList<WindowId>{3}, "the lower row does not stop it");
+        row.at = c.drag(row, 40.0);
+        require(c.stopping(row, 40.0, 8.0) == QList<WindowId>{2}, "the upper row does not stop it");
+    }
+}
+
 int main()
 {
     alone();
@@ -447,6 +484,7 @@ int main()
     opening();
     joinsBefore();
     lines();
+    aLineSaysWhoStopsIt();
     returning();
     drops();
     saved();

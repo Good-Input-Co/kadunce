@@ -150,3 +150,31 @@ msgstr "%1 von %2"
 #: native/src/SpreadReading.h
 msgid "%1, %2"
 msgstr "%1, %2"
+
+#: native/src/EffectContext.cpp
+msgid "%1 can't go any narrower"
+msgstr "%1 geht nicht schmaler"
+
+#: native/src/EffectContext.cpp
+msgid "%1 can't go any shorter"
+msgstr "%1 geht nicht niedriger"
+
+#: native/src/EffectContext.cpp
+msgid "An open app can't go any narrower"
+msgstr "Eine offene App geht nicht schmaler"
+
+#: native/src/EffectContext.cpp
+msgid "An open app can't go any shorter"
+msgstr "Eine offene App geht nicht niedriger"
+
+#: native/src/EffectContext.cpp
+msgid "%1 app can't go any narrower"
+msgid_plural "%1 apps can't go any narrower"
+msgstr[0] "%1 App geht nicht schmaler"
+msgstr[1] "%1 Apps gehen nicht schmaler"
+
+#: native/src/EffectContext.cpp
+msgid "%1 app can't go any shorter"
+msgid_plural "%1 apps can't go any shorter"
+msgstr[0] "%1 App geht nicht niedriger"
+msgstr[1] "%1 Apps gehen nicht niedriger"

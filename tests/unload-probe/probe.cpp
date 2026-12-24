@@ -636,6 +636,16 @@ public Q_SLOTS:
         }
         return false;
     }
+    // Takes one window to a workspace, as its title bar's menu does.
+    bool sendCaptionToDesktop(const QString &caption, const QString &id) {
+        KWin::VirtualDesktop *desktop = KWin::VirtualDesktopManager::self()->desktopForId(id);
+        for (auto *w : KWin::effects->stackingOrder()) {
+            if (!desktop || w->isDeleted() || w->caption() != caption) continue;
+            KWin::effects->windowToDesktops(w, {desktop});
+            return true;
+        }
+        return false;
+    }
     // Moves one window's frame to x, y, keeping its size, as a person
     // dragging it there would leave it.
     bool placeCaption(const QString &caption, int x, int y) {

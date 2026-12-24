@@ -252,7 +252,7 @@ public Q_SLOTS:
     Q_SCRIPTABLE int layoutProtocolVersion() const { return 1; }
     Q_SCRIPTABLE QVariantMap currentLayout();
     Q_SCRIPTABLE QVariantMap arrangeLayout(const QString &requestToken, const QList<QVariantMap> &groups);
-    Q_SCRIPTABLE void cancelLayout(const QString &requestToken);
+    Q_SCRIPTABLE void cancelLayout(const QString &requestToken); Q_SCRIPTABLE QVariantMap layoutBroughtOver(); Q_SCRIPTABLE int putBackBroughtOver(const QString &token);
     Q_SCRIPTABLE bool toggleBentoOnOutput(const QString &outputName);
     // A strip along a display's top edge kept from Table's pull, in that
     // display's own coordinates, under the caller's key; held until cleared or
@@ -325,7 +325,7 @@ Q_SIGNALS:
                                      const QString &windowId, bool placed);
     Q_SCRIPTABLE void bringBackFinished(const QString &requestToken, int placed, int missed);
     Q_SCRIPTABLE void layoutAppPlaced(const QString &requestToken, const QString &appId, bool placed);
-    Q_SCRIPTABLE void layoutFinished(const QString &requestToken, int placed, int missed);
+    Q_SCRIPTABLE void layoutFinished(const QString &requestToken, int placed, int missed); Q_SCRIPTABLE void layoutBroughtOverChanged();
 
 private:
     // A touchscreen driving a display decides which backend owns the top and
@@ -843,7 +843,7 @@ private:
     // A saved layout being arranged (SavedLayout.h): its windows come to the workspace and
     // display in use as they open and form their Stacks, and the row is put in order once every
     // app has come or the wait is over. Never at the same time as a bring-back.
-    std::optional<SavedLayouts::LayoutRun> m_layoutRun;
+    std::optional<SavedLayouts::LayoutRun> m_layoutRun; std::optional<SavedLayouts::BroughtOver> m_broughtOver; static constexpr int BroughtOverMs = 75000; // a minute on its island, and a little
     QString m_layoutDesktop;
     QString m_layoutOutput;
     // When each window became ready, and those already sent to their place, by window id.
@@ -857,7 +857,7 @@ private:
     bool claimLayoutWindow(KWin::EffectWindow *window);
     void completeLayoutForWindow(KWin::EffectWindow *window);
     void settleLayout();
-    void arrangeLayoutCards(bool order); void bringLayoutWindowsOver();
+    void arrangeLayoutCards(bool order); void bringLayoutWindowsOver(), noteBroughtOver(KWin::EffectWindow *window), checkBroughtOver(), forgetBroughtOver(); [[nodiscard]] QList<KWin::EffectWindow *> stackHolding(KWin::EffectWindow *window);
     void standLayoutOnBoard(const QString &outputName, const QList<SavedLayouts::LayoutRun::Stood> &stood, const QString &desktopId,
                             bool order, int tries, quint64 generation);
     // Forms the layout's Stacks and puts its row in order, tried `tries` more times.
@@ -1853,7 +1853,7 @@ private:
     // What Kadunce would say on a claimed display, for the workspace context:
     // a refused gesture, the zones taken, or a card about to leave for the
     // desktop. Spread's chosen entry is read from Card Stage as it is.
-    [[nodiscard]] QJsonValue contextNotice() const;
+    [[nodiscard]] QJsonValue contextNotice() const; [[nodiscard]] QJsonObject lineStopNotice() const;
     [[nodiscard]] QJsonValue spreadEntryContext() const;
     // The scoped display's own stage as the workspace context reports it.
     [[nodiscard]] QJsonObject cardStageContext() const;

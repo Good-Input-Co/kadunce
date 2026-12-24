@@ -1987,7 +1987,7 @@ void Effect::dissolveEmptyWorkspaces()
         // The workspace the person is in stays until they leave it, and one
         // made elsewhere stays until it has been entered and left.
         if (desktop == KWin::effects->currentDesktop() || m_namedDesktops.contains(desktop->id())
-            || m_unenteredDesktops.contains(desktop->id())
+            || m_unenteredDesktops.contains(desktop->id()) || (m_broughtOver && m_broughtOver->wants(desktop->id()))
             || !mayDissolveWorkspace(desktop->id(), false, ending, awaited)) continue;
         const bool kept = std::any_of(stack.cbegin(), stack.cend(), [desktop](KWin::EffectWindow *window) {
             return !window->isDeleted() && window->isNormalWindow() && !window->isOnAllDesktops()

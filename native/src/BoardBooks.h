@@ -592,6 +592,37 @@ public:
         m_views[view].home.reset();
         return to;
     }
+    // The windows whose apps keep the books either side of a line from going
+    // narrower, on its right or its left: anywhere along the run, since every
+    // book like it is as wide, so one of them may be out of view.
+    [[nodiscard]] QList<WindowId> narrowest(qsizetype view, qsizetype line, bool right) const
+    {
+        QList<WindowId> held;
+        const BookList &books = m_views[view].books;
+        const qsizetype side = (line + (right ? 1 : 0)) % m_most;
+        for (qsizetype i = side; i < books.size(); i += m_most)
+            for (const Row &row : books[i].rows)
+                if (m_least.value(row.window).width() + m_gap > books[i].width * m_view.width() - 1.0) held.append(row.window);
+        return held;
+    }
+    // A row, as short as its window's app goes.
+    [[nodiscard]] QList<WindowId> shortest(qsizetype view, qsizetype book, qsizetype row) const
+    {
+        const Row &of = m_views[view].books[book].rows[row];
+        const double height = of.height * m_view.height();
+        return m_least.value(of.window).height() + m_gap > height - 1.0 ? QList<WindowId>{of.window} : QList<WindowId>{};
+    }
+    // One with a view to itself, as small that way as its apps go.
+    [[nodiscard]] QList<WindowId> leastAlone(qsizetype view, bool across) const
+    {
+        QList<WindowId> held;
+        const QSizeF size = stand(view).size;
+        for (const Row &row : m_views[view].books.first().rows) {
+            const QSizeF least = m_least.value(row.window) + QSizeF(m_gap, m_gap);
+            if (across ? least.width() > size.width() * m_view.width() - 1.0 : least.height() > size.height() * m_view.height() - 1.0) held.append(row.window);
+        }
+        return held;
+    }
     // Shares a run, and each of its books, evenly again.
     bool even(qsizetype view)
     {

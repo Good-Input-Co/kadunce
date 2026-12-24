@@ -385,6 +385,34 @@ inline QPair<Board::BookList, QList<qsizetype>> boardColumns(QList<BoardPlace> p
     return {columns, runs};
 }
 
+// The windows an arrangement brought over from other workspaces, each with
+// where it came from, while they can still be put back.
+struct BroughtOver {
+    struct Each {
+        QString windowId;
+        QStringList desktops;
+        QString display;
+        bool minimized = false;
+        // The Stack it stood in there, front to back, itself among them.
+        QStringList stack;
+        // Where one no Board or Stack held stood, if it was such.
+        QRectF frame;
+        // The display the layout stood it on. Taken to another by hand since,
+        // it stays there.
+        QString stands;
+    };
+    QString token;
+    // The layout's own workspace, where they stand now.
+    QString desktop;
+    QList<Each> windows;
+
+    // An empty workspace one of them goes back to is still wanted.
+    [[nodiscard]] bool wants(const QString &desktopId) const
+    {
+        return std::any_of(windows.cbegin(), windows.cend(), [&desktopId](const Each &each) { return each.desktops.contains(desktopId); });
+    }
+};
+
 // One arrangement while it brings its windows to their places.
 class LayoutRun
 {
