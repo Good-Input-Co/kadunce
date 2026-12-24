@@ -475,6 +475,9 @@ bool WorkspaceInputRouter::routePointerAxis(KWin::PointerAxisEvent *event)
         return true;
     }
     m_tableWheel = 0.0;
+    // The workspace beside, wherever the pointer is (BoardInput::flick).
+    if ((event->modifiers & (Qt::MetaModifier | Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier))
+        == (Qt::MetaModifier | Qt::ControlModifier)) return false;
     if (reconcileNativeInteraction()) return false;
     if (!m_pointerPressed && m_target->isPanelPoint(event->position)) return false;
     if (m_target->launcherGuestActiveForInput()
