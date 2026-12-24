@@ -1071,6 +1071,9 @@ private:
         // coming back up from there, a wide space around is its place.
         double down = 0.0;
         bool pulled = false;
+        // It has gone to a side since. Only up and down, over a card it stood
+        // above or below, it has chosen neither side of that one.
+        bool aside = false;
         // It came out of a Stack, and has no place in the row.
         bool taken = false;
     };
