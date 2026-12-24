@@ -146,6 +146,7 @@ scenes=(
     board-opened-runtime tablet
     board-far-runtime tablet
     board-turn-runtime tablet
+    board-slow-runtime tablet
     board-notes-runtime tablet
     board-edges-runtime tablet
     board-fresh-runtime tablet
