@@ -223,11 +223,9 @@ void DesktopStageController::boardTidy(const QString &key)
     auto board = m_boards.find(key);
     const auto session = m_sessions.find(key);
     if (board == m_boards.end() || session == m_sessions.end() || session->applying) return;
+    // In Spread it rests, as the other keys that size a card do.
+    if (board->spread) return;
     board->kept.reset();
-    if (board->spread) {
-        (void)boardCloseSpread(key, boardSpreadSelected(key));
-        return;
-    }
     const BoardStage *stage = m_host->boardStage();
     KWin::EffectWindow *inUse = KWin::effects->activeWindow();
     if (!board->windows.values().contains(inUse)) inUse = stage ? stage->lastUsed() : nullptr;
@@ -1351,9 +1349,6 @@ bool DesktopStageController::boardSwapActive(KWin::EffectWindow *active, Board::
 
 bool DesktopStageController::boardStep(BoardStep step, QPointF at)
 {
-    // The camera's keys, kept as a fallback now that the Board pages:
-    // Left and Right page, Up and Return bring the window in use on screen.
-    qInfo() << "Kadunce" << Revision << "Board key Meta+Alt is deprecated; Meta+wheel pages the Board";
     switch (step) {
     case BoardStep::Back: return boardPage(at, -1);
     case BoardStep::Out: return boardPage(at, 1);

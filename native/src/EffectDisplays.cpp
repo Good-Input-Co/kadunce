@@ -1776,6 +1776,14 @@ void Effect::restackCarriedDecks()
             ++it;
             continue;
         }
+        // On a Board each goes in front of the next, from the back.
+        if (const QString key = m_desktopStage->boardHolding(alive.first()); !key.isEmpty()
+            && std::all_of(alive.cbegin(), alive.cend(), [this, &key](KWin::EffectWindow *window) { return m_desktopStage->boardHolding(window) == key; })) {
+            const bool stands = m_desktopStage->boardBehind(alive.first()) == alive.mid(1);
+            for (qsizetype at = alive.size() - 2; at >= 0 && !stands; --at) (void)m_desktopStage->boardStack(alive[at], alive[at + 1]);
+            it = decks.erase(it);
+            continue;
+        }
         // Stacked onto a pane, or carried as one, it stacks as Table does on
         // the desktop shown (stackOnPlaces): onto the first pane after its front.
         int anchorAt = -1;

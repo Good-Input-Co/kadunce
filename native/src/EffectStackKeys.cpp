@@ -131,7 +131,8 @@ void Effect::sendFocusedToDesktop()
     // As the bottom edge does: a pane leaves its layout for the place it had
     // before it, a card goes back to its own size, and the desktop is shown
     // with it on the display that showed cards.
-    KWin::EffectWindow *window = KWin::effects->activeWindow();
+    // In a Board's Spread, the card it stands on.
+    KWin::EffectWindow *window = windowForStackKeys();
     KWin::LogicalOutput *output = window ? window->screen() : nullptr;
     if (!window || !output) return;
     const QPointer<KWin::EffectWindow> released = window;

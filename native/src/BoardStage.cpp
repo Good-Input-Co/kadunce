@@ -393,18 +393,19 @@ bool BoardStage::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat
         });
         return true;
     }
-    const Qt::KeyboardModifiers wanted = Qt::MetaModifier | Qt::AltModifier;
-    if ((modifiers & (wanted | Qt::ControlModifier | Qt::ShiftModifier)) != wanted || m_onNow.isEmpty()) return false;
-    std::optional<BoardStep> step;
-    if (key == Qt::Key_Up) step = BoardStep::In;
-    else if (key == Qt::Key_Down || key == Qt::Key_Right) step = BoardStep::Out;
-    else if (key == Qt::Key_Left) step = BoardStep::Back;
-    else if (key == Qt::Key_Return || key == Qt::Key_Enter) step = BoardStep::Alone;
-    if (!step) return false;
-    if (repeat) return true;
-    qInfo() << "Kadunce" << Revision << "Board key Meta+Alt+" << key;
-    if (m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardStep(*step, KWin::effects->cursorPos());
-    return true;
+    // Meta+Shift+B: side by side with the card beside it, or apart from the
+    // one it shares its view with. In Spread, the card it stands on.
+    if ((modifiers & (swapKeys | Qt::ControlModifier | Qt::AltModifier)) == swapKeys && !m_onNow.isEmpty()
+        && key == Qt::Key_B && m_effect->m_desktopStage) {
+        const QPointer<KWin::EffectWindow> window = m_effect->windowForStackKeys();
+        if (!window || m_effect->m_desktopStage->boardHolding(window).isEmpty()) return false;
+        if (!repeat)
+            QTimer::singleShot(0, this, [this, window] {
+                if (window && m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardPairOrPart(window);
+            });
+        return true;
+    }
+    return false;
 }
 
 bool BoardStage::step(const QString &which)

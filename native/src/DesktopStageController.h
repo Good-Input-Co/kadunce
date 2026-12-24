@@ -916,6 +916,9 @@ public:
     // a view of its own just after.
     [[nodiscard]] bool boardCanPart(const KWin::EffectWindow *window) const;
     bool boardPart(KWin::EffectWindow *window);
+    // By the keys: a card alone in its view gets the card beside it for
+    // company, and one with company a view of its own, with its Stack.
+    bool boardPairOrPart(KWin::EffectWindow *window);
     // `members` wait behind `front` once both are on its Board.
     void boardFollow(KWin::EffectWindow *front, const QList<KWin::EffectWindow *> &members);
     void boardLeaves(const QList<KWin::EffectWindow *> &members);
@@ -1076,6 +1079,8 @@ private:
         int paged = 0;
         // The window a person maximized or made full screen, over the Board.
         QPointer<KWin::EffectWindow> filled;
+        // The two the keys last set apart: the same key puts them together.
+        QPointer<KWin::EffectWindow> parted, partedFrom;
         // Where a rectangle on the Board is on its display.
         [[nodiscard]] QRectF onScreen(const QRectF &onBoard, QPointF standsBy = {}) const
         {

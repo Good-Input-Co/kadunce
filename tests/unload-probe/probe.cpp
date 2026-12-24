@@ -5,6 +5,7 @@
 #include "ContactProbe.h"
 #include "NativeCarryHandoff.h"
 #include "CarryWindowPaint.h"
+#include <array>
 #include <keyboard_input.h>
 #include <effect/effect.h>
 #include <input.h>
@@ -771,6 +772,15 @@ public Q_SLOTS:
         }
         if (second > 0) keyboard->processKey(second, KWin::KeyboardKeyState::Released, now());
         if (modifier > 0) keyboard->processKey(modifier, KWin::KeyboardKeyState::Released, now());
+    }
+    // A key pressed once while Meta, Control and Shift are all held.
+    void keyWithAll(int code) {
+        auto *keyboard = KWin::input()->keyboard();
+        const std::array held{125, 29, 42};
+        for (const int modifier : held) keyboard->processKey(modifier, KWin::KeyboardKeyState::Pressed, now());
+        keyboard->processKey(code, KWin::KeyboardKeyState::Pressed, now());
+        keyboard->processKey(code, KWin::KeyboardKeyState::Released, now());
+        for (const int modifier : held) keyboard->processKey(modifier, KWin::KeyboardKeyState::Released, now());
     }
     bool bentoInterrupt() { return bento.interrupt(); }
     bool sourcePrepare(bool bentoSource) { return bento.sourcePrepare(bentoSource); }

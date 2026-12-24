@@ -1275,9 +1275,10 @@ void Effect::sendCardToWorkspace(int step)
 {
     // INPUT.md: Meta, Control and Shift with an arrow send the card in use to the
     // workspace beside with its Stack, which is stacked again there as a
-    // Stack Table carries is; a pane goes alone, leaving its layout. The
-    // person stays, as with KDE's own keys for a window.
-    KWin::EffectWindow *focused = KWin::effects->activeWindow();
+    // Stack Table carries is, a Board's as a row's; a pane of a layout goes
+    // alone, leaving it. In a Board's Spread it is the card Spread stands on.
+    // The person stays, as with KDE's own keys for a window.
+    KWin::EffectWindow *focused = windowForStackKeys();
     const bool pane = focused && m_desktopStage->managesWindow(focused);
     KWin::EffectWindow *card = pane ? focused
         : m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread
@@ -1300,6 +1301,10 @@ void Effect::sendCardToWorkspace(int step)
     QList<QPointer<KWin::EffectWindow>> deck;
     if (!pane)
         for (KWin::EffectWindow *window : m_cardStage->stackFrontToBack(card)) deck.append(window);
+    else if (const auto behind = m_desktopStage->boardBehind(card); !behind.isEmpty()) {
+        deck.append(card);
+        for (KWin::EffectWindow *window : behind) deck.append(window);
+    }
     if (deck.isEmpty()) deck = {card};
     for (auto &decks : m_pendingDecks)
         decks.removeIf([&deck](const auto &pending) {
@@ -1309,8 +1314,9 @@ void Effect::sendCardToWorkspace(int step)
     // Moment 2: the card in front stays drawn here a moment, sliding out by
     // the side its workspace lies on while what it leaves closes over it.
     sendAway(card, step, nullptr);
-    for (const auto &window : std::as_const(deck))
-        if (window && !window->isDeleted()) KWin::effects->windowToDesktops(window, {destination});
+    // From the back, so none behind steps into its front's place on the way.
+    for (auto window = deck.crbegin(); window != deck.crend(); ++window)
+        if (*window && !(*window)->isDeleted()) KWin::effects->windowToDesktops(*window, {destination});
     // The workspace it goes to takes it as a card now, at the size it will be
     // shown there, so it never stands there at its own frame while that
     // workspace slides in (showSentAhead).

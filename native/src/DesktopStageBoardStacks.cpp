@@ -411,6 +411,53 @@ bool DesktopStageController::boardPart(KWin::EffectWindow *window)
     return boardShowFront(key, window, true);
 }
 
+bool DesktopStageController::boardPairOrPart(KWin::EffectWindow *window)
+{
+    if (KWin::EffectWindow *front = boardFrontOf(window)) window = front;
+    const QString key = boardHolding(window);
+    auto board = m_boards.find(key);
+    const Board::WindowId id = m_boardIds.value(window, Board::NoWindow);
+    if (board == m_boards.end() || !board->layout.books() || !board->layout.contains(id)) return false;
+    const auto leftOf = [&board](Board::WindowId of) { return board->layout.rectOf(board->layout.placeOf(of)).x(); };
+    if (const Board::WindowId mate = board->layout.sharesView(id); mate != Board::NoWindow) {
+        // It keeps its side of the one it leaves, so nothing trades places.
+        if (!board->layout.moveAlone(id, mate, leftOf(id) < leftOf(mate) ? Board::Side::Left : Board::Side::Right)) return false;
+        board->parted = window;
+        board->partedFrom = board->windows.value(mate);
+        board->filled.clear();
+        qInfo() << "Kadunce" << Revision << "Board on" << key << "sets" << logNameOf(window) << "apart by the keys";
+        return boardShowFront(key, window, true);
+    }
+    struct Beside {
+        Board::WindowId window;
+        Board::Side side;
+        int rank;
+    };
+    // The one it was last set apart from, then a card with no company to
+    // leave, and the one after it before the one ahead of it.
+    QList<Beside> beside;
+    const QList<Board::BookView> &views = board->layout.books()->views();
+    const qsizetype at = board->layout.viewOf(id);
+    for (const auto &[view, side] : {std::pair{at + 1, Board::Side::Right}, std::pair{at - 1, Board::Side::Left}}) {
+        if (view < 0 || view >= views.size()) continue;
+        const Board::BookList &books = views[view].books;
+        const Board::WindowId other = (side == Board::Side::Right ? books.first() : books.last()).rows.first().window;
+        const KWin::EffectWindow *there = board->windows.value(other);
+        const bool was = there && ((board->parted == window && board->partedFrom == there) || (board->parted == there && board->partedFrom == window));
+        beside.append({other, side, was ? 0 : board->layout.sharesView(other) == Board::NoWindow ? 1 : 2});
+    }
+    std::stable_sort(beside.begin(), beside.end(), [](const Beside &a, const Beside &b) { return a.rank < b.rank; });
+    for (const Beside &one : std::as_const(beside)) {
+        if (!board->layout.moveBeside(one.window, id, one.side)) continue;
+        board->filled.clear();
+        qInfo() << "Kadunce" << Revision << "Board on" << key << "sets" << logNameOf(board->windows.value(one.window)) << "beside"
+                << logNameOf(window) << "by the keys";
+        return boardShowFront(key, window, true);
+    }
+    qInfo() << "Kadunce" << Revision << "Board on" << key << "has no card with room beside" << logNameOf(window);
+    return false;
+}
+
 void DesktopStageController::boardFollow(KWin::EffectWindow *front, const QList<KWin::EffectWindow *> &members)
 {
     m_boardFollows.removeIf([](const auto &follow) { return !follow.value().front || follow.value().since.elapsed() > FollowsWithinMs; });

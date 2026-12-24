@@ -129,8 +129,8 @@ public:
     [[nodiscard]] bool switchedOn() const { return m_always || !m_switchedOn.isEmpty(); }
     [[nodiscard]] static bool anySwitchedOn(const KSharedConfig &config);
     [[nodiscard]] QString refusal(const KWin::LogicalOutput *output) const;
-    // Meta+Alt+Up, Down, Left, Right and Return (deprecated: Meta+wheel pages);
-    // Meta+Shift+Left and Right swap the window in use with its neighbour.
+    // Meta+Shift and an arrow move or fill the window in use, and Meta+Shift+B
+    // sets it side by side with the next or apart from it.
     bool answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat);
 
     // What a press at `at`, on a Board display, would take: a line between
@@ -276,7 +276,7 @@ public Q_SLOTS:
     Q_SCRIPTABLE bool board(const QString &output) const;
     // Switches a display's Board on or off; answers what it did.
     Q_SCRIPTABLE QString setBoard(const QString &output, bool on);
-    // in, out, back or alone, as the keys do.
+    // out and back page; in and alone bring the window in use into view.
     Q_SCRIPTABLE bool step(const QString &which);
     // The Board on a display as a rail shows it, in Board pixels: its columns
     // ([left, width]) and the application each is of (names), and of each card in it from the top (books), its whole width, and the part in view (offset, view).

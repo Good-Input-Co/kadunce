@@ -83,6 +83,15 @@ for on in Virtual-0 Virtual-1; do
     key $B $Meta; check "Meta+B evens them" is "$(facts "$on-P" .width)" "$was"
     keeps "evened"
 
+    # Side by side, or apart, and back as it was.
+    was=$(facts "$on-P" .width); stood=$(order)
+    key $B $Meta $Shift
+    check "Meta+Shift+B parts the pair" test "$(facts "$on-P" .width)" -gt "$((was + was / 2))"
+    keeps "parted"; check "the one parted stays in use" is "$(front)" "$on-P"
+    key $B $Meta $Shift
+    check "again, side by side" is "$(facts "$on-P" .width) $(order)" "$was $stood"
+    keeps "side by side"
+
     # With no Stack, a Stack's keys do nothing.
     stood=$(order)
     for k in $Tab; do key $k $Meta; done
@@ -105,6 +114,8 @@ for on in Virtual-0 Virtual-1; do
     key $S $Meta; stood=$(order)
     key $Up $Meta $Shift; key $Down $Meta $Shift
     check "in Spread, Meta+Shift+Up and Down rest" is "$(board boardState | jq --arg on "$on" '[.[] | select(.output == $on)] | all(.spread)') $(order)" "true $stood"
+    key $B $Meta
+    check "in Spread, Meta+B rests" is "$(board boardState | jq --arg on "$on" '[.[] | select(.output == $on)] | all(.spread)') $(order)" "true $stood"
     key 1 0; keeps "Spread left"
 done
 check "no window has two owners" test -z "$(kad ownershipViolations)"

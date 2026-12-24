@@ -102,6 +102,14 @@ void BoardStage::gather()
             const QList<KWin::EffectWindow *> deck = effect.m_cardStage->stackFrontToBack(card);
             if (deck.size() > 1 && deck.first() == card) layouts.boardFollow(card, deck.mid(1));
         }
+        // One sent here from another workspace too, once it is among them.
+        if (const auto *desktop = KWin::effects->currentDesktop())
+            for (const auto &deck : effect.m_pendingDecks.value(desktop->id())) {
+                QList<KWin::EffectWindow *> behind;
+                for (const auto &window : deck.mid(1))
+                    if (window && !window->isDeleted()) behind.append(window);
+                if (deck.first() && here(deck.first()) && !behind.isEmpty()) layouts.boardFollow(deck.first(), behind);
+            }
         const auto release = [&effect](KWin::EffectWindow *window) {
             return effect.m_cardStage->liveCardIndex(window) < 0 || effect.m_cardStage->releaseCardToStage(window);
         };
@@ -111,7 +119,10 @@ void BoardStage::gather()
         const int taken = layouts.boardGather(output->name(), all, active, release);
         qInfo() << "Kadunce" << Revision << "Board on" << output->name() << "gathers" << taken << "of" << all.size()
                 << "windows already there," << cards.size() << "of them cards";
-        if (taken) changed = true;
+        if (taken) {
+            changed = true;
+            effect.restackCarriedDecks();
+        }
         if (taken < all.size()) waiting = true;
     }
     if (changed) {

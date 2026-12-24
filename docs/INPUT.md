@@ -7,7 +7,7 @@ springs back with a note why. `CARD-LIFECYCLE.md` says what each does.
 | --- | --- | --- |
 | Spread | Swipe up from the bottom edge | `Meta+S` |
 | Active card | Tap a card in Spread | `Enter` in Spread |
-| Bento | Drag a window to the left or right edge of a card | `Meta+B` |
+| Bento | Drag a window to the left or right edge of a card | `Meta+Shift+B` |
 | Table | Pull down from the top edge | `Meta+W` |
 | Plasma desktop | Switch Cards off in the tray | `Meta+Esc` |
 
@@ -24,6 +24,7 @@ Apps and Files.
 | `Meta+S` | Spread opens or closes; a layout shrinks into the row as its panes' cards. |
 | Drag the row sideways | It follows, coasts and springs back at each end. |
 | Wheel over the row | It moves one card. |
+| `-`, `=` | The cards get smaller or larger. |
 | Arrow keys, `Meta+Left`, `Meta+Right` in Spread | The row, or the centred Stack, moves one card. |
 | Tap or click empty space, or `Escape` | Back to where Spread opened. |
 | Type | Search opens holding what you typed. |
@@ -68,9 +69,7 @@ bottom edge is theirs.
 | Swipe in from a touchscreen's side edge | Sends that edge's key from Settings › Shortcuts › Edge swipes; with none, the window keeps it. |
 | Tap, click or swipe inward in the gap beside the Active card, or another display's lone card | The card before (left) or after (right) slides in, round a Stack; panels keep theirs. |
 | Wheel in the gap beside the Active card | Up: the card before; down: after. |
-| `Meta+Left`, `Meta+Right` | The card before or after opens, round a Stack. |
-| `Meta+Tab`, `Meta+Shift+Tab` | The next or previous card of the Stack. |
-| `Meta+Ctrl+Shift+Left`, `Right` | It and its Stack go to the workspace beside. |
+| `Meta+Ctrl+Shift+Left`, `Right` | It and its Stack go to the workspace beside; in Spread, the centred card's. |
 | Control Center or tray keyboard, a tap on the typing line or a terminal | The keys rise; the Active card makes room. Taps bring none for 10 minutes after keyboard typing. |
 | Point in any other gutter | An arrow; nothing resizes there. |
 
@@ -95,10 +94,10 @@ shares it side by side.
 | On a monitor, drag a lone card's edge or corner | It resizes, pausing at halves, thirds and quarters. |
 | Drop it at a side, or `Meta+Shift+arrows` | That half; near a corner, that quarter. |
 | Turn the wheel while holding a card on a Board | It gets narrower or wider. |
-| `Meta+B` | Evens out the cards that share a view. |
+| `Meta+Shift+B` | The card parts from the one beside it, or a neighbour joins it. |
+| `Meta+B` | Evens out the cards in view; rests in Spread. |
 | Minimize a card | The row closes up; it sleeps in Spread, where a tap wakes it in its place. |
 | Drag a window from another display | The row there parts where it would stand. |
-| `Meta+Ctrl+Shift+Left`, `Right` | The card goes to that workspace. |
 | `Escape` or another finger while dragging | The drag cancels. |
 
 ## Table

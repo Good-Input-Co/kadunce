@@ -177,5 +177,14 @@ board setBoard Virtual-1 false >/dev/null; sleep 2
 check "off: a Stack of cards" is "$(app "$next" '"\(.stackSize) \(.output)"')" "2 Virtual-1"
 board setBoard Virtual-1 true >/dev/null; sleep 2
 check "on: a Stack on the Board" is "$(places) $(stack "$next")" "2 2"
+
+# 13. Sent to the workspace beside by the keys, it goes whole, in its order.
+vdm() { qdbus6 org.kde.KWin /VirtualDesktopManager org.kde.KWin.VirtualDesktopManager."$@"; }
+vdm createDesktop 1 Two >/dev/null; sleep .4
+use "$next"; before=$(places)
+probe keyWithAll 106 >/dev/null; sleep 1.5
+check "workspace: the Stack leaves whole" is "$(places)" "$((before - 1))"
+qdbus6 org.kde.KWin /KWin org.kde.KWin.setCurrentDesktop 2 >/dev/null; sleep 2
+check "workspace: there, one Stack, the same card in front" is "$(stack "$next") $(waits "$next") $(waits "$mate")" "2 false true"
 if ((failures)); then echo "FAIL: board stack: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: a Stack has one place on a Board, stepped, called, joined, pulled out and carried whole between displays'
