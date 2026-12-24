@@ -202,6 +202,12 @@ scenes=(
     signin-displays-cards-runtime tablet
     signin-displays-late-runtime tablet
     signin-displays-late-cards-runtime tablet
+    signin-again-runtime tablet
+    signin-workspaces-runtime tablet
+    signin-workspaces-cards-runtime tablet
+    signin-books-runtime tablet
+    lid-runtime tablet
+    lid-monitor-runtime tablet
     late-maximize-runtime tablet
     late-maximize-active-runtime tablet
     late-maximize-signin-runtime tablet

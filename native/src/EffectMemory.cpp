@@ -172,7 +172,8 @@ Memory::RememberedSession Effect::captureWorkspace()
     session.savedAt = QDateTime::currentSecsSinceEpoch();
     KWin::EffectWindow *focused = KWin::effects->activeWindow();
     for (KWin::EffectWindow *window : KWin::effects->stackingOrder()) {
-        if (!isApplicationWindow(window) || !window->isNormalWindow() || dependentLead(window)) continue;
+        // On every workspace, not only the one shown.
+        if (!isApplicationWindow(window, true) || !window->isNormalWindow() || dependentLead(window)) continue;
         // Only an application that can be launched again is remembered.
         QString app = applicationIdentity(window);
         if (app.endsWith(QStringLiteral(".desktop"))) app.chop(8);
@@ -205,8 +206,6 @@ Memory::RememberedSession Effect::captureWorkspace()
                 const auto snapshot = m_cardStage->workspaceSnapshot();
                 if (const auto *card = snapshot.find(windowIdentity(window))) {
                     entry.order = card->cardIndex;
-                    // Another workspace's card in use is the one its row selects.
-                    if (holder != m_currentSession) entry.active = card->selected;
                 }
             }
         }
@@ -320,9 +319,11 @@ QVariantMap Effect::bringBack(const QString &requestToken)
 
 const Memory::RememberedWindow *Effect::rememberedAtSignOut(const KWin::EffectWindow *window) const
 {
-    if (!m_memory.hasOffer() || !isApplicationWindow(window)) return nullptr;
-    // The very window it stands for, once the session has reopened it.
+    if (!m_memory.hasOffer()) return nullptr;
+    // The very window it stands for, once the session has reopened it, on
+    // whichever workspace.
     if (const auto place = m_signInPlaces.constFind(window); place != m_signInPlaces.cend()) return &*place;
+    if (!isApplicationWindow(window)) return nullptr;
     const QString app = LaunchIdentity::normalized(applicationIdentity(window));
     if (app.isEmpty()) return nullptr;
     // The first of its windows, or the one in use, as it stood.
@@ -408,6 +409,10 @@ void Effect::sendSignInHome()
         if (places.at(i) < 0) continue;
         const Memory::RememberedWindow &was = m_memory.offered->windows.at(places.at(i));
         m_signInPlaces.insert(windows.at(i), was);
+        // Its workspace first, which makes it a card when it is shown.
+        KWin::VirtualDesktop *desktop = was.desktopId.isEmpty()
+            ? nullptr : KWin::VirtualDesktopManager::self()->desktopForId(was.desktopId);
+        if (desktop && !windows.at(i)->isOnDesktop(desktop)) KWin::effects->windowToDesktops(windows.at(i), {desktop});
         KWin::LogicalOutput *home = displayRememberedAs(was.output);
         if (!home) {
             if (!was.output.isEmpty()) m_signInAway.append({windows.at(i), was.output});
@@ -478,10 +483,16 @@ void Effect::settleSignIn()
         const auto *remembered = rememberedAtSignOut(entry.window);
         if (!shown && remembered && remembered->active) shown = entry.window;
     }
-    if (!shown) shown = held.first().window;
+    // The workspace it is on is the one shown, before anything is admitted.
+    if (shown && !shown->isOnCurrentDesktop() && !shown->desktops().isEmpty())
+        KWin::effects->setCurrentDesktop(shown->desktops().front());
+    for (const auto &entry : held)
+        if (!shown && entry.window->isOnCurrentDesktop()) shown = entry.window;
     qInfo() << "Kadunce" << Revision << "the session reopened" << held.size() << "apps; showing" << logNameOf(shown);
     for (const auto &entry : held) {
         if (entry.window->window()) entry.window->window()->setHidden(false);
+        // One on another workspace becomes a card there when that is shown.
+        if (!entry.window->isOnCurrentDesktop()) continue;
         m_signInReleased.append(entry.window);
         entry.admit();
     }
@@ -500,7 +511,8 @@ void Effect::restoreSignInPair(const QList<SignInHeld> &held)
     for (const auto &entry : held) {
         const auto *remembered = rememberedAtSignOut(entry.window);
         KWin::LogicalOutput *home = remembered ? displayRememberedAs(remembered->output) : nullptr;
-        if (!home || remembered->role != Memory::Role::Pane || (m_board && m_board->isOn(home))) continue;
+        if (!home || remembered->role != Memory::Role::Pane || (m_board && m_board->isOn(home))
+            || !entry.window->isOnCurrentDesktop()) continue;
         Memory::ReadyPlacement ready;
         ready.step = {remembered->appId, home->name(), remembered->desktopId, Memory::Role::Pane,
                       remembered->side, remembered->order, remembered->active, QString()};
