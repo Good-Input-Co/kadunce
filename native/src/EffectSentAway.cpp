@@ -122,11 +122,20 @@ void Effect::moveTableView(int workspace, int card, KWin::VirtualDesktop *destin
         qInfo() << "Kadunce" << Revision << "Table takes the" << view.size() << "windows of a view with" << logNameOf(face);
     }
     const QVariantMap carried = m_tableCarried;
-    // The one in the hand last, so Table lands on it.
+    // Each goes with its Stack, from the back, so none behind steps into its
+    // front's place on the way; the one in the hand last, so Table lands on it.
+    QList<QList<QPointer<KWin::EffectWindow>>> decks;
+    QList<QPointer<KWin::EffectWindow>> going;
     for (const auto &one : view) {
-        if (!one.window || moved.windows.contains(one.window)) continue;
+        QList<QPointer<KWin::EffectWindow>> deck{one.window};
+        for (KWin::EffectWindow *behind : from->layouts->boardBehind(one.window)) deck.append(behind);
+        if (deck.size() > 1) decks.append(deck);
+        for (auto window = deck.crbegin(); window != deck.crend(); ++window)
+            if (*window && !moved.windows.contains(*window)) going.append(*window);
+    }
+    for (const auto &window : std::as_const(going)) {
         for (int at = 0; workspace < m_tableWorkspaces.size() && at < m_tableWorkspaces[workspace].cards.size(); ++at) {
-            if (m_tableWorkspaces[workspace].desktop != source || !m_tableWorkspaces[workspace].cards[at].windows.contains(one.window)) continue;
+            if (m_tableWorkspaces[workspace].desktop != source || !m_tableWorkspaces[workspace].cards[at].windows.contains(window)) continue;
             moveTableCard(workspace, at, destination);
             break;
         }
@@ -134,7 +143,12 @@ void Effect::moveTableView(int workspace, int card, KWin::VirtualDesktop *destin
     m_tableCarried = carried;
     for (int row = 0; row < m_tableWorkspaces.size(); ++row)
         for (int at = 0; m_tableWorkspaces[row].desktop == source && at < m_tableWorkspaces[row].cards.size(); ++at)
-            if (face && m_tableWorkspaces[row].cards[at].windows.contains(face)) return moveTableCard(row, at, destination, member);
+            if (face && m_tableWorkspaces[row].cards[at].windows.contains(face)) {
+                moveTableCard(row, at, destination, member);
+                // Stacked again there, as a Stack sent by the keys is.
+                m_pendingDecks[destination->id()].append(decks);
+                return;
+            }
 }
 
 } // namespace Kadunce
