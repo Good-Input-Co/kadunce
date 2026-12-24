@@ -86,6 +86,18 @@ int main()
         require(spread.slide(board, -1e6), "slides to the end");
         require(rightmost(board, spread) < Monitor.right() && rightmost(board, spread) > Monitor.right() - 120, "stops at the end");
     }
+    // The window the keys acted on gone, they go on with the one in the middle.
+    {
+        Layout board = boardOf(3);
+        Spread spread;
+        spread.open(board, View());
+        spread.selected = 2;
+        spread.follow(board);
+        require(spread.selected == 2, "one still there stays chosen");
+        board.remove(2);
+        spread.follow(board);
+        require(board.contains(spread.selected), "with it gone, another is chosen");
+    }
     // Zooming keeps what is under the pointer there, and has a floor.
     {
         const Layout board = boardOf(30);

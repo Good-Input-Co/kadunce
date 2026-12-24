@@ -138,7 +138,12 @@ public:
     }
     // After the Board changed: it stays at rest, or keeps to the Board while
     // it is on its way.
-    void follow(const Layout &layout) { m_rests ? rest(layout) : settle(layout); }
+    void follow(const Layout &layout)
+    {
+        m_rests ? rest(layout) : settle(layout);
+        // The one the keys acted on is gone: they go on with the next.
+        if (!layout.contains(selected)) chooseMiddle(layout);
+    }
     // How far it has to slide on screen to rest, from going `ahead` further:
     // on that side of here, unless nothing is left there.
     [[nodiscard]] double toRest(const Layout &layout, double ahead) const

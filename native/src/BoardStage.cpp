@@ -154,7 +154,7 @@ BoardStage::BoardStage(Effect *effect)
     m_input->carryTravel = [this](QPointF by) { if (m_carry) m_carry->travel += by; };
     m_input->carryWheel = [this](double turned) { return ladderTurns(turned) || rungsTurn(turned) || carrySizes(turned); };
     m_input->dropLine = [this] {
-        if (m_input->spread.dropBar()) return true;
+        if (m_input->spread.dropBar() || m_input->spread.dropThrow()) return true;
         if (m_effect->cancelCarriedIcon() || escapeAsked()) return true;
         if (!m_effect->m_desktopStage->boardLineHeld() || !m_effect->m_inputRouter) return false;
         m_effect->m_inputRouter->cancelWorkspaceInteraction();

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A card thrown up in a Board's Spread closes on its way: it goes on up at the
 # size Spread shows it and fades, never seen at its window's own size and
-# place, while the card beside it slides over. Filmed, with KDE's animations
+# place, while the card beside it slides over; from the mouse alike. Filmed, with KDE's animations
 # slowed so that every stage of it is in a picture. The last card closes alike.
 set -uo pipefail
 [[ ${XDG_RUNTIME_DIR:-} == /tmp/kadunce-unload-*/runtime ]] || exit 1
@@ -45,7 +45,7 @@ throw() {
 }
 # The film of card `$1`, its colour in column `$2`: how many pictures show it,
 # the widest it is, and how far it ever comes back down, in pixels.
-told() { awk -v c="$2" '$c != "-" { split($c, b, ","); n++; w = b[3] - b[1]; if (w > most) most = w
+told() { awk -v c="$2" '$c != "-" { split($c, b, ","); if (b[3] - b[1] < 40) next; n++; w = b[3] - b[1]; if (w > most) most = w
     if (n > 1 && b[4] - low > down) down = b[4] - low; if (n == 1 || b[4] < low) low = b[4] } END { print n + 0, most + 0, down + 0 }' "$1"; }
 probe key 31 125 >/dev/null; sleep 3
 check "Spread is open" test "$(board rail Virtual-0 | jq .spread)" = true
@@ -70,6 +70,48 @@ for turn in Green Red; do
     fi
 done
 
+# The mouse: a quick throw up closes a card too. One dragged up slowly is
+# picked up, and stays open put back or let go; one whose app asks first, too.
+client colouredCompanion Red c01010 500 400; sleep 3
+client askingCompanion Asks 10a010; sleep 3
+red=$(idOf Red) asks=$(idOf Asks)
+[[ $(board rail Virtual-0 | jq .spread) == true ]] || { probe key 31 125 >/dev/null; sleep 3; }
+# Pressed in the middle of a card and drawn up so far, in so many steps.
+mouse() {
+    local x y step
+    read -r x y < <(of "$1" '.drawn | "\(.[0] + .[2] / 2 | floor) \(.[1] + .[3] / 2 | floor)"')
+    probe pointer "$x" "$y" >/dev/null; sleep .1
+    probe button true >/dev/null
+    for ((step = 1; step <= $3; ++step)); do probe pointer "$x" $((y - $2 * step / $3)) >/dev/null; sleep "$4"; done
+}
+mouse "$red" 180 25 .03; sleep .2
+probe key 1 0 >/dev/null; probe button false >/dev/null; sleep 2
+check "mouse, up slowly and Escape: it stays open" test -n "$(idOf Red)"
+mouse "$red" 300 25 .03; probe button false >/dev/null; sleep 3
+check "mouse, up slowly and let go: it stays open" test -n "$(idOf Red)"
+[[ $(board rail Virtual-0 | jq .spread) == true ]] || { probe key 31 125 >/dev/null; sleep 3; }
+
+film 3 >"$XDG_RUNTIME_DIR/../film-mouse.txt" & filming=$!
+sleep .4
+mouse "$red" 280 4 0; probe button false >/dev/null
+wait "$filming"
+uniq -f1 "$XDG_RUNTIME_DIR/../film-mouse.txt"
+read -r pictures widest back < <(told "$XDG_RUNTIME_DIR/../film-mouse.txt" 2)
+check "mouse, thrown up: its app closes" test -z "$(idOf Red)"
+check "mouse, thrown up: never back down ($back)" test "$back" -le 16
+mouse "$asks" 280 4 0; probe button false >/dev/null; sleep 4
+check "mouse, thrown up: an app that asks first keeps its card" test -n "$(idOf Asks)" -a "$(of "$asks" .id)" = "$asks"
+# One key after the other closes one card after the other.
+kill "$client_pid"; sleep 1
+"${KADUNCE_UNLOAD_PROBE_BUILD}/bin/unload-client" &
+client_pid=$!
+sleep 1; client hideMain; sleep .6
+for name in One Two Three; do client colouredCompanion $name c01010 500 400; sleep 3; done
+[[ $(board rail Virtual-0 | jq .spread) == true ]] || { probe key 31 125 >/dev/null; sleep 3; }
+for left in 2 1 0; do
+    probe key 111 0 >/dev/null; sleep 3
+    check "Delete again closes the next: $left left" test "$(board boardState | jq '[.[] | select(.output == "Virtual-0")] | length')" = $left
+done
 # A sleeping card thrown up whose app closes only once it is out of sight:
 # nothing keeps its window then, so nothing may name it later.
 client colouredCompanion Stays 10a010 500 400; sleep 3

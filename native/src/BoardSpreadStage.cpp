@@ -258,6 +258,22 @@ void BoardStage::wireSpreadInput()
     spread.rise = [this](QPointF at) { return riseBegins(at); };
     spread.risen = [this](double travel) { riseMoves(travel); };
     spread.letRise = [this](double speed) { riseEnds(speed); };
+    spread.liftRisen = [this](QPointF from, QPointF at) {
+        const auto risen = std::exchange(m_rises, {});
+        if (!liftInSpread(from)) {
+            m_rises = risen;
+            return false;
+        }
+        for (const Rise &rise : risen)
+            if (rise.window != m_carry->window) m_rises.append(rise);
+        carryMove(at);
+        return true;
+    };
+    spread.dropRisen = [this] {
+        for (Rise &rise : m_rises)
+            if (rise.phase == Rise::Phase::Held) rise.phase = Rise::Phase::Returning;
+        m_frames.start();
+    };
     spread.coast = [this](QPointF at, double speed) { coastFrom(at, speed); };
     spread.halt = [this] { return coastStops(); };
     spread.lift = [this](QPointF at) { return liftInSpread(at); };
