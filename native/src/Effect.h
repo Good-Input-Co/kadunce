@@ -836,6 +836,8 @@ private:
     // Still out of sight, each goes to the display it stood on at sign-out;
     // one whose display is not here goes to it when it is plugged in.
     void sendSignInHome();
+    bool sendLateSignInHome(KWin::EffectWindow *window);
+    QList<QPointer<KWin::EffectWindow>> m_signInOwed;
     [[nodiscard]] KWin::LogicalOutput *displayRememberedAs(const QString &saved) const;
     QHash<const KWin::EffectWindow *, Memory::RememberedWindow> m_signInPlaces;
     QList<SignInAway> m_signInAway;
@@ -1761,8 +1763,6 @@ private:
     // Shared, so the effect's own destructor need not see the spy's type.
     std::shared_ptr<SignInGlassSpy> m_signInGlassSpy;
     QPointer<KWin::LogicalOutput> m_signInGlassDrawnOn;
-    // A compositor older than this is not starting a session.
-    static constexpr qint64 SignInGlassFreshMs = 15000;
     static constexpr int SignInGlassLongestMs = 10000;
     static constexpr int SignInGlassDissolveMs = 300;
     static constexpr int SignInFrontGrowMs = 260;

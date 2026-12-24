@@ -4,6 +4,7 @@
 // reopens have settled and one is shown.
 #include "Effect.h"
 #include "EffectInternal.h"
+#include "OpenedFromWatch.h"
 
 #include <input.h>
 #include <input_event.h>
@@ -21,20 +22,37 @@ namespace Kadunce
 {
 namespace
 {
-// How long this compositor has run, from the kernel's count of its start.
-qint64 compositorAgeMs()
+struct ProcessFacts {
+    qint64 age = -1;
+    qint64 parent = 0;
+};
+
+// How long a process has run, from the kernel's count of its start.
+ProcessFacts processFacts(const QString &pid)
 {
-    QFile stat(QStringLiteral("/proc/self/stat"));
+    QFile stat(QStringLiteral("/proc/%1/stat").arg(pid));
     QFile uptime(QStringLiteral("/proc/uptime"));
-    if (!stat.open(QIODevice::ReadOnly) || !uptime.open(QIODevice::ReadOnly)) return -1;
+    if (!stat.open(QIODevice::ReadOnly) || !uptime.open(QIODevice::ReadOnly)) return {};
     const QByteArray line = stat.readAll();
     // The fields after the command's closing bracket; the start is the 20th.
     const auto fields = line.mid(line.lastIndexOf(')') + 2).split(' ');
-    if (fields.size() < 20) return -1;
+    if (fields.size() < 20) return {};
     const long ticks = sysconf(_SC_CLK_TCK);
     const double startedS = fields.at(19).toDouble() / double(ticks > 0 ? ticks : 100);
     const double upS = uptime.readAll().split(' ').value(0).toDouble();
-    return qint64((upS - startedS) * 1000.0);
+    return {qint64((upS - startedS) * 1000.0), fields.at(1).toLongLong()};
+}
+
+qint64 compositorAgeMs()
+{
+    return processFacts(QStringLiteral("self")).age;
+}
+
+// The unit a process was started in, one for each application launched.
+QByteArray unitOf(const QString &pid)
+{
+    QFile file(QStringLiteral("/proc/%1/cgroup").arg(pid));
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
 
 // Whether this session starts with a splash: KDE's splash setting names an
@@ -60,6 +78,43 @@ bool isSplash(const KWin::EffectWindow *window)
     return window && (window->isSplash() || window->windowClass().contains(QLatin1String("ksplashqml"), Qt::CaseInsensitive));
 }
 } // namespace
+
+bool compositorJustBegun(qint64 withinMs)
+{
+    // One older than this is not starting a session.
+    const qint64 age = compositorAgeMs();
+    return age >= 0 && age <= withinMs;
+}
+
+qint64 applicationAgeMs(const KWin::EffectWindow *window)
+{
+    qint64 pid = window && window->window() ? qint64(window->window()->pid()) : 0;
+    if (pid <= 1) return -1;
+    ProcessFacts facts = processFacts(QString::number(pid));
+    const QByteArray unit = unitOf(QString::number(pid));
+    // An X11 window names its process itself, one in a sandbox by its number
+    // in there: only one in an application's own unit is taken at its word.
+    if (window->isX11Client() && !unit.contains("/app-")) return -1;
+    // Not what stands in KWin's own unit, nor an application with a window of
+    // its own, as a terminal is to what is started in it.
+    if (unit.isEmpty() || unit == unitOf(QStringLiteral("self"))) return facts.age;
+    const auto another = [window](qint64 process) {
+        const auto windows = KWin::effects->stackingOrder();
+        return std::any_of(windows.cbegin(), windows.cend(), [&](const KWin::EffectWindow *other) {
+            return !other->isDeleted() && other->window() && qint64(other->window()->pid()) == process
+                && other->windowClass() != window->windowClass();
+        });
+    };
+    qint64 age = facts.age;
+    for (int step = 0; step < 16 && facts.parent > 1; ++step) {
+        const QString parent = QString::number(facts.parent);
+        if (unitOf(parent) != unit || another(facts.parent)) break;
+        facts = processFacts(parent);
+        if (facts.age < 0) break;
+        age = std::max(age, facts.age);
+    }
+    return age;
+}
 
 // Any press, tap or key clears the glass at once, as a person reaching for
 // the desktop has nothing to wait for.
@@ -88,8 +143,7 @@ void Effect::beginSignInGlass(bool windowsOpen)
     // Only a session starting: a compositor just begun with nothing open. An
     // effect loaded again later in a session finds its windows, or an old
     // compositor, and leaves the desktop as it is.
-    const qint64 age = compositorAgeMs();
-    if (windowsOpen || age < 0 || age > SignInGlassFreshMs) return;
+    if (windowsOpen || !compositorJustBegun()) return;
     m_signInGlass = SignInGlass{};
     m_signInGlass.on = true;
     m_signInGlass.lastStep.start();
@@ -140,7 +194,7 @@ void Effect::beginSignInGlass(bool windowsOpen)
     });
     m_signInGlassSpy = std::make_shared<SignInGlassSpy>(this);
     KWin::input()->installInputEventSpy(m_signInGlassSpy.get());
-    qInfo() << "Kadunce" << Revision << "starts the session behind glass;" << age << "ms after the compositor;"
+    qInfo() << "Kadunce" << Revision << "starts the session behind glass;" << compositorAgeMs() << "ms after the compositor;"
             << reopens << "apps saved to reopen";
     KWin::effects->addRepaintFull();
 }
@@ -150,6 +204,10 @@ void Effect::clearSignInGlass(const char *why)
     if (!m_signInGlass.on || m_signInGlass.clearing) return;
     m_signInGlass.clearing = true;
     m_signInGlass.clearingSince.start();
+    if (m_openedFrom) {
+        m_openedFrom->theirsFrom = steadyMs() + OpenedFromWatch::SessionStartsMs;
+        m_openedFrom->glassGone = true;
+    }
     m_signInGlassCap.stop();
     m_signInGlassQuiet.stop();
     dropSignInGlassSpy();

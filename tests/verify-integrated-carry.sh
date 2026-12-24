@@ -156,6 +156,7 @@ scenes=(
     board-keys-runtime tablet
     board-arrive-runtime tablet
     board-day-runtime tablet
+    board-workspaces-runtime tablet
     board-reach-runtime tablet
     board-update-runtime tablet
     board-leave-runtime tablet
@@ -207,6 +208,17 @@ scenes=(
     signin-displays-cards-runtime tablet
     signin-displays-late-runtime tablet
     signin-displays-late-cards-runtime tablet
+    signin-again-runtime tablet
+    signin-workspaces-runtime tablet
+    signin-workspaces-cards-runtime tablet
+    signin-books-runtime tablet
+    signin-elsewhere-runtime tablet
+    signin-touched-runtime tablet
+    signin-touched-cards-runtime tablet
+    signin-opened-runtime tablet
+    signin-removed-runtime tablet
+    lid-runtime tablet
+    lid-monitor-runtime tablet
     late-maximize-runtime tablet
     late-maximize-active-runtime tablet
     late-maximize-signin-runtime tablet

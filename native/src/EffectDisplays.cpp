@@ -7,6 +7,7 @@
 // the card book, cards moving between displays, and displays coming and going.
 #include "BoardStage.h"
 #include "EffectInternal.h"
+#include "OpenedFromWatch.h"
 #include "SizesItself.h"
 #include <QFile>
 
@@ -1054,12 +1055,15 @@ void Effect::openWhereLastUsed(KWin::EffectWindow *window)
     // app it opened would split. A dock launch names its own place, and an
     // app brought back at sign-in goes where it was. One opened from Spread,
     // or from Search taken into it, is Spread's to place as a card there.
+    // What the session reopens goes home, whatever is open meanwhile.
+    if (window && sendLateSignInHome(window)) return;
     if (!window || !window->window() || !isApplicationWindow(window) || !window->isNormalWindow()
         || dependentLead(window) || m_placementLaunch || m_bringBack || anySpreadShown()
         || m_launcherGuestLaunchPending || !m_launcherGuestOwner.isEmpty()) return;
     // One that comes back as the person signs in goes to the display whose
     // Board kept its place.
-    const bool comesBack = steadyMs() - m_sessionStartedMs < ComesBackMs && window->isOnCurrentDesktop();
+    const bool comesBack = steadyMs() - m_sessionStartedMs < ComesBackMs && window->isOnCurrentDesktop()
+        && !(m_openedFrom && m_openedFrom->personOpened(window));
     if (comesBack) m_desktopStage->boardReadSaved();
     KWin::LogicalOutput *kept = comesBack
         ? m_desktopStage->boardWaitingFor(window) : nullptr;
@@ -1592,8 +1596,8 @@ void Effect::moveCardsToJoinedDisplay()
         }
     }
     if (boards) {
-        // The app in use as the session started stays the one in use.
-        if (join->signIn && inUseBefore && !inUseBefore->isDeleted() && KWin::effects->activeWindow() != inUseBefore)
+        // The app in use stays the one in use, whichever display it is on.
+        if (inUseBefore && !inUseBefore->isDeleted() && KWin::effects->activeWindow() != inUseBefore)
             KWin::effects->activateWindow(inUseBefore);
         qInfo() << "Kadunce" << Revision << "gave" << moved << "windows back to the Board on" << join->to;
         if (moved > 0) {
