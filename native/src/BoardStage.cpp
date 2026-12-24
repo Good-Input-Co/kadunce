@@ -70,6 +70,8 @@ constexpr int KeysRestMs = 90;
 
 // How long an application has to draw the size its place has.
 constexpr int AskAgainMs = 400;
+// How long a card whose place grew stays where it was for its client to draw.
+constexpr qint64 StaysWithinMs = 400;
 
 // A window drawn where it stands, give or take the pixel a fractional scale
 // rounds its frame by. Drawing it transformed for that would cost a full
@@ -432,17 +434,18 @@ QRectF BoardStage::drawnNow(const Drawn &drawn) const
 
 QRectF BoardStage::placedNow(const Drawn &drawn) const
 {
-    if (!travelling(drawn)) return drawn.to;
+    if (!travelling(drawn)) return drawn.waits && drawn.clock.isValid() ? Board::beforeItGrows(drawn.from, drawn.to, 1.0, false) : drawn.to;
     // A far slide starts gently too, so the columns it passes are seen to pass.
     const double t = QEasingCurve(drawn.travel > travelDuration() ? QEasingCurve::InOutCubic : QEasingCurve::OutCubic)
                          .valueForProgress(std::clamp(double(drawn.clock.elapsed()) / drawn.travel, 0.0, 1.0));
+    if (drawn.waits) return Board::beforeItGrows(drawn.from, drawn.to, t, drawn.stays);
     return QRectF(drawn.from.topLeft() + (drawn.to.topLeft() - drawn.from.topLeft()) * t,
                   drawn.from.size() + (drawn.to.size() - drawn.from.size()) * t);
 }
 
 bool BoardStage::travelling(const Drawn &drawn) const
 {
-    return drawn.clock.isValid() && drawn.clock.elapsed() < drawn.travel && drawn.from != drawn.to;
+    return drawn.clock.isValid() && ((drawn.waits && drawn.stays) || drawn.clock.elapsed() < drawn.travel) && drawn.from != drawn.to;
 }
 
 bool BoardStage::inPlace(const Drawn &drawn, const QRectF &frame) const
@@ -524,6 +527,9 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
             entry.frame = next.frame;
             if (next.tier == Board::Tier::Live && !next.spread) m_again.start();
         }
+        entry.waits = entry.cropped && entry.resizing && next.tier == Board::Tier::Live && !next.behind
+            && Board::grows(from.size(), next.screen.size()) && Board::grows(QRectF(window->frameGeometry()).size(), next.frame.size());
+        entry.stays = entry.waits && entry.resizing->elapsed() < StaysWithinMs;
         if (next.tier != Board::Tier::Parked) entry.asked = {};
         entry.travel = travel;
         entry.clock.start();
@@ -559,6 +565,7 @@ void BoardStage::place(const QList<BoardDrawn> &drawn, bool travel)
         if (goesOn) found->from = QRectF(found->from.topLeft() + next.screen.topLeft() - found->to.topLeft(), found->from.size());
         else found->from = travel ? placedNow(*found) : next.screen;
         found->to = next.screen;
+        found->waits = false;
         setBar(*found, next.bar);
         found->spread = next.spread;
         found->behind = next.behind;
@@ -602,6 +609,17 @@ void BoardStage::watch(KWin::EffectWindow *window)
     });
 }
 
+void BoardStage::goOn(Drawn &drawn, bool grows)
+{
+    drawn.from = placedNow(drawn);
+    drawn.stays = false;
+    if (grows) drawn.waits = false;
+    if (!drawn.clock.isValid()) return;
+    drawn.travel = travelDuration();
+    drawn.clock.start();
+    if (!m_frames.isActive()) m_frames.start();
+}
+
 void BoardStage::frameChanged(KWin::EffectWindow *window)
 {
     auto found = m_drawn.find(window);
@@ -627,6 +645,8 @@ void BoardStage::frameChanged(KWin::EffectWindow *window)
         found->resizing.reset();
         m_again.start();
     }
+    // However late, it grows from where it is.
+    if (found->waits && Board::grows(found->from.size(), frame.size())) goOn(*found, true);
     if (m_effect->m_desktopStage) m_effect->m_desktopStage->boardNeedGrew(window);
     // Only where it was drawn and where it stands now needs drawing again.
     repaint(Repaint::FrameChanged, frame.united(drawnNow(*found)));
@@ -673,6 +693,8 @@ void BoardStage::tick()
     const bool stirs = spreadStirs() || barsStir();
     notePointed();
     const bool leans = carryTuck();
+    for (Drawn &drawn : m_drawn)
+        if (drawn.waits && drawn.stays && (!drawn.resizing || drawn.resizing->elapsed() >= StaysWithinMs)) goOn(drawn, false);
     const bool moving = asleepComesIn() || carryStirs() || leans || stirs || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.given() != (room.wanted ? 1.0 : 0.0) || room.resizes(); })
         || std::any_of(m_drawn.cbegin(), m_drawn.cend(), [this](const Drawn &d) { return travelling(d); });
     repaint(Repaint::Tick);
@@ -838,9 +860,10 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
         && (found->tier == Board::Tier::Live || found->tier == Board::Tier::Parked);
     if (cropped || reshaped) {
         sx = sy = reshaped ? row->scale() : 1.0;
-        // One whose window is already as small as its place ends where it does.
-        box.setSize(Board::cardEnds(box.size(), QSizeF(frame.width() * sx, frame.height() * sy), found->frame.size() * sx));
-        // Room its client has not drawn into yet is the card backing's.
+        // It ends where its window does. In a row that parts, a place stands
+        // open before its window has drawn it, and that room is the backing's.
+        const QSizeF stands(frame.width() * sx, frame.height() * sy);
+        box.setSize(Board::cardEnds(box.size(), stands, reshaped ? found->frame.size() * sx : stands));
         if (m_effect->m_destinationShader && (frame.width() * sx < box.width() - 0.5 || frame.height() * sy < box.height() - 0.5))
             paintCardBacking(m_effect->m_destinationShader.get(), renderTarget, viewport,
                 deviceRegion & KWin::Region(viewport.mapToDeviceCoordinatesAligned(KWin::RectF(box))), box, float(data.opacity()));

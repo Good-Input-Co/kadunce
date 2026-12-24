@@ -420,6 +420,11 @@ private:
         // Its place changed size while it stood there live: its picture keeps
         // its own size, cropped by the place, until its client has drawn it.
         bool cropped = false;
+        // Its place grew: it does once its client has drawn that size, so no
+        // part of it is ever empty. It stays where it was for as long as most
+        // take to; after that it goes to its place no larger than it is.
+        bool waits = false;
+        bool stays = false;
         // Let go by the hand: it sets off at its window's own scale, and so is
         // cropped too.
         bool ownScale = false;
@@ -448,6 +453,8 @@ private:
     [[nodiscard]] bool inPlace(const Drawn &drawn, const QRectF &frame) const;
     void watch(KWin::EffectWindow *window);
     void frameChanged(KWin::EffectWindow *window);
+    // From where it is, to its place: no larger yet, or as large as that.
+    void goOn(Drawn &drawn, bool grows);
     // An application may open at the size it remembers, whatever it was
     // asked. It is asked again a few times, then stands at the size it keeps.
     void askAgain();

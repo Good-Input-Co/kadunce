@@ -5,6 +5,7 @@
 #include "BoardLayout.h"
 
 #include <QList>
+#include <QPair>
 #include <QRectF>
 #include <QSizeF>
 
@@ -23,6 +24,27 @@ namespace Kadunce::Board
     if (window.width() >= asked.width() - Reached) box.setWidth(std::min(box.width(), window.width()));
     if (window.height() >= asked.height() - Reached) box.setHeight(std::min(box.height(), window.height()));
     return box;
+}
+
+// Where a card is as it goes from one place to another, `t` of the way, while
+// its window has yet to draw a larger size: it moves and narrows as any card
+// does, but gets no wider or higher. Where the new place only reaches further
+// out from the old one, a card that `stays` keeps where it is.
+[[nodiscard]] inline QRectF beforeItGrows(const QRectF &from, const QRectF &to, double t, bool stays)
+{
+    constexpr double Same = 1.5;
+    const auto axis = [t, stays](double at, double length, double toAt, double toLength) {
+        const bool grows = toLength > length + Same;
+        const bool around = toAt <= at + Same && toAt + toLength >= at + length - Same;
+        return QPair<double, double>(grows && around && stays ? at : at + (toAt - at) * t, grows ? length : length + (toLength - length) * t);
+    };
+    const auto [x, width] = axis(from.x(), from.width(), to.x(), to.width());
+    const auto [y, height] = axis(from.y(), from.height(), to.y(), to.height());
+    return QRectF(x, y, width, height);
+}
+[[nodiscard]] inline bool grows(QSizeF from, QSizeF to)
+{
+    return to.width() > from.width() + 1.5 || to.height() > from.height() + 1.5;
 }
 
 // Which part of a Board its display shows. A Board wider than its display is
