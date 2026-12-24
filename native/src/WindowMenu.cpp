@@ -29,6 +29,9 @@ namespace
 constexpr double BelowBar = 8.0;
 constexpr double LeftOfFinger = 160.0;
 constexpr double UnderFinger = 24.0;
+// The bar an application draws itself is about this tall, its icon in the
+// square that starts it.
+constexpr double OwnBar = 44.0;
 // How long the claimant's window may take to come and still get the keys.
 constexpr qint64 AwaitMs = 2000;
 // How long it may take to come at all before KWin's menu does.
@@ -90,11 +93,17 @@ KWin::Window *windowUnder(QPointF at)
     return nullptr;
 }
 
-// Under the title bar, or under the top edge of a window with none.
+bool mayDrawItsOwnBar(const KWin::Window *window)
+{
+    return !window->decoration() && window->isNormalWindow() && !window->isFullScreen();
+}
+
+// Under the title bar, the window's own too, or under the top edge of a window
+// that fills the display.
 double underBar(const KWin::Window *window)
 {
     const double top = QRectF(window->frameGeometry()).top();
-    return (window->decoration() ? std::max(top, QRectF(window->clientGeometry()).top()) : top) + BelowBar;
+    return (window->decoration() ? std::max(top, QRectF(window->clientGeometry()).top()) : mayDrawItsOwnBar(window) ? top + OwnBar : top) + BelowBar;
 }
 
 KWin::EffectWindow *windowNamed(const QString &id)
@@ -279,7 +288,13 @@ void WindowMenu::open(KWin::Window *window)
         tell(window, Opened::Keys, {});
         return;
     }
-    if (onTitleBar(window, m_hands->at) && (m_hands->by == Hands::By::Touch || m_hands->button == Qt::LeftButton)) {
+    const bool pressed = m_hands->by == Hands::By::Touch || m_hands->button == Qt::LeftButton;
+    if (pressed && mayDrawItsOwnBar(window)
+        && QRectF(QRectF(window->frameGeometry()).topLeft(), QSizeF(OwnBar, OwnBar)).contains(m_hands->at)) {
+        tell(window, Opened::Icon, {});
+        return;
+    }
+    if (pressed && onTitleBar(window, m_hands->at)) {
         const auto *button = buttonAt(window, m_hands->at);
         if (button && button->type() == KDecoration3::DecorationButtonType::Menu) {
             tell(window, Opened::Icon, {});

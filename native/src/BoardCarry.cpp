@@ -32,6 +32,9 @@ constexpr double EdgeReach = 24.0;
 // A window let go over another display lands once its application answers the
 // move between them.
 constexpr qint64 LandsWithinMs = 3000;
+// How long an application may take to draw the size that takes its window to
+// the display it was sent to.
+constexpr int AnswersWithinMs = 3000;
 
 const char *kindName(DesktopStageController::BoardAim::Kind kind)
 {
@@ -602,17 +605,22 @@ void BoardStage::sendAway(KWin::EffectWindow *window, KWin::LogicalOutput *there
         since.start();
         held->sent = since;
         held->sentTo = there;
+        // One that never answers is the Board's to place again.
+        QTimer::singleShot(AnswersWithinMs + 1, this, [this, sent = QPointer<KWin::EffectWindow>(window)] {
+            const auto still = sent ? m_drawn.find(sent.data()) : m_drawn.end();
+            if (still == m_drawn.end() || !still->sent || still->sent->elapsed() <= AnswersWithinMs) return;
+            still->sent.reset();
+            if (m_effect->m_desktopStage) m_effect->m_desktopStage->boardSettle(QString(still->output));
+        });
     }
     window->window()->sendToOutput(there);
 }
 
 bool BoardStage::leaving(const KWin::EffectWindow *window) const
 {
-    // One that never answers is the Board's to place again.
-    constexpr qint64 AnswersWithinMs = 3000;
     const auto found = m_drawn.constFind(window);
     return found != m_drawn.cend() && found->sent && found->sentTo && window->screen() != found->sentTo
-        && found->sent->elapsed() < AnswersWithinMs;
+        && found->sent->elapsed() <= AnswersWithinMs;
 }
 
 void BoardStage::settleRooms(bool commit)
