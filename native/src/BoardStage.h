@@ -24,6 +24,7 @@
 
 #include <memory>
 #include <optional>
+#include <vector>
 
 namespace KWin
 {
@@ -131,6 +132,8 @@ public:
     [[nodiscard]] std::optional<double> keysTopFor(KWin::LogicalOutput *output, const KWin::EffectWindow *window) const;
     // Thrown out of Spread, it stays out of sight while its app closes.
     [[nodiscard]] bool thrownAway(const KWin::EffectWindow *window) const;
+    // Closed in Spread, and drawn here until it has faded.
+    [[nodiscard]] bool leaving(const KWin::EffectWindow *window) const { return leavingOf(window); }
     // A finished screenshot stands over the Board's windows at its own size:
     // a place of its own would move the person's work out of view.
     [[nodiscard]] bool floatsOver(const KWin::EffectWindow *window, const QString &identity) const;
@@ -635,6 +638,24 @@ private:
     void riseEnds(double speed);
     void throwCard(KWin::EffectWindow *window, double speed);
     [[nodiscard]] double risenBy(const KWin::EffectWindow *window) const;
+    // A card whose app closed in Spread: held from KWin while it fades where
+    // Spread drew it, going on up if it was thrown. Once faded it stays unseen
+    // until everything else holding it lets go too.
+    struct Leaving {
+        std::unique_ptr<KWin::EffectWindowDeletedRef> held;
+        // Let go before what holds the window, as a card asleep is held by both.
+        Drawn drawn;
+        QRectF box;
+        double speed = 0.0;
+        QElapsedTimer since;
+        [[nodiscard]] double shown() const;
+        [[nodiscard]] QRectF now() const;
+    };
+    void leavesSpread(KWin::EffectWindow *window);
+    [[nodiscard]] const Leaving *leavingOf(const KWin::EffectWindow *window) const;
+    // Lets go of those that have faded; whether any still shows.
+    bool leavingStirs();
+    std::vector<Leaving> m_leaving;
     void coastFrom(QPointF at, double speed);
     // Whether it was sliding too fast for the touch that stops it to be a tap.
     bool coastStops();
