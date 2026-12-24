@@ -177,6 +177,19 @@ check "and it is still a pair" is "$(views) $(widths) $(of "$b" .stack)" "$pair"
 use "$a"; probe keyHeld 48 1 125 42 >/dev/null; sleep 1.2
 was="$(views) $(widths) $(of "$b" .stack)"
 
+# The view that was in front as the layout opened is in front again, with the
+# keys in it.
+shown() { board rail $at | jq -c '[.offset, .view] | map(round)'; }
+for each in "$b" "$own"; do
+    use "$each"; sleep .6
+    front="$(shown) $(in_use)"; echo "in front: $front, $(views)"
+    over
+    check "all four go back" is "$(put_back)" 4
+    go "$one"; sleep .6
+    check "the view that was in front is in front again" is "$(shown)" "${front% *}"
+    check "and one of its windows has the keys" test "$(of "$(idOf "$(in_use)")" .behind)" = false
+done
+
 # 4. Put back while its own workspace is the one shown, it all stands at
 # once; a Stack taken apart after that stays apart.
 over; go "$one"; use "$own"

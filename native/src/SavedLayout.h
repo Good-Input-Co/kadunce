@@ -439,8 +439,9 @@ struct BroughtOver {
     QString desktop;
     QList<Each> windows;
     // Every Board they came from, whole, as it stood before the first left,
-    // what the arrangement left there, and whether its workspace was shown since.
-    struct Board { QString desktop; QString display; QList<Stood> places; std::optional<QList<Stood>> left; bool shown = false; };
+    // what the arrangement left there, whether its workspace was shown since,
+    // and whether another was shown as its windows went back.
+    struct Board { QString desktop; QString display; QList<Stood> places; std::optional<QList<Stood>> left; bool shown = false; bool away = false; };
     QList<Board> boards;
 
     // An empty workspace one of them goes back to is still wanted.
