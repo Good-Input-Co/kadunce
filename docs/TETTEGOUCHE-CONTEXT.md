@@ -87,10 +87,8 @@ must reject unknown major versions instead of guessing at fields.
   layout while Card Stage holds its cards hidden), `desktop` (the card display
   shows the Plasma desktop while Card Stage holds its cards hidden), or
   `active`. `spreadClosing` is `true` while the presentation is
-  still `cardLine` but already on its way to `active`: the chosen or new card
-  growing to its Active place, or the row folding back under three fingers
-  let go short. It is signalled as the closing begins, so a panel that leaves
-  with Spread can be gone by the time the card is whole. `spreadEmpty` is
+  still `cardLine` but already on its way to `active`. It is signalled as the
+  closing begins, so a panel that leaves with Spread is gone in time. `spreadEmpty` is
   `true` while Spread is open holding no card.
 - `desktopStage`: whether any output currently owns a Bento session.
 - `table`: whether Table is open (`open`). A change is signalled as Table
@@ -137,10 +135,8 @@ Tettegouche must not persist them as identity.
 qdbus6 org.kde.KWin /Kadunce co.goodinput.Kadunce.workspaceContext
 ```
 
-Version 1 keeps no persisted activity history; `lastActivated` lasts only as
-long as the effect. Tettegouche can identify an open result from the snapshot
-and activate that exact window through the separate command above; unmatched
-results still use Plasma's normal application launch action.
+Tettegouche can identify an open result from the snapshot and activate that
+window; others launch as Plasma launches them.
 
 ## Launcher guest protocol 4
 

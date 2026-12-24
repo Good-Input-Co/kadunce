@@ -1284,11 +1284,9 @@ void Effect::sendCardToWorkspace(int step, KWin::VirtualDesktop *to)
         : m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread
             ? m_cardStage->selectedWindow()
             : m_cardStage->isActive() ? m_cardStage->activeCardIdentity() : focused;
-    // Only what stands on the workspace shown goes: the keys still on a card
-    // sent away send nothing, and KDE's own keys do not carry it either.
+    // Only what stands on the workspace shown goes.
     if (!card || card->isDeleted() || !card->isOnCurrentDesktop() || !(pane || sessionHolding(card))) {
-        qInfo() << "Kadunce" << Revision << "sends nothing: the keys are on" << (card ? logNameOf(card) : QString())
-                << "which stands on no workspace shown here";
+        qInfo() << "Kadunce" << Revision << "sends nothing: not shown here:" << (card ? logNameOf(card) : QString());
         return;
     }
     const auto desktops = KWin::effects->desktops();
@@ -1311,15 +1309,13 @@ void Effect::sendCardToWorkspace(int step, KWin::VirtualDesktop *to)
             return std::any_of(pending.cbegin(), pending.cend(), [&deck](const auto &window) { return deck.contains(window); });
         });
     if (deck.size() > 1) m_pendingDecks[destination->id()].append(deck);
-    // Moment 2: the card in front stays drawn here a moment, sliding out by
-    // the side its workspace lies on while what it leaves closes over it.
+    // Moment 2: the card in front slides out here, by its workspace's side.
     sendAway(card, there - here, nullptr);
     // From the back, so none behind steps into its front's place on the way.
     for (auto window = deck.crbegin(); window != deck.crend(); ++window)
         if (*window && !(*window)->isDeleted()) KWin::effects->windowToDesktops(*window, {destination});
-    // The workspace it goes to takes it as a card now, at the size it will be
-    // shown there, so it never stands there at its own frame while that
-    // workspace slides in (showSentAhead).
+    // The workspace it goes to takes it as a card now, at the size shown there,
+    // never at its own frame while that workspace slides in (showSentAhead).
     KWin::LogicalOutput *output = card->screen();
     DesktopSession *into = sessionFor(destination);
     if (output && into && isCardDisplay(output)) {
@@ -1330,9 +1326,8 @@ void Effect::sendCardToWorkspace(int step, KWin::VirtualDesktop *to)
         m_sentAhead[destination->id()].removeAll(card);
         m_sentAhead[destination->id()].append(card);
     }
-    // The keys go on here, to what now stands in front, or to the desktop
-    // when nothing does: never to the card sent, which KDE's own keys would
-    // then carry off with the person.
+    // The keys go on here, to what now stands in front or the desktop, never
+    // to the card sent.
     const auto stack = KWin::effects->stackingOrder();
     KWin::EffectWindow *next = nullptr;
     for (auto it = stack.crbegin(); it != stack.crend() && !next; ++it)
@@ -1341,8 +1336,7 @@ void Effect::sendCardToWorkspace(int step, KWin::VirtualDesktop *to)
             && (w->isNormalWindow() || w->isDesktop()))
             next = w;
     if (next) KWin::effects->activateWindow(next);
-    qInfo() << "Kadunce" << Revision << "sent" << logNameOf(card) << "with" << deck.size() - 1
-            << "cards behind it to workspace" << there + 1;
+    qInfo() << "Kadunce" << Revision << "sent" << logNameOf(card) << "and" << deck.size() - 1 << "behind it to workspace" << there + 1;
 }
 
 void Effect::landTableCard(KWin::VirtualDesktop *destination, KWin::EffectWindow *face)
