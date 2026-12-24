@@ -119,10 +119,14 @@ bool DesktopStageController::boardLand(Board::Layout &layout, Board::WindowId id
     }
 }
 
-bool DesktopStageController::boardCanHold(const QString &key, const KWin::EffectWindow *window) const
+bool DesktopStageController::boardCanHold(const QString &key, const KWin::EffectWindow *window)
 {
-    const auto board = m_boards.constFind(key);
-    return !boardEverywhere() || board == m_boards.cend() || !board->layout.books() || board->layout.books()->canHold(boardNeed(*board, window));
+    const auto board = m_boards.find(key);
+    // A Board is measured as it is laid out. One that holds nothing has not
+    // been yet, or was before its display or a panel there changed.
+    if (KWin::LogicalOutput *output = outputForKey(key); output && board != m_boards.end() && board->windows.isEmpty())
+        boardMeasure(board->layout, output);
+    return !boardEverywhere() || board == m_boards.end() || !board->layout.books() || board->layout.books()->canHold(boardNeed(*board, window));
 }
 
 int DesktopStageController::boardBooksAt(QPointF at) const
