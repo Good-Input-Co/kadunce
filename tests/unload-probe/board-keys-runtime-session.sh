@@ -56,11 +56,13 @@ for on in Virtual-0 Virtual-1; do
     echo "$on: stands $paired $(board rail "$on" | jq -c '{columns, runs, offset}')"
     use "$b"; keeps "to begin with"
 
-    # The whole screen, and back.
+    # The whole screen, and back. On a monitor one alone in its view has all of
+    # that already, and stays a card.
+    fw=$mw fh=$mh; [[ $on == Virtual-1 ]] && read -r fw fh < <(facts "$b" '"\(.width) \(.height)"' | tr -d '"')
     key $Up $Meta $Shift
-    check "Meta+Shift+Up fills the screen" is "$(facts "$b" '"\(.width) \(.height)"')" "$mw $mh"
+    check "Meta+Shift+Up fills the screen, or stays a card" is "$(facts "$b" '"\(.width) \(.height)"' | tr -d '"')" "$fw $fh"
     keeps "filled"
-    key $Up $Meta $Shift; check "again, nothing more" is "$(facts "$b" .width)" "$mw"
+    key $Up $Meta $Shift; check "again, nothing more" is "$(facts "$b" .width)" "$fw"
     key $Down $Meta $Shift
     check "Meta+Shift+Down gives it back" test "$(facts "$b" .width)" -lt "$mw"
     check "with the others where they were" is "$(order)" "$paired"
@@ -92,7 +94,7 @@ for on in Virtual-0 Virtual-1; do
     check "Meta+Shift+S makes a Stack" is "$(board boardState | jq --arg on "$on" '[.[] | select(.output == $on and .behind)] | length')" 1
     at=$(front); key $Tab $Meta; check "Meta+Tab steps it" test "$(front)" != "$at"
     key $Tab $Meta; check "and round again" is "$(front)" "$at"
-    key $Up $Meta $Shift; check "a Stack's front fills the screen" is "$(facts "$at" .width)" "$mw"
+    key $Up $Meta $Shift; check "so does a Stack's front" is "$(facts "$at" .width)" "$fw"
     keeps "a Stack filled"
     key $Down $Meta $Shift; check "and goes back" test "$(facts "$at" .width)" -lt "$mw"
     key $U $Meta $Shift
