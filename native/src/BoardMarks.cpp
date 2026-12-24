@@ -30,6 +30,14 @@ constexpr int ComesUpMs = 120;
 constexpr float MarkOffered = 0.16F, MarkOfferedRing = 0.6F;
 constexpr float MarkNamed = 0.22F, MarkNamedRing = 0.95F;
 constexpr float MarkHeld = 0.4F;
+// A hand only passing over, however slowly, leaves no sliver of that behind:
+// it starts this long into the rest, or halfway through a shorter one.
+constexpr double FillsAfterMs = 100.0;
+double filled(double rested, int restMs)
+{
+    const double from = std::min(FillsAfterMs / std::max(1, restMs), 0.5);
+    return std::clamp((rested - from) / (1.0 - from), 0.0, 1.0);
+}
 
 // The place of its target's card an aim is at; none where it is at no card's.
 std::optional<PanePlace> markOf(const DesktopStageController::BoardAim &aim)
@@ -118,9 +126,9 @@ void BoardStage::drawMarks(const KWin::RenderTarget &renderTarget, const KWin::R
     const float gone = middle || !light ? 0.0F : light->shows();
     const float up = float(std::clamp(double(m_marks.since.elapsed()) / ComesUpMs, 0.0, 1.0)) * (1.0F - gone);
     if (up <= 0.0F) return;
-    const double waited = light ? light->waited() : 1.0;
+    const double waited = light ? filled(light->waited(), placeRestMs()) : 1.0;
     // One that has nothing to trade joins the Stack at once.
-    const double held = !m_marks.offers.stacks ? 0.0 : own && !m_carry->asked ? (stacked ? 1.0 : m_carry->held(stackRestMs())) : waited;
+    const double held = !m_marks.offers.stacks ? 0.0 : own && !m_carry->asked ? (stacked ? 1.0 : filled(m_carry->held(stackRestMs()), stackRestMs())) : waited;
 
     const QColor accent = QGuiApplication::palette().color(QPalette::Highlight);
     const QVector3D ink(float(accent.redF()), float(accent.greenF()), float(accent.blueF()));
