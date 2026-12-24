@@ -615,6 +615,12 @@ public:
         taken.self = arrival.self;
         ++m_byHand;
     }
+    // Its place stays while the window is in the hand, held by nobody.
+    static constexpr WindowId Vacant = WindowId(1) << 61;
+    void vacate(WindowId window)
+    {
+        if (const NodeId place = placeOf(window); place != NoNode) put({Vacant, node(place)->minimum, {}, {}}, window);
+    }
     // Whether a window's place gives its app what it needs.
     [[nodiscard]] bool hasRoom(WindowId window) const
     {

@@ -80,9 +80,9 @@ shares it side by side.
 
 | Input | What happens |
 | --- | --- |
-| Drag a window by its title bar, from a Stack only the front one, to the left or right edge of a card | It stands beside it, sharing its view where both fit; at the top or bottom, one above the other, unless too low. Marks show its places; the one aimed at fills before cards make way. |
+| Drag a window by its title bar, from a Stack only the front one, to the left or right edge of a card | It stands beside it, sharing its view where both fit; at the top or bottom, one above the other, unless too low. Marks show its places; the one aimed at fills first. |
 | Let it go over another card's middle | They trade places; held there first, they become a Stack. |
-| Hold it at the display's left or right edge | The view turns that way. |
+| Hold it at the display's left or right edge | The view turns, stop by stop; in Spread its place stays open. |
 | Hold it at the top or bottom edge | It fills the screen; it returns to the Plasma desktop. |
 | `Meta`'s arrows, a swipe or wheel in the gap beside the cards, `Meta` and the wheel anywhere | The card or view beside, then the display beyond. In Spread `Meta`'s arrows choose a card. One notch is one book; a quick spin of three goes a quarter of it a notch, six the end. |
 | `Meta+Shift+Left`, `Right` | The card trades places with the one there, or goes to that display. |

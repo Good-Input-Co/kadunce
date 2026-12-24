@@ -971,9 +971,13 @@ public:
     [[nodiscard]] double boardFoot(const QString &key) const;
     // Whether that is the place the row has already opened.
     [[nodiscard]] bool boardOpenAt(const QString &key, const BoardAim &aim) const;
-    bool boardLean(const QString &key, double distance);
+    // Turns the row in Spread under a card in the hand by one stop.
+    bool boardTurnHand(const QString &key, int direction);
+    [[nodiscard]] bool boardCanTurnHand(const QString &key, int direction) const;
+    // Where on screen the place it was lifted from is, while it is open.
+    [[nodiscard]] QRectF boardHomePlace(const QString &key) const;
     double boardPull(const QString &key, double out, QPointF about);
-    void boardLetGo(const QString &key, bool lands, QPointF at);
+    void boardLetGo(const QString &key, bool lands, QPointF at, bool home = false);
     // The same row parts for a window that is not in it, carried in from
     // another display or the dock; false where that display has no such row.
     bool boardHost(const QString &key);
@@ -1013,13 +1017,17 @@ public:
 
 private:
     // A card lifted in Spread, and the rest of the Board without it.
+    struct BoardOnDisplay;
     struct BoardInHand {
         Board::WindowId id = Board::NoWindow;
         bool guest = false; // it comes from elsewhere, and left no place here
         QList<Board::WindowId> of; // who stood on the Board as it was lifted
-        // The row as it is drawn, the card's place in it left open: the one it
-        // was lifted from, until the hand rests over another.
+        // The row as it is drawn. The place the card was lifted from stays
+        // open in it, and another opens where the hand rests.
         Board::Layout row;
+        double closes = 0.0; // as in BoardAim
+        // As it stands with no place open but the one it was lifted from.
+        [[nodiscard]] Board::Layout resting(const BoardOnDisplay &board) const;
         QSharedPointer<const BoardAim> open;
         // The hand rests at that place, and how far along the Board the row
         // is drawn so that it is under the hand.
@@ -1028,7 +1036,9 @@ private:
         // Where it was picked up, and how the row and the card stood then.
         QPointF from;
         double scale = 1.0;
-        double centre = 0.0;
+        Board::Spread was;
+        // The middle of the row with no place open but its own.
+        double rest = 0.0;
         double home = 0.0;
         bool slid = false;
         // How far down the hand is now, and whether it was well down before:
@@ -1280,11 +1290,15 @@ public:
         // it is drawn (BoardInHand).
         QSharedPointer<const Board::Layout> after;
         double shift = 0.0;
+        // And how far that place moves as the one it left closes up, once it
+        // is let go there.
+        double closes = 0.0;
         // In Spread, the place among a Stack's title bars it goes in at.
         std::optional<int> rung;
     };
     // Whether that display could show the window at all.
     [[nodiscard]] bool boardCanHold(const QString &key, const KWin::EffectWindow *window) const;
+    [[nodiscard]] static std::optional<Board::Spread> boardHandTurned(const BoardOnDisplay &board, int direction);
     // The place a window left on that display, where the view there shows it.
     [[nodiscard]] BoardAim boardAimHome(const QString &key, const KWin::EffectWindow *window) const;
     // Its own place, as wide as the wheel made it in the hand.

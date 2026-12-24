@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A card lifted in a Board's Spread, on both displays, by finger and by
-# pointer: the rest close up behind it, part under the hand where it would
-# land, slide as it leans to a side, and shrink as it is pulled down. Let go
+# pointer: the rest part under the hand where it would
+# land, its own place staying open, turn while it is held at a side, and shrink as it is pulled down. Let go
 # where it was picked up nothing changes. A wheel's notch turns one book, and a
 # slow stroke on a Stack brings its next card forward.
 #
@@ -105,8 +105,7 @@ for on in Virtual-0 Virtual-1; do
     check "held over it, the row stands still" is "$moved" ""
     probe key 1 0 >/dev/null; sleep .8; lift
 
-    # Rested where the row leans too, the place opens and is lit before the row
-    # slides on.
+    # Well off the middle too, the place opens and is lit, and the row stays.
     press "$x" "$y"; move "$x" $((y - 30)); sleep .1; move $((cx + mw / 4)) $((y - 40)); seen=
     for step in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do sleep .03; seen+="$(lit) "; done
     echo "$on: lit while it leans: $seen"
@@ -119,16 +118,31 @@ for on in Virtual-0 Virtual-1; do
     check "and after wandering there" grep -q 'true true' <<<"$seen"
     probe key 1 0 >/dev/null; sleep .8; lift
 
-    # Leaned to the right, the row slides under it, and stops as its end shows.
-    press "$x" "$y"; move "$x" $((y - 30)); sleep .1; move $((mx + mw - 60)) "$cy"; sleep .1
-    check "only just there, the row stands" is "$(others "$two")" "$lifted"; sleep .7
-    first=$(others "$two" | jq '.[0][0]'); sleep .25; second=$(others "$two" | jq '.[0][0]')
-    check "leaned to a side, the row slides the other way" test_ "$second < $first - 40"
-    sleep 3
+    # Turned one way and back the other, its place is still there to go home to.
+    whole=$(row) stood=$(others '')
+    press "$x" "$y"; move "$x" $((y - 30)); sleep .1
+    move $((mx + mw - 6)) "$cy"; sleep .8; away=$(others "$two" | jq '.[0][0]')
+    move $((mx + 6)) "$cy"; sleep .8; move "$x" "$y"; sleep .6
+    check "there and back, its place is under the hand again" holds "$two" "$x"
+    lift
+    check "and let go there it is home, the row as it was" test_ "$away < $(jq '.[0][0]' <<<"$stood") - 100 and \"$(row)\" == \"$whole\" and ([$(others ''), $stood] | transpose | all((.[0][0] - .[1][0] | fabs) < 2))"
+
+    # At the very side, held there, the row turns one stop at a time, resting
+    # at each, and nothing opens until its end shows.
+    press "$x" "$y"; move "$x" $((y - 30)); sleep .1; move $((mx + mw - 6)) "$cy"; sleep .1
+    check "only just there, the row stands" is "$(others "$two")" "$lifted"
+    for _ in {1..60}; do others "$two" | jq '.[0][0] | round'; sleep .02; done > "$XDG_RUNTIME_DIR/turns"
+    rests=$(jq -s '[foreach .[] as $x ({was: null, same: 0}; if $x == .was then .same += 1 else {was: $x, same: 0} end; select(.same == 2) | .was)] | length' "$XDG_RUNTIME_DIR/turns")
+    echo "$on: turning, it rests $rests times: $(jq -sc 'unique | reverse' "$XDG_RUNTIME_DIR/turns")"
+    check "it turns a stop at a time" test "$rests" -ge 2
+    hand=$(board boardState | jq -c --arg id "$two" 'first(.[] | select(.id == $id)) | .hand')
+    # Another display goes on from the first one's right side.
+    check "the card in the hand is smaller there, and stays on the screen" test_ "$hand | .[2] < $scale * .55 and (\"$on\" == \"Virtual-0\" or .[0] + .[2] <= $((mx + mw)))"
+    sleep 2.5
     rest=$(others "$two"); sleep .3
     check "and stops at its end" is "$(others "$two")" "$rest"
     check "open past the last card, under the hand" test_ "$(others "$two" | jq '.[-1][1]') < $((mx + mw - 60))"
-    check "and closed up where it left" test_ "$(widest "$two") < 60"
+    check "and open where it left" test_ "$(widest "$two") > 60"
     lift
     check "let go past the last, it is the last" is "$(row)" "${names[0]}${names[2]}${names[3]}${names[1]}"
     check "in Spread still, at the size it was" is "$(spread) $(jq -n "($(widthOf "$three") - $scale) | fabs < 2")" "true true"
@@ -185,8 +199,8 @@ use "$one"; probe pointer "$cx" "$cy" >/dev/null
 probe key 31 125 >/dev/null; sleep 1
 read -r x y < <(at "$one"); read -r tx ty < <(at "$three")
 press "$x" "$y"; move "$x" $((y - 24)); sleep .4
-# Leaned to its side, the row brings that card to the middle.
-move $((cx + mw / 4)) "$cy"
+# Held at that side, the row turns and brings that card to the middle.
+move $((mx + mw - 6)) "$cy"
 for _ in {1..60}; do read -r tx ty < <(at "$three"); ((tx <= cx + 40)) && break; sleep .05; done
 move "$cx" "$cy"; sleep .2
 read -r tx ty < <(at "$three")
@@ -211,4 +225,4 @@ for held in .1 2; do
 done
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board hand: $failures checks failed" >&2; exit 1; fi
-echo 'PASS: a card in the hand in a Board'"'"'s Spread has the row close up, part, slide and shrink under it'
+echo 'PASS: a card in the hand in a Board'"'"'s Spread has the row part, turn and shrink under it, its own place kept open'

@@ -311,6 +311,21 @@ void inHand(quint32 seed)
     }
 }
 
+// The place of a window in the hand stays as it is, and nobody has it.
+void placeStaysOpen()
+{
+    Layout layout = board();
+    for (int i = 1; i <= 4; ++i) (void)layout.add(window(i), WindowId(i - 1));
+    const QRectF was = at(layout, 2);
+    Layout open = layout;
+    open.vacate(2);
+    require(!open.contains(2) && at(open, Layout::Vacant) == was, "its place stays");
+    for (int i : {1, 3, 4}) require(at(open, i) == at(layout, i), "and so do the others");
+    (void)open.add(window(2), 4);
+    require(open.moveBeside(2, 4, Side::Right) && at(open, Layout::Vacant) == was && at(open, 2).left() > at(open, 4).left(), "with another open elsewhere");
+    whole(open);
+}
+
 // A window carried to a view its own place is not in, and let go beside a card
 // there, stands next to that card, and the card is still on the screen.
 void landsInAnotherView()
@@ -507,6 +522,7 @@ int main()
     opening();
     joinsBefore();
     landsInAnotherView();
+    placeStaysOpen();
     lines();
     returning();
     drops();

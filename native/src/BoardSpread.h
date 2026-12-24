@@ -161,13 +161,6 @@ public:
         return other;
     }
     [[nodiscard]] double centre() const { return m_centre; }
-    // As far as shows that end of it, and no further than it already stood.
-    void lean(const Layout &layout, const QRectF &row, double by)
-    {
-        const double half = (layout.area().width() / 2.0 - margin(layout)) / m_scale;
-        m_centre = by > 0.0 ? std::max(m_centre, std::min(m_centre + by, row.right() - half))
-                            : std::min(m_centre, std::max(m_centre + by, row.left() + half));
-    }
     // To that scale, what lies under `about` staying under it.
     void zoomTo(const Layout &layout, double scale, QPointF about)
     {

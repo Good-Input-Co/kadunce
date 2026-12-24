@@ -542,6 +542,7 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
 
 void BoardStage::place(const QList<BoardDrawn> &drawn, bool travel)
 {
+    homeStands(travel);
     for (const BoardDrawn &next : drawn) {
         auto found = m_drawn.find(next.window.data());
         if (found == m_drawn.end()) continue;
@@ -664,7 +665,7 @@ void BoardStage::tick()
     m_rooms.removeIf([](const Room &room) { return !room.card || (!room.wanted && room.given() <= 0.0); });
     const bool stirs = spreadStirs() || barsStir();
     notePointed();
-    const bool leans = carryLeans();
+    const bool leans = carryTuck();
     const bool moving = asleepComesIn() || carryStirs() || leans || stirs || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.given() != (room.wanted ? 1.0 : 0.0) || room.resizes(); })
         || std::any_of(m_drawn.cbegin(), m_drawn.cend(), [this](const Drawn &d) { return travelling(d); });
     repaint(Repaint::Tick);
@@ -991,6 +992,7 @@ QString BoardStage::boardState() const
             {QStringLiteral("drawn"), QJsonArray{now.x(), now.y(), now.width(), now.height()}},
             {QStringLiteral("seen"), QJsonArray{seen.x(), seen.y(), seen.width(), seen.height()}},
             {QStringLiteral("frame"), QJsonArray{frame.x(), frame.y(), frame.width(), frame.height()}},
+            {QStringLiteral("hand"), carries(drawn.window) ? QJsonValue(QJsonArray{carriedBox().x(), carriedBox().y(), carriedBox().width(), carriedBox().height()}) : QJsonValue()},
             {QStringLiteral("lit"), carries(drawn.window) && m_carry->light.shows() > 0.0F && m_carry->aim.kind != DesktopStageController::BoardAim::Kind::None
                 && (!m_carry->up || !m_carry->aim.after || m_carry->aim.lands.isEmpty() || m_effect->m_desktopStage->boardParted(drawn.output))},
             {QStringLiteral("active"), KWin::effects->activeWindow() == drawn.window}});

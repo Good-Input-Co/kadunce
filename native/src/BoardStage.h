@@ -554,8 +554,19 @@ private:
     [[nodiscard]] bool carryStirs() const;
     // Over the rest of a Board pulled back (DesktopStageBoardHand.cpp).
     void carryUp();
-    void carryRises(const QRectF &area);
-    bool carryLeans();
+    void carryRises();
+    // The side the row in Spread turns to under the hand, while there is more
+    // there, and how long until it turns on.
+    [[nodiscard]] int carryTurns() const;
+    [[nodiscard]] int carryAgainMs() const;
+    // Where the place it left is drawn.
+    void homeStands(bool travel);
+    [[nodiscard]] QRectF homeNow() const;
+    // Held near a side of the display it is drawn smaller, and stays on it.
+    [[nodiscard]] double carryNear() const;
+    [[nodiscard]] bool carryTucks() const;
+    bool carryTuck();
+    [[nodiscard]] QRectF tucked(const QRectF &box) const;
     void carryParts();
     [[nodiscard]] KWin::LogicalOutput *displayHere() const;
     void wireSpreadInput();

@@ -224,7 +224,8 @@ bool DesktopStageController::boardTakeCard(const QString &key, KWin::EffectWindo
     (void)hand.row.remove(id);
     hand.from = from;
     hand.scale = board->spread->scale();
-    hand.centre = board->spread->centre();
+    hand.was = *board->spread;
+    hand.rest = hand.was.centre();
     hand.slid = hand.taken = true;
     board->hand = hand;
     qInfo() << "Kadunce" << Revision << "Board on" << key << "takes" << logNameOf(card) << "out of its Stack into the hand," << taken.at + 1
@@ -311,6 +312,13 @@ std::optional<DesktopStageController::BoardAim> DesktopStageController::boardAim
     aim.rung = rung;
     Board::Layout after = closed;
     after.layAsleep(board.sleepers);
+    if (board.hand && !board.hand->guest && !taken) {
+        const double lands = after.rectOf(after.placeOf(target)).left();
+        after = board.layout;
+        after.vacate(coming.window);
+        after.layAsleep(board.sleepers);
+        aim.closes = lands - after.rectOf(after.placeOf(target)).left();
+    }
     const Board::Layout &row = board.hand ? board.hand->row : board.row();
     aim.shift = after.rectOf(after.placeOf(target)).left() - row.rectOf(row.placeOf(target)).left();
     aim.after = QSharedPointer<const Board::Layout>::create(after);

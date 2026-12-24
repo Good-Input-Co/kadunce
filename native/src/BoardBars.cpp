@@ -420,7 +420,7 @@ bool BoardStage::takeCard(QPointF from, QPointF at)
     m_carry->lifted = QRectF(at - QPointF(frame.width() * scale * along, down), frame.size() * scale);
     m_carry->fromSpread = m_carry->taken = true;
     m_input->ownPress = true;
-    carryRises(QRectF(output->geometry()));
+    carryRises();
     qInfo() << "Kadunce" << Revision << "Board on" << name << "lifts" << logNameOf(card) << "by its top out of its Stack in Spread";
     carryMove(at);
     return true;
@@ -439,7 +439,7 @@ bool BoardStage::rungsTurn(double turned)
 
 void BoardStage::rungsRest()
 {
-    if (!m_carry->up || !m_effect->m_desktopStage) return;
+    if (!m_carry->up || !m_effect->m_desktopStage || carryTurns()) return;
     const int more = m_carry->aim.rung ? m_effect->m_desktopStage->boardRungsMore(m_carry->output) : 0;
     if (more == m_carry->edgeDirection && (!more || m_carry->edge.isActive())) return;
     m_carry->edgeDirection = more;
