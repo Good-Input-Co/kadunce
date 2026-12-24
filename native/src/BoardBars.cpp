@@ -76,6 +76,28 @@ double BoardStage::barShown(const Drawn &drawn) const
     return drawn.barLeaves ? 1.0 - t : t * drawn.bar->out;
 }
 
+bool BoardStage::barCovered(const Drawn &drawn, const QRectF &box) const
+{
+    // In the hand with its Stack, they are as they were.
+    if (carries(drawn.window) || carries(drawn.front)) return true;
+    if (!drawn.behind || !drawn.bar) return false;
+    for (const Drawn &next : m_drawn) {
+        const bool ofIt = next.behind ? next.front == drawn.front : next.window == drawn.front;
+        if (!ofIt || next.output != drawn.output || !next.window || !next.bar || next.bar->rung < 0 || carries(next.window)
+            || (drawn.bar->edge ? next.bar->rung != std::min(next.bar->of, Board::StackBars::Shown) - 1 : next.bar->rung != drawn.bar->rung - 1)) continue;
+        const QRectF frame(next.window->frameGeometry()), over = drawnNow(next);
+        if (frame.isEmpty()) return false;
+        // One that keeps a lower size of its own stands there as it is; one
+        // that has yet to draw its place's leaves the rest open for now.
+        constexpr qint64 DrawsWithinMs = 1500;
+        const double down = std::min(over.height(), frame.height() * over.width() / frame.width());
+        const bool draws = next.resizing && next.resizing->elapsed() < DrawsWithinMs;
+        return (!draws || over.top() + down >= box.bottom() - 2.0) && over.top() <= box.top() + drawn.bar->covered + 2.0
+            && std::abs(over.center().x() - box.center().x()) < box.width() * 0.05;
+    }
+    return false;
+}
+
 std::optional<BoardStage::Barred> BoardStage::barred(const Drawn &drawn, const QRectF &box) const
 {
     if (!drawn.bar || !drawn.bar->shows() || !drawn.window || box.isEmpty()) return std::nullopt;
@@ -98,9 +120,14 @@ std::optional<BoardStage::Barred> BoardStage::barred(const Drawn &drawn, const Q
     card.bar = QRectF(box.topLeft(), QSizeF(box.width(), std::min(box.height(), bar.rung < 0 ? 0.0 : bar.height * by)));
     const QSizeF size = frame * card.scale;
     card.picture = QRectF(QPointF(box.center().x() - size.width() / 2.0, box.y()), size);
-    card.seen = box;
-    // Under the corners of the one in front it shows, and no further.
-    if (bar.covered > 0.0) card.seen.setHeight(std::min(box.height(), bar.covered * by + 2.0 * cardTuning().cornerRadius));
+    // It ends where its window does: one that has yet to draw its place's size
+    // leaves nothing dark under it or beside it.
+    card.box = QRectF(card.picture.x(), box.y(), card.picture.width(), std::min(box.height(), card.picture.height()));
+    card.bar = QRectF(card.box.x(), card.bar.y(), card.box.width(), std::min(card.bar.height(), card.box.height()));
+    card.seen = card.box;
+    // Under the corners of the one in front it shows, and no further; whole
+    // while that one is away or has not drawn itself so far down.
+    if (bar.covered > 0.0 && barCovered(drawn, box)) card.seen.setHeight(std::min(card.box.height(), bar.covered * by + 2.0 * cardTuning().cornerRadius));
     return card;
 }
 
@@ -110,9 +137,6 @@ bool BoardStage::paintBarred(const KWin::RenderTarget &renderTarget, const KWin:
     const QRectF frame(window->frameGeometry());
     const double opacity = data.opacity();
     const KWin::Region clip = deviceRegion & KWin::Region(viewport.mapToDeviceCoordinatesAligned(KWin::RectF(card.seen)));
-    // Where its window ends before its card does, the card's backing shows.
-    if (m_effect->m_destinationShader && !card.picture.adjusted(-0.5, -0.5, 0.5, 0.5).contains(card.seen))
-        paintCardBacking(m_effect->m_destinationShader.get(), renderTarget, viewport, clip, card.box, float(opacity));
     data.setXScale(data.xScale() * card.scale);
     data.setYScale(data.yScale() * card.scale);
     data.setXTranslation(data.xTranslation() + card.picture.x() - frame.x());
