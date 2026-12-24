@@ -371,7 +371,7 @@ QString BoardStage::setBoard(const QString &outputName, bool on)
 
 bool BoardStage::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat)
 {
-    if (answerSpreadKey(key, modifiers)) return true;
+    if (answerSpreadKey(key, modifiers, repeat)) return true;
     // Meta+Shift+Left and Right: the window in use trades places with its
     // neighbour on that side. Up gives it the whole screen, as its title bar
     // let go at the top edge does, and Down its place back. One with a

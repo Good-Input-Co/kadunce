@@ -180,7 +180,7 @@ bool BoardStage::finishSpread(bool open)
     return true;
 }
 
-bool BoardStage::answerSpreadKey(int key, Qt::KeyboardModifiers modifiers)
+bool BoardStage::answerSpreadKey(int key, Qt::KeyboardModifiers modifiers, bool repeat)
 {
     if (!spreadTakesKeys()) return false;
     const Qt::KeyboardModifiers held = modifiers & (Qt::MetaModifier | Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier);
@@ -200,6 +200,8 @@ bool BoardStage::answerSpreadKey(int key, Qt::KeyboardModifiers modifiers)
     case Qt::Key_Escape: case Qt::Key_Return: case Qt::Key_Enter: case Qt::Key_Delete: break;
     default: return false;
     }
+    // Held down, Delete closes one card, not each that is next.
+    if (repeat && key == Qt::Key_Delete) return true;
     // The key's own handling ends first, as for every key of Kadunce's.
     QTimer::singleShot(0, this, [this, key, side, factor, name = displayHere()->name()] {
         auto *stage = m_effect->m_desktopStage;

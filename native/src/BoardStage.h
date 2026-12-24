@@ -673,7 +673,7 @@ private:
     // Fingers are pulling the Board back and have not let go.
     bool m_followsSpread = false;
     void startCarry(KWin::EffectWindow *window, QPointF at);
-    bool answerSpreadKey(int key, Qt::KeyboardModifiers modifiers);
+    bool answerSpreadKey(int key, Qt::KeyboardModifiers modifiers, bool repeat);
     [[nodiscard]] bool spreadTakes(QPointF at) const;
     // In Spread any part of a card lifts it onto the place map.
     bool liftInSpread(QPointF at);

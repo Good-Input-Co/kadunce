@@ -738,6 +738,9 @@ public Q_SLOTS:
     void snapDrop() { snap.reset(); }
     void shift(bool pressed) { KWin::input()->keyboard()->processKey(42,
         pressed ? KWin::KeyboardKeyState::Pressed : KWin::KeyboardKeyState::Released, now()); }
+    // Held until let go, so KWin repeats it as for a person.
+    void keyState(int code, bool pressed) { KWin::input()->keyboard()->processKey(code,
+        pressed ? KWin::KeyboardKeyState::Pressed : KWin::KeyboardKeyState::Released, now()); }
     void motion(int id, int x, int y) { KWin::input()->touch()->processMotion(id, {double(x), double(y)}, now()); KWin::input()->touch()->frame(); }
     // A continuous vertical scroll, as a touchpad or finger source sends one
     // per frame: no notch, only a delta, down for a positive one.

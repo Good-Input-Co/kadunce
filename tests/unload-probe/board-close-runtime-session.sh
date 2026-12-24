@@ -111,7 +111,8 @@ for name in One Two Three; do client colouredCompanion $name c01010 500 400; sle
 [[ $(board rail Virtual-0 | jq .spread) == true ]] || { probe key 31 125 >/dev/null; sleep 3; }
 names=(- One Two)
 for left in 2 1 0; do
-    probe key 111 0 >/dev/null; sleep 3
+    # Held down, however long, it closes one.
+    probe keyState 111 true >/dev/null; sleep 4; probe keyState 111 false >/dev/null; sleep 1
     check "Delete again closes the next: $left left" test "$(board boardState | jq '[.[] | select(.output == "Virtual-0")] | length')" = $left
     ((left == 0)) || check "and leaves ${names[left]}" test -n "$(idOf "${names[left]}")"
 done
