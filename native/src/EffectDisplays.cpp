@@ -1571,10 +1571,18 @@ void Effect::moveCardsToJoinedDisplay()
     const QList<KWin::EffectWindow *> reopened = takeSignInAway(to);
     const QPointer<KWin::EffectWindow> inUseBefore = KWin::effects->activeWindow();
     const auto before = m_leftPlaces ? m_leftPlaces->takeCameFrom(to->uuid()) : QList<KWin::Window *>{};
+    const QString leftWith = m_leftPlaces ? m_leftPlaces->nameItLeftWith(to->uuid()) : QString();
+    // One the session reopened there before its own display woke.
+    const auto meantElsewhere = [this, to](const KWin::Window *window) {
+        const auto place = m_signInPlaces.constFind(window->effectWindow());
+        const auto *meant = place == m_signInPlaces.cend() ? nullptr : displayRememberedAs(place->output);
+        return meant && meant != to;
+    };
     for (DesktopSession *session : sessions) {
         auto home = session->layouts->boardTakeUnplugged(join->to);
+        if (home.isEmpty() && !leftWith.isEmpty() && !screenNamed(leftWith)) home = session->layouts->boardTakeUnplugged(leftWith);
         for (KWin::Window *window : before)
-            if (window->effectWindow() && !home.contains(window->effectWindow()) && session->layouts->boardHolding(window->effectWindow()) == join->from) home.append(window->effectWindow());
+            if (!meantElsewhere(window) && window->effectWindow() && !home.contains(window->effectWindow()) && session->layouts->boardHolding(window->effectWindow()) == join->from) home.append(window->effectWindow());
         if (boards) {
             for (auto *window : reopened)
                 if (!home.contains(window) && session->layouts->boardHolding(window) == join->from) home.append(window);
@@ -1606,9 +1614,8 @@ void Effect::moveCardsToJoinedDisplay()
         }
         return;
     }
-    if (join->signIn)
-        for (auto *window : reopened)
-            if (window->window()) window->window()->sendToOutput(to);
+    for (auto *window : reopened)
+        if (window->window()) window->window()->sendToOutput(to);
     for (DesktopSession *session : sessions) {
         const auto found = session->displays.find(join->from);
         if (found == session->displays.end()) continue;

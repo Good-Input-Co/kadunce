@@ -217,6 +217,9 @@ scenes=(
     signin-restores-none-runtime tablet
     lid-runtime tablet
     lid-monitor-runtime tablet
+    lid-blink-runtime tablet
+    lid-socket-runtime tablet
+    signin-docked-runtime tablet
     late-maximize-runtime tablet
     late-maximize-active-runtime tablet
     late-maximize-signin-runtime tablet

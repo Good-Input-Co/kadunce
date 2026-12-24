@@ -371,7 +371,11 @@ bool Effect::holdForSignIn(KWin::EffectWindow *window, const std::function<void(
         if (m_signInOwed.removeAll(window) > 0) (void)sendLateSignInHome(window);
         return !window->isOnCurrentDesktop();
     }
-    if (!m_signInBurst.arrive(steadyMs() - m_sessionStartedMs)) return false;
+    if (!m_signInBurst.arrive(steadyMs() - m_sessionStartedMs)) {
+        // The others have come up and the glass is about to go.
+        if (m_signInOwed.removeAll(window) > 0) (void)sendLateSignInHome(window);
+        return false;
+    }
     window->window()->setHidden(true);
     traceSignInDraws(window);
     m_signInHeld.append({window, admit, window->screen() ? window->screen()->name() : QString()});
@@ -457,7 +461,7 @@ bool Effect::sendLateSignInHome(KWin::EffectWindow *window)
         qInfo() << "Kadunce" << Revision << logNameOf(window) << "is taken as opened by the person, not the session:" << how;
         return false;
     }
-    if (m_signInGlass.on && !m_signInGlass.clearing) {
+    if (m_signInGlass.on && !m_signInGlass.clearing && !m_signInBurst.over()) {
         // Held behind the glass and sent home with the others, unless it goes
         // before this one is ready.
         m_signInOwed.append(window);
