@@ -12,8 +12,9 @@ namespace Kadunce
 inline constexpr int StackLadderShown = 4;
 // Upward travel, in logical pixels, that passes one card.
 inline constexpr double StackScrubStep = 56.0;
-// Height of each title bar the ladder shows above the card in front of it.
-inline constexpr double StackLadderRung = 30.0;
+// How much of each card's top the ladder shows above the card in front of it:
+// the height of a Good Input app's own top bar, icon and buttons whole.
+inline constexpr double StackLadderRung = 44.0;
 
 // How long the title bar is held before the hand moves for the drag to scrub
 // rather than carry the pane, and how far the hand moves before that is told.
