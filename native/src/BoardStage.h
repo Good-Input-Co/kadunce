@@ -153,6 +153,8 @@ public:
     [[nodiscard]] std::optional<Press> pressAt(QPointF at) const;
     // The width the wheel gave the card in the hand, a share of the view.
     [[nodiscard]] double carryWide() const;
+    // Whether a card in the hand is held where the row in Spread turns.
+    [[nodiscard]] bool turnsRow() const;
 
     // A display's Board windows now stand as `drawn`. Each travels from where
     // it was drawn to its new place; with `settleAfter` the stage is told
