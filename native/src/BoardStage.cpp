@@ -921,13 +921,12 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
     if (shown <= 0.0) return true;
     if (shown < 1.0) data.multiplyOpacity(shown);
     if (found->asleep) data.multiplyOpacity(asleepShown(*found));
-    // The window in hand follows it, a little faint, so the map shows
-    // through, even once the view has paged its place away.
+    // The window in hand follows it, even once the view has paged its place
+    // away, and stays readable; the marks are drawn over it.
     if (!carried && asItIs(*found)) return std::nullopt;
     // Let go of a line, it travels as a layout's pane (animateBentoLayout).
     if (!carried && standsLive(window) && m_effect->bentoMotionRect(window)) return std::nullopt;
     QRectF box = leaves ? leaves->now() : carried ? carriedBox() : found->behind ? peekBox(*found) : drawnNow(*found);
-    if (carried || (found->behind && carries(found->front))) data.multiplyOpacity(0.8);
     if (!carried && !covered && !found->spread && found->tier == Board::Tier::Parked && !travelling(*found)) return true;
     if (!carried && !found->spread && found->tier == Board::Tier::Icon && !travelling(*found)) {
         drawIcon(renderTarget, viewport, window, box);

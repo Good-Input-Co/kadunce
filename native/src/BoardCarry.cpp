@@ -338,9 +338,14 @@ double BoardStage::carryNear() const
     return std::clamp(1.0 - (off - EdgeReach) / (Begins * area.width()), 0.0, 1.0);
 }
 
+double BoardStage::carryOver() const
+{
+    return m_carry && !m_carry->asked && m_carry->window && m_marks.on != Board::NoWindow && m_marks.output == m_carry->output ? 1.0 : 0.0;
+}
+
 bool BoardStage::carryTucks() const
 {
-    return m_carry && std::abs(carryNear() - m_carry->tuck) > 0.002;
+    return m_carry && (std::abs(carryNear() - m_carry->tuck) > 0.002 || std::abs(carryOver() - m_carry->over) > 0.002);
 }
 
 bool BoardStage::carryTuck()
@@ -352,7 +357,9 @@ bool BoardStage::carryTuck()
     constexpr double Within = 60.0; // ms
     const double passed = m_carry->tucks.isValid() ? double(m_carry->tucks.elapsed()) : 0.0;
     m_carry->tucks.start();
-    m_carry->tuck += (carryNear() - m_carry->tuck) * (1.0 - std::exp(-passed / Within));
+    const double way = 1.0 - std::exp(-passed / Within);
+    m_carry->tuck += (carryNear() - m_carry->tuck) * way;
+    m_carry->over += (carryOver() - m_carry->over) * way;
     return true;
 }
 
@@ -553,6 +560,10 @@ QRectF BoardStage::carriedBox() const
     // does with a row it pulls further out.
     QRectF box = m_carry->lifted.translated(m_carry->now - m_carry->contact);
     if (m_carry->up) box = QRectF(m_carry->now + (box.topLeft() - m_carry->now) * m_carry->drawn, box.size() * m_carry->drawn);
+    // Over another it is smaller, as it hides what is under it.
+    constexpr double Over = 0.6;
+    const double over = 1.0 - (1.0 - Over) * m_carry->over * (1.0 - m_carry->tuck);
+    box = QRectF(m_carry->now + (box.topLeft() - m_carry->now) * over, box.size() * over);
     box = tucked(box);
     // Among a Stack's title bars the place that opens says so.
     if (m_carry->aim.kind != DesktopStageController::BoardAim::Kind::Stack || m_carry->aim.rung) return box;
