@@ -933,6 +933,10 @@ public:
     // By the keys: a card alone in its view gets the card beside it for
     // company, and one with company a view of its own, with its Stack.
     bool boardPairOrPart(KWin::EffectWindow *window);
+    // One that shares its view has a view to itself, as a full card, and goes
+    // back to its share. False where there is nothing to take or give back.
+    bool boardTakeView(KWin::EffectWindow *window);
+    bool boardGiveViewBack(KWin::EffectWindow *window);
     // `members` wait behind `front` once both are on its Board.
     void boardFollow(KWin::EffectWindow *front, const QList<KWin::EffectWindow *> &members);
     void boardLeaves(const QList<KWin::EffectWindow *> &members);
@@ -1112,6 +1116,15 @@ private:
         QPointer<KWin::EffectWindow> filled;
         // The two the keys last set apart: the same key puts them together.
         QPointer<KWin::EffectWindow> parted, partedFrom;
+        // The one a key last gave a whole view, whom it shared one with, and
+        // the Board before and after: the key back puts it there again.
+        struct Whole {
+            QPointer<KWin::EffectWindow> window, mate;
+            Board::WindowId id = Board::NoWindow;
+            Board::Side side = Board::Side::Right;
+            Board::Books before, after;
+        };
+        std::optional<Whole> whole;
         // Where a rectangle on the Board is on its display.
         [[nodiscard]] QRectF onScreen(const QRectF &onBoard, QPointF standsBy = {}) const
         {

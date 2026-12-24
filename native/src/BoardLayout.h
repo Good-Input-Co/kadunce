@@ -225,6 +225,17 @@ public:
     {
         return m_books && contains(window) && byHand(m_books->setAlone(window, anchor, comesAfter(side)));
     }
+    // Back as it stood in `before`, where nothing has moved since `after`.
+    // Whoever now has the place `was` had, as a Stack that has stepped, goes
+    // back in its stead.
+    bool putBack(Books before, Books after, WindowId was, WindowId now)
+    {
+        before.put(now, was);
+        after.put(now, was);
+        if (!m_books || !m_books->standsAs(after)) return false;
+        *m_books = before;
+        return byHand(true);
+    }
     bool shareAs(const QHash<WindowId, QSizeF> &sizes) { return m_books && byHand(m_books->shareAs(sizes)); }
     // One that has only just come goes where it was let go. The rest stand as
     // they did in `before`, as if it had never been anywhere else.

@@ -239,6 +239,7 @@ if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-hand-runtime-session.sh || $
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-@(wheel|slow|settings|own-size)-runtime-session.sh ]]; then session_timeout=180s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-put-back-runtime-session.sh ]]; then session_timeout=600s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-line-stop-runtime-session.sh ]]; then session_timeout=150s; fi
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-keys-runtime-session.sh ]]; then session_timeout=180s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-share-runtime-session.sh ]]; then session_timeout=300s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-@(day|reach|workspaces)-runtime-session.sh ]]; then session_timeout=${KADUNCE_DAY_TIME:-400s}; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == solo-stack-halves-runtime-session.sh ]]; then session_timeout=150s; fi

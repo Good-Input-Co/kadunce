@@ -224,6 +224,39 @@ void lands()
     require(near(at(b, 1).width(), wide) && b.viewOf(2) == 0, "the view it only passed kept its widths, and who is away from it");
 }
 
+// One given a view to itself goes back to the share it had, as long as the
+// Board stands as it was left.
+void putBack()
+{
+    Layout b = board(BenQ);
+    for (WindowId id = 1; id <= 3; ++id) (void)b.add(window(id), id - 1);
+    (void)b.drag(b.dividers().first(), 1300);
+    const Books before = *b.books();
+    const double wide = at(b, 2).width();
+    require(b.sharesView(2) == 1 && b.moveAlone(2, 1), "it has a view of its own");
+    require(near(at(b, 2).width(), 2184) && b.sharesView(2) == NoWindow, "all of it");
+    const Books after = *b.books();
+    Layout stepped = b, changed = b;
+    require(b.putBack(before, after, 2, 2) && near(at(b, 2).width(), wide) && b.sharesView(2) == 1, "back in its share");
+    whole(b);
+    stepped.put(window(7), 2);
+    require(stepped.putBack(before, after, 2, 7) && near(at(stepped, 7).width(), wide) && !stepped.contains(2), "whoever has its place now goes back");
+    whole(stepped);
+    (void)changed.moveBeside(3, 1, Side::Right);
+    require(!changed.putBack(before, after, 2, 2), "a Board changed since is left alone");
+    // One above another goes back above it.
+    Layout rows = board(BenQ);
+    (void)rows.add(window(1));
+    (void)rows.add(window(2), 1);
+    require(rows.moveBeside(2, 1, Side::Above), "one above the other");
+    const Books stacked = *rows.books();
+    const QRectF above = at(rows, 2);
+    require(rows.moveAlone(2, 1) && near(at(rows, 2).height(), 1377) && near(at(rows, 1).height(), 1377), "both have all of a view");
+    const Books taken = *rows.books();
+    require(rows.putBack(stacked, taken, 2, 2) && near(at(rows, 2).height(), above.height()) && at(rows, 2).top() < at(rows, 1).top(), "above it again");
+    whole(rows);
+}
+
 void ultrawide()
 {
     Layout b = board(QRectF(0, 0, 3430, 1354), 3);
@@ -568,6 +601,7 @@ int main()
     saved();
     staysPut();
     lands();
+    putBack();
     ultrawide();
     for (quint32 seed = 1; seed <= 3; ++seed) anything(seed);
     for (quint32 seed = 1; seed <= 3; ++seed) inHand(seed);

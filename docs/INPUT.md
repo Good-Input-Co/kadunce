@@ -87,7 +87,7 @@ shares it side by side.
 | Hold it at the top or bottom edge | It fills the screen; it returns to the Plasma desktop. |
 | `Meta`'s arrows, a swipe or wheel in the gap beside the cards, `Meta` and the wheel anywhere | The card or view beside, then the display beyond. In Spread `Meta`'s arrows choose a card. One notch is one book; a quick spin of three goes a quarter of it a notch, six the end. |
 | `Meta+Shift+Left`, `Right` | The card trades places with the one there, or goes to that display. |
-| `Meta+Shift+Up`, `Down` | It fills the screen, or gives it back; alone on a monitor, half, quarter, whole view. In Spread they rest. |
+| `Meta+Shift+Up`, `Down` | A full card, or back to its share; alone, the screen, on a monitor half, quarter, whole view. In Spread they rest. |
 | `Meta+Tab`, `Meta+Shift+Tab`, or a touchscreen's bottom swipe | Its Stack steps in place. |
 | `Meta+Shift+S`, `U`, `PgDown`, `PgUp` | As in Spread (§ Stacks). |
 | Hold a title bar, then drag up or turn the wheel | Its Stack's title bars show; its card goes in where let go. |
