@@ -105,10 +105,12 @@ for on in Virtual-1 Virtual-0; do
     read -r x y < <(at "$c" .5 .4); press "$x" "$y"; move "$x" $((y - 20)); sleep .1; move "$x" $((y - 50)); sleep .7
     stood=$(others "$c")
     read -r x y < <(at "$a" .2 .85); read -r tx ty < <(at "$a" .8 .85)
-    for lap in 1 2 3 4 5 6; do for ((step = 0; step <= 3; ++step)); do move $((x + (tx - x) * step / 3)) "$y"; sleep .03; done; done
+    hurry() { for ((lap = 0; lap < $1; ++lap)); do for ((step = 0; step <= 3; ++step)); do move $((x + (tx - x) * step / 3)) "$y"; sleep .03; done; done; }
+    hurry 6
     check "$on: under way over it, nothing makes way" is "$(others "$c")" "$stood"
     # The hold is Settings', and a new one counts at once.
-    hold 1500; move $(((x + tx) / 2)) $((y - 40)); sleep .1; move $(((x + tx) / 2)) "$y"; sleep .8
+    hold 1500 & setting=$!; hurry 6; wait "$setting"
+    move $(((x + tx) / 2)) $((y - 40)); sleep .1; move $(((x + tx) / 2)) "$y"; sleep .8
     check "$on: at rest for less than a longer hold, nothing yet" is "$(others "$c")" "$stood"
     sleep 1.2
     check "$on: and for all of it, they make way" test "$(others "$c")" != "$stood"
