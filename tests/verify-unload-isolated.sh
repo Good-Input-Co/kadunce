@@ -221,6 +221,8 @@ fi
 # Slowed so that a film has every stage of a card's leaving.
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-close-runtime-session.sh ]]; then
     kwriteconfig6 --file "$unload_root/config/kdeglobals" --group KDE --key AnimationDurationFactor 6
+    # What is freed is written over, so a use of it later shows.
+    session_env+=(MALLOC_PERTURB_=165)
 fi
 # Table's touch scene walks every gesture Table has, renaming included.
 session_timeout=40s
