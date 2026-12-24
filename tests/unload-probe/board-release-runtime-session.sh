@@ -134,7 +134,10 @@ for on in Virtual-0 Virtual-1; do
     check "its window stands there" is "$(of "$three" '.frame | map(round)')" "$(of "$three" '.drawn | map(round)')"
     use "$one"; use "$three"; probe keyHeld 31 1 125 42 >/dev/null; sleep 1
 done
-# Its display unplugged, a window on the desktop stays one, and so once back.
+# Its display unplugged, a window on the desktop stays one, and so once back,
+# with two separate cards beside it.
+use "$three"; probe keyHeld 22 1 125 42 >/dev/null; sleep 1.5
+check "two cards stand apart there" is "$(stack "$three") $(waits "$one")" "1 false"
 check "one is on the desktop there" is "$(onBoard "$two")" false
 kscreen-doctor output.Virtual-1.disable >/dev/null 2>&1; sleep 2.5
 check "unplugged, it is on the other desktop" is "$(onBoard "$two") $(facts "$two" .output)" 'false "Virtual-0"'
