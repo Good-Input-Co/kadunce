@@ -22,13 +22,13 @@ Apps and Files.
 | Swipe up from the bottom edge | Spread follows your finger; a flick opens it. |
 | Three fingers down on a touchscreen, four on a touchpad | Spread opens under your fingers. |
 | `Meta+S` | Spread opens or closes; a layout shrinks into the row as its panes' cards. |
-| Drag the row sideways | It follows, coasts and springs back at each end. |
+| Drag the row sideways | It follows, coasts and springs back at the ends. |
 | Wheel over the row | It moves one card. |
-| `-`, `=` | Cards get smaller or larger. |
+| `-`, `=` | Cards shrink or grow. |
 | Arrow keys, `Meta+Left`, `Meta+Right` in Spread | The row, or the centred Stack, moves one card. |
 | Tap or click empty space, or `Escape` | Back to where Spread opened. |
 | Type | Search opens holding what you typed. |
-| Flick a card up | Its application closes, or one that asks first comes forward. |
+| Flick a card up, by mouse too | Its application closes, or one that asks first comes forward. |
 | Pull down on a pane's card | That pane leaves its layout as its own card. |
 | Hold a card | It rises to be carried; held off the middle, the row slides under it. |
 | Carry a card below the row | The row zooms out till pushed up. |
