@@ -269,6 +269,11 @@ void BoardStage::wireSpreadInput()
         const double middle = QRectF(output->geometry()).center().x();
         return card.left() <= middle && card.right() >= middle;
     };
+    spread.stackUnder = [this, displayAt](QPointF at) {
+        const auto *stage = m_effect->m_desktopStage;
+        KWin::EffectWindow *front = stage && !m_carry ? stage->boardSpreadWindowAt(displayAt(at), at) : nullptr;
+        return front && !stage->boardBehind(front).isEmpty();
+    };
     spread.flip = [this, displayAt](QPointF at, int steps) {
         QTimer::singleShot(0, this, [this, at, steps, name = displayAt(at)] {
             auto *stage = m_effect->m_desktopStage;

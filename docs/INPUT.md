@@ -47,7 +47,7 @@ bottom edge is theirs.
 | Input | What happens |
 | --- | --- |
 | A slow sideways stroke begun on the centred Stack | Its cards come forward; a quick one moves the row. |
-| Wheel over a Stack's title bars | It steps. |
+| Wheel over a Stack | It steps. |
 | Tap or click one behind the front | It comes forward. |
 | Hold one, then pull or turn the wheel | It goes in where let go. |
 | Drag one, or hold and draw aside | Its card comes out; let go on title bars, one goes in there. |

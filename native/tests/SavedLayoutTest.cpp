@@ -117,6 +117,20 @@ void wheelSpins()
     for (int n = 0; n < 6; ++n) (void)wheel.moves(1, 5s + n * 30ms, 6);
     require(wheel.moves(-1, 5s + 200ms, 6) == 1 && wheel.moves(-1, 5s + 230ms, 6) == 0, "turned the other way, it counts anew");
 }
+
+void wheelStaysWithWhatItBegan()
+{
+    using namespace std::chrono_literals;
+    const QPointF here(500, 400);
+    Kadunce::WheelHold wheel;
+    require(wheel.onStack(true, here, 5s) && wheel.onStack(true, here, 5s + 300ms), "over a Stack, each notch steps it");
+    require(!wheel.onStack(false, here + QPointF(300, 0), 5s + 500ms), "moved to another card, it is the row's at once");
+    require(!wheel.onStack(true, here + QPointF(310, 4), 5s + 1400ms) && !wheel.onStack(true, here + QPointF(300, 0), 5s + 2300ms),
+            "a Stack that slides under it does not take it");
+    require(wheel.onStack(true, here + QPointF(300, 0), 5s + 3400ms), "until the wheel has rested");
+    require(!wheel.onStack(false, here, 9s) && wheel.onStack(true, here + QPointF(60, 0), 9s + 100ms), "or the pointer goes to a Stack");
+    require(!wheel.onStack(false, here + QPointF(60, 0), 9s + 200ms), "and with no Stack there, there is none to step");
+}
 } // namespace
 
 int main()
@@ -397,6 +411,7 @@ int main()
     }
     boardsComeBack();
     wheelSpins();
+    wheelStaysWithWhatItBegan();
 
     std::cout << "saved layout checks passed\n";
     return 0;

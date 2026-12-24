@@ -3,7 +3,8 @@
 # and by pointer: four stand over its front card inside its place; one tapped
 # brings its card forward; one held passes through the others as it is pulled
 # or the wheel turns, and goes in where it is let go; drawn aside its card comes
-# out into the hand; and a card let go over them goes in at that place.
+# out into the hand; and a card let go over them goes in at that place. The
+# wheel anywhere over the Stack steps it.
 #
 # Needs the tablet fixture, whose second display can hold a Board. Every
 # check is reported, so a failure does not hide the ones after it.
@@ -174,12 +175,24 @@ for on in Virtual-0 Virtual-1; do
     check "a lone card let go there goes in too" is "$(order | tr -d "$f") $(of "$lone" .stack) $(row | wc -m)" "$c$d$b$a 5 3"
 
     if [[ $on == Virtual-1 ]]; then
-        # The wheel over the title bars turns the Stack, and held it passes one.
+        # The wheel anywhere over the Stack steps it; held, it passes one.
         now=$(order); read -r x y < <(bar "${now:1:1}")
         probe pointer "$x" "$y" >/dev/null; sleep .1; probe wheel -1 >/dev/null; sleep .8
         check "a notch over them steps the Stack" is "$(order)" "${now:1}${now:0:1}"
         probe wheel 1 >/dev/null; sleep .8
         check "and back" is "$(order)" "$now"
+        probe pointer "$x" $((y + 240)) >/dev/null; sleep .1; probe wheel -1 >/dev/null; sleep .8
+        check "so does one below them, over its front card" is "$(order)" "${now:1}${now:0:1}"
+        probe wheel 1 >/dev/null; sleep .8
+        check "and back from there" is "$(order)" "$now"
+        # Begun over another card, the wheel is the row's, whatever slides under it.
+        read -r ox oy < <(at "$(idOf "$e")"); stood=$(others '')
+        ((ox < mx + mw - 40)) || ox=$((mx + mw - 40)); ((ox > mx + 40)) || ox=$((mx + 40))
+        probe pointer "$ox" "$oy" >/dev/null; sleep .1; probe wheel 1 >/dev/null; sleep .5; one=$(others '')
+        probe wheel -1 >/dev/null; sleep .5; two=$(others '')
+        check "over another card it moves the row" test "$stood" != "$one" -o "$one" != "$two"
+        check "and steps no Stack" is "$(order)" "$now"
+        sleep 1; read -r x y < <(bar "${now:1:1}"); probe pointer "$x" "$y" >/dev/null; sleep .1
         press "$x" "$y"; sleep .3; probe wheel -1 >/dev/null; sleep .4
         check "held, a notch passes one card" is "$(order)" "${now:0:1}${now:2:1}${now:1:1}${now:3}"
         lift

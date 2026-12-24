@@ -48,17 +48,18 @@ public:
     // how many of its cards to bring forward, back when negative.
     std::function<bool(QPointF)> stackAt;
     std::function<void(QPointF, int)> flip;
+    // Whether a Stack, in the middle or not, is under the wheel, which steps it.
+    std::function<bool(QPointF)> stackUnder;
     // The title bars of a Stack: whether one is under a point, and one held
     // there. Its pull so far, false once it is drawn aside, and the wheel's
     // notches, up and away passing it deeper; then let go, or put back. Drawn
-    // away at once, its card comes out. The wheel over them turns the Stack.
+    // away at once, its card comes out.
     std::function<bool(QPointF)> barAt;
     std::function<bool(QPointF)> barHold;
     std::function<bool(QPointF)> barPull;
     std::function<void(int, double)> barTurn;
     std::function<void(bool)> barLet;
     std::function<bool(QPointF, QPointF)> barTake;
-    std::function<void(QPointF, int)> barStep;
     // A press on a stuck note is the note's until it lifts: held it is
     // carried, and let go it tells whether it stood still.
     std::function<bool(QPointF)> notePress;
@@ -126,10 +127,12 @@ public:
         // A fine wheel sends a notch in parts.
         if (m_notch * event->deltaV120 < 0) m_notch = 0;
         m_notch += event->deltaV120;
-        if (std::abs(m_notch) >= 120 && barAt && barAt(event->position)) {
+        // Turned sideways, or with Meta, it is the row's.
+        if (std::abs(m_notch) >= 120 && event->orientation == Qt::Vertical && !(event->modifiers & Qt::MetaModifier)
+            && m_wheel.onStack(stackUnder && stackUnder(event->position), event->position, event->timestamp)) {
             const int notches = m_notch / 120;
             m_notch -= notches * 120;
-            for (int each = 0; each < std::abs(notches); ++each) barStep(event->position, notches > 0 ? -1 : 1);
+            flip(event->position, -notches);
             return true;
         }
         for (; std::abs(m_notch) >= 120; m_notch -= m_notch > 0 ? 120 : -120) {
@@ -446,6 +449,7 @@ private:
 
     int m_notch = 0;
     WheelSpin m_spin;
+    WheelHold m_wheel;
     std::optional<QPointF> m_press;
     QPointF m_last;
     bool m_sliding = false;

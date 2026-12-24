@@ -327,12 +327,6 @@ void BoardStage::wireBars()
         });
     };
     spread.barTake = [this](QPointF from, QPointF at) { return takeCard(from, at); };
-    spread.barStep = [this](QPointF at, int by) {
-        QTimer::singleShot(0, this, [this, at, by] {
-            auto *stage = m_effect->m_desktopStage;
-            if (const auto bar = stage ? stage->boardBarAt(displayNameAt(at), at) : std::nullopt) (void)stage->boardStepStack(bar->front, by);
-        });
-    };
 }
 
 QString BoardStage::heldBarAt() const
