@@ -977,7 +977,8 @@ public:
     // Where on screen the place it was lifted from is, while it is open.
     [[nodiscard]] QRectF boardHomePlace(const QString &key) const;
     double boardPull(const QString &key, double out, QPointF about);
-    void boardLetGo(const QString &key, bool lands, QPointF at, bool home = false);
+    enum class LetGo { Returns, Lands, Home, Leaves };
+    void boardLetGo(const QString &key, LetGo how, QPointF at);
     // The same row parts for a window that is not in it, carried in from
     // another display or the dock; false where that display has no such row.
     bool boardHost(const QString &key);

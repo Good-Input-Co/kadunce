@@ -761,9 +761,10 @@ void BoardStage::carryEnd(bool commit)
         // Let go before the row had parted, or while it slid, it lands there
         // all the same.
         const bool lands = !back && commit && carry->aim.kind != Kind::None && carry->aim.kind != Kind::Home;
+        using LetGo = DesktopStageController::LetGo;
         const bool home = !back && !away && commit && carry->aim.kind == Kind::Home;
         if (lands || home) (void)m_effect->m_desktopStage->boardPartFor(carry->output, carry->aim);
-        m_effect->m_desktopStage->boardLetGo(carry->output, lands || goes || home, carry->now, home);
+        m_effect->m_desktopStage->boardLetGo(carry->output, goes ? LetGo::Leaves : lands ? LetGo::Lands : home ? LetGo::Home : LetGo::Returns, carry->now);
     }
     // Where it goes from here is the person's word, for a pulled-out tab too.
     m_landed = carry->window;

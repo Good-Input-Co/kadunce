@@ -405,7 +405,7 @@ bool BoardStage::takeCard(QPointF from, QPointF at)
     found = m_drawn.find(card);
     if (found == m_drawn.end()) {
         stage->boardReturnCard(name);
-        stage->boardLetGo(name, false, at);
+        stage->boardLetGo(name, DesktopStageController::LetGo::Returns, at);
         stage->boardPlaceAll(name, false);
         return false;
     }

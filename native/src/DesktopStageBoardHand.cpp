@@ -110,6 +110,7 @@ void DesktopStageController::boardKeepHand(BoardOnDisplay &board)
         if (board.hand->taken) (void)board.hand->row.remove(board.hand->id);
         board.hand->open.reset();
         board.hand->parted = false;
+        board.hand->closes = 0.0;
     };
     if (board.hand->guest) {
         if (!board.spread) board.hand.reset();
@@ -260,14 +261,14 @@ double DesktopStageController::boardPull(const QString &key, double out, QPointF
     return board->spread->scale() / hand.scale;
 }
 
-void DesktopStageController::boardLetGo(const QString &key, bool lands, QPointF at, bool home)
+void DesktopStageController::boardLetGo(const QString &key, LetGo how, QPointF at)
 {
     auto board = m_boards.find(key);
     if (board == m_boards.end() || !board->hand) return;
     const BoardInHand hand = *std::exchange(board->hand, std::nullopt);
     board->rungs.reset();
     if (!board->spread) return;
-    if (!lands) {
+    if (how == LetGo::Returns) {
         const Board::WindowId selected = board->spread->selected;
         board->spread = hand.was;
         board->spread->selected = selected;
@@ -275,10 +276,10 @@ void DesktopStageController::boardLetGo(const QString &key, bool lands, QPointF 
     }
     // The row as it stands is what the Board now becomes, back at the size
     // it was, the landing staying where it is.
-    *board->spread = board->spread->shifted(hand.closes);
+    *board->spread = board->spread->shifted(how == LetGo::Leaves ? hand.rest - board->spread->centre() : hand.closes);
     board->spread->zoomTo(board->row(), hand.scale, at);
     // Back in its place, that is what it comes to rest around.
-    if (home) (void)board->spread->reveal(board->row(), hand.id);
+    if (how == LetGo::Home) (void)board->spread->reveal(board->row(), hand.id);
 }
 
 DesktopStageController::BoardAim DesktopStageController::boardAimInHand(const BoardOnDisplay &board, const Board::Arrival &coming,

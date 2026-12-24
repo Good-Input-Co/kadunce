@@ -616,6 +616,7 @@ public:
         ++m_byHand;
     }
     // Its place stays while the window is in the hand, held by nobody.
+    // Windows are numbered from 1, and never reach this.
     static constexpr WindowId Vacant = WindowId(1) << 61;
     void vacate(WindowId window)
     {
