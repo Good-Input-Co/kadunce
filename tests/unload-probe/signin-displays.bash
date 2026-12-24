@@ -18,14 +18,16 @@ desktop=$(qdbus6 org.kde.KWin /VirtualDesktopManager org.kde.KWin.VirtualDesktop
 # remembered APP DISPLAY ROLE SIDE [active]: one window of the last session.
 windows=()
 remembered() {
-    windows+=("$(jq -nc --arg app "$1" --arg output "$2" --arg role "$3" --arg side "$4" --arg active "${5:-}" --arg desktop "$desktop" \
+    windows+=("$(jq -nc --arg app "$1" --arg output "$2" --arg role "$3" --arg side "$4" --arg active "${5:-}" --arg desktop "${stood_on:-$desktop}" \
         '{app: $app, output: $output, desktop: $desktop, role: $role, size: "half", share: 0.5} + (if $side == "" then {} else {side: $side} end)
          + (if $active == "" then {} else {active: true} end)')")
 }
 # Loads Kadunce as a sign-in does: soon after the compositor, before any window.
 sign_in() {
     mkdir -p "${XDG_DATA_HOME}/kadunce"
-    printf '%s\n' "${windows[@]}" | jq -s '{version: 1, current: {session: "the last one", savedAt: 1, clean: true, windows: .}}' \
+    printf '%s\n' "${windows[@]}" | jq -s --arg session "${last_session:-the last one}" --argjson offered "${before_that:-null}" \
+        '{version: 1, current: {session: $session, savedAt: 1, clean: (($offered == null)), windows: .}}
+         + (if $offered then {offered: {session: "one before", savedAt: 1, clean: true, windows: $offered}} else {} end)' \
         >"${XDG_DATA_HOME}/kadunce/workspace-memory.json"
     for _ in {1..40}; do
         if qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kadunce_unload_probe; then break; fi

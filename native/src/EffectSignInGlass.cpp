@@ -61,6 +61,14 @@ bool isSplash(const KWin::EffectWindow *window)
 }
 } // namespace
 
+bool compositorJustBegun()
+{
+    // One older than this is not starting a session.
+    constexpr qint64 FreshMs = 15000;
+    const qint64 age = compositorAgeMs();
+    return age >= 0 && age <= FreshMs;
+}
+
 // Any press, tap or key clears the glass at once, as a person reaching for
 // the desktop has nothing to wait for.
 struct Effect::SignInGlassSpy final : KWin::InputEventSpy {
@@ -88,8 +96,7 @@ void Effect::beginSignInGlass(bool windowsOpen)
     // Only a session starting: a compositor just begun with nothing open. An
     // effect loaded again later in a session finds its windows, or an old
     // compositor, and leaves the desktop as it is.
-    const qint64 age = compositorAgeMs();
-    if (windowsOpen || age < 0 || age > SignInGlassFreshMs) return;
+    if (windowsOpen || !compositorJustBegun()) return;
     m_signInGlass = SignInGlass{};
     m_signInGlass.on = true;
     m_signInGlass.lastStep.start();
@@ -140,7 +147,7 @@ void Effect::beginSignInGlass(bool windowsOpen)
     });
     m_signInGlassSpy = std::make_shared<SignInGlassSpy>(this);
     KWin::input()->installInputEventSpy(m_signInGlassSpy.get());
-    qInfo() << "Kadunce" << Revision << "starts the session behind glass;" << age << "ms after the compositor;"
+    qInfo() << "Kadunce" << Revision << "starts the session behind glass;" << compositorAgeMs() << "ms after the compositor;"
             << reopens << "apps saved to reopen";
     KWin::effects->addRepaintFull();
 }

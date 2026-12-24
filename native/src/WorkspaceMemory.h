@@ -203,10 +203,14 @@ struct MemoryFile {
 
     // Cards starting in `sessionId`: a record another sign-in wrote becomes
     // the one offered, and this sign-in starts its own. Cards switched off and
-    // on again in the same sign-in keep both as they were.
-    void begin(const QString &sessionId)
+    // on again in the same sign-in keep both as they were. A desktop that is
+    // itself `starting`, nothing open yet, is offered what stood last though
+    // the id is the same: one started again without a sign-out keeps its id,
+    // and ids count from the start again with the computer.
+    void begin(const QString &sessionId, bool starting = false)
     {
-        if (!sessionId.isEmpty() && current.sessionId == sessionId) return;
+        if (!sessionId.isEmpty() && current.sessionId == sessionId
+            && !(starting && (current.clean || !current.windows.isEmpty()))) return;
         if (!current.sessionId.isEmpty() || !current.windows.isEmpty()) offered = current;
         current = RememberedSession{};
         current.sessionId = sessionId;

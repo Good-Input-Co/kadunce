@@ -1761,8 +1761,6 @@ private:
     // Shared, so the effect's own destructor need not see the spy's type.
     std::shared_ptr<SignInGlassSpy> m_signInGlassSpy;
     QPointer<KWin::LogicalOutput> m_signInGlassDrawnOn;
-    // A compositor older than this is not starting a session.
-    static constexpr qint64 SignInGlassFreshMs = 15000;
     static constexpr int SignInGlassLongestMs = 10000;
     static constexpr int SignInGlassDissolveMs = 300;
     static constexpr int SignInFrontGrowMs = 260;

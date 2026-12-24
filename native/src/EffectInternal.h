@@ -102,6 +102,8 @@
 
 namespace Kadunce
 {
+// Whether the compositor itself began moments ago (EffectSignInGlass.cpp).
+[[nodiscard]] bool compositorJustBegun();
 // The keyboard outline fades in over the Visual sheet's micro transition.
 constexpr int KeyboardOutlineFadeMs = 140;
 // A card's plain backing in `box`, for room its window has not drawn into.

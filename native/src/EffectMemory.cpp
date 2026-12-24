@@ -134,11 +134,11 @@ void Effect::startWorkspaceMemory()
     m_signInSettle.setSingleShot(true);
     connect(&m_signInSettle, &QTimer::timeout, this, &Effect::settleSignIn);
     m_memory = Memory::MemoryFile::decode(readSmallFile(memoryPath()));
-    m_memory.begin(signInId());
     m_openTogether = Memory::OpenTogetherLog::decode(readSmallFile(openTogetherPath()));
     const auto stack = KWin::effects->stackingOrder();
     const bool windowsOpen = std::any_of(stack.cbegin(), stack.cend(),
         [this](KWin::EffectWindow *window) { return isApplicationWindow(window); });
+    m_memory.begin(signInId(), !windowsOpen && compositorJustBegun());
     m_signInGathering.begin(windowsOpen);
     beginSignInGlass(windowsOpen);
     writeMemoryFile();

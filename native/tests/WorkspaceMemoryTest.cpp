@@ -110,6 +110,15 @@ int main()
                 "and starts its own");
         file.begin(QStringLiteral("5"));
         require(!file.hasOffer(), "a sign-in with no apps offers nothing at the next");
+        // A desktop starting again can have the id the last one had.
+        file.current.windows = {card(QStringLiteral("firefox"), Tablet, One, 1)};
+        file.begin(QStringLiteral("5"), true);
+        require(file.hasOffer() && file.current.windows.isEmpty(), "a desktop started again offers what stood last");
+        file.begin(QStringLiteral("5"), true);
+        require(file.hasOffer(), "one that ends again before it is recorded keeps the offer");
+        file.current.clean = true;
+        file.begin(QStringLiteral("5"), true);
+        require(!file.hasOffer(), "one ended with nothing open offers nothing");
     }
 
     // Windows back at sign-in: each stands for one remembered window, so two
