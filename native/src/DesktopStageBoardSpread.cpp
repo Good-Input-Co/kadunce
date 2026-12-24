@@ -239,13 +239,17 @@ QString DesktopStageController::boardRailState(const QString &key) const
         columns.append(QJsonArray{std::round(place.left() - area.left()), std::round(place.width())});
         const auto front = board->windowOf(boardColumnWindow(*board, place));
         names.append(stage ? stage->railName(front) : QString());
-        // Every card of it, from the top.
+        // Every card of it, from the top; a Stack's as they come to its front.
         QList<Board::Slot> held;
         for (const Board::Slot &slot : layout.placed())
             if (place.contains(slot.rect.center())) held.append(slot);
         std::sort(held.begin(), held.end(), [](const Board::Slot &one, const Board::Slot &other) { return one.rect.top() < other.rect.top(); });
         QJsonArray cards;
-        for (const Board::Slot &slot : std::as_const(held)) cards.append(stage ? stage->railName(board->windowOf(slot.window)) : QString());
+        for (const Board::Slot &slot : std::as_const(held)) {
+            QList<QPointer<KWin::EffectWindow>> stack = board->behind.value(slot.window);
+            stack.prepend(board->windowOf(slot.window));
+            for (const auto &card : std::as_const(stack)) cards.append(stage ? stage->railName(card) : QString());
+        }
         books.append(cards);
     }
     // How many columns follow one another before the row starts anew: within
