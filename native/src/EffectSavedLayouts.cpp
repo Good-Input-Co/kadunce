@@ -742,7 +742,11 @@ int Effect::putBackBroughtOver(const QString &token)
         if (waiting.isEmpty()) m_pendingDecks.remove(desktops.first()->id());
         if (window->isOnCurrentDesktop()) sendAway(window, int(order.indexOf(desktops.first()) - order.indexOf(KWin::effects->currentDesktop())), nullptr);
         KWin::effects->windowToDesktops(window, desktops);
-        if (KWin::LogicalOutput *display = screenNamed(each.display); display && window->screen() != display) window->window()->sendToOutput(display);
+        // Told of it first, the Board still holding it doesn't take it back.
+        if (KWin::LogicalOutput *display = screenNamed(each.display); display && window->screen() != display) {
+            if (m_board) m_board->sendAway(window, display);
+            else window->window()->sendToOutput(display);
+        }
         if (each.frame.isValid() && screenNamed(each.display) && !window->isFullScreen() && window->window()->maximizeMode() == KWin::MaximizeRestore) window->window()->moveResize(each.frame);
         if (each.minimized) window->window()->setMinimized(true);
         // Unplugged since, its display takes it back once it is there again;
