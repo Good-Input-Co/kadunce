@@ -650,7 +650,7 @@ void BoardStage::tick()
     m_rooms.removeIf([](const Room &room) { return !room.card || (!room.wanted && room.given() <= 0.0); });
     const bool stirs = spreadStirs();
     const bool leans = carryLeans();
-    const bool moving = asleepComesIn() || carryStirs() || leans || stirs || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.given() != (room.wanted ? 1.0 : 0.0); })
+    const bool moving = asleepComesIn() || carryStirs() || leans || stirs || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.given() != (room.wanted ? 1.0 : 0.0) || room.resizes(); })
         || std::any_of(m_drawn.cbegin(), m_drawn.cend(), [this](const Drawn &d) { return travelling(d); });
     repaint(Repaint::Tick);
     if (!moving) m_frames.stop();
@@ -806,11 +806,9 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
         box = QRectF(box.center() - QPointF(frame.width() * sx, frame.height() * sy) / 2.0,
                      QSizeF(frame.width() * sx, frame.height() * sy));
     }
-    // Sized by the wheel in the hand, it is cut to that, never stretched.
-    const bool sized = carried && m_carry->knob;
-    const bool cropped = sized || (!carried && !roomed && found->cropped && found->tier == Board::Tier::Live && !found->spread);
+    const bool cropped = !carried && !roomed && found->cropped && found->tier == Board::Tier::Live && !found->spread;
     if (cropped || reshaped) {
-        sx = sy = reshaped ? row->scale() : sized ? box.height() / frame.height() : 1.0;
+        sx = sy = reshaped ? row->scale() : 1.0;
         // Room its client has not drawn into yet is the card backing's.
         if (m_effect->m_destinationShader && (frame.width() * sx < box.width() - 0.5 || frame.height() * sy < box.height() - 0.5))
             paintCardBacking(m_effect->m_destinationShader.get(), renderTarget, viewport,

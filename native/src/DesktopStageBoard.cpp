@@ -1102,7 +1102,12 @@ DesktopStageController::BoardAim DesktopStageController::boardAim(const QString 
     const Board::Arrival coming{own != Board::NoWindow ? own : std::numeric_limits<Board::WindowId>::max(),
         carried ? boardNeed(*board, carried) : need, QString(), QString()};
     if (board->hand && board->spread) return boardAimInHand(*board, coming, at, previous);
-    if (board->layout.books()) return boardAimBooks(*board, coming, at, previous);
+    if (board->layout.books()) {
+        aim = boardAimBooks(*board, coming, at, previous);
+        const BoardStage *stage = m_host->boardStage();
+        const auto *output = outputForKey(key);
+        return aim.kind == BoardAim::Kind::None && stage && output && QRectF(output->geometry()).contains(at) ? boardAimSized(*board, own, stage->carryWide()) : aim;
+    }
     // Measured where things are drawn, so a place in Spread is named by the
     // same bars, as wide under the hand, as one at its own size.
     const Board::Layout &layout = board->layout;

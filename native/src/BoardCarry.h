@@ -32,6 +32,8 @@ struct NamedLight {
     static constexpr int RisesMs = 120;
     QElapsedTimer since;
     QPointF at;
+    // Asked for by the wheel, a place waits for no rest.
+    bool asked = false;
     void named(const DesktopStageController::BoardAim &was, const DesktopStageController::BoardAim &now, QPointF hand)
     {
         using Kind = DesktopStageController::BoardAim::Kind;
@@ -39,15 +41,16 @@ struct NamedLight {
         const auto middle = [](Kind kind) { return kind == Kind::Swap || kind == Kind::Stack; };
         const bool same = was.target == now.target && was.side == now.side && was.stand == now.stand
             && (was.kind == now.kind || (middle(was.kind) && middle(now.kind)));
-        if (same && since.isValid() && (since.elapsed() >= placeRestMs() || stillAt(hand, at))) return;
+        if (same && since.isValid() && (asked || since.elapsed() >= placeRestMs() || stillAt(hand, at))) return;
         since.start();
         at = hand;
+        asked = false;
     }
     // How far that wait has come, which is what the place's mark fills with.
-    [[nodiscard]] double waited() const { return since.isValid() ? std::clamp(double(since.elapsed()) / placeRestMs(), 0.0, 1.0) : 0.0; }
+    [[nodiscard]] double waited() const { return asked ? 1.0 : since.isValid() ? std::clamp(double(since.elapsed()) / placeRestMs(), 0.0, 1.0) : 0.0; }
     [[nodiscard]] float shows() const
     {
-        return since.isValid() ? float(std::clamp(double(since.elapsed() - placeRestMs()) / RisesMs, 0.0, 1.0)) : 0.0F;
+        return asked ? 1.0F : since.isValid() ? float(std::clamp(double(since.elapsed() - placeRestMs()) / RisesMs, 0.0, 1.0)) : 0.0F;
     }
     [[nodiscard]] bool stirs() const { return since.isValid() && since.elapsed() <= placeRestMs() + RisesMs + 50; }
 };

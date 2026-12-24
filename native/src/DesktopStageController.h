@@ -1209,6 +1209,8 @@ public:
     [[nodiscard]] bool boardCanHold(const QString &key, const KWin::EffectWindow *window) const;
     // The place a window left on that display, where the view there shows it.
     [[nodiscard]] BoardAim boardAimHome(const QString &key, const KWin::EffectWindow *window) const;
+    // Its own place, as wide as the wheel made it in the hand.
+    [[nodiscard]] static BoardAim boardAimSized(const BoardOnDisplay &board, Board::WindowId window, double wide);
     [[nodiscard]] BoardAim boardAim(const QString &key, KWin::EffectWindow *carried, QPointF at,
                                     const BoardAim &previous, QSizeF need = {}) const;
     // Over the Board, as its maximize button does, until another is used.

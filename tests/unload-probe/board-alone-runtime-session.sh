@@ -127,7 +127,10 @@ check "a click beside one that fills its view turns the view" is "$(shown)" 0
 use "$b"; sleep .3
 read -r x y < <(title_of "$b")
 carry_to "$b" $((x + 60)) $((y + 60)) .2 held
+was=$(of "$b" '.drawn[2]')
 for i in 1 2 3 4 5 6 7 8 9; do probe wheel 1 >/dev/null; sleep .2; done
+check "in the hand it keeps its size" about "$(jq -n "$(of "$b" '.drawn[2]') / $was * 100")" 100 1
+check "and the width it would have is lit" is "$(of "$b" .lit)" true
 probe contactButton false >/dev/null; sleep 1.2
 read -r w h < <(size "$b"); echo "wheel: $w by $h"
 check "the wheel toward the person: narrower" test "$w" -lt 80
@@ -154,6 +157,8 @@ check "and fill it" is "$(widths | jq add)" 100
 was=$(widths); read -r x y < <(title_of "$b")
 carry_to "$b" $((x + 40)) $((y + 40)) .2 held
 for i in 1 2 3; do probe wheel 1 >/dev/null; sleep .2; done
+check "over its own place, that is lit too" is "$(of "$b" .lit)" true
+sleep .9; check "and the other keeps its place while it is held" is "$(widths)" "$was"
 probe contactButton false >/dev/null; sleep 1.2
 echo "shared, by the wheel: $was then $(widths)"
 check "one of two by the wheel: narrower" test "$(widths | jq '.[1]')" -lt "$(jq '.[1]' <<<"$was")"

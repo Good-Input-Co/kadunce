@@ -556,7 +556,13 @@ private:
         // For a column of its own, every card steps aside whole.
         // How far each other card moves, and how much wider and higher it is.
         QHash<const KWin::EffectWindow *, QRectF> steps;
+        // Those of before the wheel gave the one in hand another width, left
+        // as gradually as they were taken.
+        QHash<const KWin::EffectWindow *, QRectF> were;
+        QElapsedTimer resteps;
         [[nodiscard]] double given() const;
+        [[nodiscard]] QRectF step(const KWin::EffectWindow *window) const;
+        [[nodiscard]] bool resizes() const;
     };
     QList<Room> m_rooms;
     void aimRooms(const QString &output, const DesktopStageController::BoardAim &aim, QPointF at = {});

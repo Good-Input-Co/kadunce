@@ -194,7 +194,8 @@ void BoardStage::carryAim()
     m_carry->light.named(m_carry->aim, aim, m_carry->now);
     m_carry->aim = aim;
     if (m_carry->light.stirs() && !m_frames.isActive()) m_frames.start();
-    aimRooms(m_carry->output, m_carry->up || guest ? DesktopStageController::BoardAim{} : aim, m_carry->now);
+    const bool parts = !m_carry->up && !guest && (aim.kind != Kind::Home || !aim.steps.isEmpty());
+    aimRooms(m_carry->output, parts ? aim : DesktopStageController::BoardAim{}, m_carry->now);
     if (guest) (void)guestParts(m_carry->output, aim, m_carry->now);
     if (m_carry->up) carryParts();
     markCard(m_carry->output, as, aim, m_carry->need);
@@ -293,12 +294,10 @@ bool BoardStage::carrySizes(double turned)
     const bool crank = m_carry->cranked.isValid() && m_carry->cranked.elapsed() < WheelWidthCrankMs;
     m_carry->cranked.start();
     m_carry->knob->turn(notches, crank, std::max(WheelWidthLeast, has->least), has->most, Stops);
-    // About the hand, which keeps its hold of the title bar.
-    QRectF &box = m_carry->lifted;
-    const double wide = m_carry->knob->width * has->across - has->gap;
-    const double held = box.width() > 0.0 ? (m_carry->contact.x() - box.left()) / box.width() : 0.5;
-    box = QRectF(m_carry->contact.x() - held * wide, box.top(), wide, box.height());
+    // The card keeps its size in the hand. What it would have is lit under it,
+    // at once: turning the wheel asks for it, as resting there does.
     carryAim();
+    m_carry->light.asked = true;
     KWin::effects->addRepaintFull();
     return true;
 }
@@ -312,6 +311,21 @@ double BoardStage::Room::given() const
     const int duration = travelDuration() / 2;
     if (duration <= 0 || !since.isValid() || since.elapsed() >= duration) return to;
     return from + (to - from) * QEasingCurve(QEasingCurve::OutCubic).valueForProgress(double(since.elapsed()) / duration);
+}
+
+bool BoardStage::Room::resizes() const
+{
+    return resteps.isValid() && resteps.elapsed() <= travelDuration() / 2 + 50;
+}
+
+QRectF BoardStage::Room::step(const KWin::EffectWindow *window) const
+{
+    const QRectF to = steps.value(window);
+    const int duration = travelDuration() / 2;
+    if (duration <= 0 || !resteps.isValid() || resteps.elapsed() >= duration) return to;
+    const QRectF from = were.value(window, to);
+    const double t = QEasingCurve(QEasingCurve::OutCubic).valueForProgress(double(resteps.elapsed()) / duration);
+    return QRectF(from.topLeft() + t * (to.topLeft() - from.topLeft()), from.size() + t * (to.size() - from.size()));
 }
 
 bool BoardStage::guestParts(const QString &output, const DesktopStageController::BoardAim &aim, QPointF at)
@@ -368,12 +382,18 @@ void BoardStage::makeRooms(const QString &output, const DesktopStageController::
     bool known = !card;
     for (Room &room : m_rooms) {
         const bool here = card && room.card == card && room.side == aim.side && room.steps.isEmpty() == steps.isEmpty();
-        if (here) room.steps = steps;
+        if (here && room.steps != steps) {
+            QHash<const KWin::EffectWindow *, QRectF> were;
+            for (auto step = steps.cbegin(); step != steps.cend(); ++step) were.insert(step.key(), room.step(step.key()));
+            room.were = were;
+            room.steps = steps;
+            room.resteps.start();
+        }
         turn(room, here);
         known = known || here;
     }
     if (!known) {
-        Room room{card, aim.side, true, 0.0, {}, steps};
+        Room room{card, aim.side, true, 0.0, {}, steps, {}, {}};
         room.since.start();
         m_rooms.append(room);
     }
@@ -391,7 +411,7 @@ std::optional<BoardStage::InRoom> BoardStage::inRoom(const KWin::EffectWindow *w
         gives = true;
         if (steps) {
             // One that would be narrower or lower shows that part of itself.
-            const QRectF by = room.steps.value(window);
+            const QRectF by = room.step(window);
             left.shift += given * by.topLeft();
             left.seen.translate(given * by.topLeft());
             left.seen.setSize(left.seen.size() + given * QSizeF(std::min(0.0, by.width()), std::min(0.0, by.height())));
@@ -631,7 +651,8 @@ void BoardStage::carryEnd(bool commit)
             repaint(Repaint::Tick);
             return;
         }
-        if (commit && aim.kind != DesktopStageController::BoardAim::Kind::None) {
+        const bool sized = carry->knob && aim.kind == DesktopStageController::BoardAim::Kind::Home;
+        if (commit && !sized && aim.kind != DesktopStageController::BoardAim::Kind::None) {
             if (!m_effect->m_desktopStage->boardDrop(carry->output, carry->window, aim)) {
                 m_effect->m_desktopStage->boardPutBack(carry->output, carry->window, carry->offset, !commit);
                 qInfo() << "Kadunce" << Revision << "Board carry of" << applicationIdentity(carry->window)

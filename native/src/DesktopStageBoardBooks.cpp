@@ -318,6 +318,21 @@ bool DesktopStageController::boardAimLandsBooks(const BoardOnDisplay &board, con
     return true;
 }
 
+DesktopStageController::BoardAim DesktopStageController::boardAimSized(const BoardOnDisplay &board, Board::WindowId window, double wide)
+{
+    BoardAim aim;
+    Board::Layout after = board.layout;
+    if (wide <= 0.0 || board.spread || !after.contains(window) || !after.widen(window, wide)) return aim;
+    const Board::WindowId mate = board.layout.sharesView(window);
+    aim.wide = wide;
+    aim.target = mate != Board::NoWindow ? mate : window;
+    boardAimShows(board, after, window, aim);
+    if (aim.lands.isEmpty()) return {};
+    aim.kind = BoardAim::Kind::Home;
+    aim.card = aim.named = aim.lands;
+    return aim;
+}
+
 DesktopStageController::BoardAim DesktopStageController::boardAimHome(const QString &key, const KWin::EffectWindow *window) const
 {
     BoardAim aim;
