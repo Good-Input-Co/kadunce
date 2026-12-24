@@ -40,6 +40,46 @@ private:
     std::chrono::microseconds m_at{0};
 };
 
+// A wheel or a touchpad goes one workspace a flick, however fast or far it
+// turns: a workspace is a whole screen, and a spin would run past the one
+// wanted. Notches apart from each other are flicks of their own, and turning
+// back is one too. Two fingers on a touchpad are one flick until they lift.
+struct WorkspaceFlick {
+    static constexpr std::chrono::milliseconds Within = WheelSpin::Within;
+
+    // One step of `by` notches, right or down positive, and whether it came
+    // from fingers on a touchpad, whose lift is a step of nothing: +1 for the
+    // next workspace, -1 for the one before, 0 for neither yet.
+    int moves(double by, bool sideways, bool fingers, std::chrono::microseconds at)
+    {
+        const auto since = at - m_at;
+        const bool begins = fingers != m_fingers || since.count() < 0 || since > std::chrono::seconds(1)
+            || (fingers && m_still && since > std::chrono::milliseconds(40));
+        if (begins) m_turned = {};
+        if (begins || (!fingers && since > Within)) m_gone = 0;
+        m_fingers = fingers;
+        m_at = at;
+        m_still = by == 0.0;
+        if (m_still || (m_gone != 0 && (fingers || by * m_gone > 0.0))) return 0;
+        // A swipe is never quite straight, so each way adds up by itself and
+        // the first to reach a notch starts both again.
+        double &turned = sideways ? m_turned.rx() : m_turned.ry();
+        if (turned * by < 0.0) turned = 0.0;
+        turned += by;
+        if (std::abs(turned) < 1.0) return 0;
+        m_gone = turned > 0.0 ? 1 : -1;
+        m_turned = {};
+        return m_gone;
+    }
+
+private:
+    QPointF m_turned;
+    int m_gone = 0;
+    bool m_fingers = false;
+    bool m_still = false;
+    std::chrono::microseconds m_at{0};
+};
+
 // What a wheel in Spread turns: the Stack under the pointer, or the row. Once
 // begun on one it stays with it while the pointer rests and notches follow, so
 // a Stack that slides under a wheel moving the row does not stop the row there.
