@@ -1341,8 +1341,16 @@ void Effect::drawStackLadderOutline(const KWin::RenderTarget &renderTarget,
     // §11, Connected: a pane holding a Stack shows nothing of it at rest. Held
     // and drawn up, the card on its ladder is outlined, so its place shows.
     if (!m_destinationShader || !screen || !m_stackScrubPane || m_stackScrubPane->screen() != screen) return;
-    if (const auto rung = stackScrubRung(m_stackScrubPane))
-        drawDestinationOutline(renderTarget, viewport, deviceRegion, screen, rung->first);
+    const auto rung = stackScrubRung(m_stackScrubPane);
+    if (!rung) return;
+    // A line alone: the card itself is what is looked at, its own top too.
+    QList<QRectF> parts;
+    for (const auto &dirty : deviceRegion.rects()) {
+        const QRectF part = QRectF(viewport.mapFromDeviceCoordinates(KWin::RectF(dirty)))
+            .intersected(rung->second).intersected(QRectF(screen->geometry()));
+        if (!part.isEmpty()) parts.append(part);
+    }
+    fillDestinationParts(renderTarget, viewport, parts, rung->first, 0.f, 0.9f);
 }
 
 bool Effect::callPaneStackCard(KWin::EffectWindow *pane, KWin::EffectWindow *card)
