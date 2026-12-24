@@ -10,7 +10,7 @@ namespace Kadunce
 // ActiveSettings.h. Each stands at Kadunce's own value until it is set.
 struct CardTuning {
     static constexpr double DefaultCornerRadius = 8.0;
-    static constexpr int DefaultStackPauseMs = 450;
+    static constexpr int DefaultStackPauseMs = 250;
     static constexpr double DefaultSpreadPeek = 0.5;
 
     // CardCornerRadius: the paper corner every window is cut to, from 0, square,
@@ -19,8 +19,9 @@ struct CardTuning {
     // SleepingDimmed: whether Spread dims a sleeping card. Unset, it is dimmed
     // unless a context line says it sleeps (CARD-LIFECYCLE.md § Sleeping).
     std::optional<bool> sleepingDimmed;
-    // StackPauseMs: how long a carried card rests on another before they
-    // stack, 100 to 2000 ms. Spread's own shorter pause keeps its proportion.
+    // StackPauseMs: the one hold of a card in the hand, 100 to 2000 ms. On a
+    // Board the first shows a place, a second goes on from it (BoardCarry.h).
+    // Off one it is how long a card rests on another before they stack.
     int stackPauseMs = DefaultStackPauseMs;
     // StackBehind: "hairline" shows the cards behind a Stack's front card at
     // their edges in Spread; "none" shows its front card alone.

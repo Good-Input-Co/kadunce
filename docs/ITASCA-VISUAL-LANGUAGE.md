@@ -262,8 +262,8 @@ Kadunce's local page: its own parts, each built from the layers above.
   listed in the installed `kadunce/settings-keys`: `ActiveCardGutter`;
   `CardCornerRadius`, the paper corner at 0–30 px; `SleepingDimmed`, true to
   dim every sleeping card in Spread and false to draw each at full strength;
-  `StackPauseMs`, 100–2000 ms (450 unset), how long a carried pane rests on
-  another before they stack; `CardShadow`, 0–1 (0, none, unset), how
+  `StackPauseMs`, 100–2000 ms (250 unset), the one hold of a card in
+  the hand; `CardShadow`, 0–1 (0, none, unset), how
   deep a soft shadow every window Kadunce trims casts below itself, outside
   Spread and Table; and `PulledOutTab`, `pane` (unset), `stack` or `none`:
   a pulled-out tab pairs with its window, stacks on it, or opens plainly.

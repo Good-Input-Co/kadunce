@@ -332,7 +332,7 @@ int main(int argc, char **argv)
     tune("StackPauseMs", "800", [] { return Kadunce::cardTuning().stackPauseMs == 800; });
     // Spread's own shorter rest keeps its share of the pause.
     require(Kadunce::paneStackDwell() == 800);
-    require(Kadunce::carryJoinDwell() == std::lround(Kadunce::CarryJoinDwell * 800.0 / 450.0));
+    require(Kadunce::carryJoinDwell() == std::lround(Kadunce::CarryJoinDwell * 800.0 / Kadunce::CardTuning::DefaultStackPauseMs));
     // How a row of cards draws a Stack and its neighbours; a Board has its own.
     Kadunce::cardTuningStore().stackBehindShown = false;
     require(!Kadunce::makeOpenStackPose(0, 3, 1, 400).visible && Kadunce::makeOpenStackPose(1, 3, 1, 400).visible);

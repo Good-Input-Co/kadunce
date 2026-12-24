@@ -86,7 +86,6 @@ std::optional<PlacementAimKind> BoardStage::aimAsked(QPointF at)
                 if (m_asked.application->matches(need.key())) m_carry->need = need.value();
         }
         m_carry->edge.setSingleShot(true);
-        m_carry->edge.setInterval(EdgeRestMs);
         connect(&m_carry->edge, &QTimer::timeout, this, [this] { carryPage(); });
         m_carry->rest.setSingleShot(true);
         connect(&m_carry->rest, &QTimer::timeout, this, [this] { carryAim(); });

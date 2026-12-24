@@ -115,7 +115,7 @@ void BoardStage::drawMarks(const KWin::RenderTarget &renderTarget, const KWin::R
     if (up <= 0.0F) return;
     const double waited = light ? light->waited() : 1.0;
     // One that has nothing to trade joins the Stack at once.
-    const double held = !m_marks.offers.stacks ? 0.0 : own && !m_carry->asked ? (stacked ? 1.0 : m_carry->held(stackRestMs())) : waited;
+    const double held = !m_marks.offers.stacks ? 0.0 : own && !m_carry->asked ? (stacked ? 1.0 : m_carry->held(holdOnMs())) : waited;
 
     const QColor accent = QGuiApplication::palette().color(QPalette::Highlight);
     const QVector3D ink(float(accent.redF()), float(accent.greenF()), float(accent.blueF()));

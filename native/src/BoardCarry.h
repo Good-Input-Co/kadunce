@@ -16,14 +16,12 @@
 
 namespace Kadunce
 {
-// How long the hand rests at a display's edge before the view pages, and no
-// sooner than the place there has lit up. Paging on from there is brisker.
-constexpr int EdgeRestMs = 400;
-// How long the hand rests over a place before it is lit and the cards make way
-// for it, and over a card's middle before it joins that one's Stack: the hold
-// chosen in Settings, and twice that, so trading places comes well before it.
+// One hold, chosen in Settings, times everything a card in the hand waits for.
+// Rested that long over a place, it is lit and the cards make way for it. Held
+// on as long again it goes further: over a card's middle it joins that one's
+// Stack, and at the display's edge the view turns.
 inline int placeRestMs() { return cardTuning().stackPauseMs; }
-inline int stackRestMs() { return 2 * placeRestMs(); }
+inline int holdOnMs() { return 2 * placeRestMs(); }
 // A hand that has gone further than this since is on its way, not at rest.
 inline bool stillAt(QPointF hand, QPointF from) { return std::hypot(hand.x() - from.x(), hand.y() - from.y()) <= 24.0; }
 // How long the hand has rested on the place named, and how long the light
@@ -113,6 +111,7 @@ struct BoardCarry {
     // Held near the display's left or right edge, the view pages that way.
     QTimer edge;
     int edgeDirection = 0;
+    QPointF edgeAt; // since when it is still there
     // Rested over the middle of a card, it goes in front of that one's Stack
     // instead of trading places with it, and leans in to say so.
     QTimer rest;
