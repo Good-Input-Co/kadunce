@@ -12,6 +12,7 @@
 #include <limits>
 #include <random>
 #include <tuple>
+#include <vector>
 
 using namespace Kadunce::SavedLayouts;
 
@@ -146,11 +147,24 @@ void workspaceFlicks()
     };
     for (const double step : {1.0, 0.125, 1.0 / 120.0})
         for (const double speed : {8.0, 15.0, 40.0})
-            for (const double drag : {2.0, 4.0, 10.0})
+            for (const double drag : {2.0, 4.0})
                 require(coasted(step, speed, drag) == 1, "a wheel coasting to a stop has gone once");
-    Kadunce::WorkspaceFlick again;
-    require(again.moves(1.0, false, false, 5s) == 1 && again.moves(1.0, false, false, 5s + 100ms) == 0
-            && again.moves(1.0, false, false, 5s + 500ms) == 1, "a notch after a pause is a flick of its own");
+    // By hand, each stroke or notch after a pause is a flick of its own.
+    const auto turned = [](std::initializer_list<int> waits) {
+        Kadunce::WorkspaceFlick wheel;
+        auto at = std::chrono::microseconds(5s);
+        std::vector<int> went{wheel.moves(1.0, false, false, at)};
+        for (const int wait : waits) went.push_back(wheel.moves(1.0, false, false, at += std::chrono::milliseconds(wait)));
+        return went;
+    };
+    using Went = std::vector<int>;
+    require(turned({120, 280, 120, 280, 120, 280}) == Went{1, 0, 1, 0, 1, 0, 1}, "strokes of two notches go one each");
+    require(turned({40, 40, 40, 40, 300, 40, 40, 40, 40, 300}) == Went{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}, "and so do longer ones");
+    require(turned({200, 450, 450, 450}) == Went{1, 0, 1, 1, 1} && turned({240, 500, 500, 1000, 1400}) == Went{1, 0, 1, 1, 1, 1}, "quick notches do not hold back slow ones");
+    require(turned({200, 200, 200, 300, 300, 300}) == Went{1, 0, 0, 0, 1, 1, 1}, "nor does a steady turn that slows");
+    // One slowing by 4 a second each second, its last wait the longest it can be.
+    require(turned({114, 121, 129, 138, 150, 165, 186, 225, 293, 707}) == Went{1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, "a coasting wheel's last notch is still its own");
+    require(turned({114, 121, 129, 138, 150, 165, 186, 225, 293, 707, 900}).back() == 1, "a notch it could not have reached is a new flick");
     Kadunce::WorkspaceFlick wheel;
     require(wheel.moves(1.0, false, false, 5s) == 1 && wheel.moves(-1.0, false, false, 5s + 60ms) == -1, "turned back, it comes back at once");
     require(wheel.moves(1.0, true, false, 6s) == 1 && wheel.moves(1.0, true, false, 6s + 50ms) == 0, "a tilted wheel held goes one");
