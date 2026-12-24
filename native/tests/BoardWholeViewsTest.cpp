@@ -388,7 +388,9 @@ void stands()
     require(!b.stepAlone(1, Side::Above) && !b.stepAlone(1, Side::Below), "full, up and down are not steps in its view");
     require(b.stepAlone(1, Side::Left) && is(1, 0, 0, .5, 1), "left from full: the left half");
     require(!b.stepAlone(1, Side::Left), "and no further");
-    require(b.stepAlone(1, Side::Above) && is(1, 0, 0, .5, .5) && !b.stepAlone(1, Side::Above), "up: its top quarter");
+    require(b.stepAlone(1, Side::Above) && is(1, 0, 0, .5, .5), "up: its top quarter");
+    require(b.stepAlone(1, Side::Above) && is(1, 0, 0, 1, 1) && !b.stepAlone(1, Side::Above), "up again: full, and no further");
+    require(b.stepAlone(1, Side::Left) && b.stepAlone(1, Side::Above) && is(1, 0, 0, .5, .5), "and from full to that quarter again");
     require(b.stepAlone(1, Side::Right) && is(1, .5, 0, .5, .5), "right: straight across");
     require(b.stepAlone(1, Side::Below) && is(1, .5, 0, .5, 1), "down: the half again");
     require(b.stepAlone(1, Side::Below) && is(1, .5, .5, .5, .5), "and its bottom quarter");
@@ -397,7 +399,11 @@ void stands()
     kept.restore(b.save());
     (void)kept.add(window(1));
     require(near(at(kept, 1).left(), BenQ.center().x()) && near(at(kept, 1).top(), BenQ.center().y()), "saved, it comes back there");
-    require(b.stepAlone(1, Side::Above) && b.stepAlone(1, Side::Left) && is(1, 0, 0, 1, 1), "the other way from a half: full");
+    require(b.stepAlone(1, Side::Above) && b.stepAlone(1, Side::Left) && is(1, .25, 0, .5, 1), "the other way from a half: the middle, as wide");
+    require(!b.stepAlone(1, Side::Below), "nothing is below the middle");
+    require(b.stepAlone(1, Side::Left) && is(1, 0, 0, .5, 1), "on again: the half on that side");
+    require(b.stepAlone(1, Side::Right) && is(1, .25, 0, .5, 1) && b.stepAlone(1, Side::Right) && is(1, .5, 0, .5, 1), "and back the same way");
+    require(b.stepAlone(1, Side::Left) && b.stepAlone(1, Side::Above) && is(1, 0, 0, 1, 1), "up from the middle: full");
 
     // At the display's edge only the other sides are pulled, and that edge stays.
     require(b.standAlone(1, Stand{QSizeF(.5, 1.0), 0.0, .5}), "stood at the left");

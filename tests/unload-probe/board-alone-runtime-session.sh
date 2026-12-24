@@ -176,7 +176,11 @@ key $Left; stands "Meta+Shift+Left: the left half" "$b" 0 0 50 98
 key $Up; stands "Up: its top quarter" "$b" 0 0 50 49
 key $Right; stands "Right: the quarter across" "$b" 50 0 50 49
 key $Down; key $Down; stands "Down twice: the bottom one" "$b" 50 50 50 49
-key $Up; key $Left; stands "Up and Left: the whole view" "$b" 0 0 99 98
+key $Up; key $Left; stands "Up and Left: the middle, as wide as the half" "$b" 25 0 50 98
+key $Left; stands "Left again: the left half" "$b" 0 0 50 98
+key $Right; key $Up; stands "Right and Up: the whole view" "$b" 0 0 99 98
+key $Up; stands "Up again: still a card, not the bare screen" "$b" 0 0 99 98
+key $Left; key $Up; key $Up; stands "Up from the top quarter: the whole view" "$b" 0 0 99 98
 carry_to "$b" $((mx + 6)) "$cy" .1
 stands "let go at the left edge: that half" "$b" 0 0 50 98
 carry_to "$b" $((mx + mw - 6)) $((my + mh / 14)) .1

@@ -365,7 +365,7 @@ bool BoardStage::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat
     // Meta+Shift+Left and Right: the window in use trades places with its
     // neighbour on that side. Up gives it the whole screen, as its title bar
     // let go at the top edge does, and Down its place back. One with a
-    // monitor's view to itself first goes through the places there.
+    // monitor's view to itself goes through the places there instead.
     const Qt::KeyboardModifiers swapKeys = Qt::MetaModifier | Qt::ShiftModifier;
     if ((modifiers & (swapKeys | Qt::ControlModifier | Qt::AltModifier)) == swapKeys && !m_onNow.isEmpty()
         && (key == Qt::Key_Left || key == Qt::Key_Right) && m_effect->m_desktopStage) {

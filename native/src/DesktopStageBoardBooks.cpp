@@ -296,7 +296,8 @@ bool DesktopStageController::boardStepAlone(KWin::EffectWindow *window, Board::S
         || !board->layout.books() || !board->layout.books()->sizesAlone()) return false;
     const Board::WindowId id = m_boardIds.value(window, Board::NoWindow);
     board->layout.update(id, window->caption(), boardNeed(*board, window));
-    if (!board->layout.stepAlone(id, side)) return false;
+    // With all of its view already, up is no further: not the bare screen.
+    if (!board->layout.stepAlone(id, side)) return side == Board::Side::Above && board->layout.sharesView(id) == Board::NoWindow;
     qInfo() << "Kadunce" << Revision << "Board on" << key << "takes" << logNameOf(window) << "a step in its view, to"
             << board->layout.rectOf(board->layout.placeOf(id));
     (void)board->view.reveal(board->layout, id);

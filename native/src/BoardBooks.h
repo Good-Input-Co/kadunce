@@ -145,9 +145,10 @@ public:
         return true;
     }
     // Where a key takes a window alone in its view: to the half on that side,
-    // or straight across from one quarter to the other; from the other half
-    // it fills the view first. Up and down it goes between a half and its
-    // quarters. None where it has no further to go.
+    // from the other half by way of one in the middle, or straight across from
+    // one quarter to the other. Up and down it goes between a half at a side
+    // and its quarters, and up from the top one, or from the middle, it has all
+    // of the view. None where it has no further to go.
     [[nodiscard]] std::optional<Stand> stepped(WindowId window, bool across, bool after) const
     {
         const auto at = find(window);
@@ -158,13 +159,16 @@ public:
         const bool upright = now.size.height() < 1.0 - Slack && now.y != 0.5;
         if (across) {
             if (aside && now.x == to) return std::nullopt;
-            if (aside && !upright) return Stand{};
+            if (aside && !upright) return Stand{QSizeF(0.5, 1.0), 0.5, 0.5};
             if (needsWidth(m_views[at->view].books.first()) > 1.0 - Slack) return std::nullopt;
             return Stand{QSizeF(0.5, upright ? 0.5 : 1.0), to, upright ? now.y : 0.5};
         }
-        if (!aside || (upright && now.y == to)) return std::nullopt;
+        const bool lower = aside && !upright && needsHeight(window) <= 1.0 - Slack;
+        if (!lower && (!aside || !upright || now.y == to)) {
+            const bool part = now.size.width() < 1.0 - Slack || now.size.height() < 1.0 - Slack;
+            return !after && part ? std::optional(Stand{}) : std::nullopt;
+        }
         if (upright) return Stand{QSizeF(now.size.width(), 1.0), now.x, 0.5};
-        if (needsHeight(window) > 1.0 - Slack) return std::nullopt;
         return Stand{QSizeF(now.size.width(), 0.5), now.x, to};
     }
     [[nodiscard]] bool canWiden(WindowId window) const
