@@ -230,10 +230,11 @@ check "the four go back around it" is "$(put_back)" 4
 sleep 1; check "and it keeps that size" is "$(of "$own" '.drawn[2]') $(in_use)" "$sized Own"
 
 # One opened there since is no reason to hold any of them back, and keeps the keys.
+stood=$(views | tr -d '/'); echo "stood: $stood"
 over; go "$one"; use "$own"
 client appCompanion scene-N N 240 160; sleep 1.5; echo "since: $(views)"
 check "the four go back around one opened since" is "$(put_back)" 4
-sleep 1; check "each finds the place it had, that one among them" is "$(views | tr -d '/')" "A|N,Own|B|D|C"
+sleep 1; check "each finds the place it had, that one among them" is "$(views | tr -d '/')" "${stood/Own/N,Own}"
 check "which is still in use" is "$(in_use)" N
 client closeTitled N; sleep 1
 
