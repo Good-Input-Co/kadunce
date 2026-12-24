@@ -103,6 +103,26 @@ private:
     return std::max(0, mode == QLatin1String("restoreSavedSession") ? saved : previous);
 }
 
+// The apps Plasma opens again itself, from the text of its
+// plasmasessionrestorestaterc, one group for each: every app left open at
+// sign-out, where ksmserverrc counts only those that speak its own protocol,
+// none on most desktops.
+[[nodiscard]] inline QStringList sessionRestores(const QString &staterc)
+{
+    QStringList apps;
+    for (const QString &raw : staterc.split(QLatin1Char('\n'))) {
+        const QString line = raw.trimmed();
+        if (line.startsWith(QLatin1String("appId="))) apps.append(line.mid(6).trimmed());
+    }
+    apps.removeAll(QString());
+    return apps;
+}
+// Whether the person has every session start empty, which opens neither.
+[[nodiscard]] inline bool sessionStartsEmpty(const QString &ksmserverrc)
+{
+    return ksmserverrc.contains(QLatin1String("\nloginMode=emptySession"));
+}
+
 // A session that saved apps keeps its glass until the first of them comes,
 // up to this long after the session starts: cold apps can take seconds to
 // draw their first window after the splash goes.

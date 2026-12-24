@@ -1744,7 +1744,7 @@ private:
     struct SignInGlass {
         bool on = false;
         bool clearing = false;
-        bool splashGone = false; bool kdeReopens = false; // KDE itself restarts the saved apps
+        bool splashGone = false; bool kdeReopens = false; QStringList restores; // KDE itself restarts the saved apps, and those it names
         QElapsedTimer lastStep;
         QElapsedTimer clearingSince;
         QPointer<KWin::EffectWindow> front;

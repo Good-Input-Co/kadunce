@@ -92,6 +92,11 @@ int main()
         require(sessionReopens(empty) == 0, "an empty session reopens nothing");
         require(sessionReopens(QStringLiteral("[Session: saved at previous logout]\ncount=3\n")) == 3,
                 "the default is the session saved at sign-out");
+        require(!Kadunce::sessionStartsEmpty(saved) && Kadunce::sessionStartsEmpty(empty), "a session set to start empty is told");
+        const QString restored = QStringLiteral("[0]\nappId=org.kde.kate.desktop\n\n[1]\nappId=\n\n[4]\nappId=notes.desktop\n");
+        require(Kadunce::sessionRestores(restored) == QStringList{QStringLiteral("org.kde.kate.desktop"), QStringLiteral("notes.desktop")},
+                "Plasma's own list names each app it opens again");
+        require(Kadunce::sessionRestores(QString()).isEmpty(), "no list, none named");
     }
     return 0;
 }
