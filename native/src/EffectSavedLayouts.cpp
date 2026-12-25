@@ -374,6 +374,9 @@ void Effect::settleLayout()
             // windows, and then as a placement request's window to the
             // middle of the display, which makes it a card there.
             m_layoutSent.insert(slot.windowId);
+            const auto noted = [&slot](const auto &each) { return each.windowId == slot.windowId; };
+            if (slot.here && window->screen() != output && window->isOnDesktop(desktop) && window->desktops().size() == 1 && m_broughtOver
+                && std::none_of(m_broughtOver->windows.cbegin(), m_broughtOver->windows.cend(), noted)) noteBroughtOver(window, true);
             if (!window->isOnDesktop(desktop) || window->desktops().size() != 1) {
                 const qsizetype before = window->desktops().size();
                 KWin::effects->windowToDesktops(window, {desktop});
@@ -472,7 +475,7 @@ void Effect::settleLayout()
     if (m_broughtOver)
         for (auto &board : m_broughtOver->boards)
             // Shown while the layout still opened, it may have been arranged.
-            if (const auto session = m_sessions.find(board.desktop); session != m_sessions.end() && !board.shown) {
+            if (const auto session = m_sessions.find(board.desktop); session != m_sessions.end() && (!board.shown || board.desktop == m_broughtOver->desktop)) {
                 SessionScope scope(this, session->second.get());
                 board.left = boardStood(board.display);
             }
@@ -495,7 +498,7 @@ QList<KWin::EffectWindow *> Effect::stackHolding(KWin::EffectWindow *window)
     return stack.size() > 1 ? stack : QList<KWin::EffectWindow *>{};
 }
 
-void Effect::noteBroughtOver(KWin::EffectWindow *window)
+void Effect::noteBroughtOver(KWin::EffectWindow *window, bool toDisplay)
 {
     if (!m_broughtOver) return;
     SavedLayouts::BroughtOver::Each from{windowIdentity(window), {}, window->screen() ? window->screen()->name() : QString(), window->isMinimized(), {}, {}, {}};
@@ -503,6 +506,8 @@ void Effect::noteBroughtOver(KWin::EffectWindow *window)
     // it stands on that alone, it was noted as it was called or never was away.
     for (const KWin::VirtualDesktop *desktop : window->desktops())
         if (desktop->id() != m_broughtOver->desktop) from.desktops.append(desktop->id());
+    // One that only changes displays goes back on the layout's own workspace.
+    if (from.desktops.isEmpty() && toDisplay) from.desktops.append(m_broughtOver->desktop);
     if (from.desktops.isEmpty() || window->isOnAllDesktops()) return;
     m_broughtOver->windows.removeIf([&from](const auto &each) { return each.windowId == from.windowId; });
     for (const KWin::EffectWindow *member : stackHolding(window)) from.stack.append(windowIdentity(member));
@@ -740,7 +745,7 @@ int Effect::putBackBroughtOver(const QString &token)
         auto &waiting = m_pendingDecks[desktops.first()->id()];
         if (deck.size() > 1 && !waiting.contains(deck)) waiting.append(deck);
         if (waiting.isEmpty()) m_pendingDecks.remove(desktops.first()->id());
-        if (window->isOnCurrentDesktop()) sendAway(window, int(order.indexOf(desktops.first()) - order.indexOf(KWin::effects->currentDesktop())), nullptr);
+        if (window->isOnCurrentDesktop() && !desktops.contains(KWin::effects->currentDesktop())) sendAway(window, int(order.indexOf(desktops.first()) - order.indexOf(KWin::effects->currentDesktop())), nullptr);
         KWin::effects->windowToDesktops(window, desktops);
         // Told of it first, the Board still holding it doesn't take it back.
         if (KWin::LogicalOutput *display = screenNamed(each.display); display && window->screen() != display) {

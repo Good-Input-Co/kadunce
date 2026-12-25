@@ -742,7 +742,8 @@ void BoardStage::sendAway(KWin::EffectWindow *window, KWin::LogicalOutput *there
 bool BoardStage::leaving(const KWin::EffectWindow *window) const
 {
     const auto found = m_drawn.constFind(window);
-    return found != m_drawn.cend() && found->sent && found->sentTo && window->screen() != found->sentTo
+    // There already, it is still on its way until the display it left lets go.
+    return found != m_drawn.cend() && found->sent && found->sentTo && found->output != found->sentTo->name()
         && found->sent->elapsed() <= AnswersWithinMs;
 }
 
