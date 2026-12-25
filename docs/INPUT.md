@@ -71,7 +71,7 @@ bottom edge is theirs.
 | Wheel in the gap beside the Active card | Up: the card before; down: after. |
 | `Meta+Ctrl+Shift+Left`, `Right` | It and its Stack go to the workspace beside; in Spread, the centred card's. |
 | `Meta+Ctrl` and the wheel, tilted too, or two fingers | The workspace beside, one a flick, unless KDE's Zoom has them. |
-| Control Center or tray keyboard, a tap on the typing line or a terminal | The keys rise; the Active card makes room. Taps bring none for 10 minutes after keyboard typing. |
+| Control Center or tray keyboard, a tap on the typing line, empty page below or a terminal | The keys rise; the Active card makes room. Taps bring none for 10 minutes after keyboard typing. |
 | Point in any other gutter | An arrow; nothing resizes there. |
 
 ## Bento

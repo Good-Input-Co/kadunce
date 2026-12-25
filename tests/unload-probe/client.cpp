@@ -17,6 +17,7 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QVBoxLayout>
+#include <QInputMethod>
 #include <QPalette>
 #include <QPainter>
 #include <QPixmap>
@@ -53,6 +54,28 @@ public:
   if (query == Qt::ImEnabled) return true;
   return QWidget::inputMethodQuery(query);
  }
+};
+// An editor holding a blank document, its cursor never told of: a tap on its
+// text asks for the keys and moves nothing. The top of it is a toolbar, where
+// a tap asks for nothing, or at its right end puts the text in a find field
+// at the foot and asks for the keys itself.
+class BlankText : public QWidget {
+public:
+ BlankText() { find_ = new QLineEdit(this); }
+ QVariant inputMethodQuery(Qt::InputMethodQuery query) const override {
+  if (query == Qt::ImCursorRectangle || query == Qt::ImAnchorRectangle) return QRect(0, 0, 1, 16);
+  if (query == Qt::ImEnabled) return true;
+  return QWidget::inputMethodQuery(query);
+ }
+ void resizeEvent(QResizeEvent *) override { find_->setGeometry(10, height() - 40, width() - 20, 30); }
+ void mousePressEvent(QMouseEvent *event) override {
+  const QPointF at = event->position();
+  if (at.y() < 100 && at.x() < width() / 2) return;
+  if (at.y() < 100) find_->setFocus(); else setFocus();
+  QGuiApplication::inputMethod()->show();
+ }
+private:
+ QLineEdit *find_;
 };
 // A stand-in for the Shuffle Bottom Surface on this private bus, speaking the
 // interface the Keyboard asks it by: a dock band along the tablet's bottom edge
@@ -459,10 +482,19 @@ void terminalTextCompanion(const QString &app) {
   w->setAttribute(Qt::WA_InputMethodEnabled); w->setFocusPolicy(Qt::StrongFocus); w->resize(560,420); w->show(); w->activateWindow(); w->setFocus();
   QGuiApplication::setDesktopFileName(own);
  }
+ void blankTextCompanion() {
+  auto *w = new BlankText; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Keyboard blank probe");
+  w->setAttribute(Qt::WA_InputMethodEnabled); w->setFocusPolicy(Qt::StrongFocus); w->resize(560,420); w->show(); w->activateWindow(); w->setFocus();
+ }
  // An editor holding many lines, its cursor on the first.
 void linesTextCompanion() {
   auto *w = new QPlainTextEdit; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Keyboard lines probe");
   w->setPlainText(QString("a line of text\n").repeated(60)); w->resize(560,420); w->show(); w->activateWindow(); w->setFocus();
+ }
+ // An editor holding two lines, empty below them.
+ void shortTextCompanion() {
+  auto *w = new QPlainTextEdit; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Keyboard short probe");
+  w->setPlainText("a line of text\nand another"); w->resize(560,420); w->show(); w->activateWindow(); w->setFocus();
  }
  // The window takes a size of its own accord, as a client answering a
  // configure the compositor has since superseded does.

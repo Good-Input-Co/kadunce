@@ -179,6 +179,19 @@ void Effect::tapEndedForInput(const KWin::Window *window)
                         events = m_inputRouter->touchEvents()] { raiseKeysForTerminalTap(tapped, events); });
 }
 
+void Effect::watchKeysAsked()
+{
+    // Called before the application has the touch, so its answer comes after.
+    m_keysAskedByApp = m_textEntered = false;
+    KWin::TextInputV2Interface *text = m_keysAskedWatched ? nullptr : KWin::waylandServer()->seat()->textInputV2();
+    if (!text) return;
+    m_keysAskedWatched = true;
+    connect(text, &KWin::TextInputV2Interface::requestShowInputPanel, this, [this] { m_keysAskedByApp = true; });
+    connect(text, &KWin::TextInputV2Interface::stateUpdated, this,
+            [this](uint32_t, KWin::TextInputV2Interface::UpdateReason reason) {
+                if (reason == KWin::TextInputV2Interface::UpdateReason::StateEnter) m_textEntered = true;
+            });
+}
 void Effect::raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touchEvents)
 {
     // Another touch since belongs to whatever that touch does.
@@ -218,7 +231,14 @@ void Effect::raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touc
     const bool askedNow = m_textAskedSince.isValid() && m_textAskedSince.elapsed() < AskedWithTapMs;
     const bool terminal = (inThird && third->contentPurpose() == KWin::TextInputContentPurpose::Terminal)
         || appKindOf(window->effectWindow()) == AppKind::Terminal;
-    if (!askedNow && !terminal) {
+    // Qt's applications ask for the keys as their text is tapped, also below
+    // its last line, where the cursor does not follow. The text moving to
+    // another field may be a tool's doing, so then the line decides, except
+    // for a blank document, whose cursor is where Qt puts one it was never
+    // told of: its window's very corner.
+    const bool textTapped = !inThird && m_keysAskedByApp && second
+        && (!m_textEntered || second->cursorRectangle().topLeft().isNull());
+    if (!askedNow && !terminal && !textTapped) {
         const KWin::RectF cursor = method->cursorRectangle();
         KWin::TouchInputRedirection *touch = KWin::input() ? KWin::input()->touch() : nullptr;
         if (cursor.height() <= 0.0 || !touch) return none("its field does not say where its cursor is");

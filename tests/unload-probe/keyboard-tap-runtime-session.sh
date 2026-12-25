@@ -4,7 +4,8 @@
 # the application focusing its field itself after a touch elsewhere, or a new
 # window arriving with its field focused, leaves them down; a request through
 # Kadunce raises them. In Qt's applications too, a tap anywhere in a terminal
-# asks, and so does a tap on another line of an editor.
+# asks, and so does a tap on another line of an editor, below its last line or
+# in a blank document, but not on its toolbar.
 #
 # Needs the tablet fixture: the window is a card on the touch display.
 # Every check is reported, so a failure does not hide the ones after it.
@@ -84,6 +85,42 @@ tap 7 "$lx" "$ly"
 sleep 1.2
 report 'a tap on another line'
 check "a tap on another line of a Qt editor brings them up" up
+lower
+
+client shortTextCompanion
+sleep 2
+lower
+read -r sx sy <<<"$(middle 'Keyboard short probe')"
+tap 17 "$sx" "$sy"
+sleep 1.2
+report 'a tap below the last line'
+check 'a tap below the last line of a short document brings them up' up
+lower
+
+# A blank document's cursor is nowhere and does not move for a tap.
+client blankTextCompanion
+sleep 2
+lower
+read -r bx by <<<"$(middle 'Keyboard blank probe')"
+read -r left top width <<<"$(probe windowFacts | jq -r 'first(.[] | select(.caption == "Keyboard blank probe")) | "\(.x | floor) \(.y | floor) \(.width | floor)"')"
+tap 9 $((left + width / 4)) $((top + 70))
+sleep 1.2
+report "a tap on a blank document's toolbar"
+check "a tap on a blank document's toolbar leaves them down" down
+lower
+tap 11 "$bx" "$by"
+sleep 1.2
+report 'a tap in a blank document'
+check 'a tap in a blank document brings them up' up
+lower
+tap 13 "$bx" "$by"
+sleep 1.2
+check 'and again, once they are put away' up
+lower
+tap 15 $((left + width * 3 / 4)) $((top + 70))
+sleep 1.2
+report 'a tool that opens its own field'
+check 'a tool that puts the text in a field elsewhere leaves them down' down
 lower
 
 if ((failures)); then echo "FAIL: keyboard tap: $failures checks failed" >&2; exit 1; fi
