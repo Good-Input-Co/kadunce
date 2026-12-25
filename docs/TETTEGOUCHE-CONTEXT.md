@@ -100,12 +100,12 @@ must reject unknown major versions instead of guessing at fields.
   `stackPosition` and `stackSize` (1-based, `1` of `1` for a lone card; while
   a card is held in its own Stack, the place it will land in), and whether it
   is `sleeping`.
-- `notice`: what Kadunce is saying for a moment, or `null`: `kind` is
-  `refused` for a gesture that sprang back, `zones` for the monitors' zones
-  switched with Meta+Shift+B, `hint` for a key that did nothing or, once a
-  sign-in, the first layout in drawn zones, or `returnToDesktop` while a card held over the
-  bottom edge would leave for the desktop; with its `text` in words and the
-  `output` it is said on, empty for every display.
+- `notice`: what Kadunce says for a moment, or `null`: `kind` is
+  `refused` for a gesture that sprang back, `hint` for a key that did nothing,
+  `held` naming a Stack's card in hand, `stopped` while a line between cards is
+  pressed past an app's least size, with the app's `name` and `windowId`, both
+  empty for several, or `returnToDesktop` while a card held over the bottom
+  edge would leave; with its `text` and `output`, empty for every display.
 - `lastActivated`, optional on each application: an in-memory, monotonic
   sequence for this effect's lifetime. Snapshots without it keep
   focused/selected/frontmost ordering.
@@ -301,22 +301,20 @@ clearContextLineClaim(key)
 ```
 
 While a claim on a display holds, Kadunce draws no words there: no names or
-Stack places under Spread's cards, no note for a refused gesture, no
-`return to desktop` on a card leaving at the bottom edge, and sleeping cards
-stand in Spread at full strength. Outlines, ladders and previews stay. With any
-claim held, the zones switched with Meta+Shift+B are not sent to Plasma's
-popup. What is left undrawn is in the workspace context
-(`cardStage.spreadEntry` and `notice`), claimed or not, and each change to it
-sends `workspaceContextChanged` once. A notice lasts about two and a half
-seconds.
+Stack places under Spread's cards, no note for a refused gesture, no `return to
+desktop` on a card leaving at the bottom edge, and sleeping cards stand in
+Spread at full strength. Outlines, ladders and previews stay. With any claim
+held, a hint is not sent to Plasma's popup. What is left undrawn is in the
+workspace context (`cardStage.spreadEntry` and `notice`), claimed or not, and
+each change to it sends `workspaceContextChanged` once. A notice lasts about two
+and a half seconds.
 
 Claims are kept as top-edge claims are. Kadunce refuses one with no key or
 display.
 
 ## Window menu
 
-A shell can draw the menu of a window's title bar itself, on an object of its
-own:
+A shell can draw the title bar's menu:
 
 ```text
 path:      /Kadunce/WindowMenu
@@ -325,19 +323,21 @@ claim() -> bool
 release()
 perform(windowId, action, argument) -> bool
 signal wanted(window)
+signal over(windowId)
 ```
 
-One caller holds the claim until it leaves the bus. Meanwhile KWin's menu never
-shows: each way it opens (a right-click on the title bar, the application's icon
-there, an application asking, `Alt+F3`) sends `wanted`, as does
-a finger held on a title bar and lifted without moving. Spread and Table send
-nothing. The claimant's next popup gets the keys.
+One caller holds the claim until it leaves the bus. Meanwhile each way KWin's
+menu opens (right-click, the application's icon, an application asking,
+`Alt+F3`) sends `wanted`, as does a finger held on the bar. Table and a display
+in Spread send nothing. The claimant's next popup gets the keys; if none comes
+in 1.5 seconds, KWin's opens. `over` ends a menu: its window closed, displays
+changed, or KWin's opened.
 
 `window` is JSON: `windowId`, `application`, `title`; `x`, `y` for the menu's
 corner, `opened` (`pointer`, `hold`, `icon`, `keys`) and `sincePress` in
 milliseconds; `output` and `area`; `card`, false for a loose window;
 `displays` and `workspaces` it can go to; what it can do (`canMaximize`) and is
-(`maximized`). `src/WindowMenu.cpp` lists them and what `perform` takes.
+(`maximized`). `src/WindowMenu.cpp` lists these and `perform`'s actions.
 
 ## Typing in Spread
 

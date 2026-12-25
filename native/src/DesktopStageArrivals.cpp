@@ -946,7 +946,7 @@ bool DesktopStageController::activatePreparedTabletDrop(const PreparedDrop &drop
     if (!plan || plan->windows.size() != (drop.alone ? 1 : 2)
         || !plan->windows.contains(drop.window)
         || (!drop.alone && !plan->windows.contains(drop.pairPartner))
-        || (drop.alone && !plan->placed && plan->zones.isEmpty())) {
+        || (drop.alone && !plan->placed)) {
         qInfo() << "Kadunce" << Revision << "could not plan" << logNameOf(drop.window)
                 << (drop.alone ? "alone:" : "in a pair:") << (plan ? plan->windows.size() : -1) << "panes, placed"
                 << (plan && plan->placed.has_value());

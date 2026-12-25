@@ -636,6 +636,16 @@ public Q_SLOTS:
         }
         return false;
     }
+    // Takes one window to a workspace, as its title bar's menu does.
+    bool sendCaptionToDesktop(const QString &caption, const QString &id) {
+        KWin::VirtualDesktop *desktop = KWin::VirtualDesktopManager::self()->desktopForId(id);
+        for (auto *w : KWin::effects->stackingOrder()) {
+            if (!desktop || w->isDeleted() || w->caption() != caption) continue;
+            KWin::effects->windowToDesktops(w, {desktop});
+            return true;
+        }
+        return false;
+    }
     // Moves one window's frame to x, y, keeping its size, as a person
     // dragging it there would leave it.
     bool placeCaption(const QString &caption, int x, int y) {
@@ -643,6 +653,14 @@ public Q_SLOTS:
             if (w->isDeleted() || !w->window() || w->caption() != caption) continue;
             const auto g = w->window()->moveResizeGeometry();
             w->window()->moveResize(KWin::RectF(x, y, g.width(), g.height()));
+            return true;
+        }
+        return false;
+    }
+    bool restoreCaption(const QString &caption) {
+        for (auto *w : KWin::effects->stackingOrder()) {
+            if (w->isDeleted() || !w->window() || w->caption() != caption) continue;
+            w->window()->maximize(KWin::MaximizeRestore);
             return true;
         }
         return false;
@@ -719,6 +737,9 @@ public Q_SLOTS:
     QString snapState() { return snap ? snap->state() : QString(); }
     void snapDrop() { snap.reset(); }
     void shift(bool pressed) { KWin::input()->keyboard()->processKey(42,
+        pressed ? KWin::KeyboardKeyState::Pressed : KWin::KeyboardKeyState::Released, now()); }
+    // Held until let go, so KWin repeats it as for a person.
+    void keyState(int code, bool pressed) { KWin::input()->keyboard()->processKey(code,
         pressed ? KWin::KeyboardKeyState::Pressed : KWin::KeyboardKeyState::Released, now()); }
     void motion(int id, int x, int y) { KWin::input()->touch()->processMotion(id, {double(x), double(y)}, now()); KWin::input()->touch()->frame(); }
     // A continuous vertical scroll, as a touchpad or finger source sends one

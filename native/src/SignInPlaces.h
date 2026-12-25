@@ -1,0 +1,37 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+#pragma once
+
+#include <effect/effectwindow.h>
+
+#include <QPointer>
+#include <QString>
+
+#include <functional>
+
+namespace Kadunce
+{
+// A window the session reopened, kept out of sight until they have settled.
+struct SignInHeld {
+    QPointer<KWin::EffectWindow> window;
+    std::function<void()> admit;
+    // The display it opened on, before it was sent to the one it had.
+    QString openedOn = QString();
+};
+
+// One whose display was not here at sign-in, and the display it waits for.
+struct SignInAway {
+    QPointer<KWin::EffectWindow> window;
+    QString output;
+    // Where it stands meanwhile: moved from there, it is the person's.
+    QString stands = QString();
+};
+
+// A display that joined, and the one with the dock beside it.
+struct DisplayJoin {
+    QString from;
+    QString to;
+    bool returned = false;
+    // Woke late as the session started: only what it had comes to it.
+    bool signIn = false;
+};
+}

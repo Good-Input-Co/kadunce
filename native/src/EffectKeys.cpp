@@ -777,12 +777,6 @@ void Effect::runKeyAction(KeyAction action)
     case KeyAction::StackPrevious: pageStackUp(); break;
     case KeyAction::StackNext: pageStackDown(); break;
     case KeyAction::Bento: toggleBento(); break;
-    case KeyAction::ZoneMode:
-        // Zones are for displays kept as windows; with a Board on every one
-        // there is nothing to switch.
-        if (const auto screens = KWin::effects->screens(); !m_board
-            || std::any_of(screens.cbegin(), screens.cend(), [this](const auto *output) { return !m_board->isOn(output); })) switchZoneMode();
-        break;
     case KeyAction::Release: release(); break;
     case KeyAction::Open: activateSelectedFromInput(); break;
     case KeyAction::Back:

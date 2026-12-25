@@ -18,7 +18,8 @@ namespace Kadunce
 // The Board's own pointer input, ahead of windows: Meta with the wheel over a
 // Board display, or the wheel alone in the gap beside its cards, pages it. A
 // plain or Ctrl wheel over a window stays the app's. Passive while no display
-// has its Board on.
+// has its Board on, but for Meta and Ctrl with the wheel, which goes between
+// workspaces everywhere.
 class BoardInput final : public KWin::InputEventFilter
 {
 public:
@@ -30,6 +31,9 @@ public:
     std::function<void(QPointF, int)> notch;
     // How many books the row there has.
     std::function<int(QPointF)> books;
+    // Meta and Ctrl with the wheel, on any display with its Board on or off:
+    // the workspace beside, 1 after and -1 before.
+    std::function<void(int)> workspace;
     // Whether a view still slides: a turn made meanwhile counts for nothing.
     std::function<bool()> sliding;
     // The outer gutter beside the first or last window on screen: -1 left,
@@ -78,6 +82,17 @@ public:
     bool pointerAxis(KWin::PointerAxisEvent *event) override
     {
         return !(event->modifiers & Qt::MetaModifier) && turn(event);
+    }
+    // KWin's shortcuts come first, so a wheel the person gave these two keys
+    // in KDE's Zoom still zooms and never arrives here.
+    bool flick(KWin::PointerAxisEvent *event)
+    {
+        const Qt::KeyboardModifiers held = event->modifiers & (Qt::MetaModifier | Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier);
+        if (carrying || !workspace || held != (Qt::MetaModifier | Qt::ControlModifier)) return false;
+        const int direction = m_flick.moves(event->deltaV120 != 0 ? event->deltaV120 / 120.0 : event->delta / 15.0,
+            event->orientation == Qt::Horizontal, event->source == KWin::PointerAxisSource::Finger, event->timestamp);
+        if (direction != 0) workspace(direction);
+        return true;
     }
     bool turn(KWin::PointerAxisEvent *event)
     {
@@ -243,7 +258,7 @@ private:
         explicit MetaTurns(BoardInput *input) : InputEventFilter(KWin::InputFilterOrder::Effects), owner(input) {}
         bool pointerAxis(KWin::PointerAxisEvent *event) override
         {
-            return (event->modifiers & Qt::MetaModifier) && owner->turn(event);
+            return (event->modifiers & Qt::MetaModifier) && (owner->flick(event) || owner->turn(event));
         }
         BoardInput *owner;
     };
@@ -264,6 +279,7 @@ private:
     bool m_touch = false;
     bool m_escapeTaken = false;
     WheelSpin m_spin;
+    WorkspaceFlick m_flick;
     QPointF m_turned;
     bool m_swiped = false;
     bool m_swipeStill = false;

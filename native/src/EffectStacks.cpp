@@ -970,6 +970,30 @@ QHash<KWin::Window *, QString> Effect::unpluggedHomes() const
     return homes;
 }
 
+bool Effect::sendUnpluggedToPrimary(KWin::EffectWindow *window)
+{
+    // KWin puts them where it last had them with these displays, or on
+    // whichever comes first. Only as their display goes: one a person moves
+    // to another display afterwards stays there, whatever changes next.
+    constexpr qint64 LeavingMs = 1500;
+    KWin::Window *client = window && !window->isDeleted() ? window->window() : nullptr;
+    KWin::LogicalOutput *primary = primaryOutput();
+    if (!client || !primary || m_releasing || client->moveResizeOutput() == primary) return false;
+    const bool leaves = std::any_of(m_sessions.cbegin(), m_sessions.cend(), [&](const auto &entry) {
+        const auto &unplugged = entry.second->layouts->boardUnplugged();
+        return std::any_of(unplugged.keyValueBegin(), unplugged.keyValueEnd(), [&](const auto &display) {
+            const auto left = m_displayLeft.constFind(display.first);
+            return left != m_displayLeft.cend() && !left->hasExpired(LeavingMs) && !screenNamed(display.first) && display.second.contains(window);
+        });
+    });
+    if (!leaves) return false;
+    client->sendToOutput(primary);
+    // From a parked place off the screen it is only sent as far off this one.
+    if (client->moveResizeOutput() != primary)
+        client->move(KWin::effects->clientArea(KWin::MaximizeArea, primary).topLeft());
+    return true;
+}
+
 bool Effect::onABoard(KWin::Window *window) const
 {
     // Held by one now, or waiting for the display it had one on.
@@ -1247,7 +1271,7 @@ std::optional<std::pair<QRectF, QRectF>> Effect::stackScrubRung(const KWin::Effe
     const auto box = stackLadderRung(pane.x(), pane.y(), pane.width(), pane.height(), rung, count);
     const QRectF rect(box.x, box.y, box.width, box.height);
     // The card in front shows whole; each behind it, its title bar.
-    return std::pair{rect, rung == 0 ? rect : QRectF(rect.x(), rect.y(), rect.width(), StackLadderRung)};
+    return std::pair{rect, rung == 0 ? rect : QRectF(rect.x(), rect.y(), rect.width(), stackLadderStep(pane.height(), count))};
 }
 
 bool Effect::reorderPaneStack(KWin::EffectWindow *pane, int place)
@@ -1317,8 +1341,16 @@ void Effect::drawStackLadderOutline(const KWin::RenderTarget &renderTarget,
     // §11, Connected: a pane holding a Stack shows nothing of it at rest. Held
     // and drawn up, the card on its ladder is outlined, so its place shows.
     if (!m_destinationShader || !screen || !m_stackScrubPane || m_stackScrubPane->screen() != screen) return;
-    if (const auto rung = stackScrubRung(m_stackScrubPane))
-        drawDestinationOutline(renderTarget, viewport, deviceRegion, screen, rung->first);
+    const auto rung = stackScrubRung(m_stackScrubPane);
+    if (!rung) return;
+    // A line alone: the card itself is what is looked at, its own top too.
+    QList<QRectF> parts;
+    for (const auto &dirty : deviceRegion.rects()) {
+        const QRectF part = QRectF(viewport.mapFromDeviceCoordinates(KWin::RectF(dirty)))
+            .intersected(rung->second).intersected(QRectF(screen->geometry()));
+        if (!part.isEmpty()) parts.append(part);
+    }
+    fillDestinationParts(renderTarget, viewport, parts, rung->first, 0.f, 0.9f);
 }
 
 bool Effect::callPaneStackCard(KWin::EffectWindow *pane, KWin::EffectWindow *card)

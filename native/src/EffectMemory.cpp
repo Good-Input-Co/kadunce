@@ -8,11 +8,15 @@
 // session's apps back to their places as the requester launches them; and
 // the sets of apps opened together after signing in (WorkspaceMemory.h,
 // docs/REQUESTS.md § Bringing apps back).
+#include "BoardStage.h"
 #include "EffectInternal.h"
+#include "OpenedFromWatch.h"
+#include "SavedLayout.h"
 
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QMap>
 #include <QSaveFile>
 #include <QStandardPaths>
 
@@ -127,15 +131,15 @@ void Effect::startWorkspaceMemory()
     for (KWin::EffectWindow *window : KWin::effects->stackingOrder()) watchCardDraws(window);
     connect(KWin::effects, &KWin::EffectsHandler::windowAdded, this, &Effect::watchCardDraws);
     connect(KWin::effects, &KWin::EffectsHandler::windowActivated, this, &Effect::reportShownDraw);
-    connect(KWin::effects, &KWin::EffectsHandler::windowDeleted, this, [this](KWin::EffectWindow *gone) { m_drawStamps.remove(gone); });
+    connect(KWin::effects, &KWin::EffectsHandler::windowDeleted, this, [this](KWin::EffectWindow *gone) { m_drawStamps.remove(gone); m_signInPlaces.remove(gone); m_signInOwed.removeAll(gone); });
     m_signInSettle.setSingleShot(true);
     connect(&m_signInSettle, &QTimer::timeout, this, &Effect::settleSignIn);
     m_memory = Memory::MemoryFile::decode(readSmallFile(memoryPath()));
-    m_memory.begin(signInId());
     m_openTogether = Memory::OpenTogetherLog::decode(readSmallFile(openTogetherPath()));
     const auto stack = KWin::effects->stackingOrder();
     const bool windowsOpen = std::any_of(stack.cbegin(), stack.cend(),
         [this](KWin::EffectWindow *window) { return isApplicationWindow(window); });
+    m_memory.begin(signInId(), !windowsOpen && compositorJustBegun());
     m_signInGathering.begin(windowsOpen);
     beginSignInGlass(windowsOpen);
     writeMemoryFile();
@@ -169,7 +173,8 @@ Memory::RememberedSession Effect::captureWorkspace()
     session.savedAt = QDateTime::currentSecsSinceEpoch();
     KWin::EffectWindow *focused = KWin::effects->activeWindow();
     for (KWin::EffectWindow *window : KWin::effects->stackingOrder()) {
-        if (!isApplicationWindow(window) || !window->isNormalWindow() || dependentLead(window)) continue;
+        // On every workspace, not only the one shown.
+        if (!isApplicationWindow(window, true) || !window->isNormalWindow() || dependentLead(window)) continue;
         // Only an application that can be launched again is remembered.
         QString app = applicationIdentity(window);
         if (app.endsWith(QStringLiteral(".desktop"))) app.chop(8);
@@ -202,8 +207,6 @@ Memory::RememberedSession Effect::captureWorkspace()
                 const auto snapshot = m_cardStage->workspaceSnapshot();
                 if (const auto *card = snapshot.find(windowIdentity(window))) {
                     entry.order = card->cardIndex;
-                    // Another workspace's card in use is the one its row selects.
-                    if (holder != m_currentSession) entry.active = card->selected;
                 }
             }
         }
@@ -317,7 +320,11 @@ QVariantMap Effect::bringBack(const QString &requestToken)
 
 const Memory::RememberedWindow *Effect::rememberedAtSignOut(const KWin::EffectWindow *window) const
 {
-    if (!m_memory.hasOffer() || !isApplicationWindow(window)) return nullptr;
+    if (!m_memory.hasOffer()) return nullptr;
+    // The very window it stands for, once the session has reopened it, on
+    // whichever workspace.
+    if (const auto place = m_signInPlaces.constFind(window); place != m_signInPlaces.cend()) return &*place;
+    if (!isApplicationWindow(window)) return nullptr;
     const QString app = LaunchIdentity::normalized(applicationIdentity(window));
     if (app.isEmpty()) return nullptr;
     // The first of its windows, or the one in use, as it stood.
@@ -337,9 +344,19 @@ bool Effect::signInStillExpected() const
     for (const auto &held : m_signInHeld)
         if (held.window && !held.window->isDeleted())
             arrived.insert(LaunchIdentity::normalized(applicationIdentity(held.window)));
+    for (KWin::EffectWindow *window : KWin::effects->stackingOrder())
+        if (isApplicationWindow(window)) arrived.insert(LaunchIdentity::normalized(applicationIdentity(window)));
+    const QStringList &restores = m_signInGlass.restores;
     for (const auto &remembered : m_memory.offered->windows) {
         const QString app = LaunchIdentity::normalized(remembered.appId);
-        if (!app.isEmpty() && !arrived.contains(app)) return true;
+        if (app.isEmpty() || arrived.contains(app)) continue;
+        // Plasma opens those on its list, less any with an autostart entry of
+        // the same name, which it takes as started.
+        if (!restores.isEmpty()
+            && (std::none_of(restores.cbegin(), restores.cend(), [&app](const QString &id) { return LaunchIdentity::normalized(id) == app; })
+                || !QStandardPaths::locate(QStandardPaths::GenericConfigLocation, QStringLiteral("autostart/%1.desktop").arg(remembered.appId)).isEmpty())) continue;
+        // One removed since then never comes.
+        if (KService::serviceByDesktopName(remembered.appId)) return true;
     }
     return false;
 }
@@ -352,17 +369,139 @@ bool Effect::holdForSignIn(KWin::EffectWindow *window, const std::function<void(
     if (m_bringBack || m_layoutRun || !window->window() || !rememberedAtSignOut(window)) return false;
     // Only behind the glass: once it has gone, an app is never kept out of
     // sight on an open desktop, and comes up as any app opening does.
-    if (!m_signInGlass.on || m_signInGlass.clearing) return false;
+    if (!m_signInGlass.on || m_signInGlass.clearing) {
+        // One added just before the glass went goes home all the same.
+        if (m_signInOwed.removeAll(window) > 0) (void)sendLateSignInHome(window);
+        return !window->isOnCurrentDesktop();
+    }
     if (!m_signInBurst.arrive(steadyMs() - m_sessionStartedMs)) return false;
     window->window()->setHidden(true);
     traceSignInDraws(window);
-    m_signInHeld.append({window, admit});
+    m_signInHeld.append({window, admit, window->screen() ? window->screen()->name() : QString()});
+    sendSignInHome();
     // The burst, not the splash's quiet, now says when the glass clears.
     m_signInGlassQuiet.stop();
     m_signInSettle.start(int(std::max<qint64>(0, m_signInBurst.settlesAt() - (steadyMs() - m_sessionStartedMs))));
     qInfo() << "Kadunce" << Revision << "keeps" << logNameOf(window) << "out of sight as the session reopens it;"
             << m_signInBurst.count() << "so far";
     return true;
+}
+
+KWin::LogicalOutput *Effect::displayRememberedAs(const QString &saved) const
+{
+    QStringList connected, remembered;
+    for (KWin::LogicalOutput *output : KWin::effects->screens())
+        if (output) connected.append(output->name());
+    if (m_memory.hasOffer())
+        for (const auto &window : m_memory.offered->windows) remembered.append(window.output);
+    const QString name = SavedLayouts::displayStandingFor(saved, connected, remembered);
+    return name.isEmpty() ? nullptr : screenNamed(name);
+}
+
+void Effect::sendSignInHome()
+{
+    // KWin opens every app the session restarts on one display. All of those
+    // here are matched together each time one comes, as a second window of an
+    // app can show which of its places the first one is not.
+    if (m_signInHeld.isEmpty() || !m_memory.hasOffer()) return;
+    m_signInAway.clear();
+    m_desktopStage->boardReadSaved();
+    QList<KWin::EffectWindow *> windows;
+    QList<Memory::CameBack> back;
+    for (const auto &held : std::as_const(m_signInHeld)) {
+        if (!held.window || held.window->isDeleted() || !held.window->window()) continue;
+        KWin::LogicalOutput *named = m_desktopStage->boardWaitingFor(held.window, true);
+        windows.append(held.window);
+        back.append({applicationIdentity(held.window), held.openedOn, named ? named->name() : QString()});
+    }
+    // By the display each name stands for now, which is what `back` names.
+    QList<Memory::RememberedWindow> remembered = m_memory.offered->windows;
+    for (auto &was : remembered)
+        if (const auto *home = displayRememberedAs(was.output)) was.output = home->name();
+    const QList<int> places = Memory::matchCameBack(remembered, back);
+    m_signInPlaces.clear();
+    for (qsizetype i = 0; i < windows.size(); ++i) {
+        if (places.at(i) < 0) continue;
+        const Memory::RememberedWindow &was = m_memory.offered->windows.at(places.at(i));
+        m_signInPlaces.insert(windows.at(i), was);
+        // Its workspace first, which makes it a card when it is shown.
+        KWin::VirtualDesktop *desktop = was.desktopId.isEmpty()
+            ? nullptr : KWin::VirtualDesktopManager::self()->desktopForId(was.desktopId);
+        if (desktop && !windows.at(i)->isOnDesktop(desktop)) KWin::effects->windowToDesktops(windows.at(i), {desktop});
+        KWin::LogicalOutput *home = displayRememberedAs(was.output);
+        if (!home) {
+            if (!was.output.isEmpty()) m_signInAway.append({windows.at(i), was.output, back.at(i).openedOn});
+            continue;
+        }
+        KWin::Window *client = windows.at(i)->window();
+        if (client->moveResizeOutput() == home) continue;
+        qInfo() << "Kadunce" << Revision << "sends" << logNameOf(windows.at(i)) << "to" << home->name()
+                << "where it stood at sign-out, not" << back.at(i).openedOn;
+        client->sendToOutput(home);
+    }
+}
+
+bool Effect::sendLateSignInHome(KWin::EffectWindow *window)
+{
+    // The glass goes at the first click or key, and an app can show a small
+    // window of its own and close it before its real one. What the session
+    // reopens after that opens in sight, on whichever display is in use, and
+    // goes to the place no window has yet come back to. Only as it opens, and
+    // never one the person opened.
+    if (m_signInPlaces.contains(window)) return true;
+    constexpr qint64 LateMs = 60000;
+    if (!m_memory.hasOffer() || m_bringBack || m_layoutRun || !compositorJustBegun(LateMs)
+        || !window->window() || !isApplicationWindow(window, true) || !window->isNormalWindow() || dependentLead(window)) return false;
+    // Named by Search or the dock as they ask for it, or found to be theirs.
+    const QString app = applicationIdentity(window);
+    if ((m_placementLaunch && m_placementLaunch->matches(app)) || (m_launchOrigin && m_launchOrigin->launch.matches(app))
+        || (m_launcherGuestLaunchPending && m_launcherGuestLaunchApps.contains(LaunchIdentity::normalized(app)))) return false;
+    if (const char *how = m_openedFrom ? m_openedFrom->personOpened(window) : nullptr) {
+        qInfo() << "Kadunce" << Revision << logNameOf(window) << "is taken as opened by the person, not the session:" << how;
+        return false;
+    }
+    if (m_signInGlass.on && !m_signInGlass.clearing) {
+        // Held behind the glass and sent home with the others, unless it goes
+        // before this one is ready.
+        m_signInOwed.append(window);
+        return false;
+    }
+    QList<Memory::RememberedWindow> left = m_memory.offered->windows;
+    for (const auto &filled : std::as_const(m_signInPlaces)) left.removeOne(filled);
+    QList<Memory::RememberedWindow> now = left;
+    for (auto &was : now)
+        if (const auto *home = displayRememberedAs(was.output)) was.output = home->name();
+    m_desktopStage->boardReadSaved();
+    const KWin::LogicalOutput *named = m_desktopStage->boardWaitingFor(window, true);
+    const QString openedOn = window->screen() ? window->screen()->name() : QString();
+    const int place = Memory::matchCameBack(now, {{app, openedOn, named ? named->name() : QString()}}).constFirst();
+    if (place < 0) return false;
+    const Memory::RememberedWindow was = left.at(place);
+    m_signInPlaces.insert(window, was);
+    KWin::VirtualDesktop *desktop = was.desktopId.isEmpty() ? nullptr : KWin::VirtualDesktopManager::self()->desktopForId(was.desktopId);
+    if (desktop && !window->isOnDesktop(desktop)) KWin::effects->windowToDesktops(window, {desktop});
+    KWin::LogicalOutput *home = displayRememberedAs(was.output);
+    qInfo() << "Kadunce" << Revision << logNameOf(window) << "comes back after the sign-in glass and goes to" << was.output
+            << "where it stood at sign-out, not" << openedOn << (home ? "" : "; that display is not here");
+    if (!home) {
+        if (!was.output.isEmpty()) m_signInAway.append({window, was.output, openedOn});
+        return true;
+    }
+    if (window->window()->moveResizeOutput() != home) window->window()->sendToOutput(home);
+    return true;
+}
+
+QList<KWin::EffectWindow *> Effect::takeSignInAway(const KWin::LogicalOutput *joined)
+{
+    QList<KWin::EffectWindow *> theirs;
+    m_signInAway.removeIf([&](const SignInAway &away) {
+        if (!away.window || away.window->isDeleted()) return true;
+        if (displayRememberedAs(away.output) != joined) return false;
+        const KWin::LogicalOutput *at = away.window->screen();
+        if (at == joined || !at || at->name() == away.stands) theirs.append(away.window);
+        return true;
+    });
+    return theirs;
 }
 
 void Effect::traceSignInDraws(KWin::EffectWindow *window)
@@ -393,6 +532,9 @@ void Effect::settleSignIn()
         return;
     }
     m_signInBurst.end();
+    // Once more as they come up: a title given late can say which is which,
+    // and a display can have woken since the last of them came.
+    sendSignInHome();
     QList<SignInHeld> held = std::exchange(m_signInHeld, {});
     held.removeIf([](const auto &entry) { return !entry.window || entry.window->isDeleted(); });
     if (held.isEmpty()) return;
@@ -407,15 +549,23 @@ void Effect::settleSignIn()
         const auto *remembered = rememberedAtSignOut(entry.window);
         if (!shown && remembered && remembered->active) shown = entry.window;
     }
-    if (!shown) shown = held.first().window;
+    // The workspace it is on is the one shown, before anything is admitted.
+    if (shown && !shown->isOnCurrentDesktop() && !shown->desktops().isEmpty())
+        KWin::effects->setCurrentDesktop(shown->desktops().front());
+    for (const auto &entry : held)
+        if (!shown && entry.window->isOnCurrentDesktop()) shown = entry.window;
     qInfo() << "Kadunce" << Revision << "the session reopened" << held.size() << "apps; showing" << logNameOf(shown);
     for (const auto &entry : held) {
         if (entry.window->window()) entry.window->window()->setHidden(false);
+        // One on another workspace becomes a card there when that is shown.
+        if (!entry.window->isOnCurrentDesktop()) continue;
         m_signInReleased.append(entry.window);
         entry.admit();
     }
     if (shown && !shown->isDeleted()) KWin::effects->activateWindow(shown);
     revealSignInFront(shown);
+    // None of them is on the workspace shown: nothing more is to come up here.
+    if (!shown) clearSignInGlass("the reopened apps are on other workspaces");
     restoreSignInPair(held);
 }
 
@@ -424,25 +574,30 @@ void Effect::restoreSignInPair(const QList<SignInHeld> &held)
     // Two windows that stood side by side as panes on one display at sign-out
     // stand so again, each on the side and at the share it had, as bringing
     // a session back places them, rather than as cards one behind the other.
-    QList<Memory::ReadyPlacement> pair;
+    // A Board has given its windows their saved places already.
+    QMap<QString, QList<Memory::ReadyPlacement>> pairs;
     for (const auto &entry : held) {
         const auto *remembered = rememberedAtSignOut(entry.window);
-        if (!remembered || remembered->role != Memory::Role::Pane) continue;
+        KWin::LogicalOutput *home = remembered ? displayRememberedAs(remembered->output) : nullptr;
+        if (!home || remembered->role != Memory::Role::Pane || (m_board && m_board->isOn(home))
+            || !entry.window->isOnCurrentDesktop()) continue;
         Memory::ReadyPlacement ready;
-        ready.step = {remembered->appId, remembered->output, remembered->desktopId, Memory::Role::Pane,
+        ready.step = {remembered->appId, home->name(), remembered->desktopId, Memory::Role::Pane,
                       remembered->side, remembered->order, remembered->active, QString()};
         ready.windowId = windowIdentity(entry.window);
-        pair.append(ready);
+        pairs[home->name()].append(ready);
     }
-    if (pair.size() != 2 || pair.at(0).step.output != pair.at(1).step.output) {
-        if (!pair.isEmpty())
-            qInfo() << "Kadunce" << Revision << "the session reopened" << pair.size()
-                    << "windows that stood as panes; only a pair on one display is put back as it stood";
-        return;
+    for (auto on = pairs.begin(); on != pairs.end(); ++on) {
+        QList<Memory::ReadyPlacement> &pair = on.value();
+        if (pair.size() != 2) {
+            qInfo() << "Kadunce" << Revision << "the session reopened" << pair.size() << "windows that stood as panes on"
+                    << on.key() << "; only a pair is put back side by side";
+            continue;
+        }
+        // The left one first, so the second pairs beside it.
+        if (pair.at(0).step.side == QLatin1String("right")) pair.swapItemsAt(0, 1);
+        placeSignInPane(pair, 0);
     }
-    // The left one first, so the second pairs beside it.
-    if (pair.at(0).step.side == QLatin1String("right")) pair.swapItemsAt(0, 1);
-    placeSignInPane(pair, 0);
 }
 
 void Effect::placeSignInPane(QList<Memory::ReadyPlacement> pair, int index)
@@ -477,7 +632,7 @@ void Effect::placeSignInPane(QList<Memory::ReadyPlacement> pair, int index)
         }
         const QRectF area(output->geometry());
         const QPointF point = Memory::bringBackPoint(next, area, ownsCards);
-        const PlacementAim aim = placementAim({{output->name(), area, ownsCards}}, point);
+        const PlacementAim aim = Kadunce::placementAim({{output->name(), area, ownsCards}}, point);
         placed = aim.kind != PlacementAimKind::None && placeWindow(window, aim, point);
     }
     qInfo() << "Kadunce" << Revision << (placed ? "puts back" : "could not put back") << logNameOf(window)
@@ -611,7 +766,7 @@ void Effect::placeBroughtBack(QList<Memory::ReadyPlacement> ready)
             }
             const QRectF area(output->geometry());
             const QPointF point = Memory::bringBackPoint(next, area, ownsCards);
-            const PlacementAim aim = placementAim({{output->name(), area, ownsCards}}, point);
+            const PlacementAim aim = Kadunce::placementAim({{output->name(), area, ownsCards}}, point);
             placed = aim.kind != PlacementAimKind::None && placeWindow(window, aim, point);
         }
     }

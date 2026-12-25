@@ -148,6 +148,9 @@ lay_out_monitor() {
     probe activateWindowId "$2" >/dev/null
     sleep .8
 }
+# A card let go at once is told from one rested by this hold, long enough that
+# the calls that drive the hand never pass for a rest.
+kwriteconfig6 --file kwinrc --group Effect-kadunce --key StackPauseMs 600
 for _ in {1..40}; do
     if qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kadunce_unload_probe; then break; fi
     sleep .1

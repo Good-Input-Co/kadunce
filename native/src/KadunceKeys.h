@@ -22,7 +22,6 @@ enum class KeyAction {
     StackPrevious,
     StackNext,
     Bento,
-    ZoneMode,
     Release,
     Open,
     Back,
@@ -123,8 +122,6 @@ inline KeyAction keyActionFor(int key, Qt::KeyboardModifiers modifiers, const Ke
     }
     if (relevant == (Qt::MetaModifier | Qt::ShiftModifier)) {
         switch (key) {
-        // Monitors switch between filling themselves and the zones drawn there.
-        case Qt::Key_B: return KeyAction::ZoneMode;
         case Qt::Key_Tab:
         case Qt::Key_Backtab: return stack ? KeyAction::StackPrevious : KeyAction::None;
         case Qt::Key_Left: return carry ? KeyAction::CarryLeft : KeyAction::None;

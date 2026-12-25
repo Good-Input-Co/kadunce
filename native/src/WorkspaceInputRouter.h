@@ -82,6 +82,9 @@ public:
     virtual void settleChosenCardForInput(const QPointF &) {}
     // KWin owns the complete transaction for an ordinary window move/resize.
     [[nodiscard]] virtual bool nativeWindowInteractionForInput() const = 0;
+    // Ends a resize a finger began, the window at the size it had. False with
+    // none, or where it is something else KWin has in hand.
+    [[nodiscard]] virtual bool endTouchResizeForInput() { return false; }
     [[nodiscard]] virtual WorkspaceInputGeometry geometryForInput() const = 0;
     [[nodiscard]] virtual bool cardGrabActiveForInput() const = 0;
     [[nodiscard]] virtual bool centerCardContainsForInput(

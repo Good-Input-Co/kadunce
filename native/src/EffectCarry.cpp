@@ -121,13 +121,13 @@ void Effect::handleWindowOutputChanged()
         });
     // A window KWin sends to another display some other way than a display
     // change, such as its window-to-screen shortcut, is answered as one that
-    // opened there. KWin reports the change inside the move that makes it, so
-    // the turn after sees where the window stands. A card, a pane or a window
-    // being carried already has an owner deciding where it goes.
+    // opened there, the turn after, once the move is over. A card, a pane or a
+    // window being carried already has an owner deciding where it goes.
     QTimer::singleShot(0, this, [this, window] {
         // §11, Every display: a card sent to another display that holds its
         // own cards leaves its stage for that display's, which shows it.
         KWin::LogicalOutput *there = window && window->window() ? window->window()->moveResizeOutput() : nullptr;
+        if (sendUnpluggedToPrimary(window)) return;
         if (window && !m_releasing && window->window() && !window->isUserMove()
             && window != m_carriedWindow && window != m_nativeCarry && stageHolding(window)
             && !displaysJustChanged() && isCardDisplay(there) && stageKeyOf(window) != stageKeyFor(there)) {
@@ -162,8 +162,8 @@ void Effect::handleWindowOutputChanged()
         if (!window || m_releasing || !isCardWindow(window) || isDependentWindow(window)
             || !window->window() || !window->window()->readyForPainting()
             || !window->isOnCurrentDesktop() || window->isUserMove() || window->isUserResize()
-            || window == m_carriedWindow || window == m_nativeCarry
-            || sessionHolding(window)) return;
+            || window == m_carriedWindow || window == m_nativeCarry || sessionHolding(window)
+            || (m_board && m_board->isLoose(window))) return; // One given to the desktop stays on it.
         KWin::LogicalOutput *tablet = tabletOutput();
         if (tablet && window->window()->moveResizeOutput() == tablet) {
             // The card display hides any window that is not a card, so the
@@ -230,21 +230,18 @@ void Effect::returnDependentWindows()
 
 void Effect::updateDrawnDialogs()
 {
-    const bool spread = m_cardStage->isActive()
-        && m_cardStage->presentation() == CardPresentation::Spread;
-    bool changed = false;
-    for (auto it = m_drawnDialogs.begin(); it != m_drawnDialogs.end();) {
-        if (spread && m_heldDependents.contains(it->first)) { ++it; continue; }
-        it = m_drawnDialogs.erase(it);
+    // By its application's own display: asked of whichever is being drawn, one
+    // without Spread would let go of it again in every frame.
+    const auto spread = [this](KWin::EffectWindow *dialog) {
+        SessionScope scope(this, m_currentSession, stageKeyOf(dependentLead(dialog)));
+        return m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread;
+    };
+    bool changed = std::erase_if(m_drawnDialogs, [&](const auto &drawn) {
+        return !m_heldDependents.contains(drawn.first) || drawn.first->isDeleted() || !spread(drawn.first); }) > 0;
+    for (const auto &dialog : std::as_const(m_heldDependents)) {
+        if (!dialog || dialog->isDeleted() || m_drawnDialogs.contains(dialog) || !spread(dialog)) continue;
+        m_drawnDialogs.emplace(dialog, std::make_unique<KWin::EffectWindowVisibleRef>(dialog, KWin::EffectWindow::PAINT_DISABLED));
         changed = true;
-    }
-    if (spread) {
-        for (const auto &dialog : std::as_const(m_heldDependents)) {
-            if (!dialog || dialog->isDeleted() || m_drawnDialogs.contains(dialog)) continue;
-            m_drawnDialogs.emplace(dialog, std::make_unique<KWin::EffectWindowVisibleRef>(
-                dialog, KWin::EffectWindow::PAINT_DISABLED));
-            changed = true;
-        }
     }
     if (changed) KWin::effects->addRepaintFull();
 }

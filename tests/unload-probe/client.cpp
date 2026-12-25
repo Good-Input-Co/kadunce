@@ -27,6 +27,13 @@
 #include <QThread>
 #include <QTimer>
 #include <LayerShellQt/Window>
+#include <QtGui/qpa/qplatformwindow_p.h>
+#include <QtWaylandClient/QWaylandClientExtension>
+#include "qwayland-plasma-shell.h"
+#include <KWaylandExtras>
+#include <KWindowSystem>
+#include <QFutureWatcher>
+#include <QProcess>
 // Accepts text but never says where its cursor is, the way a terminal or a
 // canvas-drawn editor can: the rectangle it reports is empty.
 class BlindText : public QWidget {
@@ -221,6 +228,21 @@ private:
  QSize m_size;
  int m_left;
 };
+class Bordered : public QWidget {
+public:
+ Bordered(int outside, int inside) : m_outside(outside), m_inside(inside) { setAttribute(Qt::WA_AcceptTouchEvents); setAttribute(Qt::WA_TranslucentBackground); setWindowFlag(Qt::FramelessWindowHint); }
+ bool event(QEvent *e) override {
+  if (e->type() == QEvent::TouchBegin) {
+   const double y = static_cast<QTouchEvent *>(e)->points().first().position().y();
+   if (y >= height() - m_outside - m_inside) windowHandle()->startSystemResize(Qt::BottomEdge);
+   e->accept(); return true;
+  }
+  return QWidget::event(e);
+ }
+ void paintEvent(QPaintEvent *) override { QPainter(this).fillRect(rect().adjusted(m_outside, m_outside, -m_outside, -m_outside), QColor(0x33, 0x55, 0x77)); }
+private:
+ int m_outside, m_inside;
+};
 class Client : public QWidget {
  Q_OBJECT
 public:
@@ -311,6 +333,14 @@ public Q_SLOTS:
  // application restoring its saved state does at sign-in.
  void lateMaximizedCompanion(const QString &title, const QString &hex, int delayMs) { auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle(title); tint(w, QColor(QLatin1Char('#') + hex)); w->resize(560, 420); w->show(); QTimer::singleShot(delayMs, w, [w] { w->showMaximized(); }); }
  void crossCompanion() { auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Cross ownership probe"); tint(w, QColor(0x2e, 0x8b, 0x57)); w->resize(400,300); w->show(); }
+ // An app that draws its own frame: an unseen border of `outside` px around
+ // it, and the last `inside` px of it, ask for a resize when touched.
+ void borderedCompanion(const QString &title, int width, int height, int outside, int inside) {
+  auto *w = new Bordered(outside, inside); w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle(title);
+  w->setMinimumSize(300, 200); w->resize(width, height); w->winId();
+  if (auto *wayland = w->windowHandle()->nativeInterface<QNativeInterface::Private::QWaylandWindow>()) wayland->setCustomMargins({outside, outside, outside, outside});
+  w->show();
+ }
  // A person closes the window of that name.
  void closeTitled(const QString &title) {
   for (auto *w : QApplication::topLevelWidgets())
@@ -440,6 +470,10 @@ void linesTextCompanion() {
   for (auto *w : QApplication::topLevelWidgets())
    if (w->isWindow() && w->windowTitle().contains(title)) w->resize(width, height);
  }
+ void fullScreenCompanion(const QString &title, bool full) {
+  for (auto *w : QApplication::topLevelWidgets())
+   if (w->isWindow() && w->windowTitle().contains(title)) full ? w->showFullScreen() : w->showNormal();
+ }
  void focusText(const QString &title) {
   for (auto *w : QApplication::topLevelWidgets())
    if (w->isWindow() && w->windowTitle().contains(title)) {
@@ -480,6 +514,49 @@ void linesTextCompanion() {
  // A tooltip over this window: a popup that no layout ever holds.
  void tooltip() { auto *w = new QWidget(this, Qt::ToolTip); w->setAttribute(Qt::WA_DeleteOnClose); w->setObjectName("tooltip"); w->setGeometry(40,40,160,32); w->show(); }
  void closeTooltip() { for (auto *w : findChildren<QWidget *>("tooltip", Qt::FindDirectChildrenOnly)) w->close(); }
+ // A press in the window of that title opens a window of another application,
+ // a program of its own, with the ticket the compositor gives for the press.
+ void opensOnPress(const QString &title, const QString &app, const QString &opened) {
+  struct Opens : QObject {
+   QString app, opened;
+   Opens(QObject *parent, const QString &a, const QString &o) : QObject(parent), app(a), opened(o) {}
+   bool eventFilter(QObject *on, QEvent *event) override {
+    if (event->type() != QEvent::MouseButtonPress) return false;
+    auto *watcher = new QFutureWatcher<QString>(this);
+    connect(watcher, &QFutureWatcher<QString>::finished, this, [this, watcher] {
+     auto env = QProcessEnvironment::systemEnvironment();
+     env.insert("XDG_ACTIVATION_TOKEN", watcher->result());
+     auto *program = new QProcess(qApp); program->setProcessEnvironment(env); program->setProcessChannelMode(QProcess::ForwardedChannels);
+     program->start(QCoreApplication::applicationFilePath(), {"--opened", app, opened});
+     watcher->deleteLater(); deleteLater();
+    });
+    watcher->setFuture(KWaylandExtras::xdgActivationToken(static_cast<QWidget *>(on)->windowHandle(), app));
+    return false;
+   }
+  };
+  for (auto *w : QApplication::topLevelWidgets())
+   if (w->isWindow() && w->windowTitle() == title) w->installEventFilter(new Opens(w, app, opened));
+ }
+ // The icon a dock carries: a small window of a known title that Plasma's
+ // shell calls a tooltip, as the dock's own is, taking no focus and no input.
+ void carriedIcon(int x, int y, int side) {
+  struct Shell : QWaylandClientExtensionTemplate<Shell>, QtWayland::org_kde_plasma_shell {
+   Shell() : QWaylandClientExtensionTemplate(8) { initialize(); }
+  };
+  static Shell shell;
+  auto *w = new QWidget(nullptr, Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput);
+  w->setAttribute(Qt::WA_DeleteOnClose); w->setAttribute(Qt::WA_ShowWithoutActivating); w->setAttribute(Qt::WA_QuitOnClose, false);
+  w->setObjectName("carriedIcon"); w->setWindowTitle("Shuffle carried icon"); tint(w, QColor(0xe0, 0x90, 0x20)); w->resize(side, side);
+  w->winId(); w->windowHandle()->create();
+  auto *on = w->windowHandle()->nativeInterface<QNativeInterface::Private::QWaylandWindow>();
+  const auto say = [=] {
+   QtWayland::org_kde_plasma_surface placed(shell.get_surface(on->surface()));
+   placed.set_role(QtWayland::org_kde_plasma_surface::role_tooltip); placed.set_position(x, y);
+  };
+  if (on && shell.isActive()) { if (on->surface()) say(); else connect(on, &QNativeInterface::Private::QWaylandWindow::surfaceCreated, w, say); }
+  w->show();
+ }
+ void closeCarriedIcon() { for (auto *w : QApplication::topLevelWidgets()) if (w->objectName() == "carriedIcon") w->close(); }
  // A name on the session bus, as a program of the session holds one.
  bool ownName(const QString &name) { return QDBusConnection::sessionBus().registerService(name); }
  bool dropName(const QString &name) { return QDBusConnection::sessionBus().unregisterService(name); }
@@ -682,5 +759,17 @@ static int fadeOnly() {
  w->show();
  return qApp->exec();
 }
-int main(int argc,char**argv) { QApplication a(argc,argv); if (argc > 1 && QByteArray(argv[1]) == "--fade") return fadeOnly(); if (argc > 2 && QByteArray(argv[1]) == "--surface") return surfaceOnly(QString::fromUtf8(argv[2]), argc > 3 && QByteArray(argv[3]) == "--frost"); Client w; w.showMaximized(); QDBusConnection::sessionBus().registerService("co.goodinput.UnloadClient"); QDBusConnection::sessionBus().registerObject("/Client",&w,QDBusConnection::ExportAllSlots); return a.exec(); }
+// A program another opens: one window, of the application and title named.
+static int openedOnly(const QString &app, const QString &title, const QString &ticket) {
+ QGuiApplication::setDesktopFileName(app);
+ auto *w = new QWidget; w->setWindowTitle(title); w->setMinimumSize(240, 160); w->resize(240, 160); w->show();
+ // One that shows its ticket only once it is up.
+ if (!ticket.isEmpty()) QTimer::singleShot(500, w, [w, ticket] { KWindowSystem::setCurrentXdgActivationToken(ticket); KWindowSystem::activateWindow(w->windowHandle()); });
+ return qApp->exec();
+}
+int main(int argc,char**argv) {
+ // Kept from Qt, which would show it as the window opens.
+ QString late;
+ if (argc > 3 && QByteArray(argv[2]).endsWith(".late")) { late = qEnvironmentVariable("XDG_ACTIVATION_TOKEN"); qunsetenv("XDG_ACTIVATION_TOKEN"); }
+ QApplication a(argc,argv); if (argc > 3 && QByteArray(argv[1]) == "--opened") return openedOnly(QString::fromUtf8(argv[2]), QString::fromUtf8(argv[3]), late); if (argc > 1 && QByteArray(argv[1]) == "--fade") return fadeOnly(); if (argc > 2 && QByteArray(argv[1]) == "--surface") return surfaceOnly(QString::fromUtf8(argv[2]), argc > 3 && QByteArray(argv[3]) == "--frost"); Client w; w.showMaximized(); QDBusConnection::sessionBus().registerService("co.goodinput.UnloadClient"); QDBusConnection::sessionBus().registerObject("/Client",&w,QDBusConnection::ExportAllSlots); return a.exec(); }
 #include "client.moc"

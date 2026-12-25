@@ -224,6 +224,39 @@ void lands()
     require(near(at(b, 1).width(), wide) && b.viewOf(2) == 0, "the view it only passed kept its widths, and who is away from it");
 }
 
+// One given a view to itself goes back to the share it had, as long as the
+// Board stands as it was left.
+void putBack()
+{
+    Layout b = board(BenQ);
+    for (WindowId id = 1; id <= 3; ++id) (void)b.add(window(id), id - 1);
+    (void)b.drag(b.dividers().first(), 1300);
+    const Books before = *b.books();
+    const double wide = at(b, 2).width();
+    require(b.sharesView(2) == 1 && b.moveAlone(2, 1), "it has a view of its own");
+    require(near(at(b, 2).width(), 2184) && b.sharesView(2) == NoWindow, "all of it");
+    const Books after = *b.books();
+    Layout stepped = b, changed = b;
+    require(b.putBack(before, after, 2, 2) && near(at(b, 2).width(), wide) && b.sharesView(2) == 1, "back in its share");
+    whole(b);
+    stepped.put(window(7), 2);
+    require(stepped.putBack(before, after, 2, 7) && near(at(stepped, 7).width(), wide) && !stepped.contains(2), "whoever has its place now goes back");
+    whole(stepped);
+    (void)changed.moveBeside(3, 1, Side::Right);
+    require(!changed.putBack(before, after, 2, 2), "a Board changed since is left alone");
+    // One above another goes back above it.
+    Layout rows = board(BenQ);
+    (void)rows.add(window(1));
+    (void)rows.add(window(2), 1);
+    require(rows.moveBeside(2, 1, Side::Above), "one above the other");
+    const Books stacked = *rows.books();
+    const QRectF above = at(rows, 2);
+    require(rows.moveAlone(2, 1) && near(at(rows, 2).height(), 1377) && near(at(rows, 1).height(), 1377), "both have all of a view");
+    const Books taken = *rows.books();
+    require(rows.putBack(stacked, taken, 2, 2) && near(at(rows, 2).height(), above.height()) && at(rows, 2).top() < at(rows, 1).top(), "above it again");
+    whole(rows);
+}
+
 void ultrawide()
 {
     Layout b = board(QRectF(0, 0, 3430, 1354), 3);
@@ -308,6 +341,63 @@ void inHand(quint32 seed)
             require(near(a.left(), b.left()) && near(a.width(), b.width()) && near(a.top(), b.top()) && near(a.height(), b.height()),
                     "each stands where it was shown");
         }
+    }
+}
+
+// The place of a window in the hand stays as it is, and nobody has it.
+void placeStaysOpen()
+{
+    Layout layout = board();
+    for (int i = 1; i <= 4; ++i) (void)layout.add(window(i), WindowId(i - 1));
+    const QRectF was = at(layout, 2);
+    Layout open = layout;
+    open.vacate(2);
+    require(!open.contains(2) && at(open, Layout::Vacant) == was, "its place stays");
+    for (int i : {1, 3, 4}) require(at(open, i) == at(layout, i), "and so do the others");
+    (void)open.add(window(2), 4);
+    require(open.moveBeside(2, 4, Side::Right) && at(open, Layout::Vacant) == was && at(open, 2).left() > at(open, 4).left(), "with another open elsewhere");
+    whole(open);
+}
+
+// A window carried to a view its own place is not in, and let go beside a card
+// there, stands next to that card, and the card is still on the screen.
+void landsInAnotherView()
+{
+    const auto of = [](int count) {
+        Layout b = board();
+        for (int id = 1; id <= count; ++id) (void)b.add(window(id), id - 1);
+        return b;
+    };
+    {
+        Layout b = of(4);
+        View view;
+        require(view.reveal(b, 4) && near(view.offset(), 2184), "the third and the fourth");
+        require(b.moveBeside(1, 3, Side::Right) && b.windows() == QList<WindowId>{2, 3, 1, 4}, "between the two");
+        (void)view.land(b, 3, 1);
+        require(near(view.toScreen(at(b, 3)).left(), 5) && near(view.toScreen(at(b, 1)).left(), 1097), "the one it was set beside stays, and it stands next to it");
+    }
+    {
+        Layout b = of(5);
+        View view;
+        (void)view.reveal(b, 4);
+        require(b.moveBeside(1, 4, Side::Below), "under the fourth");
+        (void)view.land(b, 4, 1);
+        require(near(view.toScreen(at(b, 3)).left(), 5) && near(view.toScreen(at(b, 4)).left(), 1097), "neither of the two there moves");
+    }
+    std::mt19937 dice(7);
+    const auto pick = [&](int below) { return int(dice() % quint32(below)); };
+    for (int run = 0; run < 4000; ++run) {
+        const int count = 3 + pick(4);
+        Layout b = board(pick(2) ? BenQ : QRectF(5, 29, 1270, 714));
+        for (int id = 1; id <= count; ++id) (void)b.add(window(id), WindowId(1 + pick(id)));
+        View view;
+        const QList<double> rests = view.restingPlaces(b);
+        view.setOffset(b, rests[pick(int(rests.size()))]);
+        const WindowId held = 1 + pick(count), onto = 1 + pick(count);
+        const Side side = std::array{Side::Left, Side::Right, Side::Above, Side::Below}[pick(4)];
+        if (held == onto || !view.fullyShown(b, at(b, onto)) || !b.moveBeside(held, onto, side)) continue;
+        (void)view.land(b, onto, held);
+        require(view.fullyShown(b, at(b, onto)) && view.fullyShown(b, at(b, held)), "both are on the screen");
     }
 }
 
@@ -416,17 +506,36 @@ void stands()
     require(is(1, 0, 0, 2.0 / 3, 1), "pulled out from there, its left stays");
     require(b.widen(1, .5) && is(1, 0, 0, .5, 1), "by the wheel too");
 
-    // One let go under it shares that half.
+    // One beside it set below leaves it no empty half: the two have the view.
     (void)b.add(window(2), 1);
-    require(b.moveBeside(2, 1, Side::Below) && is(1, 0, 0, .5, .5) && is(2, 0, .5, .5, .5), "one below it shares its half");
+    require(b.moveBeside(2, 1, Side::Below) && is(1, 0, 0, 1, .5) && is(2, 0, .5, 1, .5), "one below it");
+    require(b.standAlone(1, Stand{QSizeF(.5, 1.0), 0.0, .5}) && is(1, 0, 0, .5, .5) && is(2, 0, .5, .5, .5), "given a half, the two share it");
     require(b.widen(2, .6) && near(at(b, 1).width(), .6 * BenQ.width()), "the book is sized as one");
     require(b.edges().size() == 1, "by the one side that is not at the display's edge");
     require(b.widen(2, .5) && b.remove(1) && is(2, 0, 0, .5, 1), "the one left keeps the half");
 
-    // And one of a pair that goes under the other leaves it where it is.
+    // Set over or under another each keeps a useful height, and a third that
+    // cannot goes beside.
+    Layout low = board(QRectF(5, 29, 1270, 766));
+    (void)low.add(window(1));
+    (void)low.add(window(2), 1);
+    (void)low.add(window(3), 2);
+    require(low.moveBeside(2, 1, Side::Below) && near(at(low, 1).height(), at(low, 2).height()), "two high");
+    require(!low.moveBeside(3, 1, Side::Below), "not three on a low display");
+    low.update(3, QString(), QSizeF(300, 600));
+    require(!low.moveBeside(1, 3, Side::Below) && low.moveBeside(1, 3, Side::Right), "nor a strip under one that needs the height, but beside it");
+    Layout tall = board();
+    for (int i = 1; i <= 3; ++i) (void)tall.add(window(i), WindowId(i - 1));
+    require(tall.moveBeside(2, 1, Side::Below) && tall.moveBeside(3, 1, Side::Below), "three on a high one");
+
+    // And one of a pair that goes over the other leaves it no empty half.
     (void)b.add(window(3), 2);
     require(b.moveBeside(3, 2, Side::Left) && is(3, 0, 0, .5, 1) && is(2, .5, 0, .5, 1), "a pair");
-    require(b.moveBeside(3, 2, Side::Above) && is(3, .5, 0, .5, .5) && is(2, .5, .5, .5, .5), "over the other, on the side that one has");
+    require(b.moveBeside(3, 2, Side::Above) && is(3, 0, 0, 1, .5) && is(2, 0, .5, 1, .5), "over the other, the two have the view");
+    b.putAway(2);
+    require(is(3, 0, 0, 1, 1), "and the one left has all of it");
+    (void)b.add(window(2));
+    require(b.standAlone(2, Stand{QSizeF(.5, 1.0), 1.0, .5}) && is(3, .5, 0, .5, .5), "sized by hand, the book keeps that");
     b.putAway(2);
     require(is(3, .5, 0, .5, 1), "one of the two put away, the other keeps the half");
     (void)b.add(window(2));
@@ -440,18 +549,59 @@ void stands()
     require(is(3, 0, 0, 1, .5), "where nothing is sized by hand they fill the view");
 }
 
+// Dragged past where it stops, a line names the windows that stop it.
+void aLineSaysWhoStopsIt()
+{
+    Layout b = board();
+    (void)b.add(window(1, {600, 300}), NoWindow);
+    (void)b.add(window(2, {500, 300}), 1);
+    (void)b.add(window(3, {900, 300}), 2);
+    (void)b.add(window(4, {500, 300}), 3);
+    require(b.books()->views().size() == 1, "the four are not one run");
+    Divider line = b.dividers().first();
+    line.at = b.drag(line, line.at - 100.0);
+    require(b.stopping(line, line.at, 8.0).isEmpty(), "a line that follows the hand is stopped");
+    // The third is as wide as the first, out of view.
+    line.at = b.drag(line, 100.0);
+    require(b.stopping(line, 100.0, 8.0) == QList<WindowId>{3}, "the one out of view does not stop it");
+    require(b.stopping(line, line.at - 5.0, 8.0).isEmpty(), "a hand's shake is a stop");
+    line.at = b.drag(line, 2100.0);
+    require(b.stopping(line, 2100.0, 8.0) == QList<WindowId>({2, 4}), "both that stop it are not named");
+    // An app that asks for next to nothing is not what stops it.
+    Layout c = board();
+    (void)c.add(window(1, {0, 0}), NoWindow);
+    (void)c.add(window(2, {500, 300}), 1);
+    Divider only = c.dividers().first();
+    only.at = c.drag(only, 20.0);
+    require(c.stopping(only, 20.0, 8.0).isEmpty(), "an app is named for the Board's own least");
+    // Between rows, the one the hand presses on.
+    (void)c.add(window(3, {300, 600}), 2);
+    require(c.moveBeside(3, 2, Side::Below), "no row below");
+    for (Divider row : c.dividers()) {
+        if (row.axis != Axis::Down) continue;
+        row.at = c.drag(row, 1370.0);
+        require(c.stopping(row, 1370.0, 8.0) == QList<WindowId>{3}, "the lower row does not stop it");
+        row.at = c.drag(row, 40.0);
+        require(c.stopping(row, 40.0, 8.0) == QList<WindowId>{2}, "the upper row does not stop it");
+    }
+}
+
 int main()
 {
     alone();
     stands();
     opening();
     joinsBefore();
+    landsInAnotherView();
+    placeStaysOpen();
     lines();
+    aLineSaysWhoStopsIt();
     returning();
     drops();
     saved();
     staysPut();
     lands();
+    putBack();
     ultrawide();
     for (quint32 seed = 1; seed <= 3; ++seed) anything(seed);
     for (quint32 seed = 1; seed <= 3; ++seed) inHand(seed);

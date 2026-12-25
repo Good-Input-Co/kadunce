@@ -5,13 +5,49 @@
 #include "BoardLayout.h"
 
 #include <QList>
+#include <QPair>
 #include <QRectF>
+#include <QSizeF>
 
 #include <algorithm>
 #include <cmath>
 
 namespace Kadunce::Board
 {
+// How large a card whose place changes size is drawn: `box` is as far as its
+// place has come, `window` the size its window has, `asked` the size it goes to.
+// Where the window is already that small, the card ends with it, or the rest of
+// its box would stand beside it empty; one still to grow keeps its whole box.
+[[nodiscard]] inline QSizeF cardEnds(QSizeF box, QSizeF window, QSizeF asked)
+{
+    constexpr double Reached = 1.5;
+    if (window.width() >= asked.width() - Reached) box.setWidth(std::min(box.width(), window.width()));
+    if (window.height() >= asked.height() - Reached) box.setHeight(std::min(box.height(), window.height()));
+    return box;
+}
+
+// Where a card is as it goes from one place to another, `t` of the way, while
+// its window has yet to draw a larger size: it moves and narrows as any card
+// does, but gets no wider or higher than its window, `own`: one let go smaller
+// than that comes to it on the way. Where the new place only reaches further
+// out from the old one, a card that `stays` keeps where it is.
+[[nodiscard]] inline QRectF beforeItGrows(const QRectF &from, const QRectF &to, double t, bool stays, QSizeF own = {})
+{
+    constexpr double Same = 1.5;
+    const auto axis = [t, stays](double at, double length, double toAt, double toLength, double most) {
+        const bool grows = toLength > length + Same;
+        const bool around = toAt <= at + Same && toAt + toLength >= at + length - Same;
+        return QPair<double, double>(grows && around && stays ? at : at + (toAt - at) * t, length + ((grows ? std::clamp(most, length, toLength) : toLength) - length) * t);
+    };
+    const auto [x, width] = axis(from.x(), from.width(), to.x(), to.width(), own.width());
+    const auto [y, height] = axis(from.y(), from.height(), to.y(), to.height(), own.height());
+    return QRectF(x, y, width, height);
+}
+[[nodiscard]] inline bool grows(QSizeF from, QSizeF to)
+{
+    return to.width() > from.width() + 1.5 || to.height() > from.height() + 1.5;
+}
+
 // Which part of a Board its display shows. A Board wider than its display is
 // seen one screenful at a time, and the view moves along it; the windows never
 // move for it. The view only ever rests where it shows whole columns, or at the
@@ -79,6 +115,17 @@ public:
     {
         const NodeId place = layout.placeOf(window);
         return place != NoNode && reveal(layout, layout.rectOf(place));
+    }
+
+    // Shows a window just set beside `target`: from where the view stood, still
+    // with that one, it moves the least that shows them both. What a place map
+    // lights and what a drop leaves on screen are both told by this.
+    bool land(const Layout &layout, WindowId target, WindowId window)
+    {
+        const double was = m_offset;
+        settle(layout, target);
+        (void)reveal(layout, window);
+        return std::abs(m_offset - was) > Slack;
     }
 
     // The next screenful: the first column not wholly shown on the right is

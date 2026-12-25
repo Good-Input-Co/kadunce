@@ -265,23 +265,13 @@ public:
                 refresh();
             }
         });
-        // A monitor fills itself unless asked to take the zones drawn there
-        // with Meta+T; Meta+Shift+B switches the same choice.
-        m_zones = m_menu->addAction(i18n("Monitors use my zones (Meta+T)"));
-        m_zones->setCheckable(true);
-        QObject::connect(m_zones, &QAction::triggered, [](bool uses) {
-            (void)runCommand(QStringLiteral("qdbus6"), {
-                QStringLiteral("org.kde.KWin"), QStringLiteral("/Kadunce"),
-                QStringLiteral("setUsesDrawnZones"), uses ? QStringLiteral("true") : QStringLiteral("false"),
-            });
-        });
         m_menu->addSeparator();
         QAction *settings = m_menu->addAction(i18n("Settings…"));
         QObject::connect(settings, &QAction::triggered, [this]() { showSettings(); });
         m_notifier.setContextMenu(m_menu);
 
         QObject::connect(m_menu, &QMenu::aboutToShow,
-                         [this]() { probe(); updateHealth(); refresh(); readZones(); });
+                         [this]() { probe(); updateHealth(); refresh(); });
         QObject::connect(m_toggle, &QAction::triggered,
                          [this](bool enabled) {
             if (enabled) {
@@ -361,9 +351,9 @@ private:
         config->reparseConfiguration();
         gutter->setValue(KConfigGroup(config, QStringLiteral("Effect-kadunce"))
             .readEntry("ActiveCardGutter", 10));
-        layout->addRow(i18n("Active card gutter"), gutter);
-        auto *hint = new QLabel(i18n("Default: 10 px. Applies at once, and Bento's panes stand as far apart.\n"
-            "0–48 px. The gutter preserves room for edge swipes."), dialog);
+        layout->addRow(i18n("Space between"), gutter);
+        auto *hint = new QLabel(i18n("Between cards and around them. Default: 10 px.\n"
+            "Below 10 px, edge swipes may not always work."), dialog);
         hint->setWordWrap(true);
         layout->addRow(hint);
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, dialog);
@@ -444,15 +434,6 @@ private:
     }
 
     // Asked only as the menu opens: the effect is the one that keeps it.
-    void readZones()
-    {
-        const auto result = runCommand(QStringLiteral("qdbus6"), {
-            QStringLiteral("org.kde.KWin"), QStringLiteral("/Kadunce"), QStringLiteral("usesDrawnZones"),
-        });
-        m_zones->setEnabled(result.succeeded);
-        m_zones->setChecked(result.succeeded && result.output.trimmed() == "true");
-    }
-
     void setBusy(bool busy)
     {
         m_busy = busy;
@@ -503,7 +484,7 @@ private:
         setBusy(false);
         m_notifier.showMessage(
             i18n("Cards on"),
-            i18n("Spread and Bento are ready."),
+            i18n("Spread is ready."),
             QStringLiteral("dialog-information"));
     }
 
@@ -548,7 +529,6 @@ private:
     QAction *m_key = nullptr;
     QAction *m_health;
     QAction *m_repairAction;
-    QAction *m_zones = nullptr;
     QProcess m_probe;
     QProcess m_repair;
     QString m_kwinVersion;

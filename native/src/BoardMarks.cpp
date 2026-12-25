@@ -6,6 +6,7 @@
 // there, and once full the cards make way, or the Stack takes it.
 
 #include "BoardCarry.h"
+#include "BoardMark.h"
 #include "BoardStage.h"
 #include "EffectInternal.h"
 #include "PanePlaces.h"
@@ -23,13 +24,6 @@ namespace Kadunce
 namespace
 {
 using Kind = DesktopStageController::BoardAim::Kind;
-
-constexpr int ComesUpMs = 120;
-// How full a mark is, and its outline: one offered, the one aimed at, and what
-// the hand's rest has filled of that.
-constexpr float MarkOffered = 0.16F, MarkOfferedRing = 0.6F;
-constexpr float MarkNamed = 0.22F, MarkNamedRing = 0.95F;
-constexpr float MarkHeld = 0.4F;
 
 // The place of its target's card an aim is at; none where it is at no card's.
 std::optional<PanePlace> markOf(const DesktopStageController::BoardAim &aim)
@@ -72,7 +66,7 @@ DesktopStageController::BoardOffers DesktopStageController::boardOffers(const QS
     offers.top = over(at(0.5, Near), Board::Side::Above);
     offers.bottom = over(at(0.5, 1.0 - Near), Board::Side::Below);
     offers.stacks = boardStacksOn(key, carried, target, need);
-    offers.middle = offers.stacks || boardHolding(carried) == key;
+    offers.middle = offers.stacks || board->layout.contains(m_boardIds.value(carried, Board::NoWindow));
     return offers;
 }
 
@@ -116,22 +110,29 @@ void BoardStage::drawMarks(const KWin::RenderTarget &renderTarget, const KWin::R
     const bool stacked = aim.kind == Kind::Stack;
     // Full, a side gives way to the place itself.
     const float gone = middle || !light ? 0.0F : light->shows();
-    const float up = float(std::clamp(double(m_marks.since.elapsed()) / ComesUpMs, 0.0, 1.0)) * (1.0F - gone);
+    const float up = float(std::clamp(double(m_marks.since.elapsed()) / MarkComesUpMs, 0.0, 1.0)) * (1.0F - gone);
     if (up <= 0.0F) return;
-    const double waited = light ? light->waited() : 1.0;
+    const double waited = light ? markFilled(light->waited(), placeRestMs()) : 1.0;
     // One that has nothing to trade joins the Stack at once.
-    const double held = !m_marks.offers.stacks ? 0.0 : own && !m_carry->asked ? (stacked ? 1.0 : m_carry->held(stackRestMs())) : waited;
+    const double held = !m_marks.offers.stacks ? 0.0 : own && !m_carry->asked && !m_carry->apart() ? (stacked ? 1.0 : markFilled(m_carry->held(stackRestMs()), stackRestMs())) : waited;
 
+    // Over the card in the hand they are but a tint, so it can be read.
+    constexpr float OnTheCard = 0.35F;
+    const KWin::Region inHand = own && m_carry->window ? KWin::Region(viewport.mapToDeviceCoordinatesAligned(KWin::RectF(carriedBox()))) : KWin::Region();
     const QColor accent = QGuiApplication::palette().color(QPalette::Highlight);
     const QVector3D ink(float(accent.redF()), float(accent.greenF()), float(accent.blueF()));
     const auto fill = [&](const QRectF &box, float surface, float ring, std::optional<float> radius) {
         if (box.width() <= 0.0 || box.height() <= 0.0) return;
-        QList<QRectF> parts;
-        for (const auto &dirty : deviceRegion.rects()) {
-            const QRectF part = QRectF(viewport.mapFromDeviceCoordinates(KWin::RectF(dirty))).intersected(box).intersected(area);
-            if (!part.isEmpty()) parts.append(part);
-        }
-        m_effect->fillDestinationParts(renderTarget, viewport, parts, box, surface * up, ring * up, ink, radius);
+        const auto within = [&](const KWin::Region &region, float share) {
+            QList<QRectF> parts;
+            for (const auto &dirty : region.rects()) {
+                const QRectF part = QRectF(viewport.mapFromDeviceCoordinates(KWin::RectF(dirty))).intersected(box).intersected(area);
+                if (!part.isEmpty()) parts.append(part);
+            }
+            if (!parts.isEmpty()) m_effect->fillDestinationParts(renderTarget, viewport, parts, box, surface * share * up, ring * up, ink, radius);
+        };
+        within(deviceRegion - inHand, 1.0F);
+        within(deviceRegion & inHand, OnTheCard);
     };
     // Smaller on a card pulled back in Spread, never too thin to see.
     const double thick = std::clamp(std::min(card.width(), card.height()) * 0.018, 8.0, 14.0);

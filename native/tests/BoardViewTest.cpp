@@ -187,10 +187,40 @@ void aGrownBoardComesBackAfterARestart()
     for (WindowId id : {1, 2, 3})
         require(same(later.rectOf(later.placeOf(id)), board.rectOf(board.placeOf(id))), "A grown Board did not come back as it was");
 }
+
+void aCardEndsWithAWindowThatIsAlreadySmaller()
+{
+    // Whole to a half: the window draws the half before its place gets there.
+    require(cardEnds({1100, 704}, {625, 704}, {625, 704}) == QSizeF(625, 704), "A card was wider than its window, which had drawn its half");
+    require(cardEnds({640, 704}, {1260, 704}, {625, 704}) == QSizeF(640, 704), "A window yet to draw its half was not cut by its place");
+    // A half to the whole: its place opens ahead of it.
+    require(cardEnds({900, 704}, {625, 704}, {1260, 704}) == QSizeF(900, 704), "A growing card did not take its place's width");
+    // Narrower and taller: each way for itself.
+    require(cardEnds({1000, 500}, {625, 347}, {625, 704}) == QSizeF(625, 500), "A card narrower and taller did not end each way for itself");
+}
+
+void aCardGrowsOnceItsWindowHas()
+{
+    const QRectF whole(5, 29, 1270, 704);
+    // Its neighbour closed: it stands still, at either side.
+    require(beforeItGrows({650, 29, 625, 704}, whole, .5, true) == QRectF(650, 29, 625, 704), "A card slid away before it grew");
+    require(beforeItGrows({5, 29, 625, 704}, whole, 1, true) == QRectF(5, 29, 625, 704), "A card grew before its window did");
+    // Wider but lower: it gets lower meanwhile.
+    require(beforeItGrows({5, 29, 625, 704}, {5, 29, 1270, 352}, 1, true) == QRectF(5, 29, 625, 352), "A card did not get lower as it waited to widen");
+    // From elsewhere: it goes there at its own size.
+    require(beforeItGrows({1300, 29, 625, 704}, whole, 1, true) == QRectF(5, 29, 625, 704), "A card from another view waited there");
+    // Long enough waited for, it goes to its place as it is.
+    require(beforeItGrows({650, 29, 625, 704}, whole, 1, false) == QRectF(5, 29, 625, 704), "A card whose window never grew stayed away from its place");
+    // Let go smaller than its window, it comes to that size and no further.
+    require(beforeItGrows({400, 300, 500, 564}, whole, 1, false, {625, 704}) == QRectF(5, 29, 625, 704), "A card set down did not take its window's size");
+    require(grows({625, 704}, {1270, 352}) && !grows({1270, 704}, {625, 704}), "What grows was mistaken");
+}
 }
 
 int main()
 {
+    aCardGrowsOnceItsWindowHas();
+    aCardEndsWithAWindowThatIsAlreadySmaller();
     anArrivalWithoutUsefulRoomGrowsTheBoard();
     arrivalsNeverMakeQuarters();
     aWindowSetAtTheBoardsEndOpensAColumnThere();

@@ -7,7 +7,6 @@
 #include "DesktopStageController.h"
 #include "LogName.h"
 #include "StageFocus.h"
-#include "DesktopZones.h"
 #include "BentoCompositeGeometry.h"
 #include "BentoSessionTransfer.h"
 #include "DisplaySizing.h"

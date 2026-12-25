@@ -385,6 +385,72 @@ inline QPair<Board::BookList, QList<qsizetype>> boardColumns(QList<BoardPlace> p
     return {columns, runs};
 }
 
+// A place on a Board: its windows, front first, and where it stood there.
+struct Stood {
+    QStringList windows;
+    int run = -1;
+    Shape shape;
+    bool shown = false;
+};
+
+// The places of `board` that hold any of `wanted`, with those windows alone.
+[[nodiscard]] inline QList<Stood> stoodOf(const QList<Stood> &board, const QSet<QString> &wanted)
+{
+    QList<Stood> result;
+    for (Stood place : board) {
+        place.windows.removeIf([&wanted](const QString &id) { return !wanted.contains(id); });
+        if (!place.windows.isEmpty()) result.append(place);
+    }
+    return result;
+}
+
+// Whether two readings of a Board are the same places at the same sizes, in
+// the same views, wherever the view then looks.
+[[nodiscard]] inline bool standsTheSame(const QList<Stood> &one, const QList<Stood> &other)
+{
+    const auto near = [](double a, double b) { return std::abs(a - b) < .002; };
+    if (one.size() != other.size()) return false;
+    for (qsizetype i = 0; i < one.size(); ++i) {
+        const Stood &a = one.at(i), &b = other.at(i);
+        if (a.windows != b.windows || !near(a.shape.y, b.shape.y) || !near(a.shape.width, b.shape.width) || !near(a.shape.height, b.shape.height)
+            || (i > 0 && (a.run == one.at(i - 1).run) != (b.run == other.at(i - 1).run))) return false;
+    }
+    return true;
+}
+
+// The windows an arrangement brought over from other workspaces, each with
+// where it came from, while they can still be put back.
+struct BroughtOver {
+    struct Each {
+        QString windowId;
+        QStringList desktops;
+        QString display;
+        bool minimized = false;
+        // The Stack it stood in there, front to back, itself among them.
+        QStringList stack;
+        // Where one no Board or Stack held stood, if it was such.
+        QRectF frame;
+        // The display the layout stood it on. Taken to another by hand since,
+        // it stays there.
+        QString stands;
+    };
+    QString token;
+    // The layout's own workspace, where they stand now.
+    QString desktop;
+    QList<Each> windows;
+    // Every Board they came from, whole, as it stood before the first left,
+    // what the arrangement left there, whether its workspace was shown since,
+    // and whether another was shown as its windows went back.
+    struct Board { QString desktop; QString display; QList<Stood> places; std::optional<QList<Stood>> left; bool shown = false; bool away = false; };
+    QList<Board> boards;
+
+    // An empty workspace one of them goes back to is still wanted.
+    [[nodiscard]] bool wants(const QString &desktopId) const
+    {
+        return std::any_of(windows.cbegin(), windows.cend(), [&desktopId](const Each &each) { return each.desktops.contains(desktopId); });
+    }
+};
+
 // One arrangement while it brings its windows to their places.
 class LayoutRun
 {
@@ -557,12 +623,7 @@ public:
     }
 
     // One group's placed windows, front first, with where it stood on a Board.
-    struct Stood {
-        QStringList windows;
-        int run = -1;
-        Shape shape;
-        bool shown = false;
-    };
+    using Stood = SavedLayouts::Stood;
     [[nodiscard]] QList<Stood> stood(const QSet<int> &wanted) const
     {
         // Displays kept apart that share one now follow one another: a run

@@ -12,10 +12,9 @@ namespace Kadunce
 
 namespace
 {
-// A pane in a KWin zone sits where KWin rounds the zone's rectangle, which can
-// differ from this rounding by a pixel. At a fractional scale a client sizes
-// its frame in whole device pixels, so a pane outside a zone can also miss its
-// rect by part of a pixel (504.571 for 504 at 1.75), and is still on it.
+// At a fractional scale a client sizes its frame in whole device pixels, so a
+// pane can miss its rect by part of a pixel (504.571 for 504 at 1.75), and is
+// still on it.
 bool onPixel(const KWin::RectF &frame, const BentoPixelRect &pixel)
 {
     return std::abs(frame.x() - pixel.x) <= 1.5 && std::abs(frame.y() - pixel.y) <= 1.5
@@ -216,7 +215,6 @@ bool DesktopStageController::planSession(Session &session,
     // rest wait in Spread.
     if (m_host->showsOneCardForDesktopStage(output) && !owned.isEmpty()) {
         if (requirePreferred && preferred && owned.first() != preferred) return false;
-        session.zones.clear();
         session.side.reset();
         session.sideWindow.clear();
         session.lone = false;
@@ -224,90 +222,6 @@ bool DesktopStageController::planSession(Session &session,
         session.rects = {BentoRect{0.0, 0.0, 1.0, 1.0}};
         report(owned.mid(1));
         return true;
-    }
-    // CARD-LIFECYCLE.md §11: a display without cards, or one sized Connected,
-    // takes the zones drawn for it in KDE's tile editor, when there are any. A
-    // window keeps the zone it has while it fits, and one that fits no zone
-    // left waits as remainder: in the dock, or as a card in Spread.
-    if (canTakeDrawnZones(session.outputName) && m_host->usesDrawnZonesForDesktopStage()) {
-        const QList<DrawnZone> drawn = drawnZones(output);
-        if (!drawn.isEmpty()) {
-            const QList<QPointer<KWin::EffectWindow>> considered = owned.mid(0, 10);
-            std::vector<BentoPixelRect> zonePixels;
-            for (const auto &zone : drawn) zonePixels.push_back(pixelRect(zone.window));
-            std::vector<BentoCandidate> candidates;
-            std::vector<int> current;
-            for (int index = 0; index < considered.size(); ++index) {
-                KWin::EffectWindow *window = considered.at(index);
-                const QSizeF minimum = window->window()->minSize();
-                const KWin::RectF geometry = window->frameGeometry();
-                candidates.push_back({minimum.width(), minimum.height(),
-                                      geometry.width(), geometry.height(), index == 0});
-                const int held = session.windows.indexOf(window);
-                QObject *tile = held >= 0 && held < session.zones.size() ? session.zones.at(held).data() : nullptr;
-                int zone = -1;
-                for (int z = 0; tile && z < drawn.size(); ++z)
-                    if (drawn.at(z).tile == tile) zone = z;
-                current.push_back(zone);
-            }
-            const int required = requirePreferred ? int(considered.indexOf(preferred)) : -1;
-            if (requirePreferred && required < 0) return false;
-            auto admission = chooseZoneAdmission(candidates, zonePixels, current, required);
-            if (!admission) return false;
-            // A side snap takes the zone at that edge, where its card fits:
-            // the card holding it trades zones, or gives way, as it fits.
-            const int snapped = session.side && session.sideWindow
-                ? int(considered.indexOf(session.sideWindow)) : -1;
-            const int edge = snapped >= 0
-                ? bentoPaneOnSide(zonePixels, session.side->right, session.side->large || session.side->over) : -1;
-            const auto fits = [&](int candidate, int zone) {
-                return candidates[candidate].minimumWidth <= zonePixels[zone].width + 1
-                    && candidates[candidate].minimumHeight <= zonePixels[zone].height + 1;
-            };
-            if (edge >= 0 && fits(snapped, edge)) {
-                auto &chosen = admission->candidateIndices;
-                auto &zoned = admission->zoneIndices;
-                const auto at = [](const std::vector<int> &list, int value) {
-                    const auto it = std::find(list.cbegin(), list.cend(), value);
-                    return it == list.cend() ? -1 : int(it - list.cbegin());
-                };
-                const int mine = at(chosen, snapped);
-                const int holder = at(zoned, edge);
-                if (mine >= 0 && holder >= 0 && mine != holder) {
-                    if (fits(chosen[holder], zoned[mine])) std::swap(zoned[mine], zoned[holder]);
-                    else { chosen.erase(chosen.begin() + holder); zoned.erase(zoned.begin() + holder);
-                           zoned[holder < mine ? mine - 1 : mine] = edge; }
-                } else if (mine >= 0 && holder < 0) {
-                    zoned[mine] = edge;
-                } else if (mine < 0 && holder >= 0) {
-                    chosen[holder] = snapped;
-                } else if (mine < 0) {
-                    chosen.push_back(snapped);
-                    zoned.push_back(edge);
-                }
-            }
-            const KWin::Rect area = stageArea(output);
-            session.windows.clear();
-            session.zones.clear();
-            session.rects.clear();
-            for (std::size_t k = 0; k < admission->candidateIndices.size(); ++k) {
-                const auto &zone = drawn.at(admission->zoneIndices.at(k));
-                session.windows.append(considered.at(admission->candidateIndices.at(k)));
-                session.zones.append(zone.tile);
-                session.rects.push_back({(zone.window.x() - area.x()) / std::max(1, area.width()),
-                                         (zone.window.y() - area.y()) / std::max(1, area.height()),
-                                         zone.window.width() / std::max(1, area.width()),
-                                         zone.window.height() / std::max(1, area.height())});
-            }
-            session.side.reset();
-            session.sideWindow.clear();
-            session.lone = false;
-            QList<QPointer<KWin::EffectWindow>> remainder;
-            for (const auto &window : std::as_const(owned))
-                if (!session.windows.contains(window)) remainder.append(window);
-            report(remainder);
-            return true;
-        }
     }
     // CARD-LIFECYCLE.md §11, Connected: a side snap names a place, not a size.
     // Beside is a full-height column at that edge, under the bottom of the
@@ -468,7 +382,6 @@ bool DesktopStageController::planSession(Session &session,
                 if (handles.size() == 1 && session.aloneRect && handles.front() == session.aloneWindow)
                     session.rects = {*session.aloneRect};
                 else { session.aloneRect.reset(); session.aloneWindow.clear(); }
-                session.zones.clear();
                 if (snapped) noteSnapped();
                 session.side.reset();
                 session.sideWindow.clear();
@@ -486,7 +399,6 @@ bool DesktopStageController::planSession(Session &session,
     session.aloneRect.reset();
     session.aloneWindow.clear();
     session.placeAlone = false;
-    session.zones.clear();
     // §11, Connected: laid out whole, the layout keeps the snapped card at the
     // side it was snapped to, as a column of its own there, whatever arrived
     // since. It is held at that side, never split into another column.
@@ -690,14 +602,6 @@ bool DesktopStageController::parksOverflow(const QString &key) const
     return output && !m_host->outputCanOwnCards(output);
 }
 
-bool DesktopStageController::canTakeDrawnZones(const QString &key) const
-{
-    KWin::LogicalOutput *output = outputForKey(key);
-    return output && (!m_host->outputCanOwnCards(output)
-        || (m_host->connectedOutputForDesktopStage(output)
-            && !m_host->showsOneCardForDesktopStage(output)));
-}
-
 void DesktopStageController::parkWindow(const QString &key, KWin::EffectWindow *window,
                                         const RestoreSnapshot *record)
 {
@@ -716,7 +620,6 @@ void DesktopStageController::parkWindow(const QString &key, KWin::EffectWindow *
     if (index >= 0) {
         if (index < static_cast<int>(session->rects.size()))
             session->rects.erase(session->rects.begin() + index);
-        if (index < session->zones.size()) session->zones.removeAt(index);
         session->windows.removeAt(index);
     }
     minimizeParked(key);
@@ -835,7 +738,6 @@ bool DesktopStageController::shortenToShowable(Session &session, const RestoreSn
         const int index = session.windows.indexOf(yielding);
         if (index >= 0 && index < static_cast<int>(session.rects.size()))
             session.rects.erase(session.rects.begin() + index);
-        if (index >= 0 && index < session.zones.size()) session.zones.removeAt(index);
         session.windows.removeAll(yielding);
         session.snapshots.removeIf(
             [&yielding](const auto &saved) { return saved.window == yielding; });
@@ -1121,13 +1023,7 @@ bool DesktopStageController::applySession(Session &session, bool activateLead,
         const BentoPixelRect &pixel = pixels.at(index);
         const KWin::RectF target(pixel.x, pixel.y, pixel.width, pixel.height);
         if (!applyNativePlacement(client.data(), output.data(), target, valid)) return false;
-        // KWin's zone takes the pane from here: its geometry, and the edges
-        // it shares with the panes beside it.
-        if (index < plan.zones.size() && plan.zones.at(index) && valid()
-            && placeInZone(plan.zones.at(index), client.data()) && !m_zoned.contains(client))
-            m_zoned.append(client);
     }
-    releaseStrayZones();
     // A window left plain on this display stands under the layout in KWin's
     // stacking too, as it is drawn, so a press on a pane never reaches it.
     if (current()) {
@@ -1402,9 +1298,9 @@ void DesktopStageController::restoreSession(const QString &key, bool outputRemov
     QPointer<KWin::LogicalOutput> fallbackOutput = outputForKey(key);
     QPointer<KWin::LogicalOutput> replacementOutput;
     if (outputRemoving) {
-        KWin::LogicalOutput *tablet = m_host->tabletOutputForDesktopStage();
-        if (tablet && outputKey(tablet) != key) {
-            replacementOutput = tablet;
+        KWin::LogicalOutput *primary = m_host->primaryOutputForDesktopStage();
+        if (primary && outputKey(primary) != key) {
+            replacementOutput = primary;
         } else {
             const QList<KWin::LogicalOutput *> outputs = KWin::effects->screens();
             const auto replacement = std::find_if(
@@ -1423,12 +1319,6 @@ void DesktopStageController::restoreSession(const QString &key, bool outputRemov
             continue;
         }
         QPointer<KWin::Window> client = snapshot.window->window();
-        // Release gives the window back as it was before the layout, which
-        // was outside any KWin zone Kadunce placed it in.
-        if (m_zoned.contains(client)) {
-            m_zoned.removeAll(client);
-            leaveZone(client);
-        }
         QPointer<KWin::LogicalOutput> originalOutput = outputForKey(snapshot.outputName);
         // §11, Every display: a window is given back on the display holding it.
         const bool regiven = !outputRemoving && fallbackOutput && originalOutput != fallbackOutput
@@ -1755,7 +1645,6 @@ bool DesktopStageController::standPanesAt(KWin::LogicalOutput *output,
     if (!output || found == m_sessions.end()) return refuse("the display shows no layout");
     Session &session = found.value();
     if (session.applying) return refuse("the layout is being placed");
-    if (!session.zones.isEmpty()) return refuse("the display lays out in drawn zones");
     if (windows.isEmpty() || std::size_t(windows.size()) != shapes.size()
         || session.windows.size() != windows.size()
         || session.rects.size() != std::size_t(session.windows.size()))

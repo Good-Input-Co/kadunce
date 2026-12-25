@@ -4,7 +4,9 @@
 #include <array>
 #include <QElapsedTimer>
 #include "BoardCamera.h"
+#include "CardStageController.h"
 #include "DesktopStageController.h"
+#include "OpenedFrom.h"
 #include "PendingLaunch.h"
 #include "PlacementAim.h"
 #include "StuckNotes.h"
@@ -22,6 +24,7 @@
 
 #include <memory>
 #include <optional>
+#include <vector>
 
 namespace KWin
 {
@@ -48,16 +51,17 @@ enum class BoardStep { In, Out, Back, Alone };
 
 // How one window of a Board is drawn: where on its display, as what, and the
 // frame KWin was given for it.
-// One of a Stack's title bars in Spread, over the card it is of (StackBars.h).
+// The top of a Stack's card in Spread, which is the hand's (StackBars.h).
 struct BoardBar {
-    // From the front of those shown, 0; out of sight, -1.
+    // From the front of those shown, 0; out of sight, -1, or but an edge.
     int rung = 0;
+    bool edge = false;
+    [[nodiscard]] bool shows() const { return rung >= 0 || edge; }
     double height = 0.0;
     // How much of the card shows over the nearest one in front; 0 for all.
     double covered = 0.0;
-    // How much of its place's height the bars over the card have.
+    // How much of its place's height the tops over the card have.
     double lift = 0.0;
-    double wide = 0.0;
     double out = 1.0;
     int place = 1, of = 1;
     // How many are out of sight behind it.
@@ -82,6 +86,9 @@ struct BoardDrawn {
     // It fills the screen over the Board, at the frame KWin gave it.
     bool fills = false;
 };
+
+// The gap two cards made of one would keep between them.
+constexpr double RoomSeam = 3.0;
 
 // The Board's side of the effect: the per-display switch (kaduncerc [Board]),
 // its keys, and drawing each window of a Board where its place is on screen.
@@ -113,13 +120,20 @@ public:
         PendingLaunch application;
         QPointer<KWin::EffectWindow> front;
         QElapsedTimer since;
+        Board::Books::Opens opens = Board::Books::Opens::Beside;
     };
+    // A window about to be placed was opened from that card, and lands where
+    // the person chose for the two applications (OpenedFrom.h).
+    void openedFrom(const KWin::EffectWindow *window, KWin::EffectWindow *card, OpenedFrom::Lands lands);
+    void forgetOpenedFrom(const KWin::EffectWindow *window);
     [[nodiscard]] std::optional<Beside> takeBeside(const KWin::EffectWindow *window);
     [[nodiscard]] Board::Books::Opens opensOn(const KWin::LogicalOutput *output) const;
     // Where the keys on screen begin, while they type into this window.
     [[nodiscard]] std::optional<double> keysTopFor(KWin::LogicalOutput *output, const KWin::EffectWindow *window) const;
     // Thrown out of Spread, it stays out of sight while its app closes.
     [[nodiscard]] bool thrownAway(const KWin::EffectWindow *window) const;
+    // Closed in Spread, and drawn here until it has faded.
+    [[nodiscard]] bool fading(const KWin::EffectWindow *window) const { return leavingOf(window); }
     // A finished screenshot stands over the Board's windows at its own size:
     // a place of its own would move the person's work out of view.
     [[nodiscard]] bool floatsOver(const KWin::EffectWindow *window, const QString &identity) const;
@@ -129,6 +143,9 @@ public:
     [[nodiscard]] bool switchedOn() const { return m_always || !m_switchedOn.isEmpty(); }
     [[nodiscard]] static bool anySwitchedOn(const KSharedConfig &config);
     [[nodiscard]] QString refusal(const KWin::LogicalOutput *output) const;
+    // The card of a Stack in the hand in Spread, by name and place, and where.
+    struct HeldName { QString text; const KWin::LogicalOutput *output = nullptr; };
+    [[nodiscard]] std::optional<HeldName> heldName() const;
     // Meta+Shift and an arrow move or fill the window in use, and Meta+Shift+B
     // sets it side by side with the next or apart from it.
     bool answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat);
@@ -140,6 +157,8 @@ public:
     [[nodiscard]] std::optional<Press> pressAt(QPointF at) const;
     // The width the wheel gave the card in the hand, a share of the view.
     [[nodiscard]] double carryWide() const;
+    // Whether a card in the hand is held where the row in Spread turns.
+    [[nodiscard]] bool turnsRow() const;
 
     // A display's Board windows now stand as `drawn`. Each travels from where
     // it was drawn to its new place; with `settleAfter` the stage is told
@@ -163,8 +182,15 @@ public:
     // Some display's cards hold it, so the Board takes it from them (BoardGather.cpp).
     // A window whose application alone says how large it is, as a game does.
     [[nodiscard]] bool sizesItself(const KWin::EffectWindow *window) const;
+    // §4, Apps that size themselves: the size one of them has in its place,
+    // first the one it had before the Board, then what it or a person gives it.
+    [[nodiscard]] std::optional<QSizeF> ownSize(const KWin::EffectWindow *window) const;
+    void learnOwnSize(const KWin::EffectWindow *window, const WindowPlace &before);
+    void sizingChanged(KWin::EffectWindow *window);
     [[nodiscard]] bool heldAsCard(const KWin::EffectWindow *window) const;
     // Whether a window is shown at its own size, not as a picture or in Spread.
+    // Its place grew and it is still drawn where it was.
+    [[nodiscard]] bool staysPut(const KWin::EffectWindow *window) const;
     [[nodiscard]] bool standsLive(const KWin::EffectWindow *window) const;
     // The application window last in use, whatever has the keys now.
     [[nodiscard]] KWin::EffectWindow *lastUsed() const { return m_lastUsed; }
@@ -198,6 +224,8 @@ public:
     // Place where the map names one, None where it offers none, and nothing
     // where no Board answers.
     std::optional<PlacementAimKind> aimAsked(QPointF at);
+    // The box it would land in there, lit yet or not; nothing where none is offered.
+    [[nodiscard]] std::optional<QRectF> askedPlace() const;
     // Its carry is over, with nothing done.
     void dropAsked();
     // Let go where it was last aimed: the place is kept for its window.
@@ -213,6 +241,8 @@ public:
     bool escapeAsked();
     // The least size an application's window needs, told as one arrives.
     void noteNeed(const KWin::EffectWindow *window, QSizeF need);
+    // The half of a card an aim beside it takes.
+    static QRectF sideOf(const DesktopStageController::BoardAim &aim);
     // Over the windows: the place map of a carry on `screen`.
     // Over the window in hand, which would hide them.
     void drawMarks(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
@@ -234,6 +264,8 @@ public:
     [[nodiscard]] std::optional<QRectF> desktopAimOn(const KWin::LogicalOutput *output) const;
     // A Board window goes to another display, which holds it its own way.
     void sendAway(KWin::EffectWindow *window, KWin::LogicalOutput *there);
+    // Sent, and its client has yet to draw the size that takes it there.
+    [[nodiscard]] bool leaving(const KWin::EffectWindow *window) const;
 
     // Spread on Board displays (BoardSpreadStage.cpp). The display meant is
     // the one the effect's calls are scoped to; nothing, where its Board is off.
@@ -358,7 +390,7 @@ private:
     void endAsked(bool commit);
     // Whose place a carry is about: a window that waits in a Stack goes with it.
     [[nodiscard]] KWin::EffectWindow *carriedAs() const;
-    void settleRooms(bool commit);
+    void settleRooms(bool commit, const QString &going = QString());
     bool m_gatherDue = false;
     bool m_gathering = false;
     int m_gatherTries = 0;
@@ -377,6 +409,9 @@ private:
         int travel = travelDuration();
         // The frame was changed and its client has not yet drawn it.
         std::optional<QElapsedTimer> resizing;
+        // Sent to another display, and when.
+        std::optional<QElapsedTimer> sent;
+        QPointer<KWin::LogicalOutput> sentTo;
         QSizeF before;
         // How often it was asked again for that frame, having kept a size of
         // its own.
@@ -388,7 +423,7 @@ private:
         bool behind = false;
         bool peeks = false;
         QPointer<KWin::EffectWindow> front;
-        // Its title bar in a Stack in Spread, since when it has one, and
+        // Its top in a Stack in Spread, since when it has one, and
         // whether it goes as the card travels back.
         std::optional<BoardBar> bar;
         QElapsedTimer barSince;
@@ -396,6 +431,19 @@ private:
         // Its place changed size while it stood there live: its picture keeps
         // its own size, cropped by the place, until its client has drawn it.
         bool cropped = false;
+        // Its place grew: it does once its client has drawn that size, so no
+        // part of it is ever empty. It stays where it was for as long as most
+        // take to; after that it goes to its place no larger than it is.
+        bool waits = false;
+        bool stays = false;
+        // The size its window had as it set off.
+        QSizeF own;
+        // Let go by the hand: it sets off at its window's own scale, and so is
+        // cropped too.
+        bool ownScale = false;
+        // The window let go over it goes in front of it: it stays in sight
+        // until that one is there.
+        bool covered = false;
         // The row it stands in made its place another shape with a card in
         // the hand: its picture fills the place at the row's scale, cut or
         // with the card's own backing, until its client has drawn the shape.
@@ -418,6 +466,8 @@ private:
     [[nodiscard]] bool inPlace(const Drawn &drawn, const QRectF &frame) const;
     void watch(KWin::EffectWindow *window);
     void frameChanged(KWin::EffectWindow *window);
+    // From where it is, to its place: no larger yet, or as large as that.
+    void goOn(Drawn &drawn, bool grows);
     // An application may open at the size it remembers, whatever it was
     // asked. It is asked again a few times, then stands at the size it keeps.
     void askAgain();
@@ -425,25 +475,36 @@ private:
     // Of a card behind a Stack's front: where it is drawn, with a front in
     // hand; and how much of it shows, none while the front makes room.
     [[nodiscard]] QRectF peekBox(const Drawn &drawn) const;
-    // A Stack's title bars in Spread (BoardBars.cpp): how far one is drawn,
-    // and where its card's window is, cut below by the cards in front.
+    // The tops of a Stack's cards in Spread (BoardBars.cpp): how far they are
+    // out, and where a card's window is, cut below by the cards in front.
     static void setBar(Drawn &drawn, const std::optional<BoardBar> &bar);
     [[nodiscard]] double barShown(const Drawn &drawn) const;
-    struct Barred { QRectF box; QRectF bar; QRectF picture; QRectF seen; double scale = 1.0, cover = 0.0, words = 0.0; };
+    struct Barred { QRectF box; QRectF bar; QRectF picture; QRectF seen; double scale = 1.0, shown = 0.0; };
+    // Whether the card before it is where it hides all but its top.
+    [[nodiscard]] bool barCovered(const Drawn &drawn, const QRectF &box) const;
     [[nodiscard]] std::optional<Barred> barred(const Drawn &drawn, const QRectF &box) const;
     // Whether it is the card a place in Spread shows whole.
     [[nodiscard]] static bool facesUp(const Drawn &drawn) { return drawn.bar && drawn.spread ? drawn.bar->rung == 0 : !drawn.behind; }
     bool paintBarred(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *window,
                      int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data, const Drawn &drawn, const Barred &card);
-    void drawBar(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::Region &deviceRegion,
-                 KWin::EffectWindow *window, const BoardBar &bar, const Barred &card, double opacity);
-    struct BarPicture {
-        QString of;
-        // The icon and the names, and what stands at the other end.
-        std::shared_ptr<KWin::GLTexture> words, end;
-        double endWide = 0.0;
-    };
-    QHash<const KWin::EffectWindow *, BarPicture> m_bars;
+    // The mark on a card's top: lit under the pointer, filling as it is held,
+    // and offered on each while another card is carried over them.
+    struct BarSpot { bool named = false; double filled = 0.0; float up = 1.0F; };
+    [[nodiscard]] std::optional<BarSpot> barSpot(const Drawn &drawn, const Barred &card) const;
+    void drawSpot(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::Region &deviceRegion,
+                  const BoardBar &bar, const Barred &card, const BarSpot &spot, double opacity);
+    // The pointer resting on a card's top, and the tooltip that names its card.
+    std::optional<QPointF> m_pointing;
+    QPointer<KWin::EffectWindow> m_pointed;
+    QElapsedTimer m_pointedSince, m_tipSince;
+    struct Tip { QString of; std::shared_ptr<KWin::GLTexture> texture; QSizeF size; };
+    Tip m_tip;
+    void notePointed();
+    [[nodiscard]] bool barsStir() const;
+    void drawTip(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::LogicalOutput *screen);
+    // What the Context Bar was last told of the card held.
+    QString m_heldTold;
+    void noteHeld();
     void wireBars();
     // One pulled or turned since it was held.
     bool m_barMoves = false;
@@ -499,6 +560,9 @@ private:
     bool m_popupHadKeys = false;
     QHash<const KWin::EffectWindow *, Drawn> m_drawn;
     QSet<const KWin::EffectWindow *> m_watched;
+    void noteOwnFrame(KWin::EffectWindow *window, bool byHand = false);
+    QHash<const KWin::EffectWindow *, OwnSizeRecord> m_ownSizes;
+    QElapsedTimer m_ownClock;
     QHash<const KWin::EffectWindow *, std::shared_ptr<KWin::GLTexture>> m_icons;
     QHash<QString, QTimer *> m_settles;
     QTimer m_frames;
@@ -514,12 +578,28 @@ private:
     void carryPage();
     // What the hand names now, the middle of a card it rests on included.
     void carryAim();
+    // At which side edge of its display the hand is, and whether views go by there.
+    void drawOut();
+    [[nodiscard]] int carryEdge() const;
+    [[nodiscard]] bool carryPasses() const;
     [[nodiscard]] QRectF carriedBox() const;
     [[nodiscard]] bool carryStirs() const;
     // Over the rest of a Board pulled back (DesktopStageBoardHand.cpp).
     void carryUp();
-    void carryRises(const QRectF &area);
-    bool carryLeans();
+    void carryRises();
+    // The side the row in Spread turns to under the hand, while there is more
+    // there, and how long until it turns on.
+    [[nodiscard]] int carryTurns() const;
+    [[nodiscard]] int carryAgainMs() const;
+    // Where the place it left is drawn.
+    void homeStands(bool travel);
+    [[nodiscard]] QRectF homeNow() const;
+    // Held near a side of the display it is drawn smaller, and stays on it.
+    [[nodiscard]] double carryNear() const;
+    [[nodiscard]] double carryOver() const;
+    [[nodiscard]] bool carryTucks() const;
+    bool carryTuck();
+    [[nodiscard]] QRectF tucked(const QRectF &box) const;
     void carryParts();
     [[nodiscard]] KWin::LogicalOutput *displayHere() const;
     void wireSpreadInput();
@@ -561,6 +641,24 @@ private:
     void riseEnds(double speed);
     void throwCard(KWin::EffectWindow *window, double speed);
     [[nodiscard]] double risenBy(const KWin::EffectWindow *window) const;
+    // A card whose app closed in Spread: held from KWin while it fades where
+    // Spread drew it, going on up if it was thrown. Once faded it stays unseen
+    // until everything else holding it lets go too.
+    struct Leaving {
+        std::unique_ptr<KWin::EffectWindowDeletedRef> held;
+        // Let go before what holds the window, as a card asleep is held by both.
+        Drawn drawn;
+        QRectF box;
+        double speed = 0.0;
+        QElapsedTimer since;
+        [[nodiscard]] double shown() const;
+        [[nodiscard]] QRectF now() const;
+    };
+    void leavesSpread(KWin::EffectWindow *window);
+    [[nodiscard]] const Leaving *leavingOf(const KWin::EffectWindow *window) const;
+    // Lets go of those that have faded; whether any still shows.
+    bool leavingStirs();
+    std::vector<Leaving> m_leaving;
     void coastFrom(QPointF at, double speed);
     // Whether it was sliding too fast for the touch that stops it to be a tap.
     bool coastStops();
@@ -575,7 +673,7 @@ private:
     // Fingers are pulling the Board back and have not let go.
     bool m_followsSpread = false;
     void startCarry(KWin::EffectWindow *window, QPointF at);
-    bool answerSpreadKey(int key, Qt::KeyboardModifiers modifiers);
+    bool answerSpreadKey(int key, Qt::KeyboardModifiers modifiers, bool repeat);
     [[nodiscard]] bool spreadTakes(QPointF at) const;
     // In Spread any part of a card lifts it onto the place map.
     bool liftInSpread(QPointF at);
@@ -619,6 +717,15 @@ private:
     void makeRooms(const QString &output, const DesktopStageController::BoardAim &aim);
     // The row in Spread parts for a place the hand has rested on.
     bool partsAt(const QString &output, const DesktopStageController::BoardAim &aim, QPointF at);
+    struct Opened {
+        QPointer<const KWin::EffectWindow> window;
+        QPointer<KWin::EffectWindow> card;
+        OpenedFrom::Lands lands = OpenedFrom::Lands::AsBefore;
+        QElapsedTimer since;
+    };
+    // Taken once, as the window is placed: in front of the card, or otherwise.
+    std::optional<Opened> takeOpenedFrom(const KWin::EffectWindow *window, bool inFront);
+    QList<Opened> m_openedFrom;
     std::optional<Beside> m_beside;
     std::unique_ptr<MakesWay> m_makesWay;
     // The marks on the card under the hand (BoardMarks.cpp): which of its five

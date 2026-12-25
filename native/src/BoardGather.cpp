@@ -92,6 +92,8 @@ void BoardStage::gather()
         // A layout becomes its cards first, by the way a layout always does,
         // so its panes come with their own records and their order.
         KWin::EffectWindow *active = KWin::effects->activeWindow();
+        // One in use on another display stays the one in use.
+        const QPointer<KWin::EffectWindow> elsewhere = active && active->screen() != output ? active : nullptr;
         if (!here(active)) active = nullptr;
         if (layout && !effect.retireLayoutIntoSpreadGroup(output)) layouts.boardClearLayout(output->name());
         if (!active && effect.m_cardStage->isActive() && here(effect.m_cardStage->selectedWindow()))
@@ -122,6 +124,8 @@ void BoardStage::gather()
         if (taken) {
             changed = true;
             effect.restackCarriedDecks();
+            if (elsewhere && !elsewhere->isDeleted() && KWin::effects->activeWindow() != elsewhere)
+                KWin::effects->activateWindow(elsewhere);
         }
         if (taken < all.size()) waiting = true;
     }

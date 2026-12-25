@@ -3,7 +3,8 @@
 # go by its title bar at the display's bottom edge. Its title bar let go
 # anywhere else puts it back on the Board. The title bar of a Stack's front,
 # held still, shows the Stack; drawn up its card goes in where it is let go,
-# and drawn aside it is carried.
+# and drawn aside it is carried alone, the next card in its place,
+# also to the other display.
 #
 # Needs the tablet fixture, whose second display can hold a Board. Every
 # check is reported, so a failure does not hide the ones after it.
@@ -102,18 +103,78 @@ for on in Virtual-0 Virtual-1; do
     hold
     probe contactMotion $((x + 60)) $((y + 30)) >/dev/null; sleep .2
     check "drawn aside, it is carried" is "$(ladder)" -1
+    check "alone: the next has the place" is "$(waits "$one") $(stack "$one") $(of "$one" .tier)" 'false 1 "live"'
     probe key 1 0 >/dev/null; sleep .8; probe contactButton false >/dev/null; sleep .8
+    check "Escape puts it back in front" is "$(stack "$three") $(waits "$three") $(waits "$one")" "2 false true"
+    hold
+    probe contactMotion $((x + 30)) $((y + 20)) >/dev/null; sleep .5
+    probe contactButton false >/dev/null; sleep 1
+    check "let go close by, it is back too" is "$(stack "$three") $(waits "$three") $(waits "$one")" "2 false true"
     hold
     probe contactMotion "$x" $((y + 40)) >/dev/null; sleep .2
     check "and so it is drawn straight down" is "$(ladder)" -1
     probe key 1 0 >/dev/null; sleep .8; probe contactButton false >/dev/null; sleep .8
+
+    # A finger the same, wherever the mouse left its pointer.
+    use "$three"; read -r x y < <(title_of "$three")
+    for near in 60 400; do
+        probe pointer $((x + near)) $((y + near / 2)) >/dev/null; sleep .3
+        probe down 7 "$x" "$y" >/dev/null; sleep 1.2
+        check "a finger held $near px from the pointer shows the Stack" is "$(ladder)" 0
+        probe motion 7 $((x + 1)) $((y - 12)) >/dev/null; sleep .05; probe motion 7 $((x + 1)) $((y > 24 ? 2 : y - 20)) >/dev/null; sleep .2
+        check "and still does as it moves on" test "$(ladder)" -ge 0
+        probe motion 7 "$x" "$my" >/dev/null; sleep .2
+        check "at the screen's edge it has passed the other" is "$(ladder)" 1
+        probe motion 7 "$x" "$y" >/dev/null; sleep .2
+        check "back where it was held, it has passed none" is "$(ladder)" 0
+        probe motion 7 $((x + 10)) $((y + 40)) >/dev/null; sleep .1
+        probe up 7 >/dev/null; sleep 1
+    done
+    use "$three"
+
+    # Dragged at once, its title bar moves that card alone.
+    drag() {
+        read -r x y < <(title_of "$three"); probe pointer "$x" "$y" >/dev/null; sleep .2
+        probe contactButton true >/dev/null; sleep .05
+        probe contactMotion $((x + 40)) $((y + 40)) >/dev/null
+        probe contactMotion $((x + 60)) $((y + 60)) >/dev/null; sleep .1
+        probe contactMotion $((($1 + x) / 2)) $((($2 + y) / 2)) >/dev/null; sleep .1
+        probe contactMotion $(($1 - 2)) "$2" >/dev/null; sleep .05; probe contactMotion "$1" "$2" >/dev/null; sleep "$3"
+    }
+    use "$three"; was=$(of "$three" '.drawn | map(round)')
+    drag "$cx" "$cy" .1; probe contactButton false >/dev/null; sleep 1.2
+    check "over its own Stack's middle, it is in front again" is "$(stack "$three") $(waits "$one") $(of "$three" '.drawn | map(round)')" "2 true $was"
+    read -r px py < <(of "$three" .drawn | jq -r '"\(.[0] + .[2] * .9 | floor) \(.[1] + .[3] / 2 | floor)"')
+    drag "$px" "$py" .8; probe contactButton false >/dev/null; sleep 1.2
+    check "to its side, the two stand apart" is "$(stack "$three") $(stack "$one") $(waits "$three") $(waits "$one")" "1 1 false false"
+    check "side by side, in use" test "$(of "$one" .drawn | jq --argjson b "$(of "$three" .drawn)" '.[0] + .[2] <= $b[0] + 1')" = true
+    check "its window stands there" is "$(of "$three" '.frame | map(round)')" "$(of "$three" '.drawn | map(round)')"
+    use "$one"; use "$three"; probe keyHeld 31 1 125 42 >/dev/null; sleep 1
 done
-# Its display unplugged, a window on the desktop stays one, and so once back.
+# Its display unplugged, a window on the desktop stays one, and so once back,
+# with two separate cards beside it.
+use "$three"; probe keyHeld 22 1 125 42 >/dev/null; sleep 1.5
+check "two cards stand apart there" is "$(stack "$three") $(waits "$one")" "1 false"
 check "one is on the desktop there" is "$(onBoard "$two")" false
 kscreen-doctor output.Virtual-1.disable >/dev/null 2>&1; sleep 2.5
 check "unplugged, it is on the other desktop" is "$(onBoard "$two") $(facts "$two" .output)" 'false "Virtual-0"'
 kscreen-doctor output.Virtual-1.enable >/dev/null 2>&1; sleep 3.5
 check "plugged in, it is no card anywhere" is "$(onBoard "$two") $(kad workspaceContext | jq --arg id "$two" 'first(.applications[] | select(.windowId == $id)) | .hasCard or .pane')" "false false"
+
+# Its title bar takes one card to the other display too, and Escape brings it back.
+over() {
+    use "$three"; read -r x y < <(title_of "$three"); probe pointer "$x" "$y" >/dev/null; sleep .2
+    probe contactButton true >/dev/null; sleep .05
+    probe contactMotion $((x + 40)) $((y + 40)) >/dev/null; probe contactMotion $((x + 60)) $((y + 60)) >/dev/null; sleep .1
+    probe contactMotion 640 400 >/dev/null; sleep .1; probe contactMotion 642 400 >/dev/null; sleep .8
+}
+use "$one"; use "$three"; probe keyHeld 31 1 125 42 >/dev/null; sleep 1.2
+check "a Stack there" is "$(stack "$three") $(waits "$one") $(of "$three" .output)" '2 true "Virtual-1"'
+over; probe key 1 0 >/dev/null; sleep .8; probe contactButton false >/dev/null; sleep 1
+check "Escape over the other display: back in front" is "$(stack "$three") $(waits "$one") $(of "$three" .output)" '2 true "Virtual-1"'
+over; probe contactButton false >/dev/null; sleep 3
+check "let go there, it alone goes" is "$(of "$three" .output) $(waits "$three") $(stack "$three")" '"Virtual-0" false 3'
+check "and the next keeps the place" is "$(of "$one" .output) $(waits "$one") $(stack "$one") $(of "$one" .tier)" '"Virtual-1" false 1 "live"'
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board release: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: a Board window goes to the desktop and stays, and a held title bar shows its Stack'

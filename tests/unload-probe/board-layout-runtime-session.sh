@@ -100,6 +100,10 @@ check "each at the size it had" is "$(for each in alpha beta gamma delta zeta; d
 check "its windows really that size" is "$(board boardState | jq '[.[] | select(.tier == "live" and (.behind | not)) | (.frame[2] - .drawn[2] | fabs < 2) and (.frame[3] - .drawn[3] | fabs < 2)] | all')" true
 check "the first of it is in use" is "$(app "$alpha" .focused)" true
 
+# Those brought over can be put back, with the place each had kept for it.
+brought=$(gdbus call --session -d org.kde.KWin -o /Kadunce -m co.goodinput.Kadunce.layoutBroughtOver); echo "brought $brought"
+check "it says how many came over" grep -q "'count': <4>" <<<"$brought"
+
 # Back on the first: two books, side by side, and no room kept.
 qdbus6 "${desks[@]}" org.kde.KWin.VirtualDesktopManager.current "$one"; sleep 1.5
 check "the workspace they left has closed up" is "$(board rail "$on" | jq -c '[(.columns | length), .offset]')" '[2,0]'

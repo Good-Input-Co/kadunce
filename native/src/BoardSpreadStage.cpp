@@ -121,6 +121,9 @@ void BoardStage::noteSpread()
     QSet<QString> now;
     for (const QString &name : std::as_const(m_onNow))
         if (m_effect->m_desktopStage && m_effect->m_desktopStage->boardSpread(name)) now.insert(name);
+    if (now.isEmpty()) m_pointing.reset();
+    notePointed();
+    noteHeld();
     m_drawn.removeIf([&](const auto &entry) { return entry->asleep && !now.contains(entry->output); });
     if (now == m_spreadTold) return;
     m_spreadTold = now;
@@ -177,7 +180,7 @@ bool BoardStage::finishSpread(bool open)
     return true;
 }
 
-bool BoardStage::answerSpreadKey(int key, Qt::KeyboardModifiers modifiers)
+bool BoardStage::answerSpreadKey(int key, Qt::KeyboardModifiers modifiers, bool repeat)
 {
     if (!spreadTakesKeys()) return false;
     const Qt::KeyboardModifiers held = modifiers & (Qt::MetaModifier | Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier);
@@ -197,6 +200,8 @@ bool BoardStage::answerSpreadKey(int key, Qt::KeyboardModifiers modifiers)
     case Qt::Key_Escape: case Qt::Key_Return: case Qt::Key_Enter: case Qt::Key_Delete: break;
     default: return false;
     }
+    // Held down, Delete closes one card, not each that is next.
+    if (repeat && key == Qt::Key_Delete) return true;
     // The key's own handling ends first, as for every key of Kadunce's.
     QTimer::singleShot(0, this, [this, key, side, factor, name = displayHere()->name()] {
         auto *stage = m_effect->m_desktopStage;
@@ -210,7 +215,7 @@ bool BoardStage::answerSpreadKey(int key, Qt::KeyboardModifiers modifiers)
         } else if (key == Qt::Key_Escape) {
             (void)stage->boardCloseSpread(name);
         } else if (key == Qt::Key_Delete) {
-            if (KWin::EffectWindow *chosen = stage->boardSpreadSelected(name)) everywhere() ? throwCard(chosen, 0.0) : chosen->closeWindow();
+            if (KWin::EffectWindow *chosen = stage->boardSpreadCloses(name)) everywhere() ? throwCard(chosen, 0.0) : chosen->closeWindow();
         } else {
             (void)stage->boardCloseSpread(name, stage->boardSpreadSelected(name));
         }
@@ -255,6 +260,22 @@ void BoardStage::wireSpreadInput()
     spread.rise = [this](QPointF at) { return riseBegins(at); };
     spread.risen = [this](double travel) { riseMoves(travel); };
     spread.letRise = [this](double speed) { riseEnds(speed); };
+    spread.liftRisen = [this](QPointF from, QPointF at) {
+        const auto risen = std::exchange(m_rises, {});
+        if (!liftInSpread(from)) {
+            m_rises = risen;
+            return false;
+        }
+        for (const Rise &rise : risen)
+            if (rise.window != m_carry->window) m_rises.append(rise);
+        carryMove(at);
+        return true;
+    };
+    spread.dropRisen = [this] {
+        for (Rise &rise : m_rises)
+            if (rise.phase == Rise::Phase::Held) rise.phase = Rise::Phase::Returning;
+        m_frames.start();
+    };
     spread.coast = [this](QPointF at, double speed) { coastFrom(at, speed); };
     spread.halt = [this] { return coastStops(); };
     spread.lift = [this](QPointF at) { return liftInSpread(at); };
@@ -288,7 +309,7 @@ void BoardStage::wireSpreadInput()
         QTimer::singleShot(0, this, [this, at, name = displayAt(at)] {
             auto *stage = m_effect->m_desktopStage;
             if (!stage || !stage->boardSpread(name)) return;
-            // The title bar of a card behind a Stack's front brings it
+            // The top of a card behind a Stack's front brings it
             // forward, and Spread stays; any other opens.
             KWin::EffectWindow *window = stage->boardSpreadWindowAt(name, at, true);
             if (stage->boardFrontOf(window)) (void)stage->boardCallForward(window);
@@ -363,6 +384,7 @@ void BoardStage::drawSpread(const KWin::RenderTarget &renderTarget, const KWin::
         }
     }
     drawNotes(renderTarget, viewport, deviceRegion, screen);
+    const auto tip = qScopeGuard([&] { drawTip(renderTarget, viewport, screen); });
     // The card the keys stand on, once they have been used.
     if (!spread.byKeys || m_carry) return;
     const auto found = m_drawn.constFind(m_effect->m_desktopStage->boardSpreadSelected(screen->name()));

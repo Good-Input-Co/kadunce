@@ -110,6 +110,34 @@ int main()
                 "and starts its own");
         file.begin(QStringLiteral("5"));
         require(!file.hasOffer(), "a sign-in with no apps offers nothing at the next");
+        // A desktop starting again can have the id the last one had.
+        file.current.windows = {card(QStringLiteral("firefox"), Tablet, One, 1)};
+        file.begin(QStringLiteral("5"), true);
+        require(file.hasOffer() && file.current.windows.isEmpty(), "a desktop started again offers what stood last");
+        file.begin(QStringLiteral("5"), true);
+        require(file.hasOffer(), "one that ends again before it is recorded keeps the offer");
+        file.current.clean = true;
+        file.begin(QStringLiteral("5"), true);
+        require(!file.hasOffer(), "one ended with nothing open offers nothing");
+    }
+
+    // Windows back at sign-in: each stands for one remembered window, so two
+    // of one app go to the two displays they had, whichever opened first.
+    {
+        const QString terminal = QStringLiteral("terminal"), browser = QStringLiteral("browser"), chat = QStringLiteral("chat");
+        const QList<RememberedWindow> was{card(browser, Monitor, One, 1), card(terminal, Monitor, One, 2),
+                                          card(terminal, Tablet, One, 1), card(chat, Tablet, One, 2, true)};
+        require(matchCameBack(was, {{terminal, Monitor, {}}, {chat, Monitor, {}}, {browser, Monitor, {}}, {terminal, Monitor, {}}})
+                    == QList<int>({1, 3, 0, 2}), "every window opened on the monitor finds its own place");
+        require(matchCameBack(was, {{terminal, Tablet, {}}, {chat, Tablet, {}}, {browser, Tablet, {}}, {terminal, Tablet, {}}})
+                    == QList<int>({2, 3, 0, 1}), "and so does every window opened on the tablet");
+        require(matchCameBack(was, {{terminal, Monitor, Tablet}, {terminal, Monitor, {}}}) == QList<int>({2, 1}),
+                "a display named by a saved Board comes first");
+        require(matchCameBack(was, {{terminal, Tablet, {}}}) == QList<int>({2}), "one of two back keeps where it opened");
+        require(matchCameBack(was, {{chat, Monitor, {}}, {chat, Monitor, {}}, {QStringLiteral("other"), Monitor, {}}})
+                    == QList<int>({3, -1, -1}), "a window more than were remembered has no place");
+        const QList<RememberedWindow> two{card(terminal, Monitor, One, 1), card(terminal, Tablet, One, 1, true)};
+        require(matchCameBack(two, {{terminal, Monitor, {}}}) == QList<int>({1}), "one of two back is the one in use");
     }
 
     // Plan: gone displays and workspaces fall back; running apps stay put.

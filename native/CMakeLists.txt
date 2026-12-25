@@ -69,7 +69,6 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/BentoLayout.cpp
         src/BentoLayout.h
         src/DesktopStageController.cpp
-        src/DesktopZones.cpp
         src/DesktopStageController.h
         src/DesktopStageInternal.h
         src/DesktopStageArrivals.cpp
@@ -87,6 +86,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/BoardRelease.cpp
         src/LeftPlaces.cpp
         src/BoardPlacement.cpp
+        src/EffectCarriedIcon.cpp
         src/CardRail.cpp
         src/BoardSpreadStage.cpp
         src/BoardSpreadTouch.cpp
@@ -127,6 +127,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/EffectOpenedFrom.cpp
         src/EffectLeaving.cpp
         src/EffectPageSlide.cpp
+        src/EffectKeyboardOutline.cpp
         src/EffectReveal.cpp
         src/EffectPaint.cpp
         src/EffectAreaPaint.cpp
@@ -355,11 +356,6 @@ if(BUILD_TESTING)
     target_link_libraries(kadunce-note-placement-test PRIVATE Qt6::Core)
     target_compile_options(kadunce-note-placement-test PRIVATE -UNDEBUG)
     add_test(NAME note-placement COMMAND kadunce-note-placement-test)
-    add_executable(kadunce-zone-contract-test tests/ZoneContractTest.cpp)
-    target_include_directories(kadunce-zone-contract-test PRIVATE src)
-    target_link_libraries(kadunce-zone-contract-test PRIVATE Qt6::Core)
-    target_compile_options(kadunce-zone-contract-test PRIVATE -UNDEBUG)
-    add_test(NAME zone-contract COMMAND kadunce-zone-contract-test)
     add_executable(kadunce-touch-display-test tests/TouchDisplayTest.cpp)
     target_include_directories(kadunce-touch-display-test PRIVATE src)
     target_link_libraries(kadunce-touch-display-test PRIVATE Qt6::Core)

@@ -2,8 +2,7 @@
 # TETTEGOUCHE-CONTEXT.md § Context-line claims: a surface that claims a
 # display's context line is given what Kadunce would have drawn there in the
 # workspace context, and each change is announced: Spread's chosen entry, with
-# a sleeping card's state as it is chosen, the monitors' zones as they
-# switch, and why Meta+B did nothing, said for a while and then gone. The claim ends with its caller.
+# a sleeping card's state as it is chosen, and why Meta+B did nothing, said for a while and then gone. The claim ends with its caller.
 #
 # Needs the tablet fixture. Every check is reported.
 set -uo pipefail
@@ -68,18 +67,6 @@ check "choosing another entry is announced" test "$chosen" -ge 1
 check "the sleeping card is chosen" is "$(jq -r '.cardId' <<<"$entry")" "$(id_of 'One' | tr -d '{}')"
 check "and says it sleeps" is "$(jq -r '.sleeping' <<<"$entry")" true
 
-# Meta+Shift+B: the zones are said rather than shown in a popup.
-switched=$(signals_during probe keyHeld 48 1 125 42)
-notice=$(context | jq -c '.notice')
-echo "zones: $notice, $switched signals"
-check "switching the zones is announced" test "$switched" -ge 1
-check "the zones are noticed" is "$(jq -r '.kind' <<<"$notice")" zones
-check "in words" bash -c "[[ \$(jq -r '.text' <<<'$notice') == Monitors:* ]]"
-sleep 2.8
-check "the notice is gone after its time" is "$(context | jq -c '.notice')" null
-probe keyHeld 48 1 125 42 >/dev/null
-sleep .3
-
 # Meta+B with every other card asleep does nothing, and says why.
 for id in $(probe windowFacts | jq -r --arg two "$(id_of 'Two')" \
         '.[] | select(.class == "unload-client" and .id != $two) | .id'); do
@@ -106,4 +93,4 @@ sleep .8
 check "outside Spread there is no entry" is "$(context | jq -c '.cardStage.spreadEntry')" null
 
 (( failures == 0 )) || exit "$failures"
-echo 'PASS: a claimed context line is told Spread'"'"'s entry, a sleeping card, the zones and a hint, each as it changes'
+echo 'PASS: a claimed context line is told Spread'"'"'s entry, a sleeping card and a hint, each as it changes'
