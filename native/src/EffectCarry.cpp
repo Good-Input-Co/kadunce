@@ -765,6 +765,8 @@ void Effect::updateNativeCarryDestination(QPointF contact)
     const bool local = target->name() == handoff.source()->origin().output;
     const bool tablet = isTabletOutput(target);
     auto edge = carryEdgeAt(target, contact); if (!edge && local && tablet && !bento && !desktopWindow) edge = aimActiveCarryMap(target, contact, previousPlacePane, previousPanePlace);
+    // A card display lets one from another in at its sides as anywhere, beside the card it shows.
+    if (!local && tablet && (edge == CarryEdge::Left || edge == CarryEdge::Right) && m_cardStage->canOwnCards(target) && !m_desktopStage->hasSessionOnOutput(target->name())) edge.reset();
     if (!edge && m_partnerMiddle && m_carryPartner) { // the tablet map's middle: rested there, the card stacks on (EffectPageSlide.cpp)
         aimingPane = true; holdOverPartner(m_partnerMiddle, contact);
         if (const auto there = m_carryStackOnto ? monitorDropIntent(target->name(), 0, std::nullopt, CarryEdge::Top) : std::nullopt)

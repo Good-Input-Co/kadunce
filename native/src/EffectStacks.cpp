@@ -1714,7 +1714,7 @@ void Effect::drawHeldBoxUnder(const KWin::RenderTarget &renderTarget, const KWin
     }
 }
 
-Effect::PaneMapAim Effect::aimAtPaneMap(KWin::LogicalOutput *target, const QPointF &contact, KWin::EffectWindow *carried,
+Effect::PaneMapAim Effect::aimAtPaneMap(KWin::LogicalOutput *target, const QPointF &held, KWin::EffectWindow *carried,
                                         KWin::EffectWindow *beforePane, std::optional<PanePlace> beforePlace)
 {
     // In hand over another display and rested on Spread's Active card, or on
@@ -1723,10 +1723,17 @@ Effect::PaneMapAim Effect::aimAtPaneMap(KWin::LogicalOutput *target, const QPoin
     // §11, Connected: the card a display shows alone is mapped as a pane is,
     // and a side of it lays the two out there once the arrival has landed.
     PaneMapAim aim;
+    QPointF contact = held;
     KWin::EffectWindow *over = nullptr, *lone = nullptr;
     if (isTabletOutput(target) && m_cardStage->isActive()
         && m_cardStage->presentation() == CardPresentation::Active) {
         KWin::EffectWindow *card = m_cardStage->selectedWindow();
+        // At a side edge of the display, past the card, it is at that side of it.
+        if (const auto edge = card && card != carried && !card->isDeleted() ? carryEdgeAt(target, held) : std::nullopt;
+            edge == CarryEdge::Left || edge == CarryEdge::Right) {
+            const QRectF frame = QRectF(card->frameGeometry()).adjusted(1, 1, -1, -1);
+            contact.setX(std::clamp(held.x(), frame.left(), std::max(frame.left(), frame.right())));
+        }
         if (card && card != carried && !card->isDeleted()
             && QRectF(card->frameGeometry()).contains(contact)) over = lone = card;
     }
