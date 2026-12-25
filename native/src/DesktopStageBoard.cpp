@@ -1142,6 +1142,7 @@ DesktopStageController::BoardAim DesktopStageController::boardAim(const QString 
     const Board::Arrival coming{own != Board::NoWindow ? own : std::numeric_limits<Board::WindowId>::max(),
         carried ? boardNeed(*board, carried) : need, QString(), QString()};
     if (board->hand && board->spread) return boardAimInHand(*board, coming, at, previous);
+    if (board->windows.isEmpty()) return boardAimFirst(*board, coming);
     if (board->layout.books()) {
         aim = boardAimBooks(*board, coming, at, previous);
         const BoardStage *stage = m_host->boardStage();
@@ -1311,6 +1312,7 @@ bool DesktopStageController::boardDrop(const QString &key, KWin::EffectWindow *c
     switch (aim.kind) {
     case BoardAim::Kind::None:
     case BoardAim::Kind::Home:
+    case BoardAim::Kind::First:
     case BoardAim::Kind::Desktop:
     case BoardAim::Kind::Whole: break;
     case BoardAim::Kind::Beside:

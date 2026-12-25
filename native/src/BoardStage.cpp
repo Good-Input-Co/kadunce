@@ -1100,6 +1100,8 @@ void BoardStage::noteRails()
 QString BoardStage::boardState() const
 {
     QJsonArray out;
+    const QRectF visits = m_visitor && m_visitorLight && m_visitorLight->shows() > 0.0F
+        ? (m_visitor->aim.lands.isEmpty() ? m_visitor->aim.named : m_visitor->aim.lands) : QRectF();
     for (const Drawn &drawn : m_drawn) {
         if (!drawn.window) continue;
         const QRectF frame(drawn.window->frameGeometry());
@@ -1127,6 +1129,9 @@ QString BoardStage::boardState() const
             {QStringLiteral("hand"), carries(drawn.window) ? QJsonValue(QJsonArray{carriedBox().x(), carriedBox().y(), carriedBox().width(), carriedBox().height()}) : QJsonValue()},
             {QStringLiteral("lit"), carries(drawn.window) && m_carry->light.shows() > 0.0F && m_carry->aim.kind != DesktopStageController::BoardAim::Kind::None
                 && (!m_carry->up || !m_carry->aim.after || m_carry->aim.lands.isEmpty() || m_effect->m_desktopStage->boardParted(drawn.output))},
+            // The place lit for it on another display.
+            {QStringLiteral("place"), !visits.isEmpty() && m_visitor->window == drawn.window
+                ? QJsonValue(QJsonArray{visits.x(), visits.y(), visits.width(), visits.height()}) : QJsonValue()},
             {QStringLiteral("active"), KWin::effects->activeWindow() == drawn.window}});
     }
     return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
