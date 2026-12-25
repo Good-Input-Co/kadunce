@@ -272,6 +272,8 @@ bool DesktopStageController::inPaneGutter(QPointF position) const
         for (const auto &window : session.windows) {
             if (!window || window->isDeleted()) continue;
             const QRectF frame(window->frameGeometry());
+            // One a Board has parked off its display bounds no gap on it.
+            if (!window->screen() || !QRectF(window->screen()->geometry()).intersects(frame)) continue;
             panes = panes.united(frame);
             onPane = onPane || frame.contains(position);
         }
