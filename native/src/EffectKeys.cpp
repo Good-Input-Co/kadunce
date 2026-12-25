@@ -16,6 +16,15 @@ KWin::LogicalOutput *Effect::tabletOutputForCardStage() const
     return tabletOutput();
 }
 
+bool Effect::isTabletOutputForDesktopStage(
+    const KWin::LogicalOutput *output) const
+{
+    // Asked for its own display (SessionHost), every display holding cards is
+    // its layouts' card display: its own stage presents them, and takes the
+    // windows they shed.
+    return isTabletOutput(output);
+}
+
 bool Effect::isTabletOutputForCardStage(
     const KWin::LogicalOutput *output) const
 {
