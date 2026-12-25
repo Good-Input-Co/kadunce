@@ -7,6 +7,7 @@
 #include <KLocalizedString>
 #include "EffectInternal.h"
 #include "BringHere.h"
+#include "KeysStayInSight.h"
 #include "OpenedFromWatch.h"
 
 namespace Kadunce
@@ -138,13 +139,28 @@ void Effect::handleDesktopRemoved(KWin::VirtualDesktop *desktop)
     Q_EMIT workspaceContextChanged();
 }
 
+void Effect::keepKeysInSight()
+{
+    m_keysInSight = new KeysStayInSight(this);
+    m_keysInSight->inHand = [this](KWin::EffectWindow *window) { return window && window == m_carriedWindow; };
+    m_keysInSight->returning = [this](KWin::EffectWindow *window) {
+        m_guestFocusReturn = m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread
+            ? window : nullptr;
+    };
+    m_keysInSight->askedAlone = [this](KWin::EffectWindow *window) {
+        return window && m_openedFrom && !m_openedFrom->personAskedFor(window)
+            && !offersNewWindow(applicationIdentity(window));
+    };
+}
+
 void Effect::handleWindowDesktopsChanged(KWin::EffectWindow *window)
 {
     if (!window || window->isDeleted()) return;
+    m_keysInSight->moved(window);
     noteCalledOver(window); DesktopSession *holder = sessionHolding(window);
     if (holder
         && bringHereInstead(window, holder->desktop, applicationIdentity(window),
-                            !m_openedFrom || m_openedFrom->personAskedFor(window),
+                            window == m_activationAsked || !m_openedFrom || m_openedFrom->personAskedFor(window),
                             m_openedFrom ? m_openedFrom->latestPress() : QString()))
         return;
     // A window a workspace holds that stands on a second one too: named, so

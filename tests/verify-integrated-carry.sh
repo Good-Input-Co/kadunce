@@ -142,6 +142,7 @@ scenes=(
     carry-interrupted-runtime tablet
     carry-interrupted-cards-runtime tablet
     card-turn-back-runtime tablet
+    keys-in-sight-runtime tablet
     board-hand-runtime tablet
     board-bars-runtime tablet
     board-wheel-runtime tablet

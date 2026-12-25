@@ -14,6 +14,18 @@
 
 namespace Kadunce
 {
+// Whether an app asked for on another workspace is kept there, out of sight:
+// Settings leaves every app where it is, or this one opens new windows here.
+inline bool staysOutOfSight(KWin::EffectWindow *window, bool held, const QString &applicationIdentity)
+{
+    if (!window || window->isOnCurrentDesktop()) return false;
+    switch (KWin::options->activationDesktopPolicy()) {
+    case KWin::Options::SwitchToOtherDesktop: return false;
+    case KWin::Options::BringToCurrentDesktop: return held && offersNewWindow(applicationIdentity);
+    default: return true;
+    }
+}
+
 // An app asked for on another workspace, where Settings says apps come here
 // (kwinrc [Windows] ActivationDesktopPolicy): KWin adds the workspace in use
 // to the window's own, and Shuffle moves it instead, so one window never

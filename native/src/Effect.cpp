@@ -334,6 +334,7 @@ Effect::Effect()
         if (m_showsKeyboardOutline) KWin::effects->addRepaintFull();
     });
     connectTableTimers();
+    keepKeysInSight();
     refreshCardOutput();
     // Assertion-only §14 observation. Both stage controllers exist now, so this
     // is the first point that can see all three owners at once. It reports and
@@ -1594,6 +1595,7 @@ void Effect::handleWindowClosed(KWin::EffectWindow *window)
 
 void Effect::handleWindowActivated(KWin::EffectWindow *window)
 {
+    if (window && !window->isOnCurrentDesktop()) return; // KeysStayInSight.h takes the keys back
     // §11: the stage holding the window answers, else its display's, and
     // its display is the one in use.
     SessionScope scope(this, m_scopedSession, stageKeyOf(window));

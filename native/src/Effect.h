@@ -1912,6 +1912,7 @@ private:
     bool m_dependentSyncQueued = false;
     bool m_cardDisplaySettleQueued = false;
     bool m_cardDisplayMoved = false;
+    class KeysStayInSight *m_keysInSight = nullptr; void keepKeysInSight(); // never with a window on a workspace not shown
     QElapsedTimer m_displaysChanged; class LeftPlaces *m_leftPlaces = nullptr; [[nodiscard]] QHash<KWin::Window *, QString> unpluggedHomes() const; [[nodiscard]] bool onABoard(KWin::Window *window) const;
     int m_cardDisplaySettleRounds = 0;
     std::optional<DisplayJoin> m_displayJoined;
