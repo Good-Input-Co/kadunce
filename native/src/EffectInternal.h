@@ -732,6 +732,10 @@ void Effect::forEachDisplayStage(F &&f)
     }
 }
 
+// How long after a session starts its apps and displays may still be coming
+// back.
+inline constexpr qint64 ComesBackMs = 60000;
+
 // Where an offered card's picture stands in its tile: in its own shape, as
 // large as the tile allows, centred.
 inline QRectF offerPicture(const QRectF &tile, const QSizeF &card)

@@ -79,6 +79,7 @@ bool BoardStage::beginCarry(KWin::EffectWindow *window)
 
 void BoardStage::startCarry(KWin::EffectWindow *window, QPointF at)
 {
+    placedByHand(window);
     const auto found = m_drawn.constFind(window);
     m_carry = std::make_unique<BoardCarry>();
     m_marks = {};
@@ -93,6 +94,11 @@ void BoardStage::startCarry(KWin::EffectWindow *window, QPointF at)
     m_carry->rest.setSingleShot(true);
     connect(&m_carry->rest, &QTimer::timeout, this, [this] { carryAim(); });
     m_input->carrying = true;
+}
+
+void BoardStage::placedByHand(const KWin::EffectWindow *window) const
+{
+    m_effect->keepWherePut(window);
 }
 
 bool BoardStage::carries(const KWin::EffectWindow *window) const

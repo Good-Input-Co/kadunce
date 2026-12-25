@@ -505,6 +505,14 @@ QList<KWin::EffectWindow *> Effect::takeSignInAway(const KWin::LogicalOutput *jo
     return theirs;
 }
 
+void Effect::keepWherePut(const KWin::EffectWindow *window)
+{
+    // Moved, sized or carried since sign-in, it stays where the person put it
+    // when the display it had at sign-out is there again, hours later too.
+    if (window && m_signInAway.removeIf([window](const SignInAway &away) { return away.window == window; }) > 0)
+        qInfo() << "Kadunce" << Revision << logNameOf(window) << "stays where the person put it since sign-in";
+}
+
 void Effect::traceSignInDraws(KWin::EffectWindow *window)
 {
     // What a window the session reopens draws, held out of sight and once

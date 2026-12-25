@@ -3,7 +3,7 @@
 # It is the same monitor, and all its windows go back to it.
 set -uo pipefail
 source "$(dirname "$0")/signin-displays.bash"
-kwriteconfig6 --file kaduncerc --group Board --key Always true
+kwriteconfig6 --file kaduncerc --group Board --key Always "${SIGNIN_BOARDS:-true}"
 for _ in {1..40}; do qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kadunce_unload_probe >/dev/null 2>&1 && break; sleep .1; done
 probe oneMonitor
 probe unplugOutput Virtual-1 >/dev/null; sleep .5; probe plugOutput 1 >/dev/null; sleep .5

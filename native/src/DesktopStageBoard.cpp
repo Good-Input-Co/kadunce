@@ -543,7 +543,11 @@ void DesktopStageController::boardFinishRail(bool commit)
         qInfo() << "Kadunce" << Revision << "Board on" << rail.key << (commit ? "lets go of its line at" : "leaves its line at")
                 << (commit ? rail.lines.at(i).at : rail.startedAt.at(i)) << "from" << rail.startedAt.at(i);
     if (!commit || !rail.preview) return;
+    QHash<Board::WindowId, QSizeF> sized;
+    for (const Board::Slot &slot : board->layout.placed()) sized.insert(slot.window, slot.rect.size());
     for (const Board::Divider &line : rail.lines) (void)board->layout.drag(line, line.at);
+    for (const Board::Slot &slot : board->layout.placed())
+        if (m_host->boardStage() && sized.value(slot.window) != slot.rect.size()) m_host->boardStage()->placedByHand(board->windows.value(slot.window));
     // Each window then travels to its new size as a layout's panes do,
     // cropped by its place and never stretched.
     const QList<QPointer<KWin::EffectWindow>> windows = session->windows;
@@ -1270,7 +1274,9 @@ bool DesktopStageController::boardDrop(const QString &key, KWin::EffectWindow *c
         qInfo() << "Kadunce" << Revision << "Board on" << key << "swaps" << logNameOf(carried) << "with"
                 << logNameOf(board->windows.value(aim.target)) << "by carrying it there" << (done ? "" : ": refused");
         break;
-    case BoardAim::Kind::Stack: return boardStack(carried, board->windows.value(aim.target), aim.rung.value_or(0));
+    case BoardAim::Kind::Stack:
+        if (m_host->boardStage()) m_host->boardStage()->placedByHand(board->windows.value(aim.target));
+        return boardStack(carried, board->windows.value(aim.target), aim.rung.value_or(0));
     case BoardAim::Kind::Edge:
         done = layout.books() ? boardLand(layout, *id, aim) : layout.move(*id, layout.root(), aim.side);
         qInfo() << "Kadunce" << Revision << "Board on" << key << "sets" << logNameOf(carried) << "along the Board's" << side

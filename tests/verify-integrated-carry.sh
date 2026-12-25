@@ -220,6 +220,10 @@ scenes=(
     lid-blink-runtime tablet
     lid-socket-runtime tablet
     signin-docked-runtime tablet
+    signin-placed-runtime tablet
+    signin-placed-cards-runtime tablet
+    lid-cards-runtime tablet
+    lid-socket-cards-runtime tablet
     late-maximize-runtime tablet
     late-maximize-active-runtime tablet
     late-maximize-signin-runtime tablet

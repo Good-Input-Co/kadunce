@@ -557,6 +557,7 @@ void Effect::beginCardGrab(const QPointF &position)
     ++m_carriesBegun;
     if (!m_carriedWindow) forgetPaneMap();
     m_cardStage->beginCardGrab(position);
+    if (m_cardStage->cardGrabActive()) keepWherePut(m_cardStage->selectedWindow());
     if (m_cardStage->cardGrabActive()) takeCarriedDialogs(m_cardStage->selectedWindow());
 }
 

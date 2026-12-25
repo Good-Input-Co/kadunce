@@ -962,6 +962,7 @@ bool Effect::placeWindow(KWin::EffectWindow *window, const PlacementAim &aim, QP
         if (candidate && candidate->name() == aim.output) output = candidate;
     }
     if (!output || !window || window->isDeleted() || !window->window()) return false;
+    keepWherePut(window);
     if (aim.kind == PlacementAimKind::Place) return m_board && m_board->landAsked(window, output);
     SessionScope scope(this, m_scopedSession, stageKeyFor(output));
     const bool card = m_cardStage->isActive() && m_cardStage->liveCardIndex(window) >= 0;
