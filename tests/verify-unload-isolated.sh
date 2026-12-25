@@ -153,6 +153,10 @@ if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == table-*runtime-session.sh ]]; then
     # for the session to prove a Table switch stays out of it.
     session_env=(KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 KWIN_EFFECTS_FORCE_ANIMATIONS=1)
 fi
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == @(line|tablet|exit)-runtime-session.sh ]]; then
+    # The same, for a session that sees a card on its way to its place.
+    session_env=(KWIN_EFFECTS_FORCE_ANIMATIONS=1)
+fi
 shortcut_args=(--no-global-shortcuts)
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == table-pointer-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == spread-fingers-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-gutter-runtime-session.sh ]]; then
     # Table's own key, a push into a top-left corner, and Meta tapped by itself. KWin serves both only with
