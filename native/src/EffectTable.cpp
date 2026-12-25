@@ -154,8 +154,10 @@ void Effect::handleWindowDesktopsChanged(KWin::EffectWindow *window)
     if (!window || window->isDeleted()) return;
     m_keysInSight->moved(window);
     noteCalledOver(window); DesktopSession *holder = sessionHolding(window);
-    if (holder
-        && bringHereInstead(window, holder->desktop, applicationIdentity(window),
+    KWin::VirtualDesktop *from = holder ? holder->desktop.data()
+        : isApplicationWindow(window, true) ? askedForFrom(window) : nullptr;
+    if (from
+        && bringHereInstead(window, from, applicationIdentity(window),
                             window == m_activationAsked || !m_openedFrom || m_openedFrom->personAskedFor(window),
                             m_openedFrom ? m_openedFrom->latestPress() : QString())) {
         if (window->window()->isDemandingAttention() && m_openedFrom && m_openedFrom->anythingPressed())

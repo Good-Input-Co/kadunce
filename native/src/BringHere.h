@@ -16,14 +16,24 @@ namespace Kadunce
 {
 // Whether an app asked for on another workspace is kept there, out of sight:
 // Settings leaves every app where it is, or this one opens new windows here.
-inline bool staysOutOfSight(KWin::EffectWindow *window, bool held, const QString &applicationIdentity)
+inline bool staysOutOfSight(KWin::EffectWindow *window, const QString &applicationIdentity)
 {
     if (!window || window->isOnCurrentDesktop()) return false;
     switch (KWin::options->activationDesktopPolicy()) {
     case KWin::Options::SwitchToOtherDesktop: return false;
-    case KWin::Options::BringToCurrentDesktop: return held && offersNewWindow(applicationIdentity);
+    case KWin::Options::BringToCurrentDesktop: return offersNewWindow(applicationIdentity);
     default: return true;
     }
+}
+
+// The workspace a window no workspace holds was just asked for from: one sent
+// to a workspace, or opened there, is held only once that workspace is shown.
+// KWin adds the one shown last, so a window given a second workspace from here
+// is not taken for one coming here.
+inline KWin::VirtualDesktop *askedForFrom(const KWin::EffectWindow *window)
+{
+    const auto desktops = window->desktops();
+    return desktops.size() == 2 && desktops.constLast() == KWin::effects->currentDesktop() ? desktops.constFirst() : nullptr;
 }
 
 // An app asked for on another workspace, where Settings says apps come here

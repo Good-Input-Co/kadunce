@@ -752,7 +752,7 @@ bool Effect::activateApplicationWindow(const QString &windowId)
 
         // One kept there would have the keys where nobody sees it. Refused with
         // nothing changed, so whoever asked can open the app afresh here.
-        if (staysOutOfSight(window, sessionHolding(window), applicationIdentity(window))) {
+        if (staysOutOfSight(window, applicationIdentity(window))) {
             qInfo() << "Kadunce" << Revision << logNameOf(window) << "asked for by name stays on its own workspace";
             return false;
         }

@@ -35,6 +35,5 @@ check "the Terminal too" is "$(fact Terminal '.desktops | join(",")')" "$three"
 check "none asked for attention on the way ($asked)" test -z "$asked"
 for app in Chat Browser Terminal; do probe activateWindowId "$(fact "$app" .id)" >/dev/null; sleep .3; done; sleep .3
 check "raising themselves, none asks for attention ($(asking))" test -z "$(asking)"
-# Where apps come here, one on a workspace not entered yet comes.
-[[ -n ${SIGNIN_POLICY:-} ]] || check "nor has the keys" is "$(probe windowFacts | jq -r 'first(.[] | select(.active) | .caption) // "none"' | cut -c1-4)" Mail
+check "nor has the keys" is "$(probe windowFacts | jq -r 'first(.[] | select(.active) | .caption) // "none"' | cut -c1-4)" Mail
 finish "apps go back to their workspaces quietly"

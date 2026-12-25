@@ -29,10 +29,18 @@ byKwin() { probe activateWindowId "$(idOf "$1")" >/dev/null; sleep .6; }
 shows() { qdbus6 org.kde.KWin /VirtualDesktopManager org.freedesktop.DBus.Properties.Set org.kde.KWin.VirtualDesktopManager current "$1" >/dev/null; sleep .8; }
 spread() { kad workspaceContext | jq -r '.cardStage.presentation'; }
 policy() { kwriteconfig6 --file kwinrc --group Windows --key ActivationDesktopPolicy "$1"; probe reloadEdgeOptions >/dev/null; sleep .3; }
+clicks() {
+    local x y
+    read -r x y < <(probe windowFacts | jq -r --arg c "$1" 'first(.[] | select(.caption == $c)) | "\(.x + .width / 2 | floor) \(.y + .height / 2 | floor)"')
+    probe pointer "$x" "$y" >/dev/null; probe contactButton true >/dev/null; probe contactButton false >/dev/null; sleep .3
+}
+# A key of the desktop's own, so the person asks and no window does: Spread
+# opened and closed again.
+shortcut() { probe key 31 125 >/dev/null; sleep .8; probe key 31 125 >/dev/null; sleep .8; }
 mkdir -p "$XDG_DATA_HOME/applications"
 { printf '[Desktop Entry]\nType=Application\nName=Many\nExec=true\nActions=new-window;\n\n'
   printf '[Desktop Action new-window]\nName=New Window\nExec=true\n'; } >"$XDG_DATA_HOME/applications/scene-many.desktop"
-for name in one here; do
+for name in one here sent; do
     printf '[Desktop Entry]\nType=Application\nName=%s\nExec=true\n' "$name" >"$XDG_DATA_HOME/applications/scene-$name.desktop"
 done
 kbuildsycoca6 >/dev/null 2>&1
@@ -57,8 +65,7 @@ walk() {
     shows "$second"
     client appCompanion scene-here Here 420 320; sleep 1
     # The person is working in it.
-    read -r x y < <(probe windowFacts | jq -r 'first(.[] | select(.caption == "Here")) | "\(.x + .width / 2 | floor) \(.y + .height / 2 | floor)"')
-    probe pointer "$x" "$y" >/dev/null; probe contactButton true >/dev/null; probe contactButton false >/dev/null; sleep .3
+    clicks Here
     check 'the window here has the keys' is "$(hasKeys)" Here
 
     check 'an app that opens new windows, by name: refused' is "$(byName Many)" false; sleep .5
@@ -87,6 +94,25 @@ walk() {
     check 'sent back, it leaves the keys here' is "$(hasKeys)" Here
     # Seen there once, it is no longer a window arriving there.
     shows "$first"; byKwin Many; shows "$second"
+
+    # Sent to a workspace not shown since: none holds it yet.
+    client appCompanion scene-sent Sent 420 320; sleep .8
+    probe sendToDesktop Sent "$empty" >/dev/null; sleep .8
+    check 'sent to a workspace not visited, by name: brought here' is "$(byName Sent)" true; sleep .8
+    check 'it stands here alone, not on both' is "$(on Sent)" "$second"
+    check 'and has the keys here' is "$(hasKeys)" Sent
+    probe sendToDesktop Sent "$empty" >/dev/null; sleep .8
+    shortcut; byKwin Sent
+    check 'the same, asked of KWin by the person: not on both' is "$(on Sent)" "$second"
+    probe sendToDesktop Sent "$empty" >/dev/null; sleep .8
+    clicks Here; byKwin Sent
+    check 'the same, raising itself: it stays there' is "$(on Sent)" "$empty"
+    check 'the same, raising itself: no keys' is "$(hasKeys)" Here
+    client appCompanion scene-many Sent2 420 320; sleep .8
+    probe sendToDesktop Sent2 "$empty" >/dev/null; sleep .8
+    check 'one that opens new windows, not visited: refused' is "$(byName Sent2)" false; sleep .4
+    check 'it stays there' is "$(on Sent2)" "$empty"
+    client closeCompanion Sent; client closeCompanion Sent2; sleep .8; clicks Here
 
     policy DoNothing
     check "Don't change, by name: refused" is "$(byName One)" false; sleep .5
