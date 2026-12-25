@@ -1954,8 +1954,11 @@ void Effect::readCardBook()
         KWin::EffectWindow *window = it.value();
         CardBookEntry entry;
         entry.window = it.key();
-        entry.screen = window->screen() ? window->screen()->name() : QString();
         const QStringList held = stagesOf.value(it.key());
+        // One just sent stands there once its app answers.
+        const auto *asked = window->window() ? window->window()->moveResizeOutput() : nullptr;
+        const auto *at = asked && held.contains(asked->name()) ? asked : window->screen();
+        entry.screen = at ? at->name() : QString();
         entry.card = !held.isEmpty();
         entry.cardStage = held.isEmpty() ? QString() : held.first();
         entry.cardStages = int(held.size());
