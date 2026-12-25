@@ -181,6 +181,7 @@ scenes=(
     board-books-switch-runtime tablet
     board-books-deal-runtime tablet
     board-books-hand-runtime tablet
+    dock-hears-runtime tablet
     board-panel-runtime tablet
     board-return-runtime tablet
     board-stack-return-runtime tablet
