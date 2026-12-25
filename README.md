@@ -29,7 +29,7 @@ For KDE Plasma 6.7 or newer on Wayland, tested on Plasma 6.8.4. Free and open so
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="assets/readme/features/table-dec.jpg" alt="Table on a real Shuffle desktop"><br><b>Table</b><br>Your workspaces as tabs along the top. Go to one, or carry a card to another.</td>
-    <td width="50%" valign="top"><img src="assets/readme/features/auto-dec.jpg" alt="Cards sharing a big display"><br><b>The Board</b><br>Your cards stand in one row, and each display shows as many as it has room for.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/board-dec.jpg" alt="A photo and a trip plan side by side on a monitor"><br><b>The Board</b><br>Your cards stand in one row, and each display shows as many as it has room for.</td>
   </tr>
 </table>
 
