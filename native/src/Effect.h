@@ -861,7 +861,7 @@ private:
     bool claimLayoutWindow(KWin::EffectWindow *window);
     void completeLayoutForWindow(KWin::EffectWindow *window);
     void settleLayout();
-    void arrangeLayoutCards(bool order); void bringLayoutWindowsOver(), noteBroughtOver(KWin::EffectWindow *window), noteCalledOver(KWin::EffectWindow *window), standBoardsBack(int tries), checkBroughtOver(), forgetBroughtOver(); [[nodiscard]] QList<SavedLayouts::Stood> boardStood(const QString &display) const; [[nodiscard]] QList<KWin::EffectWindow *> stackHolding(KWin::EffectWindow *window);
+    void arrangeLayoutCards(bool order); void bringLayoutWindowsOver(), noteBroughtOver(KWin::EffectWindow *window, bool toDisplay = false), noteCalledOver(KWin::EffectWindow *window), standBoardsBack(int tries), checkBroughtOver(), forgetBroughtOver(); [[nodiscard]] QList<SavedLayouts::Stood> boardStood(const QString &display) const; [[nodiscard]] QList<KWin::EffectWindow *> stackHolding(KWin::EffectWindow *window);
     void standLayoutOnBoard(const QString &outputName, const QList<SavedLayouts::LayoutRun::Stood> &stood, const QString &desktopId,
                             bool order, int tries, quint64 generation);
     // Forms the layout's Stacks and puts its row in order, tried `tries` more times.
@@ -1913,6 +1913,7 @@ private:
     bool m_dependentSyncQueued = false;
     bool m_cardDisplaySettleQueued = false;
     bool m_cardDisplayMoved = false;
+    class KeysStayInSight *m_keysInSight = nullptr; void keepKeysInSight(); // never with a window on a workspace not shown
     QElapsedTimer m_displaysChanged; class LeftPlaces *m_leftPlaces = nullptr; [[nodiscard]] QHash<KWin::Window *, QString> unpluggedHomes() const; [[nodiscard]] bool onABoard(KWin::Window *window) const;
     int m_cardDisplaySettleRounds = 0;
     std::optional<DisplayJoin> m_displayJoined; QList<LentTo> m_lent; QString m_ownDisplay;

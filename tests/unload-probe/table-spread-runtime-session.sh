@@ -107,7 +107,7 @@ escape
 check "Escape closes it and nothing changed" is "$(table '.open') $(current)" "false $one"
 
 # Spread with Search in it, as the Tette Dot opens it, is Spread to Table.
-hosted() { kad workspaceContext | jq -e '.. | objects | select(has("launcherGuestActive")) | .launcherGuestActive' >/dev/null; }
+hosted() { kad workspaceContext | jq -e '[.. | objects | select(has("launcherGuestActive")) | .launcherGuestActive] | any' >/dev/null; }
 python3 - <<'PY' &
 import dbus, json, time
 bus = dbus.SessionBus(private=True)

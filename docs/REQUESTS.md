@@ -249,7 +249,7 @@ is tried again for six seconds. Applications a layout opens are not counted as o
 
 ### Brought over
 
-For a minute, windows brought from elsewhere can go back to
+For a minute, windows brought from another workspace or display can go back to
 their workspace, display, place and Stack. One closed or taken elsewhere since
 no longer counts. An unplugged display gets its windows on return, less those
 used on another monitor that got them, alone, meanwhile.

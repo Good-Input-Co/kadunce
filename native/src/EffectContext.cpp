@@ -8,6 +8,8 @@
 // the spoken line.
 #include <KLocalizedString>
 #include "EffectInternal.h"
+#include "BringHere.h"
+#include "KeysStayInSight.h"
 
 namespace Kadunce
 {
@@ -748,6 +750,12 @@ bool Effect::activateApplicationWindow(const QString &windowId)
             continue;
         }
 
+        // One kept there would have the keys where nobody sees it. Refused with
+        // nothing changed, so whoever asked can open the app afresh here.
+        if (staysOutOfSight(window, applicationIdentity(window))) {
+            qInfo() << "Kadunce" << Revision << logNameOf(window) << "asked for by name stays on its own workspace";
+            return false;
+        }
         // Asked for by name: a pick, even of the window focus would return
         // to as Search goes (handleWindowActivated).
         m_activationAsked = window;
@@ -758,6 +766,12 @@ bool Effect::activateApplicationWindow(const QString &windowId)
         }
         KWin::workspace()->raiseWindow(window->window());
         KWin::workspace()->activateWindow(window->window(), true);
+        // KWin has moved it, or switched, by now.
+        if (!window->isOnCurrentDesktop()) {
+            m_activationAsked.clear();
+            m_keysInSight->look();
+            return false;
+        }
         // Already active, KWin says nothing; Spread still comes to it.
         if (alreadyActive && m_activationAsked == window) handleWindowActivated(window);
         if (m_board) m_board->called(window);

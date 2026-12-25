@@ -138,6 +138,11 @@ scenes=(
     board-lift-runtime tablet
     board-whole-runtime tablet
     board-empty-runtime tablet
+    card-side-over-runtime tablet
+    carry-interrupted-runtime tablet
+    carry-interrupted-cards-runtime tablet
+    card-turn-back-runtime tablet
+    keys-in-sight-runtime tablet
     board-hand-runtime tablet
     board-bars-runtime tablet
     board-wheel-runtime tablet
@@ -215,6 +220,8 @@ scenes=(
     signin-displays-late-runtime tablet
     signin-displays-late-cards-runtime tablet
     signin-again-runtime tablet
+    signin-quiet-runtime tablet
+    signin-quiet-bring-runtime tablet
     signin-workspaces-runtime tablet
     signin-workspaces-cards-runtime tablet
     signin-books-runtime tablet

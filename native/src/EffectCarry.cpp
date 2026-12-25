@@ -127,7 +127,8 @@ void Effect::handleWindowOutputChanged()
         // §11, Every display: a card sent to another display that holds its
         // own cards leaves its stage for that display's, which shows it.
         KWin::LogicalOutput *there = window && window->window() ? window->window()->moveResizeOutput() : nullptr;
-        if (sendUnpluggedToPrimary(window)) return;
+        CardStageController *holder = window ? stageHolding(window) : nullptr;
+        if (sendUnpluggedToPrimary(window) || (holder && holder->placeAgainAfterLateAnswer(window))) return;
         // Out of sight beyond the displays, it is nearest to one that joins.
         if (window && m_board && m_board->parked(window) && displaysJustChanged()) return;
         if (window && !m_releasing && window->window() && !window->isUserMove()
@@ -767,6 +768,8 @@ void Effect::updateNativeCarryDestination(QPointF contact)
     const bool local = target->name() == handoff.source()->origin().output;
     const bool tablet = isTabletOutput(target);
     auto edge = carryEdgeAt(target, contact); if (!edge && local && tablet && !bento && !desktopWindow) edge = aimActiveCarryMap(target, contact, previousPlacePane, previousPanePlace);
+    // A card display lets one from another in at its sides as anywhere, beside the card it shows.
+    if (!local && tablet && (edge == CarryEdge::Left || edge == CarryEdge::Right) && m_cardStage->canOwnCards(target) && !m_desktopStage->hasSessionOnOutput(target->name())) edge.reset();
     if (!edge && m_partnerMiddle && m_carryPartner) { // the tablet map's middle: rested there, the card stacks on (EffectPageSlide.cpp)
         aimingPane = true; holdOverPartner(m_partnerMiddle, contact);
         if (const auto there = m_carryStackOnto ? monitorDropIntent(target->name(), 0, std::nullopt, CarryEdge::Top) : std::nullopt)
@@ -1504,19 +1507,6 @@ QRectF Effect::carriedPose() const
     // Where it is drawn, leaning into a Stack included, so a drop grows from there.
     return leanedIntoStack(carryDrawnRect(),
                            m_carryStackOnto ? stackLeanNow() : 0.0);
-}
-
-bool Effect::cardDisplayPresents(KWin::EffectWindow *window) const
-{
-    // What the card display shows: its layout's panes while it presents the
-    // layout, the Active card alone among the cards, and anything it does not
-    // own as it stands.
-    if (!window || !m_cardStage->isActive()) return true;
-    if (m_desktopStage->managesWindow(window)) return m_cardStage->presentsBento();
-    if (m_cardStage->liveCardIndex(window) >= 0)
-        return m_cardStage->presentation() == CardPresentation::Active
-            && m_cardStage->selectedWindow() == window;
-    return true;
 }
 
 void Effect::glideIntoActive(KWin::EffectWindow *window, KWin::LogicalOutput *output, const QRectF &from)

@@ -184,4 +184,17 @@ void Effect::showLastUsedCard(DesktopSession *session, const QString &key, const
     if (last) (void)m_cardStage->presentCardActive(last, last == inUse);
 }
 
+bool Effect::cardDisplayPresents(KWin::EffectWindow *window) const
+{
+    // What the card display shows: its layout's panes while it presents the
+    // layout, the Active card alone among the cards, and anything it does not
+    // own as it stands.
+    if (!window || !m_cardStage->isActive()) return true;
+    if (m_desktopStage->managesWindow(window)) return m_cardStage->presentsBento();
+    if (m_cardStage->liveCardIndex(window) >= 0)
+        return m_cardStage->presentation() == CardPresentation::Active
+            && m_cardStage->selectedWindow() == window;
+    return true;
+}
+
 } // namespace Kadunce

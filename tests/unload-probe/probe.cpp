@@ -421,7 +421,7 @@ public Q_SLOTS:
                 {"parentId", w->transientFor() ? w->transientFor()->internalId().toString(QUuid::WithoutBraces) : QString()},
                 {"attention", w->isDemandingAttention()},
                 {"skipSwitcher", w->skipSwitcher()}, {"skipTaskbar", w->skipTaskbar()},
-                {"minimized", w->isMinimized()}, {"hidden", w->isHidden()},
+                {"minimized", w->isMinimized()}, {"hidden", w->isHidden()}, {"fullScreen", w->isFullScreen()},
                 {"active", w->isActive()}, {"layer", int(w->layer())},
                 {"output", w->output() ? w->output()->name() : QString()},
                 {"onCurrentDesktop", w->isOnCurrentDesktop()},

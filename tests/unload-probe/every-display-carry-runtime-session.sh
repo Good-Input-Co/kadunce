@@ -386,8 +386,9 @@ report let-out-carried
 check 'let out carry: it is the card the small display shows' keeps_own "$tc"
 check 'let out carry: it stands in the Active place' \
     bash -c "qdbus6 org.kde.KWin /UnloadProbe windowFacts | jq -e --arg c 'Tab C' 'first(.[] | select(.caption == \$c)) | .output == \"Virtual-0\" and .x == 10 and .y == 10 and .width == 1260 and .height == 700'"
+# By Kadunce, or by a title bar that casts a shadow of its own.
 check 'let out carry: its corners are rounded' \
-    context --arg id "$tc" 'first(.applications[] | select(.windowId == $id)) | .corners | .rounded or (.available | not)'
+    context --arg id "$tc" 'first(.applications[] | select(.windowId == $id)) | .corners | .rounded or .shadow or (.available | not)'
 check 'let out carry: no window on the small display stands over another' apart Virtual-0
 # Rested on the pane it left, it joins that Stack in front again.
 title_carry "$tc" "$mb" 1.0

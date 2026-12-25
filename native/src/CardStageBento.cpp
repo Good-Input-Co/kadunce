@@ -6,9 +6,17 @@
 // Bento and Stacks on the card stage, release, and cards moving between
 // displays (docs/CARD-LIFECYCLE.md).
 #include "CardStageInternal.h"
+#include <QAction>
 
 namespace Kadunce
 {
+
+namespace
+{
+// How long after a card is taken in an application may still answer a size
+// asked of it on the display it left.
+constexpr qint64 LateAnswerMs = 1000;
+}
 
 void CardStageController::toggle(bool)
 {
@@ -495,6 +503,7 @@ void CardStageController::release()
 {
     forgetCloseAsk(nullptr);
     m_heldInPlace.clear();
+    m_takenIn.clear();
     m_liftedInPlace.clear();
     bringCardsBack();
     m_returnToDesktop = false;
@@ -906,6 +915,14 @@ bool CardStageController::admitCardFromOtherDisplay(
     if (!managedRestore(arrival)) m_parkedRestores.append(incoming);
     KWin::effects->setElevatedWindow(arrival, false);
     if (!arrival->isMinimized() && client) {
+        // One KWin moved here itself has no earlier place to be set back to.
+        m_takenIn.remove(arrival);
+        if (KWin::LogicalOutput *from = client->moveResizeOutput(); from != tablet) {
+            TakenIn &taken = m_takenIn[arrival.data()];
+            taken = {from, KWin::RectF(activeTarget(tablet)), {}};
+            taken.since.start();
+            watchScreenKeys();
+        }
         // It stands in the Active card's place here, as every card does, so
         // Spread can draw it on this display.
         QScopedValueRollback<bool> applying(m_applyingWindowState, true);
@@ -936,6 +953,44 @@ bool CardStageController::admitCardFromOtherDisplay(
     KWin::effects->addRepaintFull();
     qInfo() << "Kadunce" << Revision << "took" << logNameOf(arrival)
             << "as a card from another display;" << m_workspace.windows().size() << "individual cards";
+    return true;
+}
+
+void CardStageController::watchScreenKeys()
+{
+    // By their names, which KWin keeps whatever keys they are given.
+    if (m_screenKeys || !KWin::workspace()) return;
+    m_screenKeys = std::make_unique<QObject>();
+    const auto actions = KWin::workspace()->findChildren<QAction *>(Qt::FindDirectChildrenOnly);
+    for (QAction *action : actions)
+        if (action->objectName().startsWith(QLatin1String("Window ")) && action->objectName().contains(QLatin1String("Screen")))
+            QObject::connect(action, &QAction::triggered, m_screenKeys.get(), [this] { m_screenKeyPressed.start(); });
+}
+
+bool CardStageController::placeAgainAfterLateAnswer(KWin::EffectWindow *window)
+{
+    // KWin places a window as its application answers the last size asked of
+    // it. An answer to one asked on the display the card has left can come
+    // after the card stands here, and sets it back there. That is no move, so
+    // the card is not to follow it with its Stack.
+    const auto it = m_takenIn.constFind(window);
+    if (it == m_takenIn.cend()) return false;
+    const TakenIn taken = *it;
+    KWin::Window *client = window ? window->window() : nullptr;
+    // A hand on it, or a key pressed since, is the person's own move.
+    const bool byPerson = window && (window->isUserMove() || window->isUserResize()
+        || (m_screenKeyPressed.isValid()
+            && m_screenKeyPressed.msecsSinceReference() >= taken.since.msecsSinceReference()));
+    if (byPerson || taken.since.elapsed() > LateAnswerMs || !client || liveCardIndex(window) < 0) {
+        m_takenIn.erase(it);
+        return false;
+    }
+    if (!taken.from || client->moveResizeOutput() != taken.from) return false;
+    m_takenIn.erase(it);
+    QScopedValueRollback<bool> applying(m_applyingWindowState, true);
+    client->moveResize(taken.place);
+    qInfo() << "Kadunce" << Revision << "places" << logNameOf(window)
+            << "again on the display it was taken to: a late answer had set it back";
     return true;
 }
 
