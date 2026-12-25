@@ -1417,6 +1417,7 @@ void Effect::settleCardsOnDisplays()
     handOverGoneStages();
     m_desktopStage->boardParkAgain();
     moveCardsToJoinedDisplay();
+    for (const auto &entry : m_sessions) entry.second->layouts->boardWaitedFor();
     // Each display holding cards settles its own, and is held again once
     // every card is placed.
     QTimer::singleShot(0, this, [this] { (void)holdDisplaysInCards(nullptr); });

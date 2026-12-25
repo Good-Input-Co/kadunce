@@ -829,6 +829,7 @@ public:
     // An unplugged display gives `window` its place back as it returns, and no
     // other one does. An empty key: none.
     void boardParkAgain();
+    void boardWaitedFor();
     // On its way to another display, it is not put back where it waited.
     [[nodiscard]] bool handsOver(const KWin::EffectWindow *window) const { return window && m_handsOver == window; }
     void boardReturnsTo(const QString &key, KWin::EffectWindow *window);

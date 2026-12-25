@@ -341,9 +341,15 @@ void DesktopStageController::boardKeepTogether(const QList<BoardStands> &view)
 
 void DesktopStageController::boardUnplug(const QString &key)
 {
-    m_boardUnplugged.remove(key);
+    // Switched off as it went, it was noted then.
     const auto board = m_boards.constFind(key);
-    if (!boardEverywhere() || board == m_boards.cend() || !board->layout.books()) return;
+    if (board == m_boards.cend()) return;
+    m_boardUnplugged.remove(key);
+    if (!boardEverywhere() || !board->layout.books()) return;
+    // One waiting here for another display waits for that one still.
+    const auto waits = [this](const QPointer<KWin::EffectWindow> &window) {
+        return std::any_of(m_boardUnplugged.cbegin(), m_boardUnplugged.cend(), [&](const auto &waiting) { return waiting.contains(window); });
+    };
     // Its views stay together on the Board that takes its windows in.
     QList<QPointer<KWin::EffectWindow>> all;
     for (const Board::Slot &slot : board->layout.placed()) {
@@ -354,14 +360,20 @@ void DesktopStageController::boardUnplug(const QString &key)
         for (BoardStands &one : view) one.size = {};
         boardKeepTogether(view);
         for (const BoardStands &one : view) {
-            all.append(one.window);
+            if (!waits(one.window)) all.append(one.window);
             const auto behind = boardBehind(one.window);
             if (!behind.isEmpty()) boardFollow(one.window, behind);
-            for (auto *member : behind) all.append(member);
+            for (auto *member : behind) if (!waits(member)) all.append(member);
         }
     }
     qInfo() << "Kadunce" << Revision << "Board on" << key << "is unplugged with" << all.size() << "windows";
     m_boardUnplugged.insert(key, all);
+}
+
+void DesktopStageController::boardWaitedFor()
+{
+    // Nothing waits for a display that is here.
+    m_boardUnplugged.removeIf([this](const auto &waiting) { return outputForKey(waiting.key()) != nullptr; });
 }
 
 void DesktopStageController::boardParkAgain()

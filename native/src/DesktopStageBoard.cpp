@@ -1574,6 +1574,8 @@ void DesktopStageController::boardSwitched(const QString &outputName, bool on)
         return;
     }
     if (!m_boards.contains(outputName)) return;
+    // The lid opening as the last monitor goes switches it off before it is told gone.
+    if (!output) boardUnplug(outputName);
     for (auto stack = m_boards[outputName].behind.cbegin(); stack != m_boards[outputName].behind.cend(); ++stack) {
         QList<QPointer<KWin::EffectWindow>> whole = stack.value();
         whole.prepend(m_boards[outputName].windows.value(stack.key()));

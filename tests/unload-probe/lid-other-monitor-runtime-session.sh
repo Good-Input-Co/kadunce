@@ -33,4 +33,8 @@ probe activateWindowId "$(probe windowIdByCaption Mail)" >/dev/null; sleep 1
 plug 1; at "the first beside it takes back what was not used" "$V-0 $V-0 $V-7 $V-1 $V-7"
 unplug $V-1; unplug $V-7; at "both gone" "$V-0 $V-0 $V-0 $V-0 $V-0"
 probe plugOutput 8 >/dev/null; sleep .3; plug 9; at "two others join, nothing is guessed" "$V-0 $V-0 $V-0 $V-0 $V-0"
+unplug $V-8; unplug $V-9; plug 7; at "at work once more" "$V-0 $V-0 $V-7 $V-7 $V-7"
+kscreen-doctor output.$V-0.disable >/dev/null 2>&1; sleep 3; at "the lid shut" "$V-7 $V-7 $V-7 $V-7 $V-7"
+unplug $V-7; at "unplugged with the lid shut" "$V-0 $V-0 $V-0 $V-0 $V-0"
+plug 1; at "at home from there" "$V-0 $V-0 $V-1 $V-1 $V-1"
 finish "a monitor at home and another at work each have the windows that waited"
