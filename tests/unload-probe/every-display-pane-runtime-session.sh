@@ -232,13 +232,15 @@ check 'top: every window is a pane or a card' all_held
 
 # Carried by its title bar to the small display, a pane is the card shown
 # there. The one pane it leaves is the Active card, not half a layout.
+# The hand goes straight to the middle: a pause near the side of that display
+# opens a place beside its card, and a slow machine makes one of every stop.
 open_on_monitor 'Mon D'
 md=$(idOf 'Mon D')
 report paired-again
 check 'pair again: the large display shows two panes' monitor_panes 2
 check 'pair again: the Active card and the opened window are its panes' \
     bash -c "qdbus6 org.kde.KWin /Kadunce workspaceContext | jq -e --arg a '$mc' --arg b '$md' '[.applications[] | select((.windowId == \$a or .windowId == \$b) and .pane and .output == \"Virtual-1\")] | length == 2'"
-title_drag "$mc" 2700 400 1100 400 640 360
+title_drag "$mc" 640 360
 report carried-small
 check 'carry: the carried pane is the card the small display shows' shown_small "$mc"
 check 'carry: the small display shows one card' small_panes 1
