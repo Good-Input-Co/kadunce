@@ -127,7 +127,8 @@ void Effect::handleWindowOutputChanged()
         // §11, Every display: a card sent to another display that holds its
         // own cards leaves its stage for that display's, which shows it.
         KWin::LogicalOutput *there = window && window->window() ? window->window()->moveResizeOutput() : nullptr;
-        if (sendUnpluggedToPrimary(window)) return;
+        CardStageController *holder = window ? stageHolding(window) : nullptr;
+        if (sendUnpluggedToPrimary(window) || (holder && holder->placeAgainAfterLateAnswer(window))) return;
         if (window && !m_releasing && window->window() && !window->isUserMove()
             && window != m_carriedWindow && window != m_nativeCarry && stageHolding(window)
             && !displaysJustChanged() && isCardDisplay(there) && stageKeyOf(window) != stageKeyFor(there)) {
