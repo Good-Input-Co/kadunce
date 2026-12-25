@@ -35,5 +35,17 @@ struct DisplayJoin {
     bool returned = false;
     // Woke late as the session started: only what it had comes to it.
     bool signIn = false;
+    // It stands in for one that is not here: what waits for that goes on it.
+    bool standsIn = false;
+};
+
+// One that waited for a display not here, on the display that stands in.
+struct LentTo {
+    QPointer<KWin::EffectWindow> window;
+    QString home;
+    QString on;
+    // As it was put there: used since, it stays.
+    quint64 activated = 0;
+    quint64 inputs = 0;
 };
 }

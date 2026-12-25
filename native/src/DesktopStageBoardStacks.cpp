@@ -364,6 +364,25 @@ void DesktopStageController::boardUnplug(const QString &key)
     m_boardUnplugged.insert(key, all);
 }
 
+void DesktopStageController::boardParkAgain()
+{
+    // A display that joins can be nearer to a window waiting out of sight
+    // than its own, and KWin then counts it there. It waits further out.
+    const BoardStage *stage = m_host->boardStage();
+    if (!stage || m_interactionWindow) return;
+    const QStringList keys = m_boards.keys();
+    for (const QString &key : keys) {
+        const auto session = m_sessions.find(key);
+        const KWin::LogicalOutput *output = outputForKey(key);
+        if (!output || session == m_sessions.end() || session->applying || !session->laidArea) continue;
+        const auto snapshots = session->snapshots;
+        if (std::any_of(snapshots.cbegin(), snapshots.cend(), [&](const auto &saved) {
+                return saved.window && !saved.window->isDeleted() && saved.window->window() && !saved.window->isMinimized()
+                    && stage->parked(saved.window) && saved.window->window()->moveResizeOutput() != output; }))
+            (void)applySession(session.value(), false);
+    }
+}
+
 void DesktopStageController::boardReturnsTo(const QString &key, KWin::EffectWindow *window)
 {
     for (auto &waiting : m_boardUnplugged) waiting.removeAll(window);

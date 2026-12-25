@@ -1309,6 +1309,7 @@ private:
     // §11: a display plugged in takes the cards of the display with the dock.
     // Back from a short absence, it takes only those KWin put back there.
     void noteDisplayJoined(KWin::LogicalOutput *output);
+    void standInFor(const QString &joined); QHash<KWin::EffectWindow *, QString> lentBackTo(DesktopSession *session, const DisplayJoin &join, const QString &leftWith); void noteLent(const QString &on); [[nodiscard]] bool isLent(const KWin::EffectWindow *window) const;
     void moveCardsToJoinedDisplay(); void showLastUsedCard(DesktopSession *session, const QString &key, const KWin::EffectWindow *inUse);
     [[nodiscard]] KWin::LogicalOutput *dockDisplayBesides(const KWin::LogicalOutput *joined) const;
     // KWin rearranged windows for a display that came, went or moved, so a
@@ -1395,7 +1396,7 @@ private:
     std::shared_ptr<TypedKeyboardSpy> m_typedKeyboardSpy; // shared: see m_signInGlassSpy
     void watchTypedKeyboards(); QString typedHold() const;
     void dropTypedKeyboardSpy(); void dropEdgeSwipeKeyboard();
-    void keyboardTypedOn(quintptr device, quint32 code); void countInput(); QHash<QString, quint64> m_inputCounts; // counts only (EffectInputCounts.cpp)
+    void keyboardTypedOn(quintptr device, quint32 code); void countInput(); quint64 m_inputs = 0; QHash<QString, quint64> m_inputCounts; // counts only (EffectInputCounts.cpp)
     void typedKeyboardsForgotten(const char *why);
     // Whether raiseKeyboard asked for the keys a moment ago.
     [[nodiscard]] bool keyboardJustAsked() const;
@@ -1914,7 +1915,7 @@ private:
     bool m_cardDisplayMoved = false;
     QElapsedTimer m_displaysChanged; class LeftPlaces *m_leftPlaces = nullptr; [[nodiscard]] QHash<KWin::Window *, QString> unpluggedHomes() const; [[nodiscard]] bool onABoard(KWin::Window *window) const;
     int m_cardDisplaySettleRounds = 0;
-    std::optional<DisplayJoin> m_displayJoined;
+    std::optional<DisplayJoin> m_displayJoined; QList<LentTo> m_lent; QString m_ownDisplay;
     QHash<QString, QElapsedTimer> m_displayLeft; QPointer<KWin::EffectWindow> m_inUseAsItLeft, m_inUseSince;
     bool m_holdingDependents = false;
     // Waiting dialogs drawn on their cards in Spread. KWin keeps them hidden,

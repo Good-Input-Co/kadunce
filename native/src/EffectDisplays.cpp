@@ -1372,6 +1372,7 @@ void Effect::handleScreenRemoved(KWin::LogicalOutput *output)
 {
     m_displaysChanged.start();
     if (output) m_displayLeft[output->name()].start();
+    if (output && output->isInternal()) m_ownDisplay = output->name();
     m_inUseAsItLeft = KWin::effects->activeWindow();
     // §11: a stage takes no card while Search is open or a card is held on
     // it, and a hand-over it refused is not asked again. What any display
@@ -1414,6 +1415,7 @@ void Effect::settleCardsOnDisplays()
     // §11: a stage whose display went away, or that the way displays hold
     // cards no longer keeps, gives each card to the display it stands on now.
     handOverGoneStages();
+    m_desktopStage->boardParkAgain();
     moveCardsToJoinedDisplay();
     // Each display holding cards settles its own, and is held again once
     // every card is placed.
@@ -1546,20 +1548,25 @@ void Effect::moveCardsToJoinedDisplay()
     for (DesktopSession *session : sessions) {
         auto home = session->layouts->boardTakeUnplugged(join->to);
         if (home.isEmpty() && !leftWith.isEmpty() && !screenNamed(leftWith)) home = session->layouts->boardTakeUnplugged(leftWith);
+        const QHash<KWin::EffectWindow *, QString> lent = boards ? lentBackTo(session, *join, leftWith) : QHash<KWin::EffectWindow *, QString>{};
+        for (auto it = lent.cbegin(); it != lent.cend(); ++it) if (!home.contains(it.key())) home.append(it.key());
         for (KWin::Window *window : before)
-            if (!meantElsewhere(window) && window->effectWindow() && !home.contains(window->effectWindow()) && session->layouts->boardHolding(window->effectWindow()) == join->from) home.append(window->effectWindow());
+            if (!meantElsewhere(window) && window->effectWindow() && !isLent(window->effectWindow()) && !home.contains(window->effectWindow()) && session->layouts->boardHolding(window->effectWindow()) == join->from) home.append(window->effectWindow());
         if (boards) {
             for (auto *window : reopened)
                 if (!home.contains(window) && session->layouts->boardHolding(window) == join->from) home.append(window);
-            SessionScope here(this, session, join->from);
             QList<KWin::EffectWindow *> gone;
             for (const auto &window : home) {
                 if (!window || window->isDeleted() || gone.contains(window)) continue;
+                const QString at = lent.value(window, join->from);
+                SessionScope here(this, session, at);
+                // One put on another display meanwhile stays there.
+                if (const QString on = m_desktopStage->boardHolding(window); !on.isEmpty() && on != at) continue;
                 // Its Stack goes with it, but for what joined it meanwhile.
                 (void)m_desktopStage->boardCallForward(window);
                 QList<KWin::EffectWindow *> with, others;
                 for (auto *member : m_desktopStage->boardBehind(window)) (home.contains(member) ? with : others).append(member);
-                if (!m_desktopStage->handoffPaneToOutput(window, to) || m_desktopStage->boardHolding(window) == join->from) continue;
+                if (!m_desktopStage->handoffPaneToOutput(window, to) || m_desktopStage->boardHolding(window) == at) continue;
                 gone += with;
                 moved += 1 + int(with.size());
                 if (!others.isEmpty()) m_desktopStage->boardStays(window, others);
@@ -1575,6 +1582,7 @@ void Effect::moveCardsToJoinedDisplay()
         // The app in use stays the one in use, whichever display it is on.
         if (inUseBefore && !inUseBefore->isDeleted() && KWin::effects->activeWindow() != inUseBefore)
             KWin::effects->activateWindow(inUseBefore);
+        noteLent(join->to);
         qInfo() << "Kadunce" << Revision << "gave" << moved << "windows back to the Board on" << join->to;
         if (moved > 0) {
             observeCardOwnership();

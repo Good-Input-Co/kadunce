@@ -251,7 +251,8 @@ is tried again for six seconds. Applications a layout opens are not counted as o
 
 For a minute, windows brought from elsewhere can go back to
 their workspace, display, place and Stack. One closed or taken elsewhere since
-no longer counts. An unplugged display gets its windows on return.
+no longer counts. An unplugged display gets its windows on return, less those
+used on another monitor that got them, alone, meanwhile.
 
 One arrangement runs at a time, never with a bring-back: either answers
 `busy` while the other runs.

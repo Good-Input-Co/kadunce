@@ -128,6 +128,8 @@ void Effect::handleWindowOutputChanged()
         // own cards leaves its stage for that display's, which shows it.
         KWin::LogicalOutput *there = window && window->window() ? window->window()->moveResizeOutput() : nullptr;
         if (sendUnpluggedToPrimary(window)) return;
+        // Out of sight beyond the displays, it is nearest to one that joins.
+        if (window && m_board && m_board->parked(window) && displaysJustChanged()) return;
         if (window && !m_releasing && window->window() && !window->isUserMove()
             && window != m_carriedWindow && window != m_nativeCarry && stageHolding(window)
             && !displaysJustChanged() && isCardDisplay(there) && stageKeyOf(window) != stageKeyFor(there)) {

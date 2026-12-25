@@ -651,7 +651,8 @@ void BoardStage::frameChanged(KWin::EffectWindow *window)
     if (found == m_drawn.end() || !window->window()) return;
     const QRectF frame(window->frameGeometry());
     if (found->sent && window->screen() == found->sentTo) found->sent.reset();
-    if (found->tier == Board::Tier::Parked && onAnyDisplay(frame) && !onAnyDisplay(found->frame)) {
+    if (found->tier == Board::Tier::Parked && onAnyDisplay(frame) && !onAnyDisplay(found->frame)
+        && !(m_effect->m_desktopStage && m_effect->m_desktopStage->handsOver(window))) {
         // Something other than the Board moved a parked window onto a
         // display, as KWin does with one that has drawn a new size: it goes
         // back where it was parked, moved only.

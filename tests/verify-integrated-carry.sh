@@ -230,6 +230,7 @@ scenes=(
     lid-monitor-runtime tablet
     lid-blink-runtime tablet
     lid-socket-runtime tablet
+    lid-other-monitor-runtime tablet
     signin-docked-runtime tablet
     signin-placed-runtime tablet
     signin-placed-cards-runtime tablet
