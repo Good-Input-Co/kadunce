@@ -37,6 +37,9 @@
 #include <core/inputdevice.h>
 #include <core/backendoutput.h>
 #include <core/output.h>
+#include <core/outputbackend.h>
+#include <main.h>
+#include <utils/edid.h>
 using namespace Kadunce;
 class Device final : public KWin::InputDevice {
 public:
@@ -106,6 +109,9 @@ struct Target final : WorkspaceInputTarget {
 struct OutputInformationAccess : KWin::BackendOutput {
     static void setPhysicalSize(KWin::BackendOutput *output, const QSize &size) {
         (output->*(&OutputInformationAccess::m_information)).physicalSize = size;
+    }
+    static void setEdid(KWin::BackendOutput *output, const KWin::Edid &edid) {
+        (output->*(&OutputInformationAccess::m_information)).edid = edid;
     }
 };
 
@@ -624,6 +630,22 @@ public Q_SLOTS:
     }
     // Leaves one window on a named display, as a person who had put it there
     // would, for the sessions that start from a window on the monitor.
+    // Every display plugged in from now on is one and the same monitor to KWin,
+    // whichever socket (its number) it is on.
+    void oneMonitor() {
+        connect(KWin::kwinApp()->outputBackend(), &KWin::OutputBackend::outputAdded, this, [](KWin::BackendOutput *output) {
+            static const QByteArray data(128, 'k');
+            OutputInformationAccess::setEdid(output, KWin::Edid(QByteArrayView(data), QByteArrayView("KAD 1 2 3")));
+        }, Qt::DirectConnection);
+    }
+    bool unplugOutput(const QString &name) {
+        for (auto *output : KWin::kwinApp()->outputBackend()->outputs())
+            if (output->name() == name) { KWin::kwinApp()->outputBackend()->removeVirtualOutput(output); return true; }
+        return false;
+    }
+    bool plugOutput(const QString &number) {
+        return KWin::kwinApp()->outputBackend()->createVirtualOutput(number, QStringLiteral("probe"), QSize(1280, 800), 1.0);
+    }
     bool sendCaptionToOutput(const QString &caption, const QString &outputName) {
         KWin::LogicalOutput *target = nullptr;
         for (auto *o : KWin::effects->screens())

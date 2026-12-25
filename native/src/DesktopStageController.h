@@ -828,6 +828,10 @@ public:
     }
     // An unplugged display gives `window` its place back as it returns, and no
     // other one does. An empty key: none.
+    void boardParkAgain();
+    void boardWaitedFor();
+    // On its way to another display, it is not put back where it waited.
+    [[nodiscard]] bool handsOver(const KWin::EffectWindow *window) const { return window && m_handsOver == window; }
     void boardReturnsTo(const QString &key, KWin::EffectWindow *window);
     // The place kept on `key` for one of a Stack is `front`'s, unless it has
     // one of its own there.
@@ -1241,6 +1245,7 @@ private:
     QList<QPointer<KWin::EffectWindow>> m_boardLeaving;
     QList<QList<BoardStands>> m_boardTogether;
     QHash<QString, QList<QPointer<KWin::EffectWindow>>> m_boardUnplugged;
+    const KWin::EffectWindow *m_handsOver = nullptr;
     void boardUnplug(const QString &key);
     void boardStandTogether(BoardOnDisplay &board, KWin::EffectWindow *window, Board::WindowId id);
     // Those that never went are given back a place.

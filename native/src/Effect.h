@@ -838,7 +838,7 @@ private:
     [[nodiscard]] KWin::LogicalOutput *displayRememberedAs(const QString &saved) const;
     QHash<const KWin::EffectWindow *, Memory::RememberedWindow> m_signInPlaces;
     QList<SignInAway> m_signInAway;
-    [[nodiscard]] QList<KWin::EffectWindow *> takeSignInAway(const KWin::LogicalOutput *joined);
+    [[nodiscard]] QList<KWin::EffectWindow *> takeSignInAway(const KWin::LogicalOutput *joined); void keepWherePut(KWin::EffectWindow *window);
     void settleSignIn(); [[nodiscard]] bool signInStillExpected() const; void restoreSignInPair(const QList<SignInHeld> &held); void placeSignInPane(QList<Memory::ReadyPlacement> pair, int index);
     void completeBringBackForWindow(KWin::EffectWindow *window);
     void placeBroughtBack(QList<Memory::ReadyPlacement> ready);
@@ -1302,14 +1302,15 @@ private:
     bool settleCardsOnThisDisplay();
     // §11: the cards of a stage no display holds any more go to the displays
     // their windows stand on, and empty stages of that kind are let go.
-    void handOverGoneStages();
+    void handOverGoneStages(); void showCardsAgain(const QList<QPointer<KWin::EffectWindow>> &shown); [[nodiscard]] QList<QPointer<KWin::EffectWindow>> cardsShownNow() const;
     // Whether `window`, from a Board just unplugged, was on another display.
     bool sendUnpluggedToPrimary(KWin::EffectWindow *window);
     void forgetGoneStages();
     // §11: a display plugged in takes the cards of the display with the dock.
     // Back from a short absence, it takes only those KWin put back there.
     void noteDisplayJoined(KWin::LogicalOutput *output);
-    void moveCardsToJoinedDisplay();
+    void standInFor(const QString &joined); QHash<KWin::EffectWindow *, QString> lentBackTo(DesktopSession *session, const DisplayJoin &join, const QString &leftWith); void noteLent(const QString &on); [[nodiscard]] bool isLent(const KWin::EffectWindow *window) const;
+    void moveCardsToJoinedDisplay(); void showLastUsedCard(DesktopSession *session, const QString &key, const KWin::EffectWindow *inUse);
     [[nodiscard]] KWin::LogicalOutput *dockDisplayBesides(const KWin::LogicalOutput *joined) const;
     // KWin rearranged windows for a display that came, went or moved, so a
     // window it moved between displays just now was not sent by the person.
@@ -1395,7 +1396,7 @@ private:
     std::shared_ptr<TypedKeyboardSpy> m_typedKeyboardSpy; // shared: see m_signInGlassSpy
     void watchTypedKeyboards(); QString typedHold() const;
     void dropTypedKeyboardSpy(); void dropEdgeSwipeKeyboard();
-    void keyboardTypedOn(quintptr device, quint32 code); void countInput(); QHash<QString, quint64> m_inputCounts; // counts only (EffectInputCounts.cpp)
+    void keyboardTypedOn(quintptr device, quint32 code); void countInput(); quint64 m_inputs = 0; QHash<QString, quint64> m_inputCounts; // counts only (EffectInputCounts.cpp)
     void typedKeyboardsForgotten(const char *why);
     // Whether raiseKeyboard asked for the keys a moment ago.
     [[nodiscard]] bool keyboardJustAsked() const;
@@ -1764,7 +1765,7 @@ private:
     static constexpr int SignInFrontGrowMs = 260;
     static constexpr int SignInFromBlackMs = 1000;
     static constexpr double SignInFrontStartScale = 0.96;
-    void beginSignInGlass(bool windowsOpen);
+    void beginSignInGlass(bool windowsOpen); [[nodiscard]] bool signInAppsToCome() const;
     void clearSignInGlass(const char *why);
     void dropSignInGlassSpy();
     void revealSignInFront(KWin::EffectWindow *window);
@@ -1914,8 +1915,8 @@ private:
     bool m_cardDisplayMoved = false;
     QElapsedTimer m_displaysChanged; class LeftPlaces *m_leftPlaces = nullptr; [[nodiscard]] QHash<KWin::Window *, QString> unpluggedHomes() const; [[nodiscard]] bool onABoard(KWin::Window *window) const;
     int m_cardDisplaySettleRounds = 0;
-    std::optional<DisplayJoin> m_displayJoined;
-    QHash<QString, QElapsedTimer> m_displayLeft;
+    std::optional<DisplayJoin> m_displayJoined; QList<LentTo> m_lent; QString m_ownDisplay;
+    QHash<QString, QElapsedTimer> m_displayLeft; QPointer<KWin::EffectWindow> m_inUseAsItLeft, m_inUseSince;
     bool m_holdingDependents = false;
     // Waiting dialogs drawn on their cards in Spread. KWin keeps them hidden,
     // so each is held paintable for as long as it is drawn.

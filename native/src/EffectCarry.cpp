@@ -128,6 +128,8 @@ void Effect::handleWindowOutputChanged()
         // own cards leaves its stage for that display's, which shows it.
         KWin::LogicalOutput *there = window && window->window() ? window->window()->moveResizeOutput() : nullptr;
         if (sendUnpluggedToPrimary(window)) return;
+        // Out of sight beyond the displays, it is nearest to one that joins.
+        if (window && m_board && m_board->parked(window) && displaysJustChanged()) return;
         if (window && !m_releasing && window->window() && !window->isUserMove()
             && window != m_carriedWindow && window != m_nativeCarry && stageHolding(window)
             && !displaysJustChanged() && isCardDisplay(there) && stageKeyOf(window) != stageKeyFor(there)) {
@@ -380,7 +382,7 @@ void Effect::handleWindowMoveResizeStarted(KWin::EffectWindow *window)
     if (m_releasing) return;
     SessionScope scope(this, m_scopedSession, stageKeyOf(window));
     noteDisplayInUse(window ? window->screen() : nullptr);
-    if (window && window == m_letGoOnDisplay) m_letGoOnDisplay.clear();
+    if (window && window == m_letGoOnDisplay) m_letGoOnDisplay.clear(); keepWherePut(window);
     // A Board window's title bar on a Board display is the Board's to carry (BoardCarry.cpp).
     if (m_board && m_board->beginCarry(window)) return;
     if (window && window->window()) {

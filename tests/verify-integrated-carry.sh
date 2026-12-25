@@ -225,8 +225,27 @@ scenes=(
     signin-removed-runtime tablet
     signin-restores-runtime tablet
     signin-restores-never-runtime tablet
+    signin-restores-none-runtime tablet
     lid-runtime tablet
     lid-monitor-runtime tablet
+    lid-blink-runtime tablet
+    lid-socket-runtime tablet
+    lid-other-monitor-runtime tablet
+    signin-docked-runtime tablet
+    signin-placed-runtime tablet
+    signin-placed-cards-runtime tablet
+    lid-cards-runtime tablet
+    lid-socket-cards-runtime tablet
+    signin-placed-by-dock-runtime tablet
+    signin-placed-by-keys-cards-runtime tablet
+    signin-placed-by-keys-runtime tablet
+    signin-placed-by-layout-runtime tablet
+    signin-placed-by-line-runtime tablet
+    signin-placed-by-menu-runtime tablet
+    signin-placed-by-nobody-runtime tablet
+    signin-placed-by-put-back-runtime tablet
+    signin-placed-by-size-runtime tablet
+    signin-placed-by-stack-runtime tablet
     late-maximize-runtime tablet
     late-maximize-active-runtime tablet
     late-maximize-signin-runtime tablet

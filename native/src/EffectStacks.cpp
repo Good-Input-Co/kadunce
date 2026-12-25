@@ -5,7 +5,6 @@
 
 // Bento pairing and Stacks, held pictures, and paging between cards.
 #include "EffectInternal.h"
-#include "LeftPlaces.h"
 #include "RegionProbe.h"
 
 namespace Kadunce
