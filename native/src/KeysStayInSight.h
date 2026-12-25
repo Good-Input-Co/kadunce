@@ -35,10 +35,6 @@ public:
     // Told which window gets them back where they return to it, before they
     // do, and none once done: focus returning is not a pick of that window.
     std::function<void(KWin::EffectWindow *)> returning;
-    // Whether the window left there asked on its own, and so waits for
-    // attention.
-    std::function<bool(KWin::EffectWindow *)> askedAlone;
-
     explicit KeysStayInSight(QObject *parent)
         : QObject(parent)
     {
@@ -48,6 +44,11 @@ public:
             else lookSoon();
         });
     }
+
+    // A window kept on its workspace after raising itself waits there for
+    // attention, which KWin ends as it gives the window the keys. Any other
+    // left there, as those restored at sign-in, stays quiet.
+    void waits(KWin::Window *window) { m_waits = window; }
 
     // A window's workspaces changed.
     void moved(KWin::EffectWindow *window)
@@ -66,7 +67,7 @@ public:
         qInfo() << "Kadunce" << logNameOf(away->effectWindow())
                 << "had the keys on a workspace not shown; they go back to"
                 << (back ? logNameOf(back->effectWindow()) : QStringLiteral("no window"));
-        const bool waits = askedAlone && askedAlone(away->effectWindow());
+        const bool waits = std::exchange(m_waits, nullptr) == away;
         if (returns && returning) returning(back->effectWindow());
         if (!back || !KWin::workspace()->requestFocus(back)) KWin::workspace()->resetFocus();
         if (returning) returning(nullptr);
@@ -101,6 +102,7 @@ private:
         });
     }
     QPointer<KWin::Window> m_last;
+    QPointer<KWin::Window> m_waits;
     bool m_looking = false;
 };
 } // namespace Kadunce

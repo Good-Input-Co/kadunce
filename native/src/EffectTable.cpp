@@ -147,10 +147,6 @@ void Effect::keepKeysInSight()
         m_guestFocusReturn = m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread
             ? window : nullptr;
     };
-    m_keysInSight->askedAlone = [this](KWin::EffectWindow *window) {
-        return window && m_openedFrom && !m_openedFrom->personAskedFor(window)
-            && !offersNewWindow(applicationIdentity(window));
-    };
 }
 
 void Effect::handleWindowDesktopsChanged(KWin::EffectWindow *window)
@@ -161,8 +157,11 @@ void Effect::handleWindowDesktopsChanged(KWin::EffectWindow *window)
     if (holder
         && bringHereInstead(window, holder->desktop, applicationIdentity(window),
                             window == m_activationAsked || !m_openedFrom || m_openedFrom->personAskedFor(window),
-                            m_openedFrom ? m_openedFrom->latestPress() : QString()))
+                            m_openedFrom ? m_openedFrom->latestPress() : QString())) {
+        if (window->window()->isDemandingAttention() && m_openedFrom && m_openedFrom->anythingPressed())
+            m_keysInSight->waits(window->window());
         return;
+    }
     // A window a workspace holds that stands on a second one too: named, so
     // whatever put it there is found (it was KDE's own key on a pane).
     if (holder && !window->isOnAllDesktops() && window->desktops().size() > 1)

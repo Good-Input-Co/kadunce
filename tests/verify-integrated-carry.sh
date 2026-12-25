@@ -220,6 +220,8 @@ scenes=(
     signin-displays-late-runtime tablet
     signin-displays-late-cards-runtime tablet
     signin-again-runtime tablet
+    signin-quiet-runtime tablet
+    signin-quiet-bring-runtime tablet
     signin-workspaces-runtime tablet
     signin-workspaces-cards-runtime tablet
     signin-books-runtime tablet
