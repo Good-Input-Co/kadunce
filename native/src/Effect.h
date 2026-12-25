@@ -498,7 +498,7 @@ private:
             && m_desktopStage->beginRail(p);
     }
     [[nodiscard]] bool inPaneGutterForInput(const QPointF &p) const override {
-        return isTabletPoint(p) && m_cardStage->presentsBento() && m_desktopStage->inPaneGutter(p);
+        return isTabletPoint(p) && m_cardStage->presentsBento() && m_desktopStage->inPaneGutter(p) && !isPanelPoint(p);
     }
     void updateRailFromInput(QPointF p) override { m_desktopStage->updateRail(p); }
     void finishRailFromInput(bool commit) override { m_desktopStage->finishRail(commit); } void clickRailFromInput() override { m_desktopStage->clickRail(); }
