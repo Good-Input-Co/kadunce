@@ -50,6 +50,8 @@ void BoardStage::showLadder(bool still)
     m_effect->endStackScrub();
     m_effect->m_stackScrubPane = m_carry->window;
     m_effect->m_stackScrub.begin(int(m_effect->m_desktopStage->boardBehind(m_carry->window).size()) + 1, 0, 0.0);
+    if (auto *screen = m_carry->byFinger ? m_carry->window->screen() : nullptr)
+        m_effect->m_stackScrub.step = stackScrubStepWithin(m_carry->ladderFrom.y() - screen->geometry().top(), m_effect->m_stackScrub.size);
     m_effect->refreshStackScrubShown();
     qInfo() << "Kadunce" << Revision << "Board on" << m_carry->output << "shows the Stack of" << logNameOf(m_carry->window)
             << "of" << m_effect->m_stackScrub.size;

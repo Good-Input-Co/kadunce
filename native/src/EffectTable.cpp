@@ -140,8 +140,8 @@ void Effect::handleDesktopRemoved(KWin::VirtualDesktop *desktop)
 
 void Effect::handleWindowDesktopsChanged(KWin::EffectWindow *window)
 {
-    if (!window || window->isDeleted()) return; keepWherePut(window);
-    DesktopSession *holder = sessionHolding(window);
+    if (!window || window->isDeleted()) return;
+    noteCalledOver(window); DesktopSession *holder = sessionHolding(window);
     if (holder
         && bringHereInstead(window, holder->desktop, applicationIdentity(window),
                             !m_openedFrom || m_openedFrom->personAskedFor(window),
@@ -1263,6 +1263,7 @@ void Effect::moveTableCard(int workspace, int card, KWin::VirtualDesktop *destin
         });
     }
     if (moved.stacked > 0) m_pendingDecks[destination->id()].append(moved.windows);
+    for (const auto &window : moved.windows) keepWherePut(window);
     for (const auto &window : moved.windows)
         if (window && !window->isDeleted()) KWin::effects->windowToDesktops(window, {destination});
     // Shown there by that workspace's rule, as a card sent by the keys is: a layout takes it in.
@@ -1390,6 +1391,7 @@ bool Effect::stackTableCard(const TableAction &action)
         if (!deck.contains(window)) deck.append(window);
     deck.removeIf([](const auto &window) { return !window || window->isDeleted(); });
     if (deck.size() < 2 || carried.isEmpty() || !carried.first()) return false;
+    for (const auto &window : std::as_const(deck)) keepWherePut(window);
     KWin::EffectWindow *face = carried.first();
     // Neither Stack waits to be stacked again anywhere else.
     for (auto &decks : m_pendingDecks)
@@ -1842,16 +1844,6 @@ void Effect::loadNamedDesktops()
     }
 }
 
-void Effect::setUsesDrawnZones(bool uses)
-{
-    if (uses == m_usesDrawnZones) return;
-    m_usesDrawnZones = uses;
-    KConfigGroup group = KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(QStringLiteral("Bento"));
-    group.writeEntry(QStringLiteral("UseDrawnZones"), uses);
-    group.sync();
-    forEachSession([this] { m_desktopStage->zoneModeChanged(); });
-}
-
 void Effect::setShowsKeyboardOutline(bool shows)
 {
     if (shows == m_showsKeyboardOutline) return;
@@ -1899,17 +1891,6 @@ void Effect::setKeyboardOutlineStyle(const QString &style)
     KWin::effects->addRepaintFull();
 }
 
-// Meta+Shift+B says which arrangement the monitors now take, as Plasma's own
-// switches do.
-void Effect::switchZoneMode()
-{
-    setUsesDrawnZones(!m_usesDrawnZones);
-    // Switched by hand, the zones need no reminder.
-    m_zonesHinted = true;
-    sayOnContextLine(QStringLiteral("zones"),
-        m_usesDrawnZones ? QStringLiteral("Monitors: my zones") : QStringLiteral("Monitors: auto fill"));
-}
-
 void Effect::sayOnContextLine(const QString &kind, const QString &text)
 {
     // A surface showing the context says it on its line instead of a popup
@@ -1923,21 +1904,8 @@ void Effect::sayOnContextLine(const QString &kind, const QString &text)
     }
     auto message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.plasmashell"),
         QStringLiteral("/org/kde/osdService"), QStringLiteral("org.kde.osdService"), QStringLiteral("showText"));
-    message << (kind == QLatin1String("zones") ? QStringLiteral("view-grid") : QStringLiteral("dialog-information"))
-            << text;
+    message << QStringLiteral("dialog-information") << text;
     QDBusConnection::sessionBus().asyncCall(message);
-}
-
-void Effect::hintZonesOnce()
-{
-    if (m_zonesHinted || !m_usesDrawnZones || !m_desktopStage) return;
-    for (KWin::LogicalOutput *output : KWin::effects->screens()) {
-        if (!output || !m_desktopStage->laysOutInZones(output->name())) continue;
-        m_zonesHinted = true;
-        qInfo() << "Kadunce" << Revision << "says the monitors take drawn zones, laying out" << output->name();
-        sayOnContextLine(QStringLiteral("hint"), QStringLiteral("Monitors: my zones. Meta+Shift+B for auto fill"));
-        return;
-    }
 }
 
 void Effect::saveNamedDesktops()
@@ -1987,7 +1955,7 @@ void Effect::dissolveEmptyWorkspaces()
         // The workspace the person is in stays until they leave it, and one
         // made elsewhere stays until it has been entered and left.
         if (desktop == KWin::effects->currentDesktop() || m_namedDesktops.contains(desktop->id())
-            || m_unenteredDesktops.contains(desktop->id())
+            || m_unenteredDesktops.contains(desktop->id()) || (m_broughtOver && m_broughtOver->wants(desktop->id()))
             || !mayDissolveWorkspace(desktop->id(), false, ending, awaited)) continue;
         const bool kept = std::any_of(stack.cbegin(), stack.cend(), [desktop](KWin::EffectWindow *window) {
             return !window->isDeleted() && window->isNormalWindow() && !window->isOnAllDesktops()

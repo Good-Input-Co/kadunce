@@ -42,7 +42,6 @@ scenes=(
     every-display-dragout-runtime production
     connected-keys-runtime production
     connected-bento-key-runtime production
-    connected-zones-runtime production
     connected-desk-keys-runtime production
     provenance-runtime production
     table-preview-runtime production
@@ -135,15 +134,26 @@ scenes=(
     board-top-runtime tablet
     board-off-runtime tablet
     board-any-runtime tablet
+    board-close-runtime tablet
+    board-lift-runtime tablet
+    board-whole-runtime tablet
+    board-empty-runtime tablet
     board-hand-runtime tablet
     board-bars-runtime tablet
     board-wheel-runtime tablet
     board-share-runtime tablet
     board-layout-runtime tablet
+    board-layout-displays-runtime tablet
     board-bottom-swipe-runtime tablet
+    board-put-back-runtime tablet
+    board-line-stop-runtime tablet
     board-alone-runtime tablet
     carried-icon-runtime tablet
     board-opened-runtime tablet
+    board-far-runtime tablet
+    board-turn-runtime tablet
+    unseen-size-runtime tablet
+    board-slow-runtime tablet
     board-notes-runtime tablet
     board-edges-runtime tablet
     board-fresh-runtime tablet
@@ -156,6 +166,8 @@ scenes=(
     board-update-runtime tablet
     board-leave-runtime tablet
     board-release-runtime tablet
+    board-settings-runtime tablet
+    board-own-size-runtime tablet
     board-asleep-runtime tablet
     board-table-runtime tablet
     board-home-runtime tablet
@@ -182,7 +194,6 @@ scenes=(
     divider-tablet-runtime tablet
     monitor-return-runtime tablet
     monitor-bottom-runtime tablet
-    monitor-zones-runtime tablet
     spread-bento-top-runtime tablet
     bento-motion-runtime tablet
     bento-key-sleeper-runtime tablet

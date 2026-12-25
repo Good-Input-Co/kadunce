@@ -168,14 +168,15 @@ inline QString applicationIdentity(const KWin::EffectWindow *window)
         .trimmed().toLower();
 }
 
-// A window of Shuffle's own that keeps its own place and size. Its start page
-// draws its own window buttons but is a card like any app's: its tour asks a
-// person to step back from it and to put it beside another.
+// A window of Shuffle's own that keeps its own place and size, as the welcome
+// and the sheet of keys do. Its start page, Settings and the wallpaper's window
+// may draw their own bar, and are cards like any app's.
 inline bool isShuffleSurface(const KWin::EffectWindow *window)
 {
     const QString identity = applicationIdentity(window);
-    return identity.startsWith(QStringLiteral("co.goodinput.Shuffle."), Qt::CaseInsensitive)
-        && identity.compare(QStringLiteral("co.goodinput.Shuffle.Start"), Qt::CaseInsensitive) != 0;
+    if (!identity.startsWith(QStringLiteral("co.goodinput.Shuffle."), Qt::CaseInsensitive)) return false;
+    const QString name = identity.section(QLatin1Char('.'), 3).toLower();
+    return name != QStringLiteral("start") && name != QStringLiteral("settings") && name != QStringLiteral("wallpaper");
 }
 const QString OverviewEffect = QStringLiteral("overview");
 // The display KWin lists under this name; none when it lists none.
@@ -555,10 +556,6 @@ public:
         SessionScope scope(m_effect, m_session, on(output));
         return layouts().isTabletOutputForDesktopStage(output);
     }
-    bool usesDrawnZonesForDesktopStage() const override
-    {
-        return layouts().usesDrawnZonesForDesktopStage();
-    }
     bool allowsDesktopStageOnOutput(const KWin::LogicalOutput *output) const override
     {
         SessionScope scope(m_effect, m_session, on(output));
@@ -570,6 +567,7 @@ public:
         SessionScope scope(m_effect, m_session);
         return layouts().isManagedWindowForDesktopStage(window);
     }
+    KWin::LogicalOutput *primaryOutputForDesktopStage() const override { return m_effect->primaryOutput(); }
     KWin::LogicalOutput *tabletOutputForDesktopStage() const override
     {
         SessionScope scope(m_effect, m_session);

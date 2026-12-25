@@ -86,6 +86,34 @@ int main()
         require(spread.slide(board, -1e6), "slides to the end");
         require(rightmost(board, spread) < Monitor.right() && rightmost(board, spread) > Monitor.right() - 120, "stops at the end");
     }
+    // The window the keys acted on gone, they go on with the one in the middle.
+    {
+        Layout board = boardOf(3);
+        Spread spread;
+        spread.open(board, View());
+        spread.selected = 2;
+        spread.follow(board);
+        require(spread.selected == 2, "one still there stays chosen");
+        board.remove(2);
+        spread.follow(board);
+        require(board.contains(spread.selected), "with it gone, another is chosen");
+    }
+    // It is the neighbour of the one that went, not another as near the middle.
+    {
+        Layout board = boardOf(3);
+        Spread spread;
+        spread.open(board, View());
+        const QList<WindowId> row = board.windows();
+        for (const auto &[gone, next] : {std::pair{row[2], row[1]}, std::pair{row[1], row[2]}, std::pair{row[0], row[1]}}) {
+            Layout left = board;
+            Spread there = spread;
+            there.selected = gone;
+            const WindowId beside = there.beside(left);
+            left.remove(gone);
+            there.follow(left, beside);
+            require(there.selected == next, "the keys go on with the one beside it");
+        }
+    }
     // Zooming keeps what is under the pointer there, and has a floor.
     {
         const Layout board = boardOf(30);
@@ -155,7 +183,16 @@ int main()
                         if (size > 1) require(bars.at(bars.bar(index).center()) == index, "which is found under the hand");
                         before = card;
                     }
-                    require(bars.shown() == std::min(size, 4) && near(before.top(), place.top()), "four at a time, the last at the place's top");
+                    require(bars.shown() == std::min(size, 4) && near(before.top(), place.top() + bars.edges() * bars.edgeHeight()), "four at a time, the last at the place's top");
+                    // An edge each for up to three more, which are the last one's to the hand.
+                    require(bars.edges() == std::clamp(size - 4 - start, 0, 3), "an edge for each of the rest, to three");
+                    for (int past = 1; past <= bars.edges(); ++past) {
+                        const QRectF card = bars.card(bars.last() + past);
+                        require(bars.edge(bars.last() + past) && near(before.top() - card.top(), bars.edgeHeight()) && card.width() < before.width() && card.top() >= place.top() - 0.01, "each a little higher and narrower");
+                        require(bars.at(QPointF(card.center().x(), card.top() + 1.0)) == bars.last(), "and the last top's to hold");
+                        before = card;
+                    }
+                    require(!bars.edge(bars.last()) && near(before.top(), place.top()), "up to the place's top");
                     require(!bars.at(QPointF(place.center().x(), place.bottom() - 1.0)), "the front card itself is no title bar");
                 }
         require(near(StackBars{QRectF(0, 0, 600, 900), 3}.height(), 30.0) && near(StackBars{QRectF(0, 0, 600, 200), 3}.height(), 20.0), "lower on a small card");
@@ -165,8 +202,8 @@ int main()
         // first at the lowest, behind the last shown at the top or just over it.
         const QRectF place(100, 50, 600, 900);
         const StackBars bars{place, 6, 1};
-        require(bars.takes(QPointF(300, 50 + 4 * 30 - 1)) == 1 && bars.takes(QPointF(300, 51)) == 4 && bars.takes(QPointF(300, 40)) == 4, "at its place");
-        require(!bars.takes(QPointF(300, 50 + 4 * 30 + 1)) && !bars.takes(QPointF(300, 20)) && !bars.takes(QPointF(90, 60)), "and nowhere else");
+        require(bars.takes(QPointF(300, 54 + 4 * 30 - 1)) == 1 && bars.takes(QPointF(300, 51)) == 4 && bars.takes(QPointF(300, 40)) == 4, "at its place");
+        require(!bars.takes(QPointF(300, 54 + 4 * 30 + 1)) && !bars.takes(QPointF(300, 20)) && !bars.takes(QPointF(90, 60)), "and nowhere else");
         require(StackBars::startFor(5, 6) == 2 && StackBars::startFor(5, 3) == 0 && StackBars::startFor(-1, 9) == 0, "the last shown is the last there is");
     }
     // A wheel's notch turns it by one book, which stands in the middle, and

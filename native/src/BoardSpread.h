@@ -138,7 +138,23 @@ public:
     }
     // After the Board changed: it stays at rest, or keeps to the Board while
     // it is on its way.
-    void follow(const Layout &layout) { m_rests ? rest(layout) : settle(layout); }
+    void follow(const Layout &layout, WindowId next = NoWindow)
+    {
+        m_rests ? rest(layout) : settle(layout);
+        // The one the keys acted on is gone: they go on with its neighbour.
+        if (layout.contains(selected)) return;
+        if (!layout.contains(next)) return chooseMiddle(layout);
+        selected = next;
+        if (byKeys) (void)reveal(layout, next);
+    }
+    // The one the keys go on with if the one they act on goes: of its own
+    // column first, then the one that slides into its place.
+    [[nodiscard]] WindowId beside(const Layout &layout) const
+    {
+        for (const Side side : {Side::Below, Side::Above, Side::Right, Side::Left})
+            if (const WindowId next = layout.neighbour(selected, side); next != NoWindow) return next;
+        return NoWindow;
+    }
     // How far it has to slide on screen to rest, from going `ahead` further:
     // on that side of here, unless nothing is left there.
     [[nodiscard]] double toRest(const Layout &layout, double ahead) const
@@ -161,13 +177,6 @@ public:
         return other;
     }
     [[nodiscard]] double centre() const { return m_centre; }
-    // As far as shows that end of it, and no further than it already stood.
-    void lean(const Layout &layout, const QRectF &row, double by)
-    {
-        const double half = (layout.area().width() / 2.0 - margin(layout)) / m_scale;
-        m_centre = by > 0.0 ? std::max(m_centre, std::min(m_centre + by, row.right() - half))
-                            : std::min(m_centre, std::max(m_centre + by, row.left() + half));
-    }
     // To that scale, what lies under `about` staying under it.
     void zoomTo(const Layout &layout, double scale, QPointF about)
     {

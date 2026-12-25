@@ -41,10 +41,6 @@ layout beside what it already shows. A display is Connected when it has room
 for more than two panes, unless chosen (`kaduncerc` `[Sizing]`). Each section
 gives both.
 
-Switched to zones (`Meta+Shift+B` or the tray), a display, Connected too, is
-laid out in the zones drawn with `Meta+T`, each window in one it fits, a snapped
-one at its edge; KWin owns their edges.
-
 ### Workspaces
 
 Every virtual desktop has its own cards on every display, begun the first time
@@ -102,8 +98,8 @@ workspace. It does not make cards of:
 - Windows on every workspace
 - Screenshot captures, desktop portal dialogs, and on a Board a finished
   screenshot
-- Windows that keep their own size, floating centred; Shuffle Settings at the
-  tablet's card size. Shuffle's start page is a card like any app's
+- Windows that keep their own size, floating centred. Shuffle's start page,
+  Settings and wallpaper window are cards like any app's
 
 A dependent dialog follows its application's card. Over that card, or its pane,
 it floats at its own size. Behind, it waits hidden with that card and the
@@ -150,7 +146,7 @@ shown on top of live panes (§5, Arrivals).
 Spread shows every card, every Stack, and the display's layout. On a Single
 display a two-pane layout is one entry, drawn as shown and paged as one step. Tapping a pane opens the layout with it in use; a pane flicked up
 closes alone; dropping a held pane in a gap parts the pair into two cards.
-A Stack's title bars stand inside its place.
+A Stack's cards show their tops inside its place.
 Other layouts, and `[Spread] PairsAsOne=false` in
 `kaduncerc` show each pane as a card of its own. While
 Spread is open a new window becomes its selected entry.
@@ -193,8 +189,9 @@ shows the desktop again.
 
 Games and apps that Steam, Lutris, Heroic, Prism Launcher, Bolt or Waydroid
 start, and RuneLite, keep the size they choose; the launchers'
-own windows are ordinary cards. Maximized, in a Stack or as a pane, such a card
-fills the work area; restored, it returns to its own size. Spread marks them; a fixed size fits its place.
+own windows are ordinary cards. Such a card stands at its size in the middle of
+its place, and fills a place smaller than that. Maximized, it fills the work
+area; restored, it returns to its own size. Spread marks them.
 `kaduncerc` `[SizesItself]` chooses per app or per launcher,
 and Search can set it for a window (`TETTEGOUCHE-CONTEXT.md`).
 
@@ -253,7 +250,7 @@ the layout; its windows stay cards.
 Each display has at most one live layout, and it owns only the windows visible
 in its panes: never hidden overflow, nor minimized or displaced panes. One pane
 limit per display is read by every path: two on Solo; on Connected, what
-minimum sizes allow, or its zones. Orientation follows the work area's
+minimum sizes allow. Orientation follows the work area's
 proportions.
 
 A layout's shape fixes how panes are arranged, not their proportions. A
@@ -457,8 +454,7 @@ late at sign-in, only its own not since placed by hand.
 card, to the workspace beside with its Stack, which is stacked again there; a
 pane goes alone, leaving its layout. Table moves cards and Stacks the same way
 (`TABLE.md`). You stay where you are: the keys go to what now stands in front,
-or the desktop, never to the card sent, so KDE's own keys cannot carry it and
-you after it. Only a window on the workspace shown is sent.
+or the desktop. Only a window on the workspace shown is sent.
 
 The workspace it goes to takes it as a card at once, at the size it will show.
 Entering there, a layout takes it in as a window opening there does; else it is

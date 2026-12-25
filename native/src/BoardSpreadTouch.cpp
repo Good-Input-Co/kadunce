@@ -12,6 +12,7 @@
 #include "DesktopStageController.h"
 #include "EffectInternal.h"
 #include "LogName.h"
+#include "PaneLeaving.h"
 #include "RowTravel.h"
 
 #include <core/output.h>
@@ -130,6 +131,57 @@ bool BoardStage::thrownAway(const KWin::EffectWindow *window) const
     });
 }
 
+double BoardStage::Leaving::shown() const
+{
+    return held ? paneLeavingOpacity(double(since.elapsed()), double(motion(PaneLeavingDuration)), false) : 0.0;
+}
+
+QRectF BoardStage::Leaving::now() const
+{
+    return box.translated(0.0, speed * double(since.elapsed()) / 1000.0);
+}
+
+void BoardStage::leavesSpread(KWin::EffectWindow *window)
+{
+    const auto rise = std::find_if(m_rises.cbegin(), m_rises.cend(), [window](const Rise &r) { return r.window == window; });
+    const auto drawn = m_drawn.constFind(window);
+    const bool thrown = rise != m_rises.cend() && rise->phase == Rise::Phase::Thrown;
+    if (drawn != m_drawn.cend() && drawn->spread && !carries(window) && motion(PaneLeavingDuration) > 1) {
+        Leaving card{nullptr, *drawn, drawnNow(*drawn), thrown ? rise->speed : 0.0, {}};
+        // Past the edge already, or out of sight in its Stack, it only stays so.
+        if (!(thrown && rise->gone) && !drawn->behind) card.held = std::make_unique<KWin::EffectWindowDeletedRef>(window);
+        // Nothing keeps such a one, so a sleeping card's own hold goes now:
+        // let go of later, it would name a window KWin has freed.
+        if (!card.held) card.drawn.asleep.reset();
+        card.since.start();
+        // KDE's closing animation would shrink it, and fade it on its own.
+        window->setData(KWin::WindowClosedGrabRole, QVariant::fromValue(static_cast<void *>(m_effect)));
+        qInfo() << "Kadunce" << Revision << "Board card leaves Spread:" << logNameOf(window) << "from" << card.box
+                << (thrown ? "going up" : "where it stood");
+        m_leaving.push_back(std::move(card));
+        m_frames.start();
+    }
+    m_rises.removeIf([window](const Rise &r) { return r.window == window; });
+}
+
+const BoardStage::Leaving *BoardStage::leavingOf(const KWin::EffectWindow *window) const
+{
+    const auto found = std::find_if(m_leaving.cbegin(), m_leaving.cend(),
+                                    [window](const Leaving &card) { return window && card.drawn.window == window; });
+    return found == m_leaving.cend() ? nullptr : &*found;
+}
+
+bool BoardStage::leavingStirs()
+{
+    for (Leaving &card : m_leaving) {
+        if (!card.held || card.shown() > 0.0) continue;
+        card.drawn.asleep.reset();
+        card.held.reset();
+    }
+    std::erase_if(m_leaving, [](const Leaving &card) { return !card.drawn.window; });
+    return std::any_of(m_leaving.cbegin(), m_leaving.cend(), [](const Leaving &card) { return card.held != nullptr; });
+}
+
 double BoardStage::risenBy(const KWin::EffectWindow *window) const
 {
     for (const Rise &rise : m_rises)
@@ -187,7 +239,7 @@ bool BoardStage::spreadStirs()
     for (Rise &rise : m_rises) {
         const auto found = m_drawn.constFind(rise.window.data());
         if (!rise.window || rise.window->isDeleted() || (found == m_drawn.cend() && rise.phase != Rise::Phase::Thrown)) {
-            // Closed: out of sight until KWin lets it go.
+            // Closed or gone from the Board: its rise goes below.
             rise.gone = true;
             continue;
         }

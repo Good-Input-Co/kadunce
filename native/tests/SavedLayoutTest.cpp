@@ -6,11 +6,13 @@
 #include "SavedLayout.h"
 #include "WheelSpin.h"
 
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
 #include <random>
 #include <tuple>
+#include <vector>
 
 using namespace Kadunce::SavedLayouts;
 
@@ -45,6 +47,24 @@ QList<BoardPlace> readBoard(const Kadunce::Board::Layout &board)
         ++run;
     }
     return places;
+}
+
+void readsWhoStoodTogether()
+{
+    using namespace Kadunce::SavedLayouts;
+    const QString a = QStringLiteral("a"), b = QStringLiteral("b"), c = QStringLiteral("c"), d = QStringLiteral("d");
+    const QList<Stood> board{{{a}, 0, {0, 0, .5, 1}, true}, {{b, c}, 0, {.5, 0, .5, 1}, true}, {{d}, 1, {1, 0, 1, 1}, false}};
+    const auto some = stoodOf(board, {b, d});
+    require(some.size() == 2 && some.at(0).windows == QStringList{b} && some.at(1).run == 1, "only those asked for");
+    QList<Stood> wider = board;
+    for (Stood &place : wider) place.run += 3, place.shape.x -= 1;
+    require(standsTheSame(board, wider), "where the view looks doesn't matter");
+    wider[2].shape.width = .5;
+    require(!standsTheSame(board, wider), "a size given since is another arrangement");
+    wider[2].shape.width = 1;
+    wider[1].run = 9;
+    require(!standsTheSame(board, wider), "a pair parted is another arrangement");
+    require(!standsTheSame(board, stoodOf(board, {a, b, d})) && standsTheSame({}, {}), "a Stack that lost a card is too");
 }
 
 void boardsComeBack()
@@ -116,6 +136,69 @@ void wheelSpins()
     Kadunce::WheelSpin wheel;
     for (int n = 0; n < 6; ++n) (void)wheel.moves(1, 5s + n * 30ms, 6);
     require(wheel.moves(-1, 5s + 200ms, 6) == 1 && wheel.moves(-1, 5s + 230ms, 6) == 0, "turned the other way, it counts anew");
+}
+
+void workspaceFlicks()
+{
+    using namespace std::chrono_literals;
+    const auto spun = [](int notches, std::chrono::microseconds apart, double by) {
+        Kadunce::WorkspaceFlick wheel;
+        int gone = 0;
+        for (int n = 0; n < notches; ++n) gone += wheel.moves(by, false, false, 5s + n * apart);
+        return gone;
+    };
+    require(spun(1, 0ms, 1.0) == 1 && spun(1, 0ms, -1.0) == -1, "a notch goes one workspace");
+    require(spun(12, 30ms, 1.0) == 1 && spun(40, 150ms, -1.0) == -1, "a spin goes no further, however long");
+    require(spun(1, 0ms, 5.0) == 1, "nor do notches told all at once");
+    require(spun(3, 300ms, 1.0) == 3, "notches turned apart go one each");
+    require(spun(40, 10ms, 0.125) == 1 && spun(7, 300ms, 0.125) == 0 && spun(8, 300ms, 0.125) == 1, "a fine wheel's steps add up to a notch");
+    // Let spin, a wheel slows to a stop: `speed` notches a second, `drag` less
+    // each second, told every `step` of a notch.
+    const auto coasted = [](double step, double speed, double drag) {
+        Kadunce::WorkspaceFlick wheel;
+        int gone = 0;
+        const double far = speed * speed / (2.0 * drag);
+        for (double turned = step; turned < far; turned += step)
+            gone += wheel.moves(step, false, false, 5s + std::chrono::microseconds(std::llround(
+                (speed - std::sqrt(speed * speed - 2.0 * drag * turned)) / drag * 1e6)));
+        return gone;
+    };
+    for (const double step : {1.0, 0.125, 1.0 / 120.0})
+        for (const double speed : {8.0, 15.0, 40.0})
+            for (const double drag : {2.0, 4.0})
+                require(coasted(step, speed, drag) == 1, "a wheel coasting to a stop has gone once");
+    // By hand, each stroke or notch after a pause is a flick of its own.
+    const auto turned = [](std::initializer_list<int> waits) {
+        Kadunce::WorkspaceFlick wheel;
+        auto at = std::chrono::microseconds(5s);
+        std::vector<int> went{wheel.moves(1.0, false, false, at)};
+        for (const int wait : waits) went.push_back(wheel.moves(1.0, false, false, at += std::chrono::milliseconds(wait)));
+        return went;
+    };
+    using Went = std::vector<int>;
+    require(turned({120, 280, 120, 280, 120, 280}) == Went{1, 0, 1, 0, 1, 0, 1}, "strokes of two notches go one each");
+    require(turned({40, 40, 40, 40, 300, 40, 40, 40, 40, 300}) == Went{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}, "and so do longer ones");
+    require(turned({200, 450, 450, 450}) == Went{1, 0, 1, 1, 1} && turned({240, 500, 500, 1000, 1400}) == Went{1, 0, 1, 1, 1, 1}, "quick notches do not hold back slow ones");
+    require(turned({200, 200, 200, 300, 300, 300}) == Went{1, 0, 0, 0, 1, 1, 1}, "nor does a steady turn that slows");
+    // One slowing by 4 a second each second, its last wait the longest it can be.
+    require(turned({114, 121, 129, 138, 150, 165, 186, 225, 293, 707}) == Went{1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, "a coasting wheel's last notch is still its own");
+    require(turned({114, 121, 129, 138, 150, 165, 186, 225, 293, 707, 900}).back() == 1, "a notch it could not have reached is a new flick");
+    Kadunce::WorkspaceFlick wheel;
+    require(wheel.moves(1.0, false, false, 5s) == 1 && wheel.moves(-1.0, false, false, 5s + 60ms) == -1, "turned back, it comes back at once");
+    require(wheel.moves(1.0, true, false, 6s) == 1 && wheel.moves(1.0, true, false, 6s + 50ms) == 0, "a tilted wheel held goes one");
+
+    Kadunce::WorkspaceFlick pad;
+    const auto swipe = [&pad](double by, bool sideways, std::chrono::microseconds from, int steps) {
+        int gone = 0;
+        for (int n = 0; n < steps; ++n) gone += pad.moves(by, sideways, true, from + n * 8ms);
+        (void)pad.moves(0.0, sideways, true, from + steps * 8ms);
+        return gone;
+    };
+    require(swipe(0.4, true, 10s, 60) == 1, "two fingers go one, however far");
+    require(swipe(0.4, true, 10s + 600ms, 20) == 1 && swipe(-0.4, false, 11s, 20) == -1, "and one again once they have lifted");
+    require(swipe(0.02, true, 12s, 20) == 0, "a brush of the pad goes nowhere");
+    // Resting mid swipe is still that swipe; drawn back, it does not return.
+    require(pad.moves(1.2, true, true, 20s) == 1 && pad.moves(-2.0, true, true, 20s + 500ms) == 0, "until they lift, a swipe has gone once");
 }
 
 void wheelStaysWithWhatItBegan()
@@ -409,8 +492,10 @@ int main()
         asked[0][s("x")] = std::numeric_limits<double>::quiet_NaN();
         require(!groupsFrom(asked).first().pane, "a shape that is no number is no pane's");
     }
+    readsWhoStoodTogether();
     boardsComeBack();
     wheelSpins();
+    workspaceFlicks();
     wheelStaysWithWhatItBegan();
 
     std::cout << "saved layout checks passed\n";

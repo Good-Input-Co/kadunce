@@ -5,9 +5,10 @@
 
 // A card lifted in a Board's Spread, and the row it was lifted out of. The
 // row stands as it did while the hand is on its way, so what a card is let go
-// over is what the person saw there. Where the hand rests, the rest close up
-// behind the card and part for it. The Board itself changes only once it is
-// let go.
+// over is what the person saw there. Where the hand rests, the rest part for
+// the card. The place it left stays open too, so it can always go back, and
+// closes up once the card is let go elsewhere. The Board itself changes only
+// then.
 #include "DesktopStageInternal.h"
 
 #include "BoardStage.h"
@@ -19,6 +20,8 @@ namespace
 {
 // Let go this near where it was picked up, a card goes back to its place.
 constexpr double HomeReach = 28.0;
+// Moved this far to a side, it is meant for a side.
+constexpr double AsideReach = 56.0;
 // Pulled well down, so far, and pushed back up, it does this share of its
 // width around there; nobody finds the very spot again.
 constexpr double PulledBeyond = 0.35;
@@ -34,13 +37,6 @@ bool standsSo(const Board::Layout &row, const Board::Layout &other)
         return a.window == b.window && std::abs(a.rect.x() - b.rect.x()) + std::abs(a.rect.y() - b.rect.y())
             + std::abs(a.rect.width() - b.rect.width()) + std::abs(a.rect.height() - b.rect.height()) < 1.0;
     });
-}
-
-QRectF rowOf(const Board::Layout &layout)
-{
-    QRectF row;
-    for (const Board::Slot &slot : layout.placed()) row |= slot.rect;
-    return row;
 }
 }
 
@@ -65,7 +61,8 @@ bool DesktopStageController::boardTakeUp(const QString &key, KWin::EffectWindow 
     hand.row = board->row();
     hand.from = from;
     hand.scale = board->spread->scale();
-    hand.centre = board->spread->centre();
+    hand.was = *board->spread;
+    hand.rest = hand.was.centre();
     hand.home = board->spread->cardAt(hand.row, hand.row.rectOf(hand.row.placeOf(id))).center().x();
     board->hand = hand;
     boardPlaceAll(key, true);
@@ -88,7 +85,8 @@ bool DesktopStageController::boardHost(const QString &key)
     hand.of = board->row().windows();
     hand.row = board->row();
     hand.scale = board->spread->scale();
-    hand.centre = board->spread->centre();
+    hand.was = *board->spread;
+    hand.rest = hand.was.centre();
     hand.slid = true;
     board->hand = hand;
     return true;
@@ -114,6 +112,7 @@ void DesktopStageController::boardKeepHand(BoardOnDisplay &board)
         if (board.hand->taken) (void)board.hand->row.remove(board.hand->id);
         board.hand->open.reset();
         board.hand->parted = false;
+        board.hand->closes = 0.0;
     };
     if (board.hand->guest) {
         if (!board.spread) board.hand.reset();
@@ -143,6 +142,7 @@ bool DesktopStageController::boardPartFor(const QString &key, const BoardAim &ai
     // On its way elsewhere, the row stands until it rests again.
     hand.parted = !aim.after.isNull();
     if (!hand.parted) return false;
+    hand.closes = aim.closes;
     const bool rungs = boardOpenRungs(*board, aim);
     if (standsSo(hand.row, *aim.after)) {
         if (rungs) boardPlaceAll(key, true);
@@ -192,16 +192,55 @@ bool DesktopStageController::boardInHand(const QString &key) const
     return board != m_boards.cend() && board->hand;
 }
 
-bool DesktopStageController::boardLean(const QString &key, double distance)
+Board::Layout DesktopStageController::BoardInHand::resting(const BoardOnDisplay &board) const
+{
+    Board::Layout rests = board.row();
+    if (taken) (void)rests.remove(id);
+    return rests;
+}
+
+std::optional<Board::Spread> DesktopStageController::boardHandTurned(const BoardOnDisplay &board, int direction)
+{
+    if (!board.hand || !board.spread) return std::nullopt;
+    // From where the row stood before a place opened in it, to the next stop.
+    Board::Spread there = board.spread->shifted(board.hand->rest - board.spread->centre());
+    if (!there.turn(board.hand->resting(board), direction)) return std::nullopt;
+    there.selected = board.spread->selected;
+    return there;
+}
+
+bool DesktopStageController::boardCanTurnHand(const QString &key, int direction) const
+{
+    const auto board = m_boards.constFind(key);
+    return board != m_boards.cend() && boardHandTurned(*board, direction);
+}
+
+bool DesktopStageController::boardTurnHand(const QString &key, int direction)
 {
     auto board = m_boards.find(key);
-    if (board == m_boards.end() || !board->hand || !board->spread) return false;
-    const double was = board->spread->centre();
-    board->spread->lean(board->layout, rowOf(board->hand->row), distance / board->spread->scale());
-    if (std::abs(board->spread->centre() - was) < 0.01) return false;
-    board->hand->slid = true;
-    boardPlaceAll(key, false);
+    const auto there = board == m_boards.end() ? std::nullopt : boardHandTurned(*board, direction);
+    if (!there) return false;
+    BoardInHand &hand = *board->hand;
+    hand.row = hand.resting(*board);
+    hand.open.reset();
+    hand.parted = false;
+    hand.closes = 0.0;
+    hand.along += there->centre() - board->spread->centre();
+    hand.rest = there->centre();
+    hand.slid = true;
+    board->spread = there;
+    board->rungs.reset();
+    boardPlaceAll(key, true);
     return true;
+}
+
+QRectF DesktopStageController::boardHomePlace(const QString &key) const
+{
+    const auto board = m_boards.constFind(key);
+    if (board == m_boards.cend() || !board->hand || !board->spread || board->hand->guest || board->hand->taken) return {};
+    const Board::Layout &row = board->hand->row;
+    const Board::WindowId held = row.contains(Board::Layout::Vacant) ? Board::Layout::Vacant : board->hand->id;
+    return row.contains(held) ? board->spread->cardAt(row, row.rectOf(row.placeOf(held))) : QRectF();
 }
 
 double DesktopStageController::boardPull(const QString &key, double out, QPointF about)
@@ -215,28 +254,35 @@ double DesktopStageController::boardPull(const QString &key, double out, QPointF
     const double scale = hand.scale * std::pow(far / hand.scale, std::clamp(out, 0.0, 1.0));
     hand.down = out;
     hand.pulled = hand.pulled || out > PulledBeyond;
+    hand.aside = hand.aside || std::abs(about.x() - hand.from.x()) > AsideReach;
     if (std::abs(scale - board->spread->scale()) > 1e-6) {
+        const double was = board->spread->centre();
         board->spread->zoomTo(layout, scale, about);
+        hand.rest += board->spread->centre() - was;
         boardPlaceAll(key, false);
     }
     return board->spread->scale() / hand.scale;
 }
 
-void DesktopStageController::boardLetGo(const QString &key, bool lands, QPointF at)
+void DesktopStageController::boardLetGo(const QString &key, LetGo how, QPointF at)
 {
     auto board = m_boards.find(key);
     if (board == m_boards.end() || !board->hand) return;
     const BoardInHand hand = *std::exchange(board->hand, std::nullopt);
     board->rungs.reset();
     if (!board->spread) return;
-    if (!lands) {
-        *board->spread = board->spread->shifted(hand.centre - board->spread->centre());
-        board->spread->zoomTo(board->row(), hand.scale, board->layout.area().center());
+    if (how == LetGo::Returns) {
+        const Board::WindowId selected = board->spread->selected;
+        board->spread = hand.was;
+        board->spread->selected = selected;
         return;
     }
     // The row as it stands is what the Board now becomes, back at the size
     // it was, the landing staying where it is.
+    *board->spread = board->spread->shifted(how == LetGo::Leaves ? hand.rest - board->spread->centre() : hand.closes);
     board->spread->zoomTo(board->row(), hand.scale, at);
+    // Back in its place, that is what it comes to rest around.
+    if (how == LetGo::Home) (void)board->spread->reveal(board->row(), hand.id);
 }
 
 DesktopStageController::BoardAim DesktopStageController::boardAimInHand(const BoardOnDisplay &board, const Board::Arrival &coming,
@@ -252,6 +298,7 @@ DesktopStageController::BoardAim DesktopStageController::boardAimInHand(const Bo
     (void)closed.remove(coming.window);
     const auto shows = [&](BoardAim &found, const Board::Layout &after, double seam, double lands) {
         found.after = QSharedPointer<const Board::Layout>::create(after);
+        found.closes = 0.0;
         found.shift = standsSo(row.layout, after) ? 0.0 : lands - seam;
         const Board::Spread there = row.spread->shifted(found.shift);
         found.lands = found.named = there.cardAt(after, after.rectOf(after.placeOf(coming.window)));
@@ -261,13 +308,16 @@ DesktopStageController::BoardAim DesktopStageController::boardAimInHand(const Bo
     const double wide = hand.guest ? 0.0 : board.layout.rectOf(board.layout.placeOf(coming.window)).width() * hand.scale;
     const double reach = hand.pulled ? std::max(HomeReach, wide * PulledHomeShare) : HomeReach;
     const QPointF gone = at - hand.from;
+    // Its place stands open where the row now has it, else where it was.
     const auto home = [&] {
-        aim.kind = Kind::Home;
-        aim.target = coming.window;
-        const double middle = board.layout.area().center().x();
-        shows(aim, board.row(), row.spread->centre() + (hand.home - middle) / row.spread->scale(),
-              board.row().rectOf(board.row().placeOf(coming.window)).center().x());
-        return aim;
+        BoardAim back;
+        back.kind = Kind::Home;
+        back.target = coming.window;
+        const Board::NodeId open = row.layout.placeOf(row.layout.contains(Board::Layout::Vacant) ? Board::Layout::Vacant : coming.window);
+        const double seam = open != Board::NoNode ? row.layout.rectOf(open).center().x()
+            : row.spread->centre() + (hand.home - board.layout.area().center().x()) / row.spread->scale();
+        shows(back, board.row(), seam, board.row().rectOf(board.row().placeOf(coming.window)).center().x());
+        return back;
     };
     if (!hand.guest && !hand.slid && hand.down <= PulledBeyond && std::hypot(gone.x(), gone.y()) <= reach) return home();
     struct Found { Board::Slot slot; QRectF card; double away; };
@@ -281,16 +331,24 @@ DesktopStageController::BoardAim DesktopStageController::boardAimInHand(const Bo
     }
     if (!found) return aim;
     const QRectF card = found->card;
+    if (found->slot.window == Board::Layout::Vacant) return home();
     if (found->slot.window == coming.window) {
         // The place that is open: its own, or the one it last rested over.
         if (!hand.open) return home();
         aim = *hand.open;
         shows(aim, row.layout, 0.0, 0.0);
+        aim.closes = hand.closes;
         return aim;
     }
     const Board::Books &books = *closed.books();
-    const double x = std::clamp(at.x(), card.left() + 1.0, card.right() - 1.0);
-    const Board::Side near = x < card.center().x() ? Board::Side::Left : Board::Side::Right;
+    // Lifted straight up over the card it shared a book with, or pushed down
+    // over it, the hand is off its middle only for where it took hold: that
+    // names no side, and no gap opens beside the two.
+    const auto left = board.layout.books() ? board.layout.books()->find(coming.window) : std::nullopt;
+    const auto stood = left ? board.layout.books()->find(found->slot.window) : std::nullopt;
+    const bool straight = !hand.guest && !hand.aside && !hand.slid && stood && stood->view == left->view && stood->book == left->book;
+    const Board::Side near = at.x() < card.center().x() ? Board::Side::Left : Board::Side::Right;
+    const double x = straight ? card.center().x() : std::clamp(at.x(), card.left() + 1.0, card.right() - 1.0);
     const auto lands = [&](BoardAim &one) {
         Board::Layout after = closed;
         const Board::Books before = books;
@@ -298,9 +356,28 @@ DesktopStageController::BoardAim DesktopStageController::boardAimInHand(const Bo
         after.update(coming.window, QString(), coming.minimum);
         if (!after.landFrom(before, coming, [&](Board::Layout &layout) { return boardLand(layout, coming.window, one); })) return false;
         after.layAsleep(board.sleepers);
+        // Where it stood all along, it goes home.
+        if (!hand.guest && !hand.taken && standsSo(after, board.row())) {
+            one = home();
+            return true;
+        }
+        // Its old place stays open beside the new one, where both fit.
+        const double closes = after.rectOf(after.placeOf(coming.window)).center().x();
+        if (!hand.guest && !hand.taken) {
+            Board::Layout open = board.layout;
+            open.vacate(coming.window);
+            const Board::Books held = *open.books();
+            (void)open.add(coming, one.target);
+            open.update(coming.window, QString(), coming.minimum);
+            if (open.landFrom(held, coming, [&](Board::Layout &layout) { return boardLand(layout, coming.window, one); })) {
+                open.layAsleep(board.sleepers);
+                after = open;
+            }
+        }
         const QRectF beside = found->slot.rect, own = after.rectOf(after.placeOf(coming.window));
         const bool across = Board::axisOf(one.side) == Board::Axis::Across;
         shows(one, after, !across ? beside.center().x() : near == Board::Side::Left ? beside.left() : beside.right(), own.center().x());
+        one.closes = closes - own.center().x();
         return true;
     };
     aim.card = aim.named = card;
@@ -353,6 +430,10 @@ DesktopStageController::BoardAim DesktopStageController::boardAimInHand(const Bo
     aim.place = panePlaceAt(BentoRect{card.x(), card.y(), card.width(), card.height()}, x, y,
                             previous.target == aim.target ? previous.place : std::nullopt);
     if (!aim.place) return {};
+    // While the row turns under a hand at the side, whatever part of a card is
+    // there was not chosen: it goes beside that one, and no other moves out.
+    if (const BoardStage *stage = m_host->boardStage(); stage && !hand.guest && stage->turnsRow())
+        aim.place = near == Board::Side::Left ? PanePlace::Left : PanePlace::Right;
     // One taken out of a Stack has no place to trade: it goes in front.
     if (*aim.place == PanePlace::Middle && hand.taken) {
         if (auto rung = boardAimRung(board, closed, coming, aim.target, at, true)) {

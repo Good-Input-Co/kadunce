@@ -50,7 +50,7 @@ bool Effect::closesAsOnlyCard(const KWin::EffectWindow *window) const
 
 void Effect::holdLeavingPane(KWin::EffectWindow *window, KWin::LogicalOutput *output)
 {
-    if (!window || !output || !window->isOnCurrentDesktop() || motion(PaneLeavingDuration) <= 1
+    if (!window || !output || (m_board && m_board->fading(window)) || !window->isOnCurrentDesktop() || motion(PaneLeavingDuration) <= 1
         || window->data(KWin::WindowClosedGrabRole).value<void *>() != this) return;
     PaneLeaver leaver{KWin::EffectWindowDeletedRef(window), output, QRectF(window->frameGeometry()), {}, false};
     leaver.timer.start();

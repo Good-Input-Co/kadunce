@@ -1,8 +1,7 @@
 # Placement requests
 
-A program can carry an application to a point and ask Kadunce to open it
-there. The Shuffle dock uses this when an app is carried out of its band.
-Kadunce decides where the point leads and owns every window it places.
+A program can carry an application to a point and ask Kadunce to open it there.
+It decides where the point leads and owns every window it places.
 
 ## Endpoint
 
@@ -184,15 +183,13 @@ Where a window in front stands (`CARD-LIFECYCLE.md` §6, §5):
 
 A window whose ticket follows it by up to a second joins once the ticket
 comes. Taking it out of the
-Stack (`INPUT.md`) undoes the join, and nothing joins it again. Each
-window's origin is in the journal on a line beginning `window origin:`.
+Stack (`INPUT.md`) undoes the join, and nothing joins it again.
 
 ## Saved layouts
 
-A driving program keeps named desks: groups of applications on one workspace,
-each a lone card or one Stack, with the display it stood on and, for a pane
-of a layout, its shape there. Kadunce reads the desk shown and arranges a
-desk from groups; it never launches an application. Shuffle Core keeps the
+A driving program keeps named desks: groups of applications on one workspace.
+Kadunce reads the desk shown and arranges one from groups; it never launches an
+application. Shuffle Core keeps the
 layouts, launches what is not running and asks Kadunce for the rest.
 
 | Call | Result |
@@ -203,6 +200,9 @@ layouts, launches what is not running and asks Kadunce for the rest.
 | `cancelLayout(requestToken)` | applications not yet come are missed |
 | signal `layoutAppPlaced(requestToken, appId, placed)` | one application's window went to its place, or could not |
 | signal `layoutFinished(requestToken, placed, missed)` | the arrangement is over |
+| `layoutBroughtOver()` | `token`, `count` and `names` of what came over; empty for none |
+| `putBackBroughtOver(token)` | how many went back |
+| signal `layoutBroughtOverChanged()` | ask again |
 
 `groups` is an array of dictionaries (`aa{sv}`), `apps` desktop ids, a Stack's
 front first, and `stack` true for two or more applications sharing a Stack.
@@ -212,7 +212,7 @@ room its display gives panes, on a Board also `run`, which of its runs of
 books it is in, its shape then past the display when out of view; and `pictureX`, `pictureY`, `pictureWidth` and
 `pictureHeight`, where its front window was drawn in shares of the display;
 and `shown` for a pane in view, the card in use, or a window
-in view. A group sent without a place goes to the display in use.
+in view.
 
 ### Reading the desk
 
@@ -242,12 +242,16 @@ the card `shown` in use, else the first, and the cards outside the layout follow
 each display's row is put in order, the display in use last. Then a display
 with two or more of the layout's panes is stood whole: a pane the layout does
 not name waits in Spread, and the layout's panes take their kept shapes as a
-divider let go leaves them. Where that cannot be done whole, the panes stay
-as the display laid them out and the log says why. A Board takes its windows
+divider let go leaves them. Where that cannot be done whole, the panes stay. A Board takes its windows
 as they come, in the runs, widths and Stacks kept, and shows the view kept.
 A window not in place within 5 seconds is reported not placed. A Stack Cards cannot form at once, as while Search is still closing,
-is tried again for six seconds; the log names why. Applications a layout opens are not counted as opened by hand.
+is tried again for six seconds. Applications a layout opens are not counted as opened by hand.
+
+### Brought over
+
+For a minute, windows brought from elsewhere can go back to
+their workspace, display, place and Stack. One closed or taken elsewhere since
+no longer counts. An unplugged display gets its windows on return.
 
 One arrangement runs at a time, never with a bring-back: either answers
-`busy` while the other runs. An empty token or no applications answers
-`empty`. Nothing is closed.
+`busy` while the other runs.

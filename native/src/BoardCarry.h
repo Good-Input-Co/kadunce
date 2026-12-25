@@ -138,6 +138,9 @@ struct BoardCarry {
     QTimer edge;
     int edgeDirection = 0;
     QPointF edgeAt; // since when it is still there
+    int turns = 0; // since it came there
+    // It has turned since the hand came to that edge.
+    bool pages = false;
     // Rested over the middle of a card, it goes in front of that one's Stack
     // instead of trading places with it, and leans in to say so.
     QTimer rest;
@@ -155,23 +158,27 @@ struct BoardCarry {
     Ladder ladder = Ladder::None;
     QTimer hold;
     QPointF ladderFrom;
+    bool byFinger = false;
     QPointF travel;
     double turned = 0.0;
     // Lifted in Spread, by any part of its card.
     bool fromSpread = false;
-    // Carried on from there, over the rest closed up: where it leans the row
-    // from, and since when.
+    // Carried on from there, over the row.
     bool up = false;
-    CarryLean lean;
-    QElapsedTimer leant;
-    // Since when it is there without a break.
-    QElapsedTimer leans;
-    // A place has opened there, or is about to; and the row moves along.
-    bool opens = false, moves = false;
-    bool sliding = false;
+    // The place it left, on screen, and on its way there.
+    QRectF homeFrom, homeTo;
+    QElapsedTimer homeMoves;
     // Taken out of a Stack by its title bar, which it goes back to unless it
     // is let go over a place.
     bool taken = false;
+    // On the desktop it stands nowhere meanwhile: the rest of its Stack has
+    // the place.
+    [[nodiscard]] bool apart() const { return taken && !fromSpread; }
+    // Near a side it is drawn smaller and kept on screen, 0 to 1.
+    double tuck = 0.0;
+    QElapsedTimer tucks;
+    // Over a card it can be let go on, likewise.
+    double over = 0.0;
     // How much smaller the row is drawn than as it was lifted.
     double drawn = 1.0;
     // An application another program carries, as the dock does (BoardPlacement.cpp):

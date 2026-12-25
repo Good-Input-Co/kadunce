@@ -132,7 +132,7 @@ bool DesktopStageController::boardCloseSpread(const QString &key, KWin::EffectWi
     if (wakes) chosen = nullptr;
     // A card still in the hand is back in the Stack it was taken from.
     if (board->hand && board->hand->taken) boardReturnCard(key);
-    board->taken.reset();
+    if (board->taken && !board->inHandOnly(board->taken->id)) board->taken.reset();
     board->spread.reset();
     board->hand.reset();
     board->held.reset();
@@ -200,6 +200,13 @@ bool DesktopStageController::boardStepSpread(const QString &key, Board::Side sid
     const bool stepped = board->spread->step(board->row(), side);
     boardPlaceAll(key, true);
     return stepped;
+}
+
+KWin::EffectWindow *DesktopStageController::boardSpreadCloses(const QString &key)
+{
+    KWin::EffectWindow *chosen = boardSpreadSelected(key);
+    if (chosen) m_boards[key].spread->byKeys = true;
+    return chosen;
 }
 
 KWin::EffectWindow *DesktopStageController::boardSpreadWindowAt(const QString &key, QPointF at, bool behindToo) const

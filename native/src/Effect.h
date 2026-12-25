@@ -253,7 +253,7 @@ public Q_SLOTS:
     Q_SCRIPTABLE int layoutProtocolVersion() const { return 1; }
     Q_SCRIPTABLE QVariantMap currentLayout();
     Q_SCRIPTABLE QVariantMap arrangeLayout(const QString &requestToken, const QList<QVariantMap> &groups);
-    Q_SCRIPTABLE void cancelLayout(const QString &requestToken);
+    Q_SCRIPTABLE void cancelLayout(const QString &requestToken); Q_SCRIPTABLE QVariantMap layoutBroughtOver(); Q_SCRIPTABLE int putBackBroughtOver(const QString &token);
     Q_SCRIPTABLE bool toggleBentoOnOutput(const QString &outputName);
     // A strip along a display's top edge kept from Table's pull, in that
     // display's own coordinates, under the caller's key; held until cleared or
@@ -271,9 +271,6 @@ public Q_SLOTS:
     // a display's panels as they stand over it, until it asks no more or
     // leaves the bus. Shuffle Settings asks; the keyboard sheet does not.
     Q_SCRIPTABLE void frostBehind(bool on);
-    // Monitors fill themselves unless asked to take the zones drawn with Meta+T.
-    Q_SCRIPTABLE bool usesDrawnZones() const { return m_usesDrawnZones; }
-    Q_SCRIPTABLE void setUsesDrawnZones(bool uses);
     // A window opened from a card joins that card's Stack, in front (OpenedFrom.h); kaduncerc [Stacks], off.
     Q_SCRIPTABLE bool stacksOpenedWindows() const;
     Q_SCRIPTABLE void setStacksOpenedWindows(bool stacks);
@@ -326,7 +323,7 @@ Q_SIGNALS:
                                      const QString &windowId, bool placed);
     Q_SCRIPTABLE void bringBackFinished(const QString &requestToken, int placed, int missed);
     Q_SCRIPTABLE void layoutAppPlaced(const QString &requestToken, const QString &appId, bool placed);
-    Q_SCRIPTABLE void layoutFinished(const QString &requestToken, int placed, int missed);
+    Q_SCRIPTABLE void layoutFinished(const QString &requestToken, int placed, int missed); Q_SCRIPTABLE void layoutBroughtOverChanged();
 
 private:
     // A touchscreen driving a display decides which backend owns the top and
@@ -349,7 +346,7 @@ private:
     // KWin is told to draw it at, kept as it is told. Notes placed on the
     // window stand on this, so they move with the picture frame by frame.
     QHash<KWin::EffectWindow *, QRectF> m_cardFaceRects;
-    mutable QHash<KWin::EffectWindow *, QString> m_applicationDisplayNames;
+    mutable QHash<KWin::EffectWindow *, QString> m_applicationDisplayNames; mutable QSet<KWin::EffectWindow *> m_namedByTitle; // of those, any known by nothing but their title
     CardLabelRenderer m_cardLabelRenderer;
     [[nodiscard]] QString applicationDisplayName(KWin::EffectWindow *window) const;
     // The cards Spread shows behind a Stack's face, nearest first.
@@ -841,7 +838,7 @@ private:
     [[nodiscard]] KWin::LogicalOutput *displayRememberedAs(const QString &saved) const;
     QHash<const KWin::EffectWindow *, Memory::RememberedWindow> m_signInPlaces;
     QList<SignInAway> m_signInAway;
-    [[nodiscard]] QList<KWin::EffectWindow *> takeSignInAway(const KWin::LogicalOutput *joined); void keepWherePut(const KWin::EffectWindow *window);
+    [[nodiscard]] QList<KWin::EffectWindow *> takeSignInAway(const KWin::LogicalOutput *joined); void keepWherePut(KWin::EffectWindow *window);
     void settleSignIn(); [[nodiscard]] bool signInStillExpected() const; void restoreSignInPair(const QList<SignInHeld> &held); void placeSignInPane(QList<Memory::ReadyPlacement> pair, int index);
     void completeBringBackForWindow(KWin::EffectWindow *window);
     void placeBroughtBack(QList<Memory::ReadyPlacement> ready);
@@ -850,7 +847,7 @@ private:
     // A saved layout being arranged (SavedLayout.h): its windows come to the workspace and
     // display in use as they open and form their Stacks, and the row is put in order once every
     // app has come or the wait is over. Never at the same time as a bring-back.
-    std::optional<SavedLayouts::LayoutRun> m_layoutRun;
+    std::optional<SavedLayouts::LayoutRun> m_layoutRun; std::optional<SavedLayouts::BroughtOver> m_broughtOver; QList<SavedLayouts::BroughtOver::Board> m_boardsBack; quint64 m_boardsBackGeneration = 0; bool m_boardsBackWaits = false; static constexpr int BroughtOverMs = 75000; // a minute on its island, and a little
     QString m_layoutDesktop;
     QString m_layoutOutput;
     // When each window became ready, and those already sent to their place, by window id.
@@ -864,7 +861,7 @@ private:
     bool claimLayoutWindow(KWin::EffectWindow *window);
     void completeLayoutForWindow(KWin::EffectWindow *window);
     void settleLayout();
-    void arrangeLayoutCards(bool order); void bringLayoutWindowsOver();
+    void arrangeLayoutCards(bool order); void bringLayoutWindowsOver(), noteBroughtOver(KWin::EffectWindow *window), noteCalledOver(KWin::EffectWindow *window), standBoardsBack(int tries), checkBroughtOver(), forgetBroughtOver(); [[nodiscard]] QList<SavedLayouts::Stood> boardStood(const QString &display) const; [[nodiscard]] QList<KWin::EffectWindow *> stackHolding(KWin::EffectWindow *window);
     void standLayoutOnBoard(const QString &outputName, const QList<SavedLayouts::LayoutRun::Stood> &stood, const QString &desktopId,
                             bool order, int tries, quint64 generation);
     // Forms the layout's Stacks and puts its row in order, tried `tries` more times.
@@ -894,9 +891,9 @@ private:
     void handleWindowOutputChanged();
     KWin::LogicalOutput *tabletOutput() const;
     [[nodiscard]] bool isTabletOutputForDesktopStage(const KWin::LogicalOutput *output) const override;
-    [[nodiscard]] bool usesDrawnZonesForDesktopStage() const override { return m_usesDrawnZones; }
     [[nodiscard]] bool allowsDesktopStageOnOutput(const KWin::LogicalOutput *output) const override;
     [[nodiscard]] bool isManagedWindowForDesktopStage(const KWin::EffectWindow *window) const override;
+    [[nodiscard]] KWin::LogicalOutput *primaryOutputForDesktopStage() const override { return primaryOutput(); }
     [[nodiscard]] KWin::LogicalOutput *tabletOutputForDesktopStage()
         const override;
     [[nodiscard]] bool connectedOutputForDesktopStage(const KWin::LogicalOutput *output) const override;
@@ -1149,9 +1146,6 @@ private:
     HeldPointer m_heldPointer = HeldPointer::None;
     // A touch hides the pointer where it stands; it holds nothing until it moves.
     bool m_pointerResting = false;
-    // kaduncerc's choice, so a monitor keeps it across sessions.
-    bool m_usesDrawnZones = false;
-    void switchZoneMode();
     bool m_showsKeyboardOutline = true;
     bool m_keyboardOutlineAccent = false;
     // The window outlined on each display, by name, and since when, so a new one fades in.
@@ -1309,6 +1303,8 @@ private:
     // §11: the cards of a stage no display holds any more go to the displays
     // their windows stand on, and empty stages of that kind are let go.
     void handOverGoneStages(); void showCardsAgain(const QList<QPointer<KWin::EffectWindow>> &shown); [[nodiscard]] QList<QPointer<KWin::EffectWindow>> cardsShownNow() const;
+    // Whether `window`, from a Board just unplugged, was on another display.
+    bool sendUnpluggedToPrimary(KWin::EffectWindow *window);
     void forgetGoneStages();
     // §11: a display plugged in takes the cards of the display with the dock.
     // Back from a short absence, it takes only those KWin put back there.
@@ -1856,9 +1852,9 @@ private:
     void watchClaimOwner(const QString &owner);
     [[nodiscard]] bool contextLineClaimed(const KWin::LogicalOutput *output) const;
     // What Kadunce would say on a claimed display, for the workspace context:
-    // a refused gesture, the zones taken, or a card about to leave for the
+    // a refused gesture, or a card about to leave for the
     // desktop. Spread's chosen entry is read from Card Stage as it is.
-    [[nodiscard]] QJsonValue contextNotice() const;
+    [[nodiscard]] QJsonValue contextNotice() const; [[nodiscard]] QJsonObject lineStopNotice() const;
     [[nodiscard]] QJsonValue spreadEntryContext() const;
     // The scoped display's own stage as the workspace context reports it.
     [[nodiscard]] QJsonObject cardStageContext() const;
@@ -1867,8 +1863,8 @@ private:
     // What those say, cheaply, so a frame that changes them announces it once.
     [[nodiscard]] QString contextLineSignature() const;
     QString m_reportedContextLine;
-    // What Kadunce says on every display's line for a moment: the zones
-    // switched, or a hint for a key that did nothing (TETTEGOUCHE-CONTEXT.md).
+    // What Kadunce says on every display's line for a moment, as a hint for a
+    // key that did nothing (TETTEGOUCHE-CONTEXT.md).
     struct LineNotice {
         QString kind;
         QString text;
@@ -1876,10 +1872,6 @@ private:
     };
     std::optional<LineNotice> m_lineNotice;
     void sayOnContextLine(const QString &kind, const QString &text);
-    // Said once a sign-in, as the first layout laid out in drawn zones
-    // starts, so zones switched on long ago are not mistaken for Bento.
-    bool m_zonesHinted = false;
-    void hintZonesOnce();
     // A notice no frame will clear, since nothing is drawn for it, ends here.
     QTimer m_contextNoticeEnd;
     // The display a card about to leave for the desktop is over, this frame.

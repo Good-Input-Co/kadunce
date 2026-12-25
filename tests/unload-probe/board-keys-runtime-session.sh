@@ -92,6 +92,23 @@ for on in Virtual-0 Virtual-1; do
     check "again, side by side" is "$(facts "$on-P" .width) $(order)" "$was $stood"
     keeps "side by side"
 
+    # One of a pair taken whole is a full card, with the display's gaps round
+    # it, and goes back to the half it had, however wide that was.
+    size() { facts "$1" '"\(.width) \(.height)"' | tr -d '"'; }
+    key $Close $Meta
+    whole=$(size "$b"); mate=$(order); mate=${mate%"$on-P"*}; mate=${mate: -1}
+    for half in "$on-P" "$mate"; do
+        use "$half"; was=$(size "$half"); stood=$(order)
+        key $Up $Meta $Shift
+        check "$half of a pair, Meta+Shift+Up makes it a full card" is "$(size "$half") $(front)" "$whole $half"
+        check "beside the one it left" is "$(order)" "$stood"
+        keeps "$half whole"
+        key $Down $Meta $Shift
+        check "$half, Meta+Shift+Down gives back its half" is "$(size "$half") $(order) $(front)" "$was $stood $half"
+        keeps "$half a half again"
+    done
+    use "$on-P"; key $B $Meta
+
     # With no Stack, a Stack's keys do nothing.
     stood=$(order)
     for k in $Tab; do key $k $Meta; done
@@ -106,7 +123,17 @@ for on in Virtual-0 Virtual-1; do
     key $Up $Meta $Shift; check "so does a Stack's front" is "$(facts "$at" .width)" "$fw"
     keeps "a Stack filled"
     key $Down $Meta $Shift; check "and goes back" test "$(facts "$at" .width)" -lt "$mw"
-    key $U $Meta $Shift
+    # A Stack that has a half takes all of the view, and goes back with
+    # whichever of its cards is in front by then.
+    use "$on-P"; key $B $Meta $Shift; use "$at"; key $B $Meta $Shift
+    was=$(size "$at"); behind=$(board boardState | jq --arg on "$on" '[.[] | select(.output == $on and .behind)] | length')
+    check "a Stack has a half" test "$was" != "$whole"
+    key $Up $Meta $Shift
+    check "a Stack in a half, Meta+Shift+Up makes it a full card" is "$(size "$at") $(front)" "$whole $at"
+    key $Tab $Meta; key $Down $Meta $Shift; next=$(front)
+    check "stepped, and back to its half" is "$(size "$next") $behind $([[ $next != "$at" ]] && echo stepped)" "$was 1 stepped"
+    keeps "a Stack in a half"
+    key $Tab $Meta; key $U $Meta $Shift
     check "Meta+Shift+U takes it out" is "$(board boardState | jq --arg on "$on" '[.[] | select(.output == $on and .behind)] | length')" 0
     keeps "out of its Stack"
 

@@ -225,6 +225,17 @@ public:
     {
         return m_books && contains(window) && byHand(m_books->setAlone(window, anchor, comesAfter(side)));
     }
+    // Back as it stood in `before`, where nothing has moved since `after`.
+    // Whoever now has the place `was` had, as a Stack that has stepped, goes
+    // back in its stead.
+    bool putBack(Books before, Books after, WindowId was, WindowId now)
+    {
+        before.put(now, was);
+        after.put(now, was);
+        if (!m_books || !m_books->standsAs(after)) return false;
+        *m_books = before;
+        return byHand(true);
+    }
     bool shareAs(const QHash<WindowId, QSizeF> &sizes) { return m_books && byHand(m_books->shareAs(sizes)); }
     // One that has only just come goes where it was let go. The rest stand as
     // they did in `before`, as if it had never been anywhere else.
@@ -615,6 +626,13 @@ public:
         taken.self = arrival.self;
         ++m_byHand;
     }
+    // Its place stays while the window is in the hand, held by nobody.
+    // Windows are numbered from 1, and never reach this.
+    static constexpr WindowId Vacant = WindowId(1) << 61;
+    void vacate(WindowId window)
+    {
+        if (const NodeId place = placeOf(window); place != NoNode) put({Vacant, node(place)->minimum, {}, {}}, window);
+    }
     // Whether a window's place gives its app what it needs.
     [[nodiscard]] bool hasRoom(WindowId window) const
     {
@@ -776,6 +794,33 @@ public:
         nest->weights[divider.after] += moved;
         nest->weights[divider.after + 1] -= moved;
         return settled;
+    }
+
+    // The windows that stop a dragged line where it is while the hand is at
+    // `position` past it: those as thin as their apps go on the side it
+    // presses on. None while it follows the hand, or stops at a Board's own
+    // least.
+    [[nodiscard]] QList<WindowId> stopping(const Divider &line, double position, double past) const
+    {
+        if (!m_books || std::abs(position - line.at) <= past) return {};
+        const bool on = position > line.at;
+        const bool across = line.axis == Axis::Across;
+        if (line.isEdge()) {
+            const qsizetype column = columns().indexOf(line.nest);
+            const qsizetype view = column < 0 ? -1 : bookAt(column).first;
+            // Drawn past the other way it is as large as it goes.
+            if (view < 0 || !m_books->isLone(view) || on == comesAfter(line.edge())) return {};
+            return m_books->leastAlone(view, across);
+        }
+        const auto nest = m_nodes.constFind(line.nest);
+        if (nest == m_nodes.cend() || nest->isPlace) return {};
+        const qsizetype column = nest->id == m_root && across ? line.after
+            : nest->parent == NoNode ? 0 : m_nodes.value(m_root).children.indexOf(nest->id);
+        const auto [view, book] = bookAt(column);
+        if (view < 0) return {};
+        const auto &books = m_books->views()[view].books;
+        if (across) return book + 1 < books.size() ? m_books->narrowest(view, book, on) : QList<WindowId>{};
+        return line.after + 1 < books[book].rows.size() ? m_books->shortest(view, book, line.after + (on ? 1 : 0)) : QList<WindowId>{};
     }
 
     // Gives every column of a Board half a screen, or what its apps need where

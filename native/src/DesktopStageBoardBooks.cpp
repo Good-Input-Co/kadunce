@@ -45,17 +45,17 @@ bool DesktopStageController::boardPutAway(BoardOnDisplay &board, const QString &
     return true;
 }
 
-bool DesktopStageController::boardSendAway(BoardOnDisplay &board, const QString &key, Board::WindowId id)
+bool DesktopStageController::boardSendAway(BoardOnDisplay &board, const QString &key, Board::WindowId id, bool keeps)
 {
     // A Stack goes whole and comes back as an arrival does.
     KWin::EffectWindow *window = board.windows.value(id);
     if (!boardEverywhere() || !board.layout.books() || !board.layout.contains(id) || board.behind.contains(id) || !window || window->isDeleted()
-        || window->isMinimized() || !window->screen() || outputKey(window->screen()) == key || !outputForKey(key)) return false;
+        || window->isMinimized() || !window->screen() || (!keeps && outputKey(window->screen()) == key) || !outputForKey(key)) return false;
     board.windows.remove(id);
     board.layout.putAway(id);
     m_boardHomes.insert({window, key}, BoardAway{window, id, key});
     qInfo() << "Kadunce" << Revision << "Board on" << key << "keeps the side and width of" << logNameOf(window)
-            << "gone to" << outputKey(window->screen());
+            << "gone to" << (keeps ? QStringLiteral("another workspace") : outputKey(window->screen()));
     return true;
 }
 
@@ -66,6 +66,15 @@ void DesktopStageController::boardComeHome(const BoardOnDisplay &board, const QS
         || board.windows.contains(m_boardIds.value(window, Board::NoWindow))) return;
     m_boardIds.insert(window, home->id);
     m_boardHomes.erase(home);
+}
+
+void DesktopStageController::boardHomeGoesTo(const QString &key, KWin::EffectWindow *member, KWin::EffectWindow *front)
+{
+    const auto home = m_boardHomes.constFind({member, key});
+    if (member == front || home == m_boardHomes.cend() || m_boardHomes.contains({front, key})) return;
+    const Board::WindowId id = home->id;
+    m_boardHomes.erase(home);
+    m_boardHomes.insert({front, key}, BoardAway{front, id, key});
 }
 
 void DesktopStageController::boardNeedGrew(KWin::EffectWindow *window)
@@ -110,10 +119,14 @@ bool DesktopStageController::boardLand(Board::Layout &layout, Board::WindowId id
     }
 }
 
-bool DesktopStageController::boardCanHold(const QString &key, const KWin::EffectWindow *window) const
+bool DesktopStageController::boardCanHold(const QString &key, const KWin::EffectWindow *window)
 {
-    const auto board = m_boards.constFind(key);
-    return !boardEverywhere() || board == m_boards.cend() || !board->layout.books() || board->layout.books()->canHold(boardNeed(*board, window));
+    const auto board = m_boards.find(key);
+    // A Board is measured as it is laid out. One that holds nothing has not
+    // been yet, or was before its display or a panel there changed.
+    if (KWin::LogicalOutput *output = outputForKey(key); output && board != m_boards.end() && board->windows.isEmpty())
+        boardMeasure(board->layout, output);
+    return !boardEverywhere() || board == m_boards.end() || !board->layout.books() || board->layout.books()->canHold(boardNeed(*board, window));
 }
 
 int DesktopStageController::boardBooksAt(QPointF at) const
@@ -221,9 +234,13 @@ DesktopStageController::BoardAim DesktopStageController::boardAimBooks(const Boa
         aim.side = *place == PanePlace::Left ? Board::Side::Left : *place == PanePlace::Top ? Board::Side::Above
             : *place == PanePlace::Bottom ? Board::Side::Below : Board::Side::Right;
         if (aim.kind == BoardAim::Kind::Swap || boardAimLandsBooks(board, coming, aim)) return aim;
+        // Too low above or below, it goes beside, on the nearer side.
+        if (aim.side == Board::Side::Above || aim.side == Board::Side::Below) {
+            aim.side = p.x() < f.center().x() ? Board::Side::Left : Board::Side::Right;
+            if (boardAimLandsBooks(board, coming, aim)) return aim;
+        }
         // A view with no room for another book gives it a view of its own on
-        // that side. A place above or below that is too low is not offered.
-        if (aim.side != Board::Side::Left && aim.side != Board::Side::Right) return {};
+        // that side.
         BoardAim own = edge(slot.window, aim.side);
         if (own.kind != BoardAim::Kind::None) own.place = place;
         return own;
@@ -237,7 +254,9 @@ DesktopStageController::BoardAim DesktopStageController::boardAimBooks(const Boa
 std::optional<DesktopStageController::BoardWidth> DesktopStageController::boardWidthOf(const QString &key, const KWin::EffectWindow *window) const
 {
     const auto board = m_boards.constFind(key);
-    const Board::WindowId id = m_boardIds.value(window, Board::NoWindow);
+    Board::WindowId id = m_boardIds.value(window, Board::NoWindow);
+    // Out of its Stack in the hand, it is as wide as the place it left.
+    if (board != m_boards.cend() && board->inHandOnly(id)) id = board->taken->onto;
     if (board == m_boards.cend() || board->spread || board->filled || !board->layout.books() || !board->layout.books()->canWiden(id)) return std::nullopt;
     const double across = board->layout.area().width();
     const bool alone = board->layout.sharesView(id) == Board::NoWindow;
@@ -360,8 +379,8 @@ DesktopStageController::BoardAim DesktopStageController::boardAimHome(const QStr
 void DesktopStageController::boardAimShows(const BoardOnDisplay &board, const Board::Layout &after, Board::WindowId window, BoardAim &aim)
 {
     Board::View then = board.view;
-    then.settle(after, aim.target);
-    if (!board.spread) (void)then.reveal(after, window);
+    if (board.spread) then.settle(after, aim.target);
+    else (void)then.land(after, aim.target, window);
     const auto inView = [&](const Board::Layout &layout, Board::WindowId id) {
         return board.spread || (&layout == &after ? then : board.view).fullyShown(layout, layout.rectOf(layout.placeOf(id)));
     };

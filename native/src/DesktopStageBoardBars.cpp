@@ -40,7 +40,7 @@ DesktopStageController::BoardBars DesktopStageController::boardBars(const BoardO
     return bars;
 }
 
-QRectF DesktopStageController::boardPlaceOf(const BoardOnDisplay &board, Board::WindowId front)
+QRectF DesktopStageController::boardPlaceOf(const BoardOnDisplay &board, Board::WindowId front) const
 {
     const BoardOnDisplay shown = board.hand && board.spread ? boardAsShown(board) : board;
     const Board::NodeId place = shown.row().placeOf(front);
@@ -91,17 +91,17 @@ void DesktopStageController::boardFan(const BoardOnDisplay &board, QList<BoardDr
             bar.rung = at.shows(index) ? index - bars.start : -1;
             bar.height = at.height();
             bar.out = board.pulled;
-            bar.wide = Board::StackBars{place, size, bars.start}.card(index).width();
+            bar.edge = at.edge(index);
             bar.lift = place.height() - at.card(index).height();
             bar.covered = covering ? at.card(*covering).top() - at.card(index).top() : 0.0;
             bar.place = index + 1;
             bar.of = size;
             bar.held = index == bars.held;
             bar.more = index == at.last() ? size - 1 - index : 0;
-            entry->peeks = entry->behind && bar.rung >= 0;
+            entry->peeks = entry->behind && bar.shows();
             entry->screen = at.card(index);
             entry->bar = bar;
-            if (bar.rung >= 0) covering = index;
+            if (bar.shows()) covering = index;
         }
     }
 }
@@ -224,12 +224,41 @@ bool DesktopStageController::boardTakeCard(const QString &key, KWin::EffectWindo
     (void)hand.row.remove(id);
     hand.from = from;
     hand.scale = board->spread->scale();
-    hand.centre = board->spread->centre();
+    hand.was = *board->spread;
+    hand.rest = hand.was.centre();
     hand.slid = hand.taken = true;
     board->hand = hand;
     qInfo() << "Kadunce" << Revision << "Board on" << key << "takes" << logNameOf(card) << "out of its Stack into the hand," << taken.at + 1
             << "of" << boardBehind(stays).size() + 2;
     boardPlaceAll(key, true);
+    return true;
+}
+
+bool DesktopStageController::boardDrawOut(const QString &key, KWin::EffectWindow *front)
+{
+    auto board = m_boards.find(key);
+    auto session = m_sessions.find(key);
+    const Board::WindowId id = m_boardIds.value(front, Board::NoWindow);
+    if (board == m_boards.end() || session == m_sessions.end() || board->spread || board->taken || !board->layout.books()
+        || !board->behind.contains(id)) return false;
+    boardUnfill(key, front);
+    BoardOnDisplay::Taken taken;
+    taken.id = id;
+    taken.layout = board->layout;
+    taken.behind = board->behind;
+    taken.all = everyone(board->windows);
+    KWin::EffectWindow *next = boardTakeOut(*board, id);
+    board->windows.insert(id, front);
+    if (!next) {
+        board->layout = taken.layout;
+        return false;
+    }
+    taken.onto = boardId(next);
+    board->taken = taken;
+    qInfo() << "Kadunce" << Revision << "Board on" << key << "takes" << logNameOf(front) << "alone out of its Stack into the hand;"
+            << logNameOf(next) << "shows in its place";
+    (void)applyBoard(session.value(), false, nullptr);
+    if (front->window()) KWin::workspace()->raiseWindow(front->window());
     return true;
 }
 
@@ -283,6 +312,13 @@ std::optional<DesktopStageController::BoardAim> DesktopStageController::boardAim
     aim.rung = rung;
     Board::Layout after = closed;
     after.layAsleep(board.sleepers);
+    if (board.hand && !board.hand->guest && !taken) {
+        const double lands = after.rectOf(after.placeOf(target)).left();
+        after = board.layout;
+        after.vacate(coming.window);
+        after.layAsleep(board.sleepers);
+        aim.closes = lands - after.rectOf(after.placeOf(target)).left();
+    }
     const Board::Layout &row = board.hand ? board.hand->row : board.row();
     aim.shift = after.rectOf(after.placeOf(target)).left() - row.rectOf(row.placeOf(target)).left();
     aim.after = QSharedPointer<const Board::Layout>::create(after);
