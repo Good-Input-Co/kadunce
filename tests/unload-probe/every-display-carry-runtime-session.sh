@@ -26,6 +26,7 @@ set -uo pipefail
 probe() { qdbus6 org.kde.KWin /UnloadProbe "$@"; }
 client() { qdbus6 co.goodinput.UnloadClient /Client "$@"; }
 kad() { qdbus6 org.kde.KWin /Kadunce "$@"; }
+source "$(dirname "${BASH_SOURCE[0]}")/carry-waits.bash"
 failures=0
 check() {
     local name=$1; shift
@@ -65,7 +66,7 @@ together() { context --arg a "$1" --arg b "$2" '[.applications[] | select(.windo
 not_together() { ! together "$1" "$2"; }
 both_on() { context --arg a "$1" --arg b "$2" --arg d "$3" '[.applications[] | select(.windowId == $a or .windowId == $b)
     | .output == $d and (.stage == $d or .pane)] | length == 2 and all'; }
-meta_shift() { probe keyHeld "$1" 1 125 42 >/dev/null; sleep 1.6; }
+meta_shift() { probe keyHeld "$1" 1 125 42 >/dev/null; settled 1.6; }
 # No two windows a person sees on a display stand over each other, which is
 # how cards piled in one place look like a Stack that is none. A card is seen
 # only while it is its display's Active card; a pane or a window always.
@@ -99,10 +100,8 @@ stand_as() {
         | map(if . < 0 then -. else . end) | max <= 4)'
 }
 # A window carried by KWin's own title bar, as a person's mouse does, rested
-# on another window past the time a pane needs to join a Stack there, and
-# let go.
-# Let go a moment after reaching the window, sooner than a rest that stacks;
-# a third argument rests that long first.
+# on another window and let go. Let go a moment after reaching the window,
+# sooner than a rest that stacks; with a third argument, once it would join.
 spread_key() { probe key 31 125 >/dev/null; sleep 1.2; }
 selected() { [[ $(kad workspaceContext | jq -r '.cardStage.selectedCardId') == "$1" ]]; }
 select_card() {
@@ -117,7 +116,7 @@ select_card() {
     selected "$id"
 }
 title_carry() {
-    local id=$1 onto=$2 rest=${3:-.2} x y tx ty
+    local id=$1 onto=$2 rest=${3:-} x y tx ty
     read -r x y <<<"$(probe titleBarOf "$id" | jq -r '[.x, .y] | map(floor) | @tsv')"
     read -r tx ty <<<"$(probe windowGeometry "$onto" | jq -r '[.x + .width / 2, .y + .height / 2] | map(floor) | @tsv')"
     echo "carry from $x,$y onto $tx,$ty"
@@ -127,30 +126,36 @@ title_carry() {
     sleep .15
     probe contactMotion "$((x + 40))" "$((y + 20))" >/dev/null
     sleep .1
-    probe contactMotion "$(((x + tx) / 2))" "$(((y + ty) / 2))" >/dev/null
+    # Straight to its middle: a hand kept waiting on the way, over a side or a
+    # display's edge, would have a place open there.
+    probe contactMotion "$((tx + 60))" "$((ty + 40))" >/dev/null
     sleep .1
     probe contactMotion "$tx" "$ty" >/dev/null
-    sleep "$rest"
-    kad nativeCarryState >"$XDG_RUNTIME_DIR/carry"
+    if [[ -n $rest ]]; then
+        carry_once --arg to "$onto" '.stackOnto == $to'
+    else
+        sleep .2
+        kad nativeCarryState >"$XDG_RUNTIME_DIR/carry"
+    fi
     echo "state resting $(jq -c '{destination, destinationRect, stackOnto}' "$XDG_RUNTIME_DIR/carry")"
     echo "state trace $(kad nativeMoveTrace | jq -Rsc 'split("\n") | map(select(length > 0)) | .[-6:]')"
     probe contactButton false >/dev/null
-    sleep 1.6
+    settled 1.6
 }
 # The monitor shows its own Active card at first, as every display does;
 # Meta+B there lays its windows out, as a person does, and the small display
 # is in use again.
 lay_out_monitor() {
     probe activateWindowId "$1" >/dev/null
-    sleep .6
+    settled .6
     probe key 48 125 >/dev/null
-    sleep 1.6
+    settled 1.6
     probe activateWindowId "$2" >/dev/null
-    sleep .8
+    settled .8
 }
 # A card let go at once is told from one rested by this hold, long enough that
 # the calls that drive the hand never pass for a rest.
-kwriteconfig6 --file kwinrc --group Effect-kadunce --key StackPauseMs 600
+kwriteconfig6 --file kwinrc --group Effect-kadunce --key StackPauseMs 2000
 for _ in {1..40}; do
     if qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kadunce_unload_probe; then break; fi
     sleep .1
@@ -183,7 +188,7 @@ sleep .5
 client companionRows 'Tab B' 48
 client companionRows 'Mon B' 300
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kwin4_effect_kadunce
-sleep 1.8
+settled 1.8
 lay_out_monitor "$mb" "$ta"
 report start
 check 'start: the small display is primary' is_primary Virtual-0
@@ -214,10 +219,10 @@ client companionRows 'Mon B' 0
 # A new card on the small display, in front, with the other waiting behind.
 probe pointer 640 360 >/dev/null
 client titledCompanion 'Tab C' 500 400
-sleep 1.4
+settled 1.4
 tc=$(idOf 'Tab C')
 probe activateWindowId "$tc" >/dev/null
-sleep 1
+settled 1
 before=$(frames_of "$ta" "$ma" "$mb")
 report before-primary
 check 'new: the small display shows its new card' keeps_own "$tc"
@@ -225,7 +230,7 @@ check 'new: its other card waits in its own Spread' waits_on "$tb" Virtual-0
 
 # The monitor chosen as primary, as Settings does: no card moves.
 kad setSpreadDisplay Virtual-1
-sleep 2.5
+settled 2.5
 report primary
 check 'primary: the monitor is primary' is_primary Virtual-1
 check 'primary: the small display keeps the card it showed' keeps_own "$tc"
@@ -241,13 +246,13 @@ check 'primary: no window holds another as a Stack' no_stack
 # of its place, and it stays: alone on that display it overlaps nothing.
 place=$(probe windowGeometry "$tc" | jq '.height | floor')
 probe activateWindowId "$tb" >/dev/null
-sleep 1.4
+settled 1.4
 report dock
 check 'dock: the small display waiting card opens there' keeps_own "$tb"
 check 'dock: the card it showed waits in its Spread' waits_on "$tc" Virtual-0
 check 'dock: the monitor still shows its three windows as a layout' monitor_panes 3
 check 'dock: no window on the small display stands over another' apart Virtual-0
-sleep 1.5
+settled 1.5
 report dock-settled
 check 'dock: the card stops short of its place' \
     bash -c "qdbus6 org.kde.KWin /UnloadProbe windowGeometry '$tb' | jq -e --argjson p '$place' '.height < \$p - 12'"
@@ -264,15 +269,15 @@ check 'carry off: the small display shows the card it showed before' keeps_own "
 check 'carry off: no window on the small display stands over another' apart Virtual-0
 check 'carry off: no window holds another as a Stack' no_stack
 kad setSpreadDisplay Virtual-0
-sleep 1.5
+settled 1.5
 
 # Carried onto a monitor pane and rested there, the small display's card
 # joins that pane's Stack in front of it, as a pane rested on another does.
-title_carry "$tc" "$mb" 1.0
+title_carry "$tc" "$mb" rested
 report rested
 check 'rest: the carry names the pane it would join' \
     jq -e --arg id "$mb" '.stackOnto == $id' "$XDG_RUNTIME_DIR/carry"
-sleep 1
+settled 1
 report stacked
 check 'rest: the card carried is a monitor pane' monitor_pane "$tc"
 check 'rest: the pane it rested on waits behind it' \
@@ -283,18 +288,18 @@ check 'rest: no window on the monitor stands over another' apart Virtual-1
 # there, on the small display's own stage.
 probe pointer 640 360 >/dev/null
 client titledCompanion 'Tab D' 500 400
-sleep 1.4
+settled 1.4
 td=$(idOf 'Tab D')
 probe serverDecorate "$td" >/dev/null
 probe activateWindowId "$td" >/dev/null
-sleep 1
+settled 1
 report tab-d
 check 'small: the small display shows its new card' keeps_own "$td"
-title_carry "$ma" "$td" 1.0
+title_carry "$ma" "$td" rested
 report rested-on-small
 check 'small rest: the carry names the card it would join' \
     jq -e --arg id "$td" '.stackOnto == $id' "$XDG_RUNTIME_DIR/carry"
-sleep 1
+settled 1
 report stacked-on-small
 check 'small rest: the two are one Stack' one_stack "$ma" "$td"
 check 'small rest: the Stack is the small display own' \
@@ -311,27 +316,27 @@ small_back=$ma
 [[ $small_front == "$ma" ]] && small_back=$td
 small_caption=$(probe windowFacts | jq -r --arg id "$small_front" 'first(.[] | select(.id == $id)) | .caption')
 probe activateWindowId "$small_front" >/dev/null
-sleep .6
+settled .6
 meta_shift 106
 report small-stack-right
 check 'small stack: Meta+Shift+Right takes it to the monitor' both_on "$small_front" "$small_back" Virtual-1
 check 'small stack: it is still one Stack there' together "$small_front" "$small_back"
 probe activateWindowId "$small_front" >/dev/null
-sleep .6
+settled .6
 # On the monitor it is a pane, and a pane beside trades places with it first.
 meta_shift 105
 report small-stack-left
 check 'small stack: Meta+Shift+Left trades places there, its Stack with it' both_on "$small_front" "$small_back" Virtual-1
 check 'small stack: still one Stack' together "$small_front" "$small_back"
 probe activateWindowId "$small_front" >/dev/null
-sleep .6
+settled .6
 probe sendCaptionToOutput "$small_caption" Virtual-1 >/dev/null
-sleep 1.6
+settled 1.6
 report small-stack-sent
 check 'small stack: sent by KWin to the monitor, it goes whole' both_on "$small_front" "$small_back" Virtual-1
 check 'small stack: one Stack there' together "$small_front" "$small_back"
 probe sendCaptionToOutput "$small_caption" Virtual-0 >/dev/null
-sleep 1.6
+settled 1.6
 report small-stack-sent-back
 check 'small stack: sent back, it comes back whole' both_on "$small_front" "$small_back" Virtual-0
 check 'small stack: one Stack again' together "$small_front" "$small_back"
@@ -342,14 +347,14 @@ check 'small stack: one Stack again' together "$small_front" "$small_back"
 pane_front() { context --arg f "$1" --arg b "$2" 'first(.applications[] | select(.windowId == $f))
     | .pane and .output == "Virtual-1" and ((.paneStack // []) | index($b) != null)'; }
 probe activateWindowId "$tc" >/dev/null
-sleep .6
+settled .6
 probe key 48 125 >/dev/null
-sleep 1.6
+settled 1.6
 report bento-ended
 check 'meta+b: it ends the monitor layout into cards' monitor_panes 0
 check 'meta+b: the Stack is one Stack in its Spread' one_stack "$tc" "$mb"
 probe key 48 125 >/dev/null
-sleep 1.6
+settled 1.6
 report bento-again
 check 'meta+b again: it lays the monitor out' \
     context '[.applications[] | select(.pane and .output == "Virtual-1")] | length >= 2'
@@ -357,10 +362,10 @@ check 'meta+b again: the card behind is no pane' \
     context --arg m "$mb" 'first(.applications[] | select(.windowId == $m)) | .pane | not'
 check 'meta+b again: it waits behind its front pane' pane_front "$tc" "$mb"
 probe activateWindowId "$tc" >/dev/null
-sleep .6
+settled .6
 for step in 1 2 3 4; do
     probe key 15 125 >/dev/null
-    sleep 1.2
+    settled 1.2
     report "pane-step-$step"
     if (( step % 2 )); then
         check "pane step $step: Meta+Tab brings the card behind forward" pane_front "$mb" "$tc"
@@ -373,7 +378,7 @@ done
 # own; carried by its title bar to the small display, it is that display's
 # Active card there, in the Active place and with its corners rounded.
 probe activateWindowId "$tc" >/dev/null
-sleep .6
+settled .6
 meta_shift 22
 report let-out
 check 'let out: the card behind takes the pane' monitor_pane "$mb"
@@ -381,7 +386,7 @@ check 'let out: the card let out is a pane of its own' monitor_pane "$tc"
 check 'let out: it is out of the Stack' not_together "$tc" "$mb"
 small_card=$(kad workspaceContext | jq -r 'first(.displayContext.displays[] | select(.name == "Virtual-0")) | .cardStage.activeCardId')
 title_carry "$tc" "$small_card"
-sleep 1
+settled 1
 report let-out-carried
 check 'let out carry: it is the card the small display shows' keeps_own "$tc"
 check 'let out carry: it stands in the Active place' \
@@ -391,8 +396,8 @@ check 'let out carry: its corners are rounded' \
     context --arg id "$tc" 'first(.applications[] | select(.windowId == $id)) | .corners | .rounded or .shadow or (.available | not)'
 check 'let out carry: no window on the small display stands over another' apart Virtual-0
 # Rested on the pane it left, it joins that Stack in front again.
-title_carry "$tc" "$mb" 1.0
-sleep 1
+title_carry "$tc" "$mb" rested
+settled 1
 report let-out-back
 check 'let out back: rested on its old pane, it is that Stack front again' pane_front "$tc" "$mb"
 # Ended into cards by Meta+B, the monitor shows that Stack's front full, as
@@ -400,9 +405,9 @@ check 'let out back: rested on its old pane, it is that Stack front again' pane_
 # monitor out, the two side by side. Rested on the pane it left, it joins that
 # Stack in front again.
 probe activateWindowId "$tc" >/dev/null
-sleep .6
+settled .6
 probe key 48 125 >/dev/null
-sleep 1.6
+settled 1.6
 report active-stack
 check 'active stack: the monitor shows the Stack front full' shown_on "$tc" Virtual-1
 check 'active stack: its Stack is whole' one_stack "$tc" "$mb"
@@ -411,8 +416,8 @@ report active-let-out
 check 'active let out: the card let out is a pane' monitor_pane "$tc"
 check 'active let out: the card it left is a pane beside it' monitor_pane "$mb"
 check 'active let out: it is out of the Stack' not_together "$tc" "$mb"
-title_carry "$tc" "$mb" 1.0
-sleep 1
+title_carry "$tc" "$mb" rested
+settled 1
 report active-let-out-back
 check 'active let out back: rested on its old pane, it is that Stack front again' pane_front "$tc" "$mb"
 
@@ -424,7 +429,7 @@ check 'stack: a monitor pane holds a Stack' \
     context --arg c "$tc" --arg m "$mb" 'first(.applications[] | select(.windowId == $c)) | .pane and .output == "Virtual-1" and ((.paneStack // []) | index($m) != null)'
 small_card=$(kad workspaceContext | jq -r 'first(.displayContext.displays[] | select(.name == "Virtual-0")) | .cardStage.activeCardId')
 title_carry "$tc" "$small_card"
-sleep 1
+settled 1
 report stack-carried
 check 'stack carry: the pane carried is the card the small display shows' keeps_own "$tc"
 check 'stack carry: its Stack came with it' one_stack "$tc" "$mb"
@@ -432,13 +437,13 @@ check 'stack carry: the card behind is the small display own' \
     context --arg m "$mb" 'first(.applications[] | select(.windowId == $m)) | .hasCard and .stage == "Virtual-0" and .output == "Virtual-0"'
 check 'stack carry: no window on the small display stands over another' apart Virtual-0
 probe activateWindowId "$tc" >/dev/null
-sleep .5
+settled .5
 probe key 15 125 >/dev/null
-sleep 1.4
+settled 1.4
 report stack-stepped
 check 'step: Meta+Tab shows the card behind' keeps_own "$mb"
 probe key 15 125 >/dev/null
-sleep 1.4
+settled 1.4
 report stack-stepped-back
 check 'step: again, it comes round to the front' keeps_own "$tc"
 check 'step: no window on the small display stands over another' apart Virtual-0
@@ -446,7 +451,7 @@ check 'step: no window on the small display stands over another' apart Virtual-0
 # there: it stays the card shown, and the card behind waits in that display's
 # Spread.
 probe activateWindowId "$tc" >/dev/null
-sleep .5
+settled .5
 meta_shift 22
 report small-let-out
 check 'small let out: it is still the card the small display shows' keeps_own "$tc"
@@ -470,7 +475,7 @@ probe contactMotion "$bx" "$by" >/dev/null
 sleep .3
 echo "state at the bottom edge $(kad nativeCarryState | jq -c '{destination, destinationRect}')"
 probe contactButton false >/dev/null
-sleep 1.6
+settled 1.6
 report bottom-released
 check 'bottom: the card let go at the bottom edge is no card' \
     context --arg id "$tc" 'first(.applications[] | select(.windowId == $id)) | (.hasCard | not) and (.pane | not)'

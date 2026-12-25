@@ -249,6 +249,7 @@ if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-hand-runtime-session.sh || $
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-@(wheel|slow|settings|own-size)-runtime-session.sh ]]; then session_timeout=180s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == dock-hears-runtime-session.sh ]]; then session_timeout=240s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-put-back-runtime-session.sh ]]; then session_timeout=600s; fi
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == @(connected-stacks|every-display-carry)-runtime-session.sh ]]; then session_timeout=420s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == @(board-line-stop|board-empty|card-side-over)-runtime-session.sh ]]; then session_timeout=150s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == @(card-turn-back|keys-in-sight)-runtime-session.sh ]]; then session_timeout=180s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == carry-interrupted*-runtime-session.sh ]]; then session_timeout=400s; fi
