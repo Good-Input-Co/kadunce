@@ -3,7 +3,11 @@
 # closes it, asks to save first, or fills the screen by itself, or the display
 # under it or the one it came from is unplugged. After each the hand is empty,
 # every window can be reached, and the next card is carried as ever. By mouse
-# and by finger, with the Board and with single cards.
+# and by finger, with the Board, and with single cards when
+# KADUNCE_CARRY_KIND is cards (carry-interrupted-cards).
+#
+# With single cards one whose app asks something goes back where it was, and
+# one that fills the screen over its own display stays that way.
 #
 # Needs the tablet fixture, for its two displays. Every check is reported, so
 # a failure does not hide the ones after it.
@@ -77,7 +81,7 @@ for hand in ${KADUNCE_CARRY_HANDS:-pointer finger}; do
     opens titledCompanion Goes 400 480
     hold Goes Virtual-0
     client closeTitled Goes; sleep .8
-    check "$say: nothing is in the hand" idle
+    check "$say: nothing is in the hand" test "$(kad nativeCarryState | jq .carrying)" = false
     let_go
     check "$say: it is gone" test -z "$(idOf Goes)"
     carries
@@ -88,14 +92,15 @@ for hand in ${KADUNCE_CARRY_HANDS:-pointer finger}; do
     hold "$asks" Virtual-0
     client closeTitled "$asks"; sleep .8
     let_go
-    check "$say: it is let go on that display" is "$(on "$asks")" Virtual-0
+    lands=Virtual-0; [[ $sort == cards ]] && lands=Virtual-1
+    check "$say: it is on a display" is "$(on "$asks")" $lands
     ask='Unsaved probe'
     echo "asked by '$ask' $(fact "$ask" '[.output, .x, .y, .width, .height, .hidden, .active] | tostring')"
-    check "$say: its question shows there" is "$(fact "$ask" '"\(.output) \(.hidden) \(.minimized)"')" "Virtual-0 false false"
+    check "$say: its question shows there" is "$(fact "$ask" '"\(.output) \(.hidden) \(.minimized)"')" "$lands false false"
     check "$say: over it" is "$(probe windowFacts | jq -r --arg a "$ask" --arg w "$asks" '(first(.[] | select(.caption == $a))) as $q | (first(.[] | select(.caption == $w))) as $w
         | ($q.x + $q.width / 2 > $w.x) and ($q.x + $q.width / 2 < $w.x + $w.width) and ($q.y + $q.height / 2 > $w.y) and ($q.y + $q.height / 2 < $w.y + $w.height)')" true
     probe activateWindowId "$(idOf "$ask")" >/dev/null; probe key 1 0 >/dev/null; sleep .8
-    check "$say: answered, only it is left" is "$(idOf "$ask")$(on "$asks")" Virtual-0
+    check "$say: answered, only it is left" is "$(idOf "$ask")$(on "$asks")" $lands
     carries
 
     # Let go, it is a card on the display it is let go on, and its app is told
@@ -108,7 +113,8 @@ for hand in ${KADUNCE_CARRY_HANDS:-pointer finger}; do
         let_go
         echo "let go $(fact Film '[.output, .fullScreen, .x, .y, .width, .height, .hidden] | tostring')"
         check "$say: it is on that display" is "$(on Film) $(fact Film .hidden)" "$to false"
-        check "$say: it is a card there" is "$(fact Film '(.fullScreen | not) and .width < 1280 and .height < 800')" true
+        if [[ $sort == cards && $to == Virtual-1 ]]; then check "$say: it fills it" is "$(fact Film '.fullScreen and .width == 1280 and .height == 800')" true
+        else check "$say: it is a card there" is "$(fact Film '(.fullScreen | not) and .width < 1280 and .height < 800')" true; fi
         check "$say: the hand is empty" idle
         client fullScreenCompanion Film false; sleep 1.4
         check "$say: back from it, it is a card" is "$(fact Film '.fullScreen') $(on Film)" "false $to"

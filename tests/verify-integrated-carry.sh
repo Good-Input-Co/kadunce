@@ -140,6 +140,7 @@ scenes=(
     board-empty-runtime tablet
     card-side-over-runtime tablet
     carry-interrupted-runtime tablet
+    carry-interrupted-cards-runtime tablet
     board-hand-runtime tablet
     board-bars-runtime tablet
     board-wheel-runtime tablet
