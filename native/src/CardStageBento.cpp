@@ -6,6 +6,7 @@
 // Bento and Stacks on the card stage, release, and cards moving between
 // displays (docs/CARD-LIFECYCLE.md).
 #include "CardStageInternal.h"
+#include <QAction>
 
 namespace Kadunce
 {
@@ -916,6 +917,7 @@ bool CardStageController::admitCardFromOtherDisplay(
             TakenIn &taken = m_takenIn[arrival.data()];
             taken = {from, KWin::RectF(activeTarget(tablet)), {}};
             taken.since.start();
+            watchScreenKeys();
         }
         // It stands in the Active card's place here, as every card does, so
         // Spread can draw it on this display.
@@ -950,6 +952,17 @@ bool CardStageController::admitCardFromOtherDisplay(
     return true;
 }
 
+void CardStageController::watchScreenKeys()
+{
+    // By their names, which KWin keeps whatever keys they are given.
+    if (m_screenKeys || !KWin::workspace()) return;
+    m_screenKeys = std::make_unique<QObject>();
+    const auto actions = KWin::workspace()->findChildren<QAction *>(Qt::FindDirectChildrenOnly);
+    for (QAction *action : actions)
+        if (action->objectName().startsWith(QLatin1String("Window ")) && action->objectName().contains(QLatin1String("Screen")))
+            QObject::connect(action, &QAction::triggered, m_screenKeys.get(), [this] { m_screenKeyPressed.start(); });
+}
+
 bool CardStageController::placeAgainAfterLateAnswer(KWin::EffectWindow *window)
 {
     // KWin places a window as its application answers the last size asked of
@@ -960,7 +973,11 @@ bool CardStageController::placeAgainAfterLateAnswer(KWin::EffectWindow *window)
     if (it == m_takenIn.cend()) return false;
     const TakenIn taken = *it;
     KWin::Window *client = window ? window->window() : nullptr;
-    if (taken.since.elapsed() > LateAnswerMs || !client || liveCardIndex(window) < 0) {
+    // A hand on it, or a key pressed since, is the person's own move.
+    const bool byPerson = window && (window->isUserMove() || window->isUserResize()
+        || (m_screenKeyPressed.isValid()
+            && m_screenKeyPressed.msecsSinceReference() >= taken.since.msecsSinceReference()));
+    if (byPerson || taken.since.elapsed() > LateAnswerMs || !client || liveCardIndex(window) < 0) {
         m_takenIn.erase(it);
         return false;
     }

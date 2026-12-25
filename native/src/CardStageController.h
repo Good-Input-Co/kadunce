@@ -32,6 +32,7 @@
 #include <QStringList>
 #include <QTimer>
 #include <functional>
+#include <memory>
 #include <optional>
 
 namespace KWin
@@ -661,7 +662,7 @@ public:
     [[nodiscard]] bool takesCardFromOtherDisplay(const KWin::EffectWindow *window) const;
     // A card just taken in that its application's late answer to an earlier
     // place set back on the display it left is placed here again. False when
-    // nothing was set back.
+    // nothing was set back, or the person moved it there.
     bool placeAgainAfterLateAnswer(KWin::EffectWindow *window);
     // §11, Every display: this card gives up individual ownership to the
     // layout of the display it shows on, in one step, whatever this display
@@ -1014,6 +1015,11 @@ private:
         QElapsedTimer since;
     };
     QHash<const KWin::EffectWindow *, TakenIn> m_takenIn;
+    // KWin's own keys that send a window to another display, and when the
+    // person last pressed one.
+    void watchScreenKeys();
+    std::unique_ptr<QObject> m_screenKeys;
+    QElapsedTimer m_screenKeyPressed;
     // How often a window too big for the Active place was put back inside it.
     QHash<const KWin::EffectWindow *, int> m_liftedInPlace;
     // §2, A card that sizes itself: the size each has when it does not fill
