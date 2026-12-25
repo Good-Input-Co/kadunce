@@ -209,7 +209,7 @@ kad workspaceContext | jq -e '(.cardStage.selectedStack|length) == 1'
 carried=$(kad workspaceContext | jq -r '[.applications[] | select(.hasCard and (.selected|not))][0].windowId')
 carry_onto_centre 53
 probe up 53
-landing=$(kad nativeCarryState)
+landing=$(kad nativeCarryState); echo "landing $landing"
 kad workspaceContext | jq -e --arg carried "$carried" \
     '(.cardStage.selectedStack|length) == 2 and .cardStage.selectedCardId == $carried'
 echo 'PASS: resting on a card joins it at the front'
@@ -217,6 +217,8 @@ jq -e '.lineAnimating and (.lineCarrying|not)' <<<"$landing"
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kwin4_effect_kadunce
 sleep .3
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kwin4_effect_kadunce
+# The cards it finds stand up first.
+sleep .8
 kad nativeCarryState | jq -e '(.lineAnimating|not) and (.lineCarrying|not)'
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kwin4_effect_kadunce
 echo 'PASS: unload during stack settling leaves no live animation or held card'

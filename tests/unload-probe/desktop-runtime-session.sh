@@ -44,7 +44,8 @@ for scenario in edge edge-refresh edge-refresh-reject external withdrawn unload 
     if [[ $tablet == 0 ]]; then kad nativeCarryState | jq -e '(.carrying|not) and (.inputBusy|not)'; fi
     x=1275; if [[ $scenario == external ]]; then x=2555; fi
     if [[ $kind == pointer ]]; then probe contactMotion "$x" 380; else probe motion 52 "$x" 380; fi
-    kad nativeCarryState | jq -e '.carrying and .inputBusy and .destinationPreview'
+    held=$(kad nativeCarryState); echo "held $held"
+    jq -e '.carrying and .inputBusy and .destinationPreview' <<<"$held"
     if [[ $scenario == edge-refresh ]]; then
         # A client can publish a still-feasible size hint after edge preview.
         # The release-time solve must use that current hint without requiring a

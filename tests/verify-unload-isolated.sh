@@ -113,7 +113,7 @@ fi
 # back, and Spread taking every card along when it moves, where by default
 # the display it leaves keeps its own.
 case ${KADUNCE_PROBE_SESSION:-session.sh} in
-    monitor-*-runtime-session.sh|spread-display-runtime-session.sh|first-entry-runtime-session.sh|placement-display-runtime-session.sh|line-runtime-session.sh|tablet-runtime-session.sh|output-unplug-runtime-session.sh|table-multidisplay-runtime-session.sh)
+    monitor-*-runtime-session.sh|desktop-runtime-session.sh|spread-display-runtime-session.sh|first-entry-runtime-session.sh|placement-display-runtime-session.sh|line-runtime-session.sh|tablet-runtime-session.sh|output-unplug-runtime-session.sh|table-multidisplay-runtime-session.sh)
         kwriteconfig6 --file "$unload_root/config/kaduncerc" --group Spread --key OtherDisplays windows ;;
 esac
 # What came with the Board to a display of cards is on once any display has
