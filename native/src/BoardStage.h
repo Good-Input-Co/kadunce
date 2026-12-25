@@ -211,7 +211,7 @@ public:
     bool beginCarry(KWin::EffectWindow *window);
     [[nodiscard]] bool carries(const KWin::EffectWindow *window) const;
     // One the person moved, sized or stacked keeps to this display.
-    void placedByHand(const KWin::EffectWindow *window) const;
+    void placedByHand(KWin::EffectWindow *window) const;
     // A window carried from another display is over `output`: on a Board
     // display its place map names where it would go. False on any other.
     bool visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, QPointF at);

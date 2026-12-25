@@ -1569,6 +1569,9 @@ void Effect::moveCardsToJoinedDisplay()
         }
     }
     if (boards) {
+        // One on a workspace not shown yet is held by no Board.
+        for (auto *window : reopened)
+            if (window->window() && !sessionHolding(window)) window->window()->sendToOutput(to);
         // The app in use stays the one in use, whichever display it is on.
         if (inUseBefore && !inUseBefore->isDeleted() && KWin::effects->activeWindow() != inUseBefore)
             KWin::effects->activateWindow(inUseBefore);

@@ -24,6 +24,8 @@ struct SignInAway {
     QString output;
     // Where it stands meanwhile: moved from there, it is the person's.
     QString stands = QString();
+    // A saved layout the person opened stands it there, until it is put back.
+    bool byLayout = false;
 };
 
 // A display that joined, and the one with the dock beside it.

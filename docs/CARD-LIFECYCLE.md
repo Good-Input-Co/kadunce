@@ -446,7 +446,7 @@ application stops short (§5). Sized Connected, it plays cards into its layout.
 Unplugged, a display's cards wait in the Spread of the display KWin moves them
 to, else the primary's. Plugged in, it takes the dock display's cards
 and panes, showing the one in use; back within ten seconds, as the lid opens or
-late at sign-in, only its own not since placed by hand.
+late at sign-in, only its own, less any placed since sign-in.
 
 ## 9. Between workspaces
 

@@ -102,7 +102,7 @@ void BoardStage::startCarry(KWin::EffectWindow *window, QPointF at)
     m_input->carrying = true;
 }
 
-void BoardStage::placedByHand(const KWin::EffectWindow *window) const
+void BoardStage::placedByHand(KWin::EffectWindow *window) const
 {
     m_effect->keepWherePut(window);
 }
@@ -863,6 +863,8 @@ void BoardStage::carryEnd(bool commit)
                 qInfo() << "Kadunce" << Revision << "Board carry of" << applicationIdentity(carry->window)
                         << "changed nothing";
             }
+            // With the Stack it joined.
+            placedByHand(carry->window);
         } else {
             if (commit) m_effect->m_desktopStage->boardUnfill(carry->output, carry->window);
             if (commit && carry->knob && !carry->taken) (void)m_effect->m_desktopStage->boardWiden(carry->output, carry->window, carry->knob->width);

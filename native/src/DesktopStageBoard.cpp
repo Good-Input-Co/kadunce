@@ -718,6 +718,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         stage->noteNeed(window, minimum);
         if (landing) {
             landedBy = landing->target;
+            stage->placedByHand(board->windows.value(landing->kind == BoardAim::Kind::Stack ? landing->target : id));
             if (landing->kind == BoardAim::Kind::Stack) (void)boardJoinFrom(*board, before, coming, landing->target, landing->rung.value_or(0));
             else if (landing->kind == BoardAim::Kind::Whole)
                 boardFill(window);
@@ -1327,9 +1328,7 @@ bool DesktopStageController::boardDrop(const QString &key, KWin::EffectWindow *c
         qInfo() << "Kadunce" << Revision << "Board on" << key << "swaps" << logNameOf(carried) << "with"
                 << logNameOf(board->windows.value(aim.target)) << "by carrying it there" << (done ? "" : ": refused");
         break;
-    case BoardAim::Kind::Stack:
-        if (m_host->boardStage()) m_host->boardStage()->placedByHand(board->windows.value(aim.target));
-        return boardStack(carried, board->windows.value(aim.target), aim.rung.value_or(0));
+    case BoardAim::Kind::Stack: return boardStack(carried, board->windows.value(aim.target), aim.rung.value_or(0));
     case BoardAim::Kind::Edge:
         done = layout.books() ? land() : layout.move(*id, layout.root(), aim.side);
         qInfo() << "Kadunce" << Revision << "Board on" << key << "sets" << logNameOf(carried) << "along the Board's" << side

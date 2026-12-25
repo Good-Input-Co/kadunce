@@ -499,18 +499,25 @@ QList<KWin::EffectWindow *> Effect::takeSignInAway(const KWin::LogicalOutput *jo
         if (!away.window || away.window->isDeleted()) return true;
         if (displayRememberedAs(away.output) != joined) return false;
         const KWin::LogicalOutput *at = away.window->screen();
-        if (at == joined || !at || at->name() == away.stands) theirs.append(away.window);
+        if (!away.byLayout && (at == joined || !at || at->name() == away.stands)) theirs.append(away.window);
         return true;
     });
     return theirs;
 }
 
-void Effect::keepWherePut(const KWin::EffectWindow *window)
+void Effect::keepWherePut(KWin::EffectWindow *window)
 {
-    // Moved, sized or carried since sign-in, it stays where the person put it
-    // when the display it had at sign-out is there again, hours later too.
-    if (window && m_signInAway.removeIf([window](const SignInAway &away) { return away.window == window; }) > 0)
-        qInfo() << "Kadunce" << Revision << logNameOf(window) << "stays where the person put it since sign-in";
+    // Moved, sized, carried or stacked since sign-in, it and its Stack stay
+    // where the person put them when the display they had at sign-out is there
+    // again, hours later too. Called for the person's own hand and keys alone,
+    // never for a move Kadunce or KWin makes.
+    if (!window || m_signInAway.isEmpty()) return;
+    const QList<KWin::EffectWindow *> stack = stackHolding(window);
+    m_signInAway.removeIf([&](const SignInAway &away) {
+        if (!away.window || (away.window != window && !stack.contains(away.window))) return false;
+        qInfo() << "Kadunce" << Revision << logNameOf(away.window) << "stays where the person put it since sign-in";
+        return true;
+    });
 }
 
 void Effect::traceSignInDraws(KWin::EffectWindow *window)
