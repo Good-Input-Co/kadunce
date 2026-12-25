@@ -58,7 +58,7 @@ public:
 // An editor holding a blank document, its cursor never told of: a tap on its
 // text asks for the keys and moves nothing. The top of it is a toolbar, where
 // a tap asks for nothing, or at its right end puts the text in a find field
-// at the foot and asks for the keys itself.
+// at the foot as the finger lifts and asks for the keys itself.
 class BlankText : public QWidget {
 public:
  BlankText() { find_ = new QLineEdit(this); }
@@ -69,13 +69,30 @@ public:
  }
  void resizeEvent(QResizeEvent *) override { find_->setGeometry(10, height() - 40, width() - 20, 30); }
  void mousePressEvent(QMouseEvent *event) override {
-  const QPointF at = event->position();
-  if (at.y() < 100 && at.x() < width() / 2) return;
-  if (at.y() < 100) find_->setFocus(); else setFocus();
+  if (event->position().y() < 100) return;
+  setFocus();
+  QGuiApplication::inputMethod()->show();
+ }
+ void mouseReleaseEvent(QMouseEvent *event) override {
+  if (event->position().y() >= 100 || event->position().x() < width() / 2) return;
+  find_->setFocus();
   QGuiApplication::inputMethod()->show();
  }
 private:
  QLineEdit *find_;
+};
+// A page that scrolls: only as the finger lifts is a tap no scroll, so then it
+// takes the text and asks for the keys, its cursor on its first line.
+class PageText : public QWidget {
+public:
+ PageText() { setAttribute(Qt::WA_InputMethodEnabled); setInputMethodHints(Qt::ImhMultiLine); }
+ QVariant inputMethodQuery(Qt::InputMethodQuery query) const override {
+  if (query == Qt::ImCursorRectangle || query == Qt::ImAnchorRectangle) return QRect(4, 4, 1, 16);
+  if (query == Qt::ImEnabled) return true;
+  return QWidget::inputMethodQuery(query);
+ }
+ void mousePressEvent(QMouseEvent *) override {}
+ void mouseReleaseEvent(QMouseEvent *) override { setFocus(); QGuiApplication::inputMethod()->show(); }
 };
 // A stand-in for the Shuffle Bottom Surface on this private bus, speaking the
 // interface the Keyboard asks it by: a dock band along the tablet's bottom edge
@@ -495,6 +512,14 @@ void linesTextCompanion() {
  void shortTextCompanion() {
   auto *w = new QPlainTextEdit; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Keyboard short probe");
   w->setPlainText("a line of text\nand another"); w->resize(560,420); w->show(); w->activateWindow(); w->setFocus();
+ }
+ // A message: its address line holds the text, its body is empty below its
+ // two lines, or a page that scrolls.
+ void messageCompanion(bool scrolls) {
+  auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle(scrolls ? "Keyboard page probe" : "Keyboard message probe");
+  auto *address = new QLineEdit; QWidget *body = scrolls ? static_cast<QWidget *>(new PageText) : new QPlainTextEdit("a line of text\nand another");
+  auto *rows = new QVBoxLayout(w); rows->addWidget(address); rows->addWidget(body, 1);
+  w->resize(560,420); w->show(); w->activateWindow(); address->setFocus();
  }
  // The window takes a size of its own accord, as a client answering a
  // configure the compositor has since superseded does.

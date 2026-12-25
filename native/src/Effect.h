@@ -1144,7 +1144,7 @@ private:
     void raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touchEvents); QElapsedTimer m_textAskedSince; QMetaObject::Connection m_textAskWatch; // a field asking for the text: EffectKeys.cpp
     // Whether the application has asked for the keys since the latest touch began.
     void watchKeysAsked();
-    bool m_keysAskedByApp = false, m_keysAskedWatched = false, m_textEntered = false;
+    bool m_keysAskedByApp = false, m_keysAskedWatched = false, m_textMovedByTouch = false, m_textMovedLater = false, m_textHeldAtTouch = false; QPointer<KWin::Window> m_activeAtTouch;
     bool m_gapHeld = false;
     HeldPointer m_heldPointer = HeldPointer::None;
     // A touch hides the pointer where it stands; it holds nothing until it moves.

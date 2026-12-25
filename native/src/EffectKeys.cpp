@@ -182,14 +182,18 @@ void Effect::tapEndedForInput(const KWin::Window *window)
 void Effect::watchKeysAsked()
 {
     // Called before the application has the touch, so its answer comes after.
-    m_keysAskedByApp = m_textEntered = false;
-    KWin::TextInputV2Interface *text = m_keysAskedWatched ? nullptr : KWin::waylandServer()->seat()->textInputV2();
-    if (!text) return;
+    m_keysAskedByApp = m_textMovedByTouch = m_textMovedLater = false;
+    m_activeAtTouch = KWin::workspace()->activeWindow();
+    KWin::TextInputV2Interface *text = KWin::waylandServer()->seat()->textInputV2();
+    m_textHeldAtTouch = text && text->isEnabled();
+    if (!text || m_keysAskedWatched) return;
     m_keysAskedWatched = true;
     connect(text, &KWin::TextInputV2Interface::requestShowInputPanel, this, [this] { m_keysAskedByApp = true; });
     connect(text, &KWin::TextInputV2Interface::stateUpdated, this,
             [this](uint32_t, KWin::TextInputV2Interface::UpdateReason reason) {
-                if (reason == KWin::TextInputV2Interface::UpdateReason::StateEnter) m_textEntered = true;
+                if (reason != KWin::TextInputV2Interface::UpdateReason::StateEnter) return;
+                const KWin::TouchInputRedirection *touch = KWin::input() ? KWin::input()->touch() : nullptr;
+                (touch && touch->touchPointCount() > 0 ? m_textMovedByTouch : m_textMovedLater) = true;
             });
 }
 void Effect::raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touchEvents)
@@ -232,12 +236,26 @@ void Effect::raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touc
     const bool terminal = (inThird && third->contentPurpose() == KWin::TextInputContentPurpose::Terminal)
         || appKindOf(window->effectWindow()) == AppKind::Terminal;
     // Qt's applications ask for the keys as their text is tapped, also below
-    // its last line, where the cursor does not follow. The text moving to
-    // another field may be a tool's doing, so then the line decides, except
-    // for a blank document, whose cursor is where Qt puts one it was never
-    // told of: its window's very corner.
-    const bool textTapped = !inThird && m_keysAskedByApp && second
-        && (!m_textEntered || second->cursorRectangle().topLeft().isNull());
+    // its last line, where the cursor does not follow. A field takes the text
+    // as the finger lands on it, and may say only later where its cursor is;
+    // a button gives the text to a field of its own as the finger lifts, so
+    // then the line decides. A page that scrolls takes it as the finger lifts
+    // too: one of many lines, its cursor above the finger, was tapped below
+    // its last line if another field held the text until then. The line also
+    // decides in a window the touch brought forward, whose field takes the
+    // text back wherever the finger was. A blank document's cursor is where
+    // Qt puts one it was never told of, its window's very corner.
+    const auto belowItsText = [&] {
+        const KWin::TouchInputRedirection *touch = KWin::input() ? KWin::input()->touch() : nullptr;
+        return m_textHeldAtTouch && m_keysAskedByApp && touch
+            && second->contentHints().testFlag(KWin::TextInputContentHint::MultiLine)
+            && target->frameGeometry().contains(touch->position())
+            && method->cursorRectangle().bottom() <= touch->position().y();
+    };
+    const bool textTapped = !inThird && second
+        && ((target == m_activeAtTouch
+             && (m_textMovedLater ? belowItsText() : m_keysAskedByApp || m_textMovedByTouch))
+            || (m_keysAskedByApp && second->cursorRectangle().topLeft().isNull()));
     if (!askedNow && !terminal && !textTapped) {
         const KWin::RectF cursor = method->cursorRectangle();
         KWin::TouchInputRedirection *touch = KWin::input() ? KWin::input()->touch() : nullptr;

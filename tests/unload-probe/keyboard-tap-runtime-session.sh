@@ -5,7 +5,8 @@
 # window arriving with its field focused, leaves them down; a request through
 # Kadunce raises them. In Qt's applications too, a tap anywhere in a terminal
 # asks, and so does a tap on another line of an editor, below its last line or
-# in a blank document, but not on its toolbar.
+# in a blank document, or in a field while another held the text, but not on a
+# toolbar.
 #
 # Needs the tablet fixture: the window is a card on the touch display.
 # Every check is reported, so a failure does not hide the ones after it.
@@ -95,6 +96,26 @@ tap 17 "$sx" "$sy"
 sleep 1.2
 report 'a tap below the last line'
 check 'a tap below the last line of a short document brings them up' up
+lower
+
+client messageCompanion false
+sleep 2
+lower
+read -r px py <<<"$(middle 'Keyboard message probe')"
+tap 19 "$px" "$py"
+sleep 1.2
+report 'a tap in the body, the address holding the text'
+check 'a first tap in a field brings them up while another held the text' up
+lower
+
+client messageCompanion true
+sleep 2
+lower
+read -r px py <<<"$(middle 'Keyboard page probe')"
+tap 21 "$px" "$py"
+sleep 1.2
+report 'a tap in a page that scrolls, the address holding the text'
+check 'a first tap in a page that scrolls brings them up while another held the text' up
 lower
 
 # A blank document's cursor is nowhere and does not move for a tap.
