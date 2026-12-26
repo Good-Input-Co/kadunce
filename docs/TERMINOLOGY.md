@@ -1,52 +1,51 @@
 # Terminology
 
-The words Kadunce uses for what it shows, so documents, on-screen text and
-code comments say the same thing.
+The words Kadunce uses, so that documents, on-screen text and code comments say
+the same thing.
 
 ## Terms
 
 | Term | Meaning |
 | --- | --- |
-| Card | An application window Kadunce holds on a display |
-| Active card | The card in use: alone on a display sized Solo, the pane in use on one sized Connected (§ Naming rules) |
-| Board | The one row a display's cards stand in; its view shows one card or several |
-| Spread | The ordered row of cards and Stacks you browse; each Bento pane is a card in it |
-| Stack | Cards you grouped by hand into one Spread entry; stepping through it goes round it as a ring |
-| Saved layout | A named desk a driving program keeps: groups of applications on one workspace, each alone or one Stack; not a Bento layout |
-| Sleeping card | A minimized card, drawn dimmed in Spread |
-| Bento | Two or more windows shown together in one layout |
-| Bento layout, pane, divider | One display's layout, each window in it, and the boundary you drag between panes |
-| Primary display | The display that takes an unplugged display's cards and answers keys when no window is in use: the one you chose, else the touchscreen, else the largest |
-| Plasma desktop | The ordinary KDE desktop outside cards |
-| Workspace | One KDE virtual desktop as Table shows it: its cards, layouts and windows, on every display |
-| Named workspace | A workspace you named; it stays when empty |
-| Table | Every workspace as tabs pulled down from the top edge, the chosen one's cards hanging below; it moves cards between workspaces |
-| Tab, menu bar, `+` | A workspace's pill in Table; Table left open by a flick, `Meta+W` or the corner; the tab that makes a new workspace |
-| Cards | The name Kadunce shows in the system tray, and its on and off switch; Shuffle uses the same name |
-| Search | Tettegouche's launcher, which can sit in the middle of Spread |
-| Stuck notes | Gooseberry's notes attached to a window, which Spread draws on that window's card |
+| Card | An app window Kadunce holds on a display |
+| Active card | The card in use |
+| Board | The row a display's cards stand in. Its view shows one card or several. |
+| Bento | Two or more windows side by side in one view |
+| Pane, divider | A window in such a layout, and the line you drag between two |
+| Spread | The view of all a display's cards and Stacks in a row |
+| Stack | Cards you put together in one place. You step through them in a ring. |
+| Sleeping card | A minimized card, dimmed in Spread |
+| Saved layout | A named set of apps and where they stand on a workspace, saved by a program such as Shuffle. It isn't a Bento layout. |
+| Primary display | The display you chose, else the touchscreen, else the largest. It takes an unplugged display's cards, and the keys when no window is in use. |
+| Plasma desktop | The ordinary KDE desktop, without cards |
+| Workspace | One KDE virtual desktop with its cards and windows, on every display |
+| Named workspace | A workspace you named. It stays when it is empty. |
+| Table | Every workspace as tabs you pull down from the top edge |
+| Tab | A workspace's pill in Table |
+| `+` | The tab that makes a new workspace |
+| Menu bar | Table left open, by a flick, `Meta+W` or the corner |
+| Cards | Kadunce's name in the system tray, and its on and off switch. Shuffle uses the same name. |
+| Search | The launcher of Tettegouche, which can hold the middle of Spread |
+| Stuck notes | Gooseberry's notes attached to a window, drawn on its card in Spread |
 
 ## Naming rules
 
-- **What people read** (the README, on-screen words, application entries) uses
-  the terms above exactly.
-- **Code names** can stay. Names nobody sees, such as
-  `DesktopStageController` or `CardStageController`, need not match.
-- **Installed identifiers** (reverse-DNS ids, D-Bus names, plugin and desktop
-  entry ids, scriptable method names) change only in a coordinated, versioned
-  release, because changing one breaks installed copies and the programs that
-  call them. Kadunce's are under `co.goodinput.Kadunce`.
-- **Display sizing** is an internal term. A display is sized **Solo**, one card
-  at a time over the whole work area and a Bento pair at most, or
-  **Connected**, room for more than two panes, where a picked card joins the
-  layout (`CARD-LIFECYCLE.md` §2). Solo, Connected and "display sizing" stay
-  out of on-screen words; there a display simply shows one card or a layout.
+- **What people read,** such as the README, on-screen words and app entries,
+  uses these terms exactly.
+- **Names in code** that nobody sees, such as `DesktopStageController`, can
+  stay.
+- **Installed names** are reverse-DNS ids, D-Bus names, plugin and desktop entry
+  ids, and D-Bus calls. Change them only in a versioned release together with
+  the programs that use them. Any other change breaks installed copies.
+  Kadunce's are under `co.goodinput.Kadunce`.
+- **Display sizing** is a word for the code. A display is sized **Solo**, for
+  one card at a time or a pair, or **Connected**, for more than two panes
+  (`CARD-LIFECYCLE.md` §2). None of these three words appear on the screen.
 
 ## Enforcement
 
-`tests/verify-source.sh` and `tests/verify-docs.py` fail when a retired word
-comes back, including Spread's earlier name and Solo's earlier name. Two
-installed spellings of Spread's earlier name remain allowed: the `showCardLine`
-scriptable method and the `cardLine` value in the workspace context, both read
-by Tettegouche (`TETTEGOUCHE-CONTEXT.md`). A later versioned release renames
-them together.
+`tests/verify-source.sh` and `tests/verify-docs.py` fail when an old word comes
+back, such as the earlier names of Spread and Solo. Two installed uses of
+Spread's earlier name are allowed, because Tettegouche reads them
+(`TETTEGOUCHE-CONTEXT.md`): the `showCardLine` call and the `cardLine` value.
+They change together in a later versioned release.

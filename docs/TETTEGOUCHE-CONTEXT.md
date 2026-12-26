@@ -1,15 +1,14 @@
-# Kadunce → Tettegouche context contract
+# Kadunce's D-Bus interface
 
-Kadunce handles KWin discovery, card identity, stack relationships, workspace
-presentation, output sessions, and which router takes the system edges.
-Tettegouche handles invocation, querying, ranking, and the choice to focus an
-existing application or launch a new one.
+How other programs read what Kadunce shows and tell it what to do. Kadunce, the
+KWin effect that shows windows as cards, talks over D-Bus to the other parts of
+the Shuffle desktop. Most of this page serves Tettegouche, the search app.
+Placing, bringing back and arranging apps is in [REQUESTS.md](REQUESTS.md).
 
-The workspace snapshot is read-only. Tettegouche asks for it when its launcher
-opens, on workspaceContextChanged signals, and before selection; it does not
-poll raw KWin state or change Kadunce's models. A separate, versioned
-guest-session protocol lets a compatible launcher hold Spread's center for a
-while without becoming a real card.
+Read Kadunce's state with `workspaceContext`, and bring a window forward with
+`activateApplicationWindow`. The dock on a display opens and closes its Spread
+with `showCardLineOn(output)` and `showActiveOn(output)`. The later sections
+cover guests, Stacks, claims, menus and notes.
 
 ## Endpoint
 
@@ -23,6 +22,9 @@ method:    workspaceContext
 result:    compact UTF-8 JSON string
 ```
 
+It reads and never changes anything. Tettegouche calls it when it opens, on each
+`workspaceContextChanged` signal, and before it acts on a choice.
+
 After resolving an existing result from that snapshot, Tettegouche may ask
 Kadunce to activate its exact window:
 
@@ -35,99 +37,147 @@ result:    true only when that live application window was activated
 ```
 
 The command accepts only a current application `windowId` from the snapshot.
-Kadunce restores minimized windows and sends card-backed windows through its
-own activation handling, so Kadunce stays in charge of selection, stack
-membership and presentation.
+Kadunce restores minimized windows and sends card-backed windows through its own
+activation handling, so Kadunce stays in charge of selection, stack membership
+and presentation.
 
 ### Who may call
 
-Anything on the session bus may ask what Kadunce shows, claim a top edge or
-the context line for itself, and change the settings. Only the programs the
-suite's surfaces live in may bring anything forward: `activateApplicationWindow`,
-`stepStackTo`, `takeOutOfStack`, `raiseKeyboard`, `keyboardHeading`, `showCardLine`,
-`showActive`, `toggleTable`,
-`previewDesktop`, `commitDesktopPreview`, the placement calls,
-`toggleBentoOnOutput`, `handoffBentoLeadToOutput` and every call of
-`REQUESTS.md` § Bringing apps back and § Saved layouts. Those are `plasmashell`,
-`kscreenlocker_greet`, `tettegouche`, `shuffle-keyboard`, `plasma-keyboard`,
-`split-rock-core` and `shuffle-settings`, installed under `/usr` or in the person's `~/.local/bin`, as the caller's
-process names its program. Any other caller is answered
-`org.freedesktop.DBus.Error.AccessDenied` and nothing changes. While the
-screen is locked, `raiseKeyboard` is answered for any caller: the keys reach
-nothing but the lock, and kscreenlocker 6.8 hides its greeter's program, so the
-lock cannot be recognised by it. The guest calls
-have their own rule (§ Launcher guest protocol 4).
+Any program on the session bus may:
 
-The payload identifies itself with schema
-`co.goodinput.kadunce.workspace-context` and integer `version: 1`. A reader
-must reject unknown major versions instead of guessing at fields.
+- Read what Kadunce shows
+- Claim a top edge or the context line for itself
+- Change settings, such as `setDisplaySizing` or the Board's `setBoard`
+
+Only the desktop's own programs may make these calls:
+
+| Group | Calls |
+| --- | --- |
+| Windows and Spread | `activateApplicationWindow`, `showCardLine`, `showActive`, `showCardLineOn`, `showActiveOn` |
+| Stacks and layouts | `stepStackTo`, `takeOutOfStack`, `toggleBentoOnOutput`, `handoffBentoLeadToOutput` |
+| Table | `toggleTable`, `previewDesktop`, `commitDesktopPreview` |
+| On-screen keys | `raiseKeyboard`, `keyboardHeading` |
+| Input | `inputCounts` |
+| Placement | Every call of `REQUESTS.md`, except the version numbers and the settings in § Opened from a card |
+| Window menu | `claim` |
+| The Board | `slideTo`, `goTo`, `page`, `carryApplication` |
+
+Those programs are `plasmashell`, `kscreenlocker_greet`, `tettegouche`,
+`shuffle-keyboard`, `plasma-keyboard`, `split-rock-core` and `shuffle-settings`.
+They must be installed under `/usr` or in your `~/.local/bin`. Kadunce reads the
+caller's program from its process. Any other caller gets
+`org.freedesktop.DBus.Error.AccessDenied`, and nothing changes.
+
+While the screen is locked, any program may call `raiseKeyboard`. The keys reach
+only the lock screen then, and kscreenlocker 6.8 hides its program, so Kadunce
+can't recognize it. The guest calls have a rule of their own (§ Launcher guest
+protocol 4).
 
 ## Version 1 payload
 
-- `focus`: focused window identity, application identity, title, and whether
-  Kadunce currently owns it as a card; otherwise `null`. While a Gooseberry
-  note over a window has the keys, `focus` names that window, with `notes`
-  `true`: it stays the window in use.
-- `applications`: current-desktop application windows, including minimized
-  windows. Each entry exposes KWin's window-lifetime UUID, desktop application
-  identity, title, output, focus/minimize state, and current card membership,
-  with `stage`, the display whose card stage holds it as a card, empty when
-  none does. Every display holding cards has its own stage, so a card's
-  `stage` is the display its window stands on; its `cardIndex`, Stack fields,
-  `entry` and `spreadRect` are places in that display's Spread. A pane's
-  `paneStack` lists the cards waiting behind it. `sizesItself` says whether
-  Cards leaves it at its own size; `setSizesItselfForWindow(windowId, sizes)`
-  chooses that for its app.
+The answer carries the schema `co.goodinput.kadunce.workspace-context` and the
+integer `version: 1`. A reader must reject a major version it doesn't know, and
+never guess at fields.
+
+- `focus`: the focused window's identity, app and title, and whether Kadunce
+  holds it as a card, or else `null`. While you type in a Gooseberry note over a
+  window, `focus` names that window, with `notes` set to `true`.
+- `applications`: the app windows on the current workspace, minimized ones too
+  (§ Each application).
 - `elsewhere`: other workspaces' application windows (`windowId`, `appId`);
   `activateApplicationWindow` brings one here.
 - `cardStage`: the stage of the display in use (the one last touched or
-  focused): whether Card Stage is active, its presentation, the selected
-  card UUID, and ordered selected-stack member UUIDs. The presentation is one
-  of `inactive`, `cardLine` (Spread), `bento` (the display shows its Bento
-  layout while Card Stage holds its cards hidden), `desktop` (the card display
-  shows the Plasma desktop while Card Stage holds its cards hidden), or
-  `active`. `spreadClosing` is `true` while the presentation is
-  still `cardLine` but already on its way to `active`. It is signalled as the
-  closing begins, so a panel that leaves with Spread is gone in time. `spreadEmpty` is
-  `true` while Spread is open holding no card.
-- `desktopStage`: whether any output currently owns a Bento session.
-- `table`: whether Table is open (`open`). A change is signalled as Table
-  opens and as it closes.
-- `cardStage.spreadEntry`: in Spread, the entry it has chosen, the one in the
-  middle; otherwise `null`. It has the card's `cardId`, the `name` Spread
-  writes under it (for a pane's card, its application then `with` the
-  panes beside it), `bento` (whether it is a pane's card), its Stack's
-  `stackPosition` and `stackSize` (1-based, `1` of `1` for a lone card; while
-  a card is held in its own Stack, the place it will land in), and whether it
-  is `sleeping`.
-- `notice`: what Kadunce says for a moment, or `null`: `kind` is
-  `refused` for a gesture that sprang back, `hint` for a key that did nothing,
-  `held` naming a Stack's card in hand, `stopped` while a line between cards is
-  pressed past an app's least size, with the app's `name` and `windowId`, both
-  empty for several, or `returnToDesktop` while a card held over the bottom
-  edge would leave; with its `text` and `output`, empty for every display.
-- `lastActivated`, optional on each application: an in-memory, monotonic
-  sequence for this effect's lifetime. Snapshots without it keep
-  focused/selected/frontmost ordering.
-- `displayContext`: the selected edge backend (`z13-direct`, a frozen value
-  meaning Kadunce's own router, whenever a touchscreen drives a display, or
-  `plasma-native`), every output's role (`tablet` for the display in use),
-  geometry, and Bento ownership, each display's `presentation` (`layout`, a
-  card stage presentation as above, or `none`) and the windows it `shows` that
-  way, whether it is `primary`, the `touchscreen`, and `holdsCards`; a display
-  holding cards has its own `cardStage`, shaped as the top-level one, with
-  `spreadOpen`. A context line or dock reads its own display's `cardStage`,
-  falling back to the top-level one. `primaryDisplay` names the primary
-  display, and `spreadDisplay` the one the person chose, empty while Kadunce
-  chooses.
+  focused). See § A card stage.
+- `desktopStage`: whether any display has a layout.
+- `table`: whether Table is open (`open`). Opening and closing send a signal.
+- `notice`: what Kadunce says for a moment, or `null` (§ Notices).
+- `displayContext`: every display (§ Displays).
+- `spreadPaintOrder`, `spreadPaintCounts`: how Spread was last drawn, for tests.
 
-The dock on a display opens and closes that display's own Spread with
-`showCardLineOn(output)` and `showActiveOn(output)`; `showCardLine` and
-`showActive` act on the display in use.
+`workspaceContextChanged` is sent when a window opens, closes or is activated,
+and with the first frame drawn after what is shown changes.
 
-`windowId` and `cardId` use KWin's internal UUID and are stable for the life of
-that window. `cardIndex`, stack position, and titles are presentation metadata;
-Tettegouche must not persist them as identity.
+`windowId` and `cardId` are KWin's internal UUID, and stay the same for the life
+of the window. Never save `cardIndex`, a Stack position or a title as an
+identity.
+
+### Each application
+
+| Field | Meaning |
+| --- | --- |
+| `windowId`, `appId`, `title`, `output` | Its identity, app, title and display |
+| `focused`, `minimized` | Its state |
+| `lastActivated` | A number that rises with each activation while the effect is loaded. Optional: without it, order by focused, selected, then front-most. |
+| `hasCard`, `pane` | Whether it is a card, or a pane in a layout |
+| `stage` | The display whose cards include it, or empty |
+| `cardId`, `cardIndex`, `entry`, `spreadRect`, `selected` | For a card, its place in that display's Spread |
+| `stackId`, `stackPosition`, `stackSize` | For a card, its Stack |
+| `paneStack`, `paneStackPosition` | For a pane, the cards waiting behind it, and which card of the Stack shows |
+| `sizesItself` | Whether it keeps its own size. `setSizesItselfForWindow(windowId, sizes)` sets that for its app. |
+
+### A card stage
+
+A card stage is one display's cards: whether it is active, its presentation, the
+selected card's UUID, and the UUIDs in the selected Stack, in order.
+
+| `presentation` | What the display shows |
+| --- | --- |
+| `inactive` | No cards |
+| `active` | One Active card |
+| `cardLine` | Spread |
+| `bento` | A layout, with its cards hidden |
+| `desktop` | The Plasma desktop, with its cards hidden |
+
+- `spreadClosing` is `true` while `cardLine` is on its way to `active`. It is
+  sent as closing begins, so a panel can leave together with Spread.
+- `spreadEmpty` is `true` while Spread is open with no card.
+- `spreadEntry` is the entry in the middle of Spread, or else `null`:
+
+| Field | Meaning |
+| --- | --- |
+| `cardId` | The card |
+| `name` | The name Spread writes under it. For a pane, its app, then `with` and the panes beside it. |
+| `bento` | Whether it is a pane |
+| `stackPosition`, `stackSize` | Counted from 1, so `1` of `1` for a lone card. While you hold a card in its Stack, the place it will land in. |
+| `sleeping` | Whether it is minimized |
+
+### Notices
+
+A notice has a `kind`, a `text` and an `output`, which is empty for every
+display.
+
+| `kind` | When |
+| --- | --- |
+| `refused` | A gesture sprang back |
+| `hint` | A key did nothing |
+| `held` | You hold a Stack's card. The text names it. |
+| `stopped` | You press a line between cards past an app's smallest size. It adds the app's `name` and `windowId`, both empty for several apps. |
+| `returnToDesktop` | A card held over the bottom edge would leave |
+| `offer` | An empty half offers your other cards |
+| `dissolves` | An empty workspace goes when you leave it |
+
+### Displays
+
+`edgeBackend` is `z13-direct` when Kadunce reads the screen edges, which it does
+whenever a touchscreen drives a display. Otherwise it is `plasma-native`.
+`z13-direct` is an old name that other programs still read.
+
+`primaryDisplay` names the primary display. `spreadDisplay` names the one you
+chose, and is empty if you let Kadunce choose. Each entry of `displays` has:
+
+| Field | Meaning |
+| --- | --- |
+| `name`, `geometry` | The display |
+| `role` | `tablet` for the display in use, otherwise `external` |
+| `primary`, `touchscreen`, `holdsCards` | What the display is |
+| `sizing`, `sizingChosen` | How it takes new windows (`CARD-LIFECYCLE.md` §2), and whether you chose that |
+| `bentoActive` | Whether it has a layout |
+| `presentation` | `layout`, a value of § A card stage, or `none` |
+| `shows` | The windows it shows that way |
+| `cardStage` | For a display with cards, its card stage, with `spreadOpen` |
+
+A context line or dock reads the `cardStage` of its display, and falls back to
+the top-level one. `showCardLine` and `showActive` act on the display in use.
 
 ## Query example
 
@@ -135,15 +185,10 @@ Tettegouche must not persist them as identity.
 qdbus6 org.kde.KWin /Kadunce co.goodinput.Kadunce.workspaceContext
 ```
 
-Tettegouche can identify an open result from the snapshot and activate that
-window; others launch as Plasma launches them.
-
 ## Launcher guest protocol 4
 
-Tettegouche must first call `launcherGuestProtocolVersion`. It may request guest
-mode only when the result is `3` or `4`; otherwise it keeps its standalone
-surface. This prevents an older Kadunce build from
-receiving a guest it cannot present.
+A **guest** is a launcher that holds the middle of Spread while you search. It
+never becomes a card. It draws itself, and Kadunce moves the cards beside it.
 
 ```text
 launcherGuestProtocolVersion() -> integer
@@ -156,165 +201,143 @@ cancelLauncherGuestLaunch()
 endLauncherGuest()
 ```
 
-An accepted begin reply contains `protocol: 4`, `accepted: true`, the target
-`output`, and `card`, `active` and `row` geometries. The guest centres on
-`row`, the row's middle card, at its own size, said by `resizeLauncherGuest`;
-neighbours glide to one gutter beyond its edges. The
-launcher stays out of `SpreadModel`, whose only mutable state is real cards.
-Tettegouche owns and renders the interactive center card, and Kadunce mirrors
-its horizontal drag onto the adjacent real cards.
+Call `launcherGuestProtocolVersion` first. Begin only if it returns `3` or `4`.
+Otherwise the launcher shows its own window.
 
-`uniqueOwner` is the caller's own unique connection name: a begin naming any
-other is refused, and every later call above is answered only from the guest's
-own connection, so no program can steer or end another's guest, or have
-Kadunce call a third party. Kadunce watches the launcher's unique session-bus
-owner and restores Spread if that process disappears. A committed handoff
-selects the incoming real card. A press outside the launcher and the keys is
-Kadunce's (`INPUT.md` § Spread): it never reaches the application under it, so
-it cannot promote that application to Active. Kadunce accepts the launcher only
-while Spread is shown, and does not open Spread for it (`CARD-LIFECYCLE.md`
-§2). Any rejected begin
-request leaves both applications in their existing standalone behavior; a
-rejection may name the `output` the launcher floats on, where the person is
-working. Until the launcher then signals `shown(false)` on `/Launcher`, Spread
-opening, however it opens, calls its `open` there: it asks to begin again and
-joins as one opened in Spread.
+### Beginning
 
-Before launching an application that does not yet have a live window,
-Tettegouche calls `prepareLauncherGuestLaunch`. Kadunce then holds the guest
-while the application creates a window. A shown, ready-for-painting window
-matching an exact normalized desktop identity or declared StartupWMClass
-completes the handoff: Kadunce asks Tettegouche to animate out, then promotes the arriving
-window to Active. Tettegouche cancels the pending state after its bounded
-timeout if no application window appears.
+- `uniqueOwner` is the caller's own unique bus name. Any other is refused. Later
+  calls count only from the same connection, so no program can move or end
+  another one's guest.
+- Kadunce accepts a guest only while Spread is shown. It doesn't open Spread for
+  it (`CARD-LIFECYCLE.md` §4, Spread).
+- The reply holds `protocol: 4`, `accepted: true`, the `output`, and the `card`,
+  `active` and `row` geometries.
+- The guest centers on `row`, the middle card's place, at the size it gives with
+  `resizeLauncherGuest`. The cards beside it move to one gap from its edges.
+- A refused launcher shows its own window. The refusal may name the `output` you
+  are working on. Until the launcher signals `shown(false)` on `/Launcher`,
+  Kadunce calls its `open` there when Spread opens, and it can begin again.
 
-New-card admission preserves the guest and previous card selection instead of
-promoting a window immediately. Window addition, painting readiness, identity
-changes, and activation all feed the same one-shot completion gate. Readiness
-does not wait for web content or for the application to finish loading.
+### While it is open
 
-Kadunce completes that transition by calling
-`completeGuestLaunch(requestToken)` on the unique `/Launcher` owner supplied at
-begin time. The well-known Tettegouche
-service is not used for lease ownership or completion.
+- Kadunce moves the cards beside the guest with your sideways drag. A finished
+  swipe selects the card you moved to.
+- A press outside the launcher and the on-screen keys goes to Kadunce, never to
+  the app under it (`INPUT.md` § Spread).
+- New windows leave the guest and the selected card in place.
+- If the launcher's process goes away, Spread comes back.
 
-Tokens identify individual requests. Generation guards prevent delayed settles
-from ending newer leases. Both sides bound launch waiting to ten seconds. Unknown
-application identities time out rather than accept unrelated activations.
+### Launching an app
 
-`workspaceContextChanged` signals added, closed, and activated windows, and
-the first frame drawn after the reported presentation changes. Tettegouche
-ignores out-of-order snapshot replies. `bridgeUnavailable` is emitted before
-effect unload; service-owner loss is watched separately. Either clears guest
-input masking and pending launch/exit motion, returning Tettegouche to
-standalone search.
-Neither side restarts the compositor or automatically renegotiates a lost lease.
+1. The launcher calls `prepareLauncherGuestLaunch` with the app and a token.
+2. Kadunce keeps the guest until a window that matches the desktop file id or
+   its StartupWMClass is ready to draw. It doesn't wait for the app's content.
+3. Kadunce calls `completeGuestLaunch(requestToken)` on `/Launcher` at the
+   unique name given at the start, never at the well-known name. The launcher
+   animates out and the new window comes to the front.
+4. If no window comes within ten seconds, both sides stop waiting and the
+   launcher cancels.
 
-`completeGuestNavigation(slot)` on the same owner, slot `-1` for the visible
-left neighbor and `1` for the right, is still part of protocol 3, but Kadunce
-does not call it: a tap on a neighbor closes the launcher. The guest's motion
-is `ITASCA-VISUAL-LANGUAGE.md` § Kadunce geometry.
+A token names one request, and an old answer can't end a newer guest. Activating
+an unrelated window doesn't complete a launch.
 
+`bridgeUnavailable` is sent before the effect unloads. On that, or when Kadunce
+leaves the bus, Tettegouche goes back to its own window. Neither side restarts
+KWin or begins again by itself. Tettegouche ignores context replies that come
+out of order.
+
+Protocol 3 also had `completeGuestNavigation(slot)`, with `-1` for the left
+neighbor and `1` for the right. Kadunce doesn't call it: a tap on a neighbor
+closes the launcher. The guest's motion is in `ITASCA-VISUAL-LANGUAGE.md` §
+Kadunce geometry.
 
 ## Companion guests
 
-Any application may hold Spread's center the same way, answered on an object
-of its own rather than Tettegouche's. It checks
-`companionGuestProtocolVersion` first and asks only when the result is exactly
-`1`.
+Any app can hold the middle of Spread the same way. It gives an object of its
+own for Kadunce's calls. Begin only if the version is exactly `1`.
 
 ```text
 companionGuestProtocolVersion() -> integer
 beginCompanionGuest(uniqueOwner, objectPath, interfaceName) -> compact JSON reply
 ```
 
-The reply is the launcher guest's, with `protocol: 1`. Kadunce answers on
-`objectPath` and `interfaceName` with the launcher guest's `dismissGuest` and
-`completeGuestLaunch(requestToken)`; every other call, launch preparation
-included, is the launcher guest's. Two rules apply:
+The reply is the launcher guest's, with `protocol: 1`. Kadunce calls
+`dismissGuest` and `completeGuestLaunch(requestToken)` on that object.
+Everything else works as for the launcher guest.
 
-- Over an Active card a companion, refused as the launcher is, draws its own
-  card, and an application it launches takes the Active card's place, with
-  Spread never shown (`CARD-LIFECYCLE.md` §4, Active).
-- Spread has one center. A guest asking while another holds it takes it, and
-  Kadunce sends the one it replaces `dismissGuest` first; the launcher guest
-  follows the same rule.
-
-A guest's surface gives up the keyboard as it closes, and KWin hands focus back
-to the card that had it before. In Spread, Kadunce does not open the card for
-that focus change within a second of any guest closing. Spread stays, so a
-companion opened as Search closes can still take the center.
-
-A companion is a layer-shell surface, as the launcher is. An ordinary window
-is a card, so it cannot hold the center.
+- Spread has one middle. A new guest takes it, and Kadunce sends the old one
+  `dismissGuest` first. This goes for the launcher too.
+- With Spread closed, a companion is refused and draws its own card. An app it
+  launches comes to the front without Spread showing.
+- When a guest closes, KWin gives focus back to the card that had it. For a
+  second after that, Kadunce doesn't open the card for it, so another guest can
+  still take the middle.
+- A companion must be a layer-shell surface, as the launcher is. An ordinary
+  window is a card and can't hold the middle.
 
 ## Stack requests
 
-A context line that shows a Stack's cards can step the Stack and take its
-front card out:
+A context line that shows a Stack can step it and take its front card out:
 
 ```text
 stepStackTo(windowId) -> bool
 takeOutOfStack(windowId) -> bool
 ```
 
-`stepStackTo` brings that card of a Stack to the front in place, as `Meta+Tab`
-steps it there (`INPUT.md` § Stacks): the Active card's Stack by as many
-places along its ring as the card stands from the front, forward or back,
-and a pane's Stack by calling the card to the pane. The card then has the
-keys. It answers `true` for a card already in front, and `false` for a window
-in no Stack shown in place. Stepping back undoes it.
+- `stepStackTo` brings that card to the front in place and gives it the keys, as
+  `Meta+Tab` does (`INPUT.md` § Bento). It returns `true` for a card already in
+  front, and `false` for a window in no Stack in view.
+- `takeOutOfStack` takes the front card out, as `Meta+Shift+U` does. It stands
+  beside the Stack. It returns `false` for a window that isn't at the front.
 
-`takeOutOfStack` takes the card in front out of its Stack, as
-`Meta+Shift+S` does: it stands alone, in a pane of its own if it was in one,
-beside the Stack. It answers `false` for a window that is not a Stack's
-front.
-
-A Stack's cards, in ring order, are the cards of `applications` sharing its
-`stage` and `stackId`, ordered by `stackPosition`; a pane's are the pane and
-its `paneStack`.
+The cards of a Stack are the `applications` with the same `stage` and `stackId`,
+in the order of `stackPosition`. For a pane they are the pane and its
+`paneStack`.
 
 ## Top-edge claims
 
-Pulling down from the top edge brings Table, and a contact on a panel there is
-the panel's until it pulls. A surface whose own pull means something else, a
-status bar's say, keeps a strip of the edge from Table:
+Pulling down from the top edge opens Table. A touch on a panel there belongs to
+the panel until it pulls. A panel whose own pull does something else can keep a
+strip of the edge:
 
 ```text
 claimTopEdge(key, outputName, x, y, width, height) -> bool
 clearTopEdgeClaim(key)
 ```
 
-The strip is in that display's own logical coordinates. A contact that starts
-in it goes to the surface however it moves, and never to Table. A new claim under a
-caller's own key replaces the old, and all go when it leaves the bus. Kadunce refuses a
-claim with no key, display or area.
+The strip is in that display's own logical coordinates. A touch that starts in
+it goes to the panel, however it moves. A new claim with the same key replaces
+the old one. All of a caller's claims end when it leaves the bus. Kadunce
+refuses a claim without a key, a display or an area.
 
 ## Context-line claims
 
-A surface that shows the workspace's context in words, a status bar's line,
-can take over the words Kadunce draws on a display:
+A status bar can show in words what Kadunce would otherwise draw on a display:
 
 ```text
 claimContextLine(key, outputName) -> bool
 clearContextLineClaim(key)
 ```
 
-While a claim on a display holds, Kadunce draws no words there: no names or
-Stack places under Spread's cards, no note for a refused gesture, no `return to
-desktop` on a card leaving at the bottom edge, and sleeping cards stand in
-Spread at full strength. Outlines, ladders and previews stay. With any claim
-held, a hint is not sent to Plasma's popup. What is left undrawn is in the
-workspace context (`cardStage.spreadEntry` and `notice`), claimed or not, and
-each change to it sends `workspaceContextChanged` once. A notice lasts about two
-and a half seconds.
+While a display is claimed, Kadunce leaves these out there:
 
-Claims are kept as top-edge claims are. Kadunce refuses one with no key or
-display.
+- The names and Stack places under Spread's cards
+- The note for a refused gesture
+- `return to desktop` on a card leaving at the bottom edge
+
+Sleeping cards stand in Spread at full strength. Outlines, title bars and
+previews stay. While any display is claimed, hints don't go to Plasma's popup.
+
+The words are in the workspace context, claimed or not, as
+`cardStage.spreadEntry` and `notice`. Each change sends
+`workspaceContextChanged` once. A notice lasts about two and a half seconds.
+Claims are replaced and end as top-edge claims do. Kadunce refuses one without a
+key or display.
 
 ## Window menu
 
-A shell can draw the title bar's menu:
+A shell can draw the menu of a window's title bar:
 
 ```text
 path:      /Kadunce/WindowMenu
@@ -326,25 +349,61 @@ signal wanted(window)
 signal over(windowId)
 ```
 
-One caller holds the claim until it leaves the bus. Meanwhile each way KWin's
-menu opens (right-click, the application's icon, an application asking,
-`Alt+F3`) sends `wanted`, as does a finger held on the bar. Table and a display
-in Spread send nothing. The claimant's next popup gets the keys; if none comes
-in 1.5 seconds, KWin's opens. `over` ends a menu: its window closed, displays
-changed, or KWin's opened.
+One caller holds the claim until it releases it or leaves the bus. Meanwhile
+every way to open KWin's menu sends `wanted`: a right-click, the app's icon, the
+app itself and `Alt+F3`. Holding a finger on the title bar does too. Table, and
+a display in Spread, send nothing.
 
-`window` is JSON: `windowId`, `application`, `title`; `x`, `y` for the menu's
-corner, `opened` (`pointer`, `hold`, `icon`, `keys`) and `sincePress` in
-milliseconds; `output` and `area`; `card`, false for a loose window;
-`displays` and `workspaces` it can go to; what it can do (`canMaximize`) and is
-(`maximized`). `src/WindowMenu.cpp` lists these and `perform`'s actions.
+The claimant's next popup gets the keys. If none comes in 1.5 seconds, KWin's
+menu opens. `over` ends a menu because its window closed, the displays changed,
+or KWin's menu opened.
+
+`window` is JSON:
+
+| Field | Meaning |
+| --- | --- |
+| `windowId`, `application`, `title` | The window |
+| `x`, `y`, `output`, `area` | Where the menu goes |
+| `opened` | `pointer`, `hold`, `icon` or `keys` |
+| `sincePress` | Milliseconds since the press |
+| `card` | `false` for a window that isn't a card |
+| `displays`, `workspaces` | Where it can go |
+| `canMaximize`, `maximized` and others | What it can do, and its state |
+
+`native/src/WindowMenu.cpp` lists every field and the actions of `perform`.
+
+## The Board
+
+A Board has an object of its own, for a dock or scroll bar that shows the row:
+
+```text
+path:      /Kadunce/Board
+interface: co.goodinput.Kadunce.Board
+board(output) -> bool
+setBoard(output, on) -> what it did
+step(which) -> bool
+rail(output) -> JSON
+slideTo(output, offset, rest) -> bool
+goTo(output, column) -> bool
+page(output, direction) -> bool
+carryApplication(applicationIds, windowId)
+boardState() -> JSON, for tests
+signal railChanged(output, rail)
+```
+
+- `rail` gives the row's columns, the app each is for, its whole width and the
+  part in view. It is empty when there is no row, or while one window fills the
+  screen.
+- `slideTo` moves the row to `offset`. With `rest` it stops at the nearest
+  place.
+- `goTo` brings a column into view and use. `page` moves one screen, `1` right
+  or `-1` left.
+- `carryApplication` is described in `REQUESTS.md` § Where a point leads.
 
 ## Typing in Spread
 
-While Spread is shown and nothing else has the keys, a key that types text
-without `Ctrl`, `Alt` or `Meta` held is Kadunce's (`INPUT.md` § Spread). Kadunce
-sends its text to Tettegouche, which opens Search in Spread as its own key
-opens it, with that text in the field:
+When you type in Spread, Search opens with your text. This applies while nothing
+else has the keys, and to keys that type text without `Ctrl`, `Alt` or `Meta`.
 
 ```text
 service:   io.github.carlsonjm.Tettegouche
@@ -352,20 +411,22 @@ path:      /Launcher
 method:    typeToSearch(text)
 ```
 
-Until Search's surface has the keys, for at most a second and a half after the
-last text sent, Kadunce sends what follows the same way, in order, so nothing
-typed reaches the card behind Spread. Kadunce never starts the service: while
-Tettegouche is absent, Spread takes no typing. On a Tettegouche without
-`typeToSearch` Kadunce calls `toggleToType`, which opens Search without the text.
+Until Search has the keys, for at most a second and a half after the last text,
+Kadunce sends what follows the same way. Nothing you type reaches the card
+behind Spread.
+
+Kadunce never starts the service. Without Tettegouche, typing in Spread does
+nothing. If Tettegouche has no `typeToSearch`, Kadunce calls `toggleToType`,
+which opens Search without the text.
 
 ## Input counts
 
-`inputCounts` answers how many keys, clicks and touches each application has
-received since Kadunce started, keyed by the `appId` of the window that had
-focus at the time (`desktop` when none did). It never says which key or where.
-The desktop's wallpaper reads it to let typing feed its streams. A reader keeps
-the last totals it saw and uses the difference; reading changes nothing. Only
-the suite's own programs may call it (§ Who may call).
+`inputCounts` returns how many keys, clicks and touches each app has received
+since Kadunce started. It never says which key or where. Counts are listed by
+the `appId` of the focused window, or `desktop` if there was none. Shuffle's
+wallpaper uses it to move with your typing. Reading resets nothing, so a reader
+keeps the last totals and uses the difference. Only the programs in § Who may
+call can read it.
 
 ```json
 {"schema":"co.goodinput.kadunce.input-counts","version":1,"counts":{"org.kde.konsole":214}}
@@ -373,10 +434,9 @@ the suite's own programs may call it (§ Who may call).
 
 ## Stuck notes from Gooseberry
 
-Kadunce also reads from Gooseberry, the optional notes application, which can
-stick notes to a window. Kadunce finds Gooseberry at run time and never starts
-it. While Gooseberry is not on the session bus, Spread draws no notes and
-nothing else changes.
+Gooseberry, the notes app, can stick notes to a window. Spread draws them on the
+window's card. Kadunce finds Gooseberry while it runs and never starts it.
+Without it, Spread draws no notes and nothing else changes.
 
 ```text
 service:   io.github.carlsonjm.gooseberry
@@ -384,53 +444,55 @@ path:      /StuckNotes
 interface: io.github.carlsonjm.Gooseberry.StuckNotes
 ```
 
-| Kadunce uses | When |
+| Call or signal | When Kadunce uses it |
 | --- | --- |
-| `Windows()` | Gooseberry appears on the bus, a signal comes from a sender not yet heard from, or Spread opens |
-| signal `WindowsChanged(windows)` | It replaces everything Kadunce holds; Kadunce keeps no notes of its own |
-| `Write(noteId, windowId, caption, app)` | A note drawn on a card is tapped: the card opens with the window's notes up and that note ready to type on the window. A build without it answers with an error, and Kadunce then asks `Show` |
-| `Show(windowId, caption, app)` | A card's stack is tapped: the card opens with the window's notes up |
-| `StickTo(noteId, windowId, caption, app)` | A carried note is let go on another card |
-| `Pause(paused)` | `true` as Spread opens, so notes out over a window do not float over the cards without being put away, and as a window is picked up to be carried, so they do not stay behind under the hand; `false` as Spread closes or the carried window lands. A build without it answers with an error, which Kadunce ignores. Kadunce does not wait for it. From the frame Spread opens until it closes, Kadunce leaves undrawn the notes over a window: any Gooseberry layer surface that takes no keys or covers less than its display. The quick-note card covers the whole display and takes keys, so it is not one of them. KWin names a layer surface after its program, `gooseberry`, because a layer surface carries no app id. KWin's open and close animations are held off that surface while Spread is shown, so it never shrinks or fades over a card |
+| `Windows()` | Gooseberry appears on the bus, a new sender signals, or Spread opens |
+| signal `WindowsChanged(windows)` | It replaces everything Kadunce knows. Kadunce keeps no notes. |
+| `Write(noteId, windowId, caption, app)` | You tap a note. The card opens with that note ready to type in. If the call fails, Kadunce uses `Show`. |
+| `Show(windowId, caption, app)` | You tap a card's pile of notes. The card opens with its notes shown. |
+| `StickTo(noteId, windowId, caption, app)` | You let a carried note go on another card |
+| `Pause(paused)` | `true` as Spread opens or you pick up a window. `false` as Spread closes or the window lands. Errors are ignored. |
 
-Every call is asynchronous, asks the bus not to start Gooseberry, and is never
-waited for while drawing. An entry belongs to a card when one of its
-`windowIds` is the card's window UUID, compared as a UUID with or without
-braces; `Write`, `Show` and `StickTo` name the window by that UUID with braces, its
-title, and its desktop file name. Kadunce reads each entry's count, whether its
-notes are `shown` and, if so, `folded` into a dot, and its notes' ids, titles
-and colours, top note first, with each note's place, `x` and `y` as shares of the window, and size, `width` and
-`height` in the window's pixels, where Gooseberry gives them. A place that is
-absent, negative or unreadable leaves the note unplaced, as with a Gooseberry
-that sends none.
+Kadunce never waits for these calls while drawing, and asks the bus not to start
+Gooseberry.
 
-In Spread each note placed on its window stands on the card in the same place,
-as big as there, both scaled with the card and kept inside it, the newest on
-top; one never resized there is drawn at the size Gooseberry starts a note at.
-Each frame it stands on the window as KWin draws it on the card that frame, so
-it rides the card as Spread opens, closes and the row moves, and is never
-drawn in the corner on its way to its place.
-The notes never placed show as one mini note at the card's bottom-right
-corner, the same size on every card: the top one in its colour with its first
-words, the next one's edge peeking above it and their count quietly in its
-corner when there are several.
-A shown entry `folded` shows only its dot, as Gooseberry draws it on the
-window: a disc in the top note's colour, the count on it, hung from the top
-note's top-right corner, its place scaled with the card, its size the same
-on every card. A tap on it asks `Write` for the top note; holding it carries
-that note.
-Notes in place show in full while Gooseberry says they are shown over the
-window, and faint while they are put away. You type a stuck note on its window,
-not in Spread: a tap on a note opens its card, as a tap anywhere on the card
-does, and asks `Write`, so the note is out on the window with the others,
-ready to type; a tap on the stack opens the card and asks `Show`. Gooseberry
-stays paused until the card is Active, and then draws the notes over it.
-From the frame Spread closes onto a card whose notes are shown, or were just
-asked up, Kadunce goes on drawing them over the card where Gooseberry draws
-them, and leaves Gooseberry's surface undrawn with its animations held off,
-until that surface stands on the card's window or 800 ms pass; nothing then
-slides or fades in after the card settles.
-Nothing comes up over the card itself. Holding a note carries it to another
-card (`INPUT.md` § Spread).
-Spread never moves or resizes a window for a note, and the Active card shows
-none.
+### Matching notes to cards
+
+- An entry belongs to a card when one of its `windowIds` is the window's UUID,
+  with or without braces. `Write`, `Show` and `StickTo` send the UUID with
+  braces, the title and the desktop file name.
+- Kadunce reads each entry's count, whether its notes are `shown`, and whether
+  they are `folded` into a dot.
+- It reads each note's id, title and color, the top note first. Gooseberry may
+  add its place, `x` and `y` in shares of the window, and its size, `width` and
+  `height` in the window's pixels.
+- A place that is missing, negative or unreadable leaves the note unplaced.
+
+### Drawing them in Spread
+
+- **A placed note** stands in the same place on the card, scaled with it and
+  kept inside. The newest is on top. One that was never resized has Gooseberry's
+  starting size. It moves with the card in every frame.
+- **Unplaced notes** show as one small note at the card's bottom right, the same
+  size on every card. It has the top note's color and first words. With several,
+  the next one's edge and their count show too.
+- **A folded entry** shows only its dot, at the top note's top right corner, in
+  that note's color and with the count. Tapping it opens the top note. Holding
+  it carries that note.
+- Notes are drawn in full while Gooseberry shows them over the window, and faint
+  while they are put away.
+- Spread never moves or resizes a window for a note, and the Active card shows
+  none drawn by Kadunce.
+- Holding a note carries it to another card (`INPUT.md` § Spread).
+
+### Hiding Gooseberry's own notes
+
+While Spread is open, Kadunce doesn't draw the notes that Gooseberry shows over
+windows, and holds back KWin's animations for them. It recognizes them as any
+layer-shell surface of the program `gooseberry` that takes no keys or covers
+less than its display. The quick note covers the display and takes keys, so it
+still shows.
+
+When Spread closes onto a card with notes, Kadunce keeps drawing them on the
+card until Gooseberry's own stand there, or for at most 800 ms. Nothing then
+slides or fades in late.
