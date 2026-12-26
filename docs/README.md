@@ -1,34 +1,51 @@
-# Documentation index
+# Documentation
 
-Each live document covers one subject and describes what is true now.
-`../AGENTS.md` holds the startup set and the writing rules; this index says
-where every other subject lives. When two documents disagree, the one listed
-for the subject wins.
+Each page covers one subject and says what is true now. If two pages disagree,
+the one listed for the subject wins.
 
 ## Routing
 
-| Document | Owns |
+Find the page for your subject:
+
+### Using Kadunce
+
+| Page | What it covers |
 | --- | --- |
-| `../README.md` | what Kadunce is and how to install it, for users |
-| `../AGENTS.md` | the startup set, holds, writing rules, safety control and handover: the only rulebook for agents |
-| `../CLAUDE.md` | the Claude Code entry point; routes to `AGENTS.md` |
-| `TRADEMARKS.md` | the project's names and marks, which the code licence does not cover |
-| `ARCHITECTURE.md` | subsystem ownership, the transfer transaction, input ownership, teardown and the invariants |
-| `CARD-LIFECYCLE.md` | who owns each window, how it is presented, and what every transition does |
-| `INPUT.md` | every input Kadunce answers and what it does |
-| `DECISIONS.md` | why each rule holds and what it rejected |
-| `LIMITATIONS.md` | what Kadunce does not do yet, and what it will not do |
-| `TESTING.md` | what each check proves, running the private harness, promotion, failure classification and confirming the running build |
-| `TERMINOLOGY.md` | Kadunce's terms and naming rules |
-| `ITASCA-VISUAL-LANGUAGE.md` | the visual and motion language Kadunce shares with the components it works with, and Kadunce's geometry |
-| `TETTEGOUCHE-CONTEXT.md` | the versioned context and guest D-Bus interface Kadunce offers Tettegouche, and the stuck notes it reads from Gooseberry |
-| `REQUESTS.md` | placement requests: how another program asks Kadunce to open an application at a point, bringing applications back after a sign-in, a window joining the card it opened from, and saved layouts |
-| `TABLE.md` | Table: what it does to workspaces and their windows, how it looks, and its invariants |
-| `UPSTREAM.md` | problems in KDE software that could be reported or patched |
+| `../README.md` | What Kadunce is and how to install it |
+| `INPUT.md` | Every gesture and key |
+| `LIMITATIONS.md` | What it doesn't do yet, and what it won't do |
+| `TERMINOLOGY.md` | What its words mean, and how to use them |
+
+### Changing Kadunce
+
+| Page | What it covers |
+| --- | --- |
+| `../AGENTS.md` | The rules for changing this repository, for people and assistants |
+| `../CLAUDE.md` | Where Claude Code starts. It points to `AGENTS.md`. |
+| `ARCHITECTURE.md` | How the code is built, how windows move between its parts, and safety |
+| `CARD-LIFECYCLE.md` | What happens to a window from becoming a card until Kadunce gives it back |
+| `TABLE.md` | Table: workspaces, how it looks, and its rules |
+| `ITASCA-VISUAL-LANGUAGE.md` | The design style Kadunce shares with its sister projects, and Kadunce's sizes |
+| `DECISIONS.md` | Why it works this way, and what we turned down |
+| `TESTING.md` | How to run each check, what it proves, and what a failure means |
+
+### Connecting to Kadunce
+
+| Page | What it covers |
+| --- | --- |
+| `TETTEGOUCHE-CONTEXT.md` | Kadunce's D-Bus interface: reading its state, guests, claims, menus and notes |
+| `REQUESTS.md` | Calls that open apps at a place, bring them back and arrange saved layouts |
+
+### The project
+
+| Page | What it covers |
+| --- | --- |
+| `TRADEMARKS.md` | The names and marks, which the code license doesn't cover |
+| `UPSTREAM.md` | Problems in KDE's software that we could report or fix |
 
 ## Keeping documentation small
 
-`tests/verify-docs.py`, run by `../tests/verify.sh`, sets a word budget for the
-largest documents and for all live documents together. When a budget fails,
-trim; removed text stays in Git history. Only the maintainer can agree to raise
-a budget.
+`tests/verify-docs.py` sets a word limit for the largest pages and for all of
+them together. `../tests/verify.sh` runs it. When a page is over its limit, cut
+it. Removed text stays in Git history. Only a maintainer may agree to raise a
+limit.

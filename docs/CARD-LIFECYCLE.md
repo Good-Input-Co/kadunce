@@ -1,436 +1,480 @@
 # Card lifecycle
 
-Who owns each window, how it is presented, and what every change does to it,
-in the order a card lives them. Each change is stated once, with everything that
-causes it; `INPUT.md` lists the touch and key behind each. Every way a window
-leaves its place names its way back (§7).
+What happens to a window from the moment it becomes a card until Kadunce gives
+it back. [INPUT.md](INPUT.md) lists the touch and key behind each change. Code
+and other pages cite these sections by number.
+
+By default every display that holds cards has a **Board**: its cards stand in
+one row, and the display shows as many of them side by side as it has room for.
+
+Two older layouts, **Solo** and **Connected**, come back when you set
+`kaduncerc` `[Board] Always=false`, on every display without a Board of its own.
+Passages marked **Board off** describe them.
 
 ## 1. Owners
 
-Each eligible application window has exactly one owner:
+Each window Kadunce can hold has exactly one owner:
 
-1. **Native:** Plasma, outside Kadunce.
-2. **Card:** Kadunce, as an individual card: Active, in Spread, sleeping, or
-   held out of sight behind what its display presents.
-3. **Pane:** Kadunce, as part of its display's visible layout (Bento); in Spread
-   a card of its own beside the layout's other panes (§4).
+| Owner | Who holds the window |
+| --- | --- |
+| **Native** | Plasma. Kadunce leaves it alone. |
+| **Card** | Kadunce, as a card by itself: in use, in Spread, sleeping, or hidden behind what its display shows. |
+| **Pane** | Kadunce, as part of a display's layout (Bento). |
 
-A window is never both a card and a pane. Active, Spread and the others in §4
-are presentations, not owners.
+- On a Board, every awake window in the row is a pane, also when it is out of
+  view or behind the front of a Stack.
+- **Board off:** a window is a card, or a pane of the one layout its display
+  shows.
+- Active, Spread and the other views in §4 are ways of showing a window. They
+  don't change its owner.
 
 ## 2. Displays and workspaces
 
-Every display holds its own cards: its own Spread, Active card, Stacks and at
-most one layout. A card belongs to the display its window stands on.
+Each display has its own cards, Spread, Stacks and layout. A card belongs to the
+display its window stands on.
 
-`kaduncerc` `[Spread] OtherDisplays=windows` keeps one Spread instead, on the
-primary display, moving whole with it, and leaves the other displays as
-ordinary windows or one layout, an edge snap organizing every window there
-(`DECISIONS.md` § A display without cards organizes everything it shows). Each
-section says where that setting differs.
+### The Board
 
-The primary display is your choice while attached, else the touchscreen, else
-the largest (`kaduncerc` `[Spread] Display`, kept by identity through
-renaming).
+How many cards fit side by side depends on the size of the whole display in
+logical pixels, not on the room its panels leave:
+
+| Display | Cards side by side |
+| --- | --- |
+| Taller than wide | 1 |
+| Wider than tall | At least 2 |
+| Larger | One more each time every card would still be at least 1080 px wide, and at least three quarters as wide as it is high |
+
+- The rest of the row waits out of view. The view turns by one card at a time.
+- A place can also hold two cards, one above the other.
+- A new window opens in a view of its own, or beside what is in view. You choose
+  this for each display in Settings. If you don't, a display with room for more
+  than two panes opens them beside, and so does one taller than wide. Changing
+  it moves nothing already in place.
+
+### Displays without cards
+
+`kaduncerc` `[Spread] OtherDisplays=windows` keeps cards on the primary display
+only, with one Spread that moves with it. The other displays show ordinary
+windows, or one layout: a window dragged to an edge there arranges every window
+on that display (`DECISIONS.md` § A display without cards organizes everything
+it shows). This page calls it the windows setting.
+
+The primary display is the one you chose, while it is attached. Otherwise it is
+the touchscreen, or else the largest. The choice is `kaduncerc` `[Spread]
+Display`, and it follows the display when its name changes.
 
 ### Solo and Connected
 
-Each display is sized Solo or Connected. Solo shows one card at a time over the
-work area, and a pair at most. Connected plays a picked card into the display's
-layout beside what it already shows. A display is Connected when it has room
-for more than two panes, unless chosen (`kaduncerc` `[Sizing]`). Each section
-gives both.
+**Board off:** each display is sized Solo or Connected.
+
+- **Solo** shows one card at a time, or a pair at most.
+- **Connected** puts a card you pick into the display's layout, beside what is
+  already there.
+
+A display is Connected when it has room for more than two panes, unless you
+choose (`kaduncerc` `[Sizing]`). On a Board the same choice decides only whether
+a new window opens beside others.
 
 ### Workspaces
 
-Every virtual desktop has its own cards on every display, begun the first time
-it is shown. Nothing done on the workspace shown touches another, except a
-window you send there (§9).
+Every virtual desktop has its own cards on every display. They start the first
+time you visit it. Nothing you do on one workspace changes another, except
+sending a window there (§9).
 
 ### Which display acts
 
-A gesture or an edge action acts on the display it happens on. A key acts on an
-open Spread, the display in use first; else on the focused window's display;
-else on the display KWin treats as current; else on the primary
-(`DECISIONS.md` § A Spread on every display).
+A gesture acts on the display it happens on. A key acts on the first of these
+that exists:
 
-Search and a new app open where the person last pointed or touched; Search, with
-the keys up, on theirs.
+1. An open Spread, on the display in use first
+2. The display with the focused window
+3. The display KWin treats as current
+4. The primary display
+
+Search and new apps open on the display you last pointed at or touched. While
+the on-screen keys are up, Search opens on their display.
 
 ## 3. Becoming a card
 
 ### Switching on
 
-Switching Cards on, in the tray or with `Meta+Esc`, makes every eligible window
-on every display a card, for the workspace shown. The window in use becomes its
-display's Active card; every other eligible one a nonselected card,
-each awake card held in the Active card's place. With the windows setting, only
-the primary display does this.
+When you switch Cards on, in the tray or with `Meta+Esc`, every window that can
+be a card becomes one, on every display, for the workspace shown. The window in
+use stays in use. On a Board the others take places in the row, in the order
+they stood. With the windows setting, only the primary display does this.
 
-Adoption is atomic: one that cannot be prepared safely leaves every window
-Native. It happens once; a display holds its cards until its session there ends
-(§10).
+Kadunce takes all the windows or none: if one can't be prepared safely, every
+window stays Native.
 
-When a display holds no card, the next application window to open there starts
-its cards the same way and becomes Active. A window arriving from another
-display does too, carried there or leaving a layout that could not show it; it
-arrives as one card and adopts nothing else.
+When a display holds no card, the next app window that opens or arrives there
+becomes its first card.
 
 ### First edge entry
 
-On a display holding no cards, a top, left or right snap gives the same result:
-the carried window becomes the Active card, and every other eligible window
-there a nonselected card. On a display kept as windows, the first deliberate
-layout action starts ownership instead, and the edge entries still answer a
-window carried there.
+**Board off:** on a display with no cards, dragging a window to the top, left or
+right edge makes it the Active card. Every other window there that can be a card
+becomes one, hidden. On a display kept as windows, the first such drag starts a
+layout.
 
 ### Eligible windows
 
-Kadunce adopts normal top-level application windows on the current display and
-workspace. It does not make cards of:
+Kadunce takes normal application windows on the current display and workspace.
+These don't become cards:
 
-- Panels or docks
-- Desktop surfaces
-- Tooltips or menus
-- Temporary popups
-- Child dialogs that follow a parent
-- Windows excluded from task switching
+- Panels, docks and desktop surfaces
+- Tooltips, menus and temporary popups
+- Dialogs that belong to another window
+- Windows left out of task switching
 - Windows on every workspace
-- Screenshot captures, desktop portal dialogs, and on a Board a finished
+- Screenshot captures, desktop portal dialogs and, on a Board, a finished
   screenshot
-- Windows that keep their own size, floating centred. Shuffle's start page,
-  Settings and wallpaper window are cards like any app's
+- Windows that keep their own size and float in the center
 
-A dependent dialog follows its application's card. Over that card, or its pane,
-it floats at its own size. Behind, it waits hidden with that card and the
-application wants attention; brought forward, it shows on top. In Spread a
-waiting dialog shows on its application's card. A carried card takes its
-dialogs, each landing in the same place on it, or its middle when wider, wholly
-on the display. Switching Cards off gives waiting dialogs back. A dialog
-that names its application late, as Electron's do, follows it from then on.
+Shuffle's start page, Settings and wallpaper window are cards like any app's.
+
+A dialog follows its application's card:
+
+- In front of that card or pane it floats at its own size.
+- When the card is behind, the dialog waits hidden with it and the application
+  is marked as wanting attention. In Spread it shows on the card.
+- Carried with its card, it lands in the same place on it, or in the middle if
+  it is wider, and stays fully on the display.
+- A dialog that names its application late, as Electron's do, follows it from
+  then on.
+- Switching Cards off gives waiting dialogs back.
 
 ## 4. What you see
 
 ### Active
 
-One card is shown over the work area; the display's other cards stay owned and
-hidden. A new window, once drawn, becomes Active over the previous card, now a
-neighbour. Applications reopened at sign-in wait unseen, each, even late,
-on its workspace and display; the last used shows.
+The Active card is the card in use.
 
-The Active card follows the work area. A hidden panel peeking in at one edge
-moves the card at its own size, never laid out again; one staying six seconds
-gets its room. Other panels make way, the
-card drawn moving with the panel's slide, over its duration and on its
-curve, from one picture the whole way. Its
-client is asked for the new size once, at the end of the slide that holds the
-larger picture: making way, a moment before the slide is over; growing, as it
-starts. The picture it had is kept in the new one's place until its
-application has drawn into its new room, then
-fades out over it, so the new picture never arrives in one frame.
-Until then its own frame still reaches the panel, which does not go black for
-it (Shuffle's `PANEL-SHOWING.md`). Cards behind it that the panel's room
-made smaller have their height back when the room is, and so has the Active
-card under Spread, so a card picked next arrives at its size. Room given back by a panel that still stands at that edge, only out
-of view, is grown into the same way as it slides out; a long way, the card
-eases into its place a little after the panel has gone, and is never ahead of it. Room given back by a
-panel that is gone is grown into after a wait, since it may be coming back.
+- On a Board it stands in view with the cards that share its view.
+- **Board off:** one card fills the work area, and the display's other cards are
+  hidden. A new window, once it has drawn, becomes Active over the previous
+  card.
+- Apps reopened at sign-in wait unseen until each is on its workspace and
+  display. The one used last then shows.
+
+When a panel takes room or gives it back, a Board or a layout is laid out again.
+
+**Board off:** the Active card moves with the panel, as one picture:
+
+- When a hidden panel peeks in at one edge, the card moves at its own size. If
+  the panel stays six seconds, the card gives it room.
+- When a panel slides in or out, the card follows the slide's length and curve,
+  never ahead of the panel. Its app is asked for the new size once: just before
+  the end when making way, at the start when growing.
+- When the panel is gone, the card waits before it grows, because the panel may
+  come back.
+- The old picture stays until the app has drawn at its new size, then fades out.
+  Until then the old frame still reaches the panel, so the panel doesn't turn
+  black.
 
 ### Layout
 
-The display's panes are shown; its cards stay owned and hidden. Nothing is
-shown on top of live panes (§5, Arrivals).
+The panes in view are shown. Nothing is shown on top of them, except a window
+you gave back to the desktop (§7) or one that fills the screen. **Board off:**
+the display's other cards are hidden.
 
 ### Spread
 
-Spread shows every card, every Stack, and the display's layout. On a Single
-display a two-pane layout is one entry, drawn as shown and paged as one step. Tapping a pane opens the layout with it in use; a pane flicked up
-closes alone; dropping a held pane in a gap parts the pair into two cards.
-A Stack's cards show their tops inside its place.
-Other layouts, and `[Spread] PairsAsOne=false` in
-`kaduncerc` show each pane as a card of its own. While
-Spread is open a new window becomes its selected entry.
+Spread shows every card and Stack on a display. A Stack's cards show their tops
+inside its place.
 
-With nothing open, Spread still opens, empty. It ends as any does, or with a press off the panels.
+On a Board, Spread is the row itself, drawn smaller. Every card keeps its place,
+shape and neighbors. Tapping a card opens it. A new window closes Spread and is
+the one in use. Leaving without a choice goes back to where you were.
 
-Spread has one order. Its entries are cards, Stacks and the cards of the
-layout's panes, which stand side by side in the layout's order, left to right,
-until you move one. Moving along the row stops at its two ends. Which entry is
-selected, and which side a two-entry Spread draws its neighbour on, are
-presentation only; they decide neither a partner nor a pane's side.
+With no card at all, Spread still opens, empty. A press off the panels closes
+it.
 
-- **Selecting a card** makes it Active (§5, On Connected). Nothing else
-  changes owner, and no window returns to the native desktop.
-- **Selecting a pane's card** resumes its layout with that pane in use. A Stack
-  holding a pane's card fills that pane with its front card, the rest behind.
-  Cards stay owned, hidden and out of it.
-- **Returning to Spread** shows the same entries: cards stay cards, Stacks keep
-  their members, the layout returns as its panes' cards side by side, and the
-  selection stays on the entry presented last.
+**Board off:** Spread's entries are cards, Stacks and the display's layout.
+
+- A Solo pair is one entry, drawn as the display shows it, when `kaduncerc`
+  `[Spread] PairsAsOne` is true. It is true unless set while any display has a
+  Board. Dropping one of its panes in a gap parts the pair.
+- Otherwise each pane is an entry of its own, side by side in the layout's
+  order, until you move one.
+- Picking a card makes it Active. Picking a pane brings its layout back with
+  that pane in use. A Stack that holds a pane's card fills the pane with its
+  front card.
+- A new window becomes the selected entry, and Spread stays open.
 
 ### Sleeping
 
-A minimized card stays owned but is not shown. Spread draws it dimmed in place,
-or at full strength while a context line says it sleeps
-(`TETTEGOUCHE-CONTEXT.md` § Context-line claims); `SleepingDimmed` overrides
-both. Selecting it, or stepping onto it beside the Active card, wakes it as
-Active; on a display showing its layout it joins the layout (§7).
+A minimized window sleeps. It isn't shown on the display, and its place in the
+row closes up. Spread draws it dimmed in that place, or at full strength while a
+context line says it sleeps (`TETTEGOUCHE-CONTEXT.md` § Context-line claims).
+`SleepingDimmed` overrides both. Selecting it wakes it (§7).
 
 ### Desktop
 
-A display that holds cards shows the desktop, with the window given back to it
-(§7) or maximized; a full-screen card stays Active. Cards and panes stay held
-aside.
-Spread brings them back, and going back returns here; choosing a card or
-opening an application presents one again, and asking for a given-back window
-shows the desktop again.
+On a Board, a window you give back to the Plasma desktop floats over the row,
+which stays where it is. A window that fills the screen stands over the row
+until you use another.
+
+**Board off:** the display shows the desktop with only the window given back or
+maximized. A full-screen card stays Active. The cards and panes are held aside
+until you open Spread, choose a card or open an app. Asking for the window you
+gave back shows the desktop again.
 
 ### Apps that size themselves
 
-Games and apps that Steam, Lutris, Heroic, Prism Launcher, Bolt or Waydroid
-start, and RuneLite, keep the size they choose; the launchers'
-own windows are ordinary cards. Such a card stands at its size in the middle of
-its place, and fills a place smaller than that. Maximized, it fills the work
-area; restored, it returns to its own size. Spread marks them.
-`kaduncerc` `[SizesItself]` chooses per app or per launcher,
-and Search can set it for a window (`TETTEGOUCHE-CONTEXT.md`).
+RuneLite, and the games and apps that Steam, Lutris, Heroic, Prism Launcher,
+Bolt or Waydroid start, keep the size they choose. The launchers' own windows
+are ordinary cards.
+
+- Such a card stands at its own size in the middle of its place. It fills a
+  place that is smaller.
+- Maximized, it fills the work area. Restored, it goes back to its own size.
+- Spread marks these cards.
+- `kaduncerc` `[SizesItself]` sets this per app or per launcher. Search can set
+  it for a window (`TETTEGOUCHE-CONTEXT.md`).
 
 ## 5. Laying cards out
 
+### On a Board
+
+A carried window's place depends on where you let it go:
+
+| Where | What happens |
+| --- | --- |
+| The left or right of a card | It stands beside it and shares the view, if both fit. Otherwise it gets a view of its own on that side. |
+| The top or bottom of a card | It stands above or below in the same place, if both fit. Otherwise it goes beside. |
+| The middle of a card | The two trade places. Held there first, it joins that card's Stack. |
+| The display's left or right edge | It stands beside the outermost card in view. Held there, the view turns. |
+| The display's top edge | It becomes a full card, with a view of its own. |
+| The display's bottom edge | It goes back to the Plasma desktop. |
+
+- An app too large for a display is offered no place there.
+- On a monitor, a card alone in its view can have any size. Let go at a side it
+  takes that half, and near a corner that quarter. The next app takes the half
+  left empty.
+- On a display that holds three or more, a card alone stands in the middle, two
+  places wide, until you size it.
+
+**By key:**
+
+- `Meta+Shift+B` stands the card in use beside a neighbor, or parts it from the
+  one it shares its view with.
+- `Meta+B` evens out the cards in view. It never takes a layout apart, and does
+  nothing in Spread.
+- `Meta+Shift+Up` makes a card that shares its view a full card, and
+  `Meta+Shift+Down` puts it back. For a card alone in its view, they step
+  through half, quarter and full view on a monitor. On a built-in display they
+  fill the screen and go back.
+- `Meta+Shift+Left` and `Right` trade places with the card on that side. A lone
+  card on a monitor first steps through its places. At the end of the row, the
+  card goes to the display beyond (§8).
+
 ### Pairing at a side edge
 
-On a display with cards and no live layout, a left or right snap asks for a
-pair of exactly two named windows: the carried window and a partner.
+**Board off:** on a display with cards and no layout, dragging a window to the
+left or right edge pairs exactly two windows, the one you carry and a partner:
 
-- When the carried window is not the Active card, a window still on the native
-  desktop, the partner is the Active card.
-- A card or gathered Stack carried in Spread onto a side third of the centred
-  card or Stack pairs there, the card giving a third; the middle stacks.
-- When it is the Active card, the partner is the card Active just before it,
-  from either side. Else the nearest eligible card in Spread
-  order. It shows under the hand: a side pairs even halves, the middle stacks.
+- You carry a window from the Plasma desktop: the partner is the Active card.
+- You carry the Active card: the partner is the card that was Active just before
+  it, or else the nearest one in Spread's order that can be a partner.
+- In Spread, you carry a card or Stack onto the side third of the middle card:
+  the two pair there. Dropped on its middle, they stack.
 
-The carried window takes the side it was released into, at a screen edge the
-share its half asked for; the Active card takes half. Both become panes and no
-other window joins. The partner named at the edge stays the partner through the
-carry. With no eligible partner, the carried window becomes, or
-stays, the Active card. A pair commits whole or not at all; otherwise
-both windows stay as they were.
-
-A pane moved across its own pair keeps the split. Other side snaps carry a
-size intent, larger or smaller, from where the edge was touched, held near its midpoint.
+The carried window takes the side you let it go on, and its partner the other.
+The pair is made whole or not at all, and the partner doesn't change while you
+hold the window at the edge. With no partner, the carried window becomes or
+stays the Active card. A pane carried across its own pair keeps the split.
 
 ### Who can be a partner
 
-The partner is on the current display and workspace, a card, and awake. The
-carried window, a pane's card, a live pane and a native window never are. The
-Active card is a partner whether it stands alone or fronts a Stack; a Stack
-takes its half whole (§6). A partner search passes over every entry that fails
-this test, and the carried card's own Stack.
+**Board off:** a partner is an awake card on the same display and workspace, but
+never one from the carried window's own Stack, a pane or a native window. An
+Active card that leads a Stack brings the Stack (§6).
 
 ### Standing alone
 
-The top edge, or `Meta+Shift+Up` on a pane, makes the window the card that fills
-its display, never paired: the Active card, or another display's lone card. A
-pane takes its Stack with it. On Connected its layout waits in Spread; the dock
-or Spread calls it alone, and `Meta+B`, a Stack or an edge lays it out (§7).
+**Board off:** the top edge, or `Meta+Shift+Up` on a pane, makes a window the
+one card that fills its display. A pane takes its Stack with it. On Connected,
+the layout it left waits in Spread (§7).
 
 ### Meta+B
 
-`Meta+B` lays out without a carried window. It belongs to the display in use,
-or, by the windows setting, to the largest display without cards, else the
-primary. On a Solo display it pairs as a side snap from the right does, the
-Active card keeping the left; with no card to pair, nothing happens. On
-Connected every card takes a pane, Spread closing first. On a display without
-cards it composes across the display. On a display with a live layout it ends
-the layout; its windows stay cards.
+**Board off:** `Meta+B` lays out the display in use, or with the windows setting
+the largest display without cards, else the primary.
+
+- On Solo it pairs the Active card with a partner and keeps it on the left.
+- On Connected every card gets a pane.
+- On a display without cards it arranges every window there.
+- If the display already shows a layout, it ends it. The windows stay cards.
 
 ### Layout rules
 
-Each display has at most one live layout, and it owns only the windows visible
-in its panes: never hidden overflow, nor minimized or displaced panes. One pane
-limit per display is read by every path: two on Solo; on Connected, what
-minimum sizes allow. Orientation follows the work area's
-proportions.
+- A display has at most one layout.
+- A layout holds only windows it can show. On a Board, the whole row is the
+  layout, and the view shows part of it.
+- Each app's minimum size counts. A shape that can't satisfy them is skipped.
+- A pane whose app is a little smaller than its place, such as a terminal,
+  stays.
 
-A layout's shape fixes how panes are arranged, not their proportions. A
-preferred proportion is a starting point, clamped by each window's minimum
-size, and you then move any shared boundary with its rail. A shape the minimums
-cannot satisfy is skipped. Four panes make quarters.
-
-A pane whose application stops short of its place, as a terminal keeping whole
-rows does, or one slow to wake, stays: it covers nothing beside it. Only one
-that will not fit leaves, and it waits behind the layout, never over it.
+**Board off:** one limit applies to every way of adding a pane: two on Solo, and
+on Connected as many as minimum sizes allow. The layout follows the work area's
+proportions, and four panes make quarters. A window that doesn't fit leaves and
+waits behind the layout, never over it.
 
 ### Arrivals at a live layout
 
-A display showing its layout answers every arrival: a new window, a card you
-call forward or send there. A new window shows once it has drawn its pane.
+On a Board, a new window opens right after the cards in view. Nothing already in
+place moves or changes width for it.
 
-- If the layout can grow to show it, the arrival becomes a pane.
-- On a Solo display that owns cards, a full pair stays whole: the arrival, new
-  or called, becomes the Active card, and the pair one entry in Spread beside it.
-- On any other full layout it claims one slot and only that slot's occupant
-  leaves, becoming a card. The slot is the smallest whose size the arrival's
-  minimum permits. The layout never reshapes to make room.
-- If no slot fits, the arrival becomes the Active card and the layout a
-  separate Spread entry.
+**Board off:** the layout handles every arrival: a new window, a card you call
+forward or one sent there. A new window shows once it has drawn.
 
-A stated intent comes first: a card released into a side edge of a live layout
-takes that side, and the pane there yields, shown while dragging; no history
-decides it. A layout never begins a second pair. A card called forward names no
-side.
+- If the layout can grow, the arrival becomes a pane.
+- A full Solo pair stays whole. The arrival becomes the Active card, and the
+  pair waits as one entry in Spread.
+- Any other full layout gives up one pane, the smallest place the arrival fits.
+  That pane's window becomes a card. The other panes don't move.
+- If no place fits, the arrival becomes the Active card and the layout waits in
+  Spread.
+- A card you let go at a side edge takes that side. While you drag, Kadunce
+  shows which pane will leave.
 
 ### Making room while dragging
 
-Held still for a moment over a place in a layout, a carried window opens that
-room: the panes move to where the layout would put them, drawn only. Over a
-pane, its middle means its Stack and the outer half of a side a new place.
-Nothing is placed until the drop; another place or a cancel closes the room.
+Hold a carried window still over a place, and the cards there move to show the
+result. Nothing is placed until you let go.
 
 ### On Connected
 
+**Board off:**
+
 | Change | Solo | Connected |
 | --- | --- | --- |
-| A picked card or new window | Becomes Active | One fills the display, two stand as halves, a third goes under the half holding fewest, never a third strip; full, the pane used longest ago yields |
-| A side snap | Takes its half's share; unpaired, the rest offers sleeping cards | Names a place: an edge's middle half beside, full height; its bottom quarter under, at that column's foot, its top quarter over; alone, it keeps a place of its own, any width and height, its open room offering other cards |
-| A dock launch | Opens Active | Names a place, as a side snap does |
-| A full layout | The pair stays whole, one entry in Spread; the arrival is the Active card | Auto-fill lays all out past minimum sizes, keeping a snapped card's side; else the fitting pane used longest ago yields, never that card |
-| A pane leaving | §7 | §7; only a snap's room reopens |
+| You pick a card, or a window opens | It becomes Active. | One card fills the display, two stand as halves, and a third goes under the half that holds fewest. |
+| You drop a window at a side | It takes its half. Without a partner, the open half offers your other cards. | A side's middle gives it full height. The lower or upper quarter puts it under or over that column. |
+| The layout is full | See Arrivals above. | The pane used longest ago leaves, never the one you just placed. |
 
-`Meta+Shift+Left` and `Right` move a pane: it swaps with the pane beside, else
-takes open room toward that side, else goes to the display beside (§8). On the
-Active card alone on Connected, a full card takes the half toward that side, a
-half moves into the open half, and at the edge it goes on.
+`Meta+Shift+Left` and `Right` swap a pane with its neighbor, else move it into
+open room, else send it to the next display (§8). A full Active card on
+Connected takes the half on that side first.
 
 ## 6. Stacks
 
-You organize cards into Stacks. A Stack has one front member, stays separate
-from a layout, keeps its fan's room wherever it stands (landing on it moves
-nothing), shows its position in the label row, and becomes a card when one
-member remains. Its members come forward in turn round a ring, which side steps
-never leave.
+A Stack is a pile of cards in one place of the row, with one card in front.
+Stepping through it goes round and round and moves nothing else. When only one
+card is left, it is an ordinary card again.
 
 ### Making a Stack
 
-A Stack takes no arrival from the native desktop: a carried window becomes a
-card (§5), and joining is a separate act:
+A window carried in from the Plasma desktop always becomes a card first. These
+make a Stack or add to one:
 
-- A held card dropped on another card, once it has risen; on a pane's card, it
-  fills that pane.
-- `Meta+Shift+S` on the Active or centred card: it goes in front of the Stack of
-  the card used just before it on its display, or with that card makes one.
-  Pressed again, it goes one place deeper.
-- `Meta+Shift+S` on a pane: with no Stack, it joins the pane used before it;
-  with one, its title bars show and it goes in where `Meta` is let go.
-- Table, from any workspace, a pane's Stack included (`TABLE.md`).
-- An application opened from a card (`REQUESTS.md` § Opened from a card).
+- Drop a held card on another in Spread, once it has risen. On a Board, hold it
+  over the middle first.
+- `Meta+Shift+S` puts the card in use in front of the card used just before it,
+  or of that card's Stack. Pressed again, it goes one place deeper.
+- **Board off:** `Meta+Shift+S` on a pane joins the pane used before it. If the
+  pane has a Stack, its title bars show and the card goes in where you let go of
+  `Meta`.
+- Table, from any workspace (`TABLE.md`).
+- An app opened from a card, if you chose that (`REQUESTS.md` § Opened from a
+  card).
 
 ### Ordering
 
-A member reordered within its Stack by a drag stays with it, never reaching the
-row or an edge, and takes the place it is let go at. `Meta+Shift+PgDown` and
-`PgUp` move the front card back or forward, and keep moving that card while it
-stays in the Stack. The Stack shows whichever member is then in front.
+Drag a card within its Stack to give it another place there. `Meta+Shift+PgDown`
+and `PgUp` move the front card back and forward, and keep moving that same card.
 
 ### In a pane
 
-A Stack fills one pane or half, the rest behind; stepping it or closing its
-front plays the next card in that slot, and a card called comes forward. A card
-or pane rested on a pane, on a pair's half in Spread, or on the display's lone
-card, joins its Stack in front.
+Step a Stack, or close its front card, and the next card takes the same place.
+Calling one of its cards brings that card forward. Hold a card over a pane, over
+half of a pair in Spread or over the only card on a display, and it joins that
+Stack in front.
 
 ### Leaving a Stack
 
-A member pulled down in Spread, or the Active card's `Meta+Shift+U`, becomes
-a card just after the Stack, which keeps its place, order and selection; a
-front card gives way to its nearest neighbour. On Solo an Active card let go
-stays shown, the Stack waiting in Spread; on Connected the Active card and
-the Stack it left are laid out side by side, then the layout fills as `Meta+B`
-fills it. A pane's `Meta+Shift+U` puts its next card in the slot, and the
-card let go takes a pane of its own, else, as beside a full pair, waits in Spread. A release that does
-not complete leaves the Stack unchanged.
+Pull a card down in Spread, or press `Meta+Shift+U`, and it becomes a card just
+after the Stack. The Stack keeps its place, and its next card comes to the
+front.
 
-A member given to the desktop (§7) leaves its Stack, and the rest stay one; a
-pane's Stack waits together in Spread. A Stack sent to another display or
-workspace goes whole (§8, §9).
+**Board off:** on Solo, the card let go stays shown and the Stack waits in
+Spread. On Connected, the two are laid out side by side. A pane's card gets a
+pane of its own if there is room, or waits in Spread.
+
+A card given back to the desktop (§7) leaves its Stack, and the rest stay
+together. A Stack sent to another display or workspace goes whole (§8, §9).
 
 ## 7. Leaving and coming back
 
-| Leaves by | Becomes | Comes back by |
+| It leaves by | It becomes | It comes back by |
 | --- | --- | --- |
-| Minimizing | A sleeping card | Waking it: into its place while its layout stands |
-| An arrival taking its slot | A card in Spread | Itself, when the arrival leaves; called meanwhile, it takes its slot back |
-| The top edge or `Meta+Shift+Up` | The card filling the display | `Meta+Shift+Down`, after the key; else `Meta+B`, a Stack or an edge |
-| A pull down in Spread or `Meta+Shift+U` | A card, or a pane of its own | Calling it forward, or a drop |
-| `Meta+Shift+Left` or `Right` past the edge | A card on the display beside | The same keys back: the side it left |
+| Minimizing | A sleeping card | Waking it: into its old place |
+| The top edge or `Meta+Shift+Up` | A full card | `Meta+Shift+Down` after the key; `Meta+Shift+B` after either |
+| A pull down in Spread or `Meta+Shift+U` | A card of its own | Carrying it back |
+| `Meta+Shift+Left` or `Right` past the end of the row | A card on the next display | The same keys back |
 | `Meta+Ctrl+Shift+Left` or `Right`, or Table | A card on that workspace | The same keys, or Table |
-| The bottom edge or `Meta+Shift+Backspace` | A window on the Plasma desktop | A snap at the top or a side edge |
-| Closing | Nothing | None (§10) |
+| The bottom edge or `Meta+Shift+Backspace` | A window on the Plasma desktop | Dragging its title bar anywhere else |
+| **Board off:** an arrival taking its place | A card in Spread | Itself, when the arrival leaves, or when you call it |
+| Closing | Nothing | It doesn't (§10) |
 
 ### A pane leaving its layout
 
-A pane becomes a card when it is taken out, minimized, displaced by an arrival,
-no longer fits, or excluded from the visible combination. It keeps no layout
-group, and waits in the Active card's place on the display that can hold it as
-a card, keeping its restore record so release still returns it where it began.
-Where no display can hold a card, nothing leaves: the layout keeps its
-combination.
+**Board off:** a pane that is taken out, minimized or displaced, or that no
+longer fits, becomes a card and waits hidden in the Active card's place. Kadunce
+keeps the record of where the window first stood, so switching off still returns
+it there. If no display can hold a card, the layout keeps its panes.
 
 ### One remaining pane
 
-When a layout on a Solo display falls to one visible pane, the layout ends and
-that pane becomes the Active card. On Connected a card placed alone keeps its
-place as a layout of one, its room open; a display kept as windows keeps its
-layout too.
+**Board off:** when a Solo layout is down to one pane, that pane becomes the
+Active card. On Connected, and on a display kept as windows, it keeps its place.
 
 ### Waking
 
-A minimized card stays a card, sleeping and nonselected, its minimized intent
-kept. A minimized pane leaves its layout at once as a sleeping card, and the
-layout reflows its other panes. It never returns by itself.
+A minimized window never wakes by itself. On a Board it goes back to its old
+side and width, or beside its nearest old neighbor if that part of the row has
+changed.
 
-Woken any way but a pick in Spread or a drag, as from the dock, the task
-switcher or its application asking, it goes back into its place while that
-layout stands. With the same panes awake as when it slept, the layout returns
-as it was; else it goes beside the pane it slept next to, on the same side. It
-never carries an awake pane across the layout; then, as when its neighbour is
-gone, the layout's own rule places it (§5). From the dock it grows out of its
-icon. A Solo pair ends when one pane sleeps, so its pane wakes as the Active
-card.
+**Board off:** waking a pane from the dock or the task switcher puts it back in
+its layout, if the layout still stands. With the same panes awake, the layout
+returns as it was. Otherwise the window goes beside the pane it slept next to,
+on the same side. If that pane is gone, §5 decides. A Solo pair ends when one
+pane sleeps, so that pane wakes as the Active card. Picked in Spread, a sleeping
+card wakes as Active, or joins the layout shown.
 
 ### Pushed out
 
-A pane displaced by a window carried or opened in comes back when that window
-leaves, if it still waits there unused. Called meanwhile, other than by a pick
-in Spread, it takes its slot back and the arrival yields it.
+**Board off:** a displaced pane comes back when the arrival leaves, if you
+haven't used it meanwhile. Called from anywhere but Spread, it takes its place
+back.
 
 ### Standing whole
 
-A pane made whole by `Meta+Shift+Up` returns with `Meta+Shift+Down` to the side
-it left, the layout laid out again from Spread around it. One made whole at the
-top edge has no key back: Spread, `Meta+B`, a Stack or an edge lays it out.
+A card made full with `Meta+Shift+Up` goes back to the side it left with
+`Meta+Shift+Down`, even if the row has changed, while both cards stand alone. A
+card made full at the top edge has no key back.
 
 ### To the desktop
 
 The bottom edge, for a carried window, or `Meta+Shift+Backspace`, for the card
-or pane in use outside Spread, gives the window back to the Plasma desktop, out
-of its Stack or layout. Its display then shows §4's Desktop with it; a last
-card ends the display's session, as a last closure does (§10). A snap at the top
-or a side edge makes it a card again.
+in use outside Spread, gives the window back to the Plasma desktop and takes it
+out of its Stack or layout. On a Board it becomes a card again when you drag its
+title bar and let go anywhere but the bottom edge, or minimize it and wake it.
+**Board off:** drag it to the top or a side edge.
 
 ### Cancel
 
-An edge action commits only when released in its zone. A cancelled carry
-returns the window as it was, and a cancelled room closes.
+A canceled drag returns the window as it was.
 
 ## 8. Between displays
 
-A card moved to another display goes there with its Stack in one transfer
-(`ARCHITECTURE.md` § Transfer transaction); one that fails changes neither
-display. A Stack member the other display cannot take now keeps the whole Stack
-here. A held card dropped on another display becomes its card or joins its
-layout.
+A card moved to another display takes its Stack along in one step
+(`ARCHITECTURE.md` § Transfer transaction). If the move fails, or the other
+display can't take one of the Stack's cards, neither display changes.
+
+On a Board, a carried card lands where you drop it, and one sent by key takes a
+place in the row. A card that comes home gets its old side and width back,
+unless you give it another place. The next two paragraphs are **Board off**:
 
 Sent there, it is shown: in a layout there, else as its Active card. Sent
 by `Meta+Shift+Left` or `Right`, it also pairs with a lone card there: the
@@ -450,62 +494,65 @@ returns; waking late at sign-in, only its own.
 
 ## 9. Between workspaces
 
-`Meta+Ctrl+Shift+Left` and `Right` send the card in use, or Spread's centred
-card, to the workspace beside with its Stack, which is stacked again there; a
-pane goes alone, leaving its layout. Table moves cards and Stacks the same way
-(`TABLE.md`). You stay where you are: the keys go to what now stands in front,
-or the desktop. Only a window on the workspace shown is sent.
+`Meta+Ctrl+Shift+Left` and `Right` send the card in use, or the middle card in
+Spread, to the next workspace with its Stack. A card that shares its view goes
+without the other one. You stay where you are, and the keys go to what is now in
+front, or to the desktop. Only a window on the workspace shown can be sent.
 
-The workspace it goes to takes it as a card at once, at the size it will show.
-Entering there, a layout takes it in as a window opening there does; else it is
-the Active card; a display holding nothing yet starts its cards with it.
+Table moves cards and Stacks too (`TABLE.md`). On a Board, cards that share a
+view move together in Table and share a view again there.
+
+The other workspace takes the card at once, at the size it will show, and places
+it as it would a new window.
 
 ## 10. Closing
 
-Closing a window removes its card. A closed card leaves Spread. A closed pane's
-slot goes to the next card of its Stack; with none, the layout reflows, ending
-at one pane as §7 says. `Delete` in Spread closes the centred card's
-application, as a flick up does.
+Closing a window removes its card. The next card of its Stack takes the place.
+Without a Stack, the row closes up or the layout fills the room. `Delete` in
+Spread closes the middle card's app, as flicking the card up does.
 
-Closing the Active card returns Spread while cards remain. With none left, the
-display's session ends, and the next window opening there starts its cards
-again (§3).
+**Board off:** closing the Active card opens Spread while cards remain.
+
+After a display's last card closes, the next window to open there starts its
+cards again (§3).
 
 ## 11. Giving everything back
 
-A release to the desktop (§7) affects only that window. Switching Cards off, in
-the tray or with `Meta+Esc`:
+Switching Cards off, in the tray or with `Meta+Esc`, does this for every window
+Kadunce holds, on every workspace, exactly once:
 
-- Restores every owned window, on every workspace, exactly once
-- Restores original geometry, clear of a panel's room taken since; a window
-  given back maximized keeps a floating place to restore to
-- Restores output and workspace
-- Restores quick-tile, maximize, fullscreen and minimized state; a window
-  minimized while held stays minimized
-- Clears cards, Stacks, layouts and presentation state
-- Hands full control back to Plasma
+- Restores its size and place, clear of room a panel has taken since. A window
+  given back maximized keeps a normal size to restore to.
+- Restores its display and workspace.
+- Restores tiled, maximized, full-screen and minimized states. A window you
+  minimized meanwhile stays minimized.
 
-KWin moving the Active card releases everything only once it travels. KWin
-placing one card on another display, or its application filling the
-screen, lets only that card go, where KWin put it; between displays holding
-cards, the other display takes it instead (§8).
+Giving one window back (§7) affects only that window. If KWin moves a card to
+another display, that display takes it if it holds cards (§8). Otherwise only
+that card is let go. **Board off:** a card is also let go when its app fills the
+screen by itself.
 
-Kadunce does not keep cards, Stacks or layouts across unload or restart.
+Kadunce doesn't keep cards, Stacks or layouts after it is switched off or the
+computer restarts.
 
 ## 12. Rules that always hold
 
 - One window has one owner.
-- One display has at most one layout, and it owns visible panes only.
-- A window outside the visible layout is a card.
-- A side snap pairs exactly two named windows and commits with the partner it
-  was prepared for, or not at all.
-- A gesture or key decides which side a pane takes; Spread order never does.
-- Selecting one entry never releases its neighbours.
-- Presentation changes never consume or overwrite restoration records.
-- Cross-owner transfers follow `ARCHITECTURE.md` § Transfer transaction.
-- Failed or cancelled changes preserve the exact prior state.
+- One display has at most one layout.
+- Selecting a card never releases its neighbors.
+- A gesture or key decides which side a window takes, never Spread's order.
+- A change in how windows are shown never uses up or overwrites the record of
+  where a window came from.
+- Moves between owners follow `ARCHITECTURE.md` § Transfer transaction.
+- A change that fails or is canceled leaves everything exactly as it was.
 - A window reaches another display or workspace only when you, Table or KWin
   move it.
-- A window returns to the native desktop only when you give it back, KWin lets
-  it go (§11), or Cards switches off.
+- A window returns to the Plasma desktop only when you give it back, when KWin
+  lets it go (§11), or when Cards is switched off.
 - Every way out of a place has a way back (§7).
+
+**Board off:**
+
+- A window outside the visible layout is a card.
+- A window dropped at a side edge pairs exactly two named windows, with the
+  partner it was prepared for, or not at all.

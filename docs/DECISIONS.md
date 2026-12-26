@@ -1,644 +1,727 @@
-# Durable decisions
+# Decisions
 
-Why each rule holds and what it rejected, grouped by subsystem. The rules
-themselves are stated in `CARD-LIFECYCLE.md` (ownership and presentation),
-`ARCHITECTURE.md` (structure) and `INPUT.md` (inputs); an entry here gives the
-reasoning and cites them rather than restating them. Superseded reasoning is in
-Git history.
+Why Kadunce works the way it does, and what we tried or turned down. Look here
+before you propose a different approach. What Kadunce does is in
+[CARD-LIFECYCLE.md](CARD-LIFECYCLE.md), its gestures and keys in
+[INPUT.md](INPUT.md) and its code in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Behavior and authority
+A few words used on this page:
 
-### A pair stands in Spread as it stands on the display
+- **Board:** a display's cards in one row, several in view at once. Every
+  display has one by default. **Board off** marks a decision about the older
+  layouts, which `kaduncerc` `[Board] Always=false` brings back.
+- **Pane:** a window that stands in a layout, called Bento. A **card** is any
+  other window Kadunce holds.
+- **Card stage** and **desktop stage:** the two parts of the code that hold
+  cards and panes.
+- **Shuffle for Plasma:** the desktop that bundles Kadunce with other parts.
+  Tettegouche is its search, Temperance its status panel and Gooseberry its
+  notes app.
 
-December 2026: a Single display's two-pane layout stood in Spread as two
-resized cards, so a pair read as two windows and paged as two steps. It is now
-one entry drawn as the display shows it (`CARD-LIFECYCLE.md` §4). Rejected: two
-cards with a shared outline, which still page twice. Cost: a pane fronting a
-Stack keeps the two-card view for now.
-
-### A dialog waits with its application
-
-A dialog is part of the application that opened it,
-not a card or a Bento pane; when that application is not in front, the dialog
-waits hidden and unfocused and the application is marked as wanting attention
-(`CARD-LIFECYCLE.md` §3). Rejected: bringing the application forward on its own,
-which lets any application interrupt whatever you are doing. The cost is a
-dialog that can go unnoticed; hence the mark.
-
-The mark is Plasma's standard attention flag, so Kadunce and whatever shows it
-never depend on each other. A waiting application shows in Ambient, not as
-a notification pulling you to it: a waiting dialog is ongoing state with an
-owner and a truthful action, Ambient's admission rule; Temperance keeps passing
-events.
+## Cards and Stacks
 
 ### Switching Kadunce on puts the tablet in cards
 
-While Kadunce is on, the display that can own cards
-holds its windows as cards, and switching on shows the window in use as the
-Active card. Rejected: opening Spread instead, which costs a tap after every
-sign-in and toggle.
+When you switch Kadunce on, every window becomes a card and the one you were
+using stays in use. A display with no card left starts again with the next
+window that opens there.
 
-A display with no card left starts again
-with the next window to open, so no state exists that §2 does not name.
+Every card stands in the Active card's place from the start, also one that was
+maximized or that its app maximizes at sign-in. The maximized state goes in the
+record of where the window came from.
 
-Every card taken stands in the Active card's place and stays there (§3),
-even one maximized behind the Active card or by its application at sign-in.
-Left reaching the screen's bottom, it would keep a panel that watches for
-windows touching it, as Shuffle's band does, opaque; the maximize goes in its
-restore record. Rejected: panels ignoring cards behind the Active card.
+**Why:** a window that still reaches the bottom of the screen keeps panels
+opaque if they watch for windows touching them, as Shuffle's do.
 
-### A side snap admits one card; Bento needs two named windows
+**We decided against:**
 
-A window is a Bento pane only because a gesture named it: the carried window and
-one partner (`CARD-LIFECYCLE.md` §5). Rejected: letting one side snap fill every
-remaining pane from whatever else was eligible. That made the solver, not the
-person, decide membership, and every window it could not place became retained
-overflow that §14 gives to the card stage while the implementation kept it
-inside the session. Requiring a deliberate pair removes that defect at
-its source. A side snap that pairs with nothing presents its window as an
-ordinary Active card, because a one-window Bento must not exist.
-
-### The card used before selects the partner; the gesture places it
-
-Use answers who, and the gesture where (`CARD-LIFECYCLE.md` §5): the window
-meant is the one used just before, visible without opening Spread. Rejected:
-the Spread neighbour first, which nobody could predict from the screen; it is
-the fallback, and its walk wraps, the row's ends (§6) being presentation. The
-carried window takes its release edge and the partner the other. Rejected: the
-partner keeping its Spread side, so a window dragged right could land left.
-
-Partner eligibility (`CARD-LIFECYCLE.md` §5) is one question asked in one place,
-by both pairing cases, so neither drifts into its own idea of who may be
-paired. A composed group or a stack is broken only
-by a partner you named, never by one a walk found.
-
-### A Stack is a ring that keeps its room
-
-A side step from an open member goes round its Stack, never on along the row
-(`CARD-LIFECYCLE.md` §6): a Stack is chosen by hand, and Spread or the dock
-leave it. Every Stack keeps its fan's room, so the row moves only under the
-finger. Rejected: moving on past a Stack's end; re-centring the row on landing.
-
-### Overflow is deleted, not reconciled
-
-A window Kadunce owns and cannot currently show is an individual card; there is
-no fourth place for it to be. A per-session overflow container once made a
-state §5 never allowed and nothing could name: retained by a session, owned by
-nobody.
-Rejected: keeping the container and teaching each transition to reconcile it,
-which preserves the state it was meant to remove and grows with every new
-transition. Removing it means a full Bento displaces rather than parks, and
-displacement is one of the six directed transitions.
-
-A window a layout cannot show moves to the display that can hold cards, and the
-person meets it in Spread. Rejected: leaving it Native, which puts a native
-window inside a display Kadunce is composing, the nameless state this rule
-exists to remove.
-
-### A refusal is how a layout stays honest
-
-A solve that cannot place every window its session owns awake is refused, and
-the caller shortens its batch and gives what it drops to card ownership before
-asking again. Rejected: letting the solve succeed and report the remainder,
-which is the overflow container under another name, rebuilt from restore records
-on every later solve and invisible to the ownership view.
-
-Displacement is therefore caller shortening: the value layer states one law and
-knows nothing about sides, and the publisher, the one place that knows the
-contacted side, removes the yielding window before asking. A solve still reports
-and never moves an owner. The window leaves while still owned, so the card it
-becomes carries the record it had before Bento placed it, not the pane rectangle.
-
-### A layout ends into card ownership, never into Plasma
-
-When Bento falls to one visible pane, that pane becomes an individual card
-(`CARD-LIFECYCLE.md` §7). Rejected: restoring it to the desktop, because
-§11 reserves the native desktop for explicit release and
-disable. The remaining pane leaves by the same eviction a window the layout
-cannot show uses, which gives it its pre-Bento record. Where no display can own
-cards, §5's destination does not exist and the session keeps its single pane.
-
-### The top edge means the same thing from a pane as from a card
-
-§5 sends a pane carried to the top edge out of Bento, and §10 makes a window
-carried there one independent Active card. They are one answer, so the edge
-decision reads the same for a live layout as for an owned display.
-Rejected: separate rules per edge.
-
-### Two cases the contract does not answer
-
-§ A display without cards organizes everything it shows covers first entry
-on a display that cannot own cards. An evicted window reaches the Spread
-display through the adoption a carried card uses, so an idle card stage begins
-presenting Spread, while a refused launch becomes the Active card. A different
-answer would change which entry point an eviction uses, not the ownership it
-produces.
-
-### A display presenting a layout answers every arrival with the layout
-
-A window is never shown on top of live panes (`CARD-LIFECYCLE.md` §5). Rejected:
-growth-only admission, which drew the arrival over a full layout, the one state
-§2 does not name.
-Both arrival paths retire the layout into a Spread group before an arrival no
-slot holds becomes a card, so code, not each caller, keeps the order.
-
-On a Solo display that owns cards the arrival never takes a pane of a full pair:
-it is the Active card, and the pair stays one entry. Rejected after use: giving it
-a half, which broke a pair chosen by hand whenever an app opened from the dock.
-Elsewhere it can take a pane; the displaced window is one Spread entry away.
-
-It is unseen until it has drawn its pane, 150 ms at most.
-
-### The arrival claims one slot, and only its occupant leaves
-
-This holds wherever a full layout still gives a slot, so not for a Solo pair.
-A full layout is not re-solved around an arrival (`CARD-LIFECYCLE.md` §5).
-Rejected after physical review: re-solving while keeping the most recently used
-resident, which moved two windows when you asked for one. Fit alone decides: a
-window that fits either pane takes the narrower, so a small tool never evicts the
-large window. The side gesture outranks the rule where it exists.
-
-What a display owns and can hold decides what a gesture means, never its name.
-Rejected: scoping automatic admission to external displays, a name-prefix guess
-at hardware, when what matters is whether the work area has room.
-
-### The Bento shortcut names a pair, and targets a display rather than the pointer
-
-It targets the display `CARD-LIFECYCLE.md` §5 gives it. It used to read the
-pointer, which on a touch tablet is wherever the pointer was last left, so it
-acted on a display you were not looking at; that path was removed rather than kept as
-a second rule. On a display that can own cards it names a pair the way a side
-snap does, for the reason § A side snap admits one card gives.
-
-## Card model and ownership
-
-### Bento owns only the visible pane combination
-
-Ownership is scoped to what is visible, not to a remembered group: a window the
-person cannot see is one they will look for elsewhere, and a retained association
-would have to be reconciled on every minimize and every displacement. A window
-§7 puts to sleep leaves as a sleeping card; only where no display can own a card
-does the session keep it, because dropping it would lose the record release
-needs. No pane's card passes the partner test, so a new layout cannot begin by
-taking a pane from the live one.
-
-### The tablet keeps two panes; the three-pane grammar stays dormant
-
-A three-pane grammar was built as far as its shapes and contact mapping, and
-raised questions not worth an install: which resident holds which pane, and what
-the shapes mean in portrait. It stays behind `BentoContactGrammarPaneCap`, which
-no display reaches; raising it reopens them and owes the retired
-`column-runtime` scene's coverage.
-
-### Both stages own windows on the same display
-
-Card Stage owns individual cards and Desktop Stage the display's Bento panes at
-the same time, and neither releases the other's windows. Rejected: alternate
-whole-display owners, under which starting Bento released every card to Plasma
-and resuming a layout restored its Spread neighbours, which made §6's
-"individual cards remain independently owned and hidden" unimplementable. A
-third card presentation names what Card Stage does while panes are on screen;
-it is presentation, not ownership, so there are still three owners and six
-transitions.
-
-### The Active card is remembered as presentation context
-
-Which card is Active survives entering Spread, because §3 reads it two ways:
-as the partner when something else is carried, and as where the partner search
-starts when it is the carried window itself. It names one window identity and
-nothing more (no parked snapshot, no second membership, no fourth owner), and
-retires the moment that window stops being an individual card.
-
-### A prepared ticket carries intent, not a model
-
-Preparation proves a membership, order and grouping delta against a throwaway
-model and keeps only the delta; commit re-derives the result from the live
-model. Rejected: a ticket carrying a model copy, which would write selection,
-page offset, stack face and neighbour side back over whatever you browsed
-to while it was held. A delta that names a partner names a window, not a role,
-so a pairing approved for one window cannot act on another after you
-page.
-
-### Two revisions, because a ticket and a preview fear different changes
-
-`revision()` counts every state command; `ownershipRevision()` counts only
-membership, order and grouping. Admission and removal bind to ownership, so a
-reservation survives your own paging while a membership change voids it.
-Stack insertion keeps the stricter binding because its delta names a visible
-stack face. Splitting the counter is safe only because tickets no longer carry
-presentation; tried before that, it turned a conservative refusal into silent
-view corruption.
-
-### Ownership is a value that can see all three owners
-
-Individual cards live in the card stage, panes in the desktop stage's sessions,
-and Native only as absence from both, so no object could evaluate §14's first
-invariant. `CardOwnership.h` reduces both containers to identities and evaluates
-it in one place. It observes and never repairs: a violation is a pre-existing
-defect in the caller, not a reason to refuse the caller's work.
-
-### Ownership changes only by one of six directed transitions
-
-Three owners make exactly six directed moves. `CardOwnershipLedger` accepts only
-those, and refuses a move to the owner a window already has rather than absorb
-it, so a caller cannot use the ledger to paper over a container it failed to
-update. It reports disagreement with the stages' containers and never repairs
-it, because a disagreement is a defect, not a difference to average away.
-
-### A prepared type is not always an ownership transition
-
-Of the five prepared types only admission and removal change an owner. Stack
-insertion is grouping inside card ownership, prepared drops carry geometry and
-intent, and a carry source is read-only provenance. Expressing those as
-ownership transitions would put placement back inside ownership tickets, which
-narrowing the ticket payload removed.
-
-### A display shows cards or the desktop, never both
-
-A window let go at its bottom edge lands on the desktop, shown with it; the rest
-waits in Spread (`CARD-LIFECYCLE.md` §4). Rejected: windows over cards, which
-the keys, dock and Spread assume away; only the last card leaving.
-
-## Transfer and native placement
-
-### A displaced pane arrives through a different door than a carried window
-
-The transfer door makes an arrival the Active card: Active geometry, selection,
-leaving Bento presentation. A pane that yielded its slot needs none of that; §5
-makes it a nonselected card and §2 keeps it hidden behind the panes it left.
-Sent through the transfer door, it inflated over the live layout and collapsed
-the display into one group. `admitDisplacedPaneAsHiddenCard` takes membership
-and the pre-Bento record and nothing else.
-
-### A minimized pane leaves through a third door, asleep
-
-Neither existing door can take a minimized pane: one presents its window as
-Active, the other takes an awake card hidden behind live panes. A sleeping card
-is behind everything by being asleep, so it arrives in whatever presentation the
-display has and is never woken, selected or given geometry. Eligibility for card
-ownership therefore cannot require the window to be awake: `isCardWindow` answers
-what the effect can present, and the sleeping door asks what card ownership can
-hold. The eviction reads the window's record from the session before the
-departure publishes, because the desktop stage refuses that request for a
-minimized window, and without it release would re-minimize a window it had
-woken.
-
-### Destination acceptance precedes source removal
-
-A transfer is destination-led (`ARCHITECTURE.md` § Transfer transaction)
-because only the destination can evaluate output, minimum size and its own
-revision. Rejected: a source-led move, which must undo itself after a rejection,
-and an undo run after native geometry changed is not reliably reversible.
-
-### Planning is not a workspace change, and a transaction reads before it claims
-
-A live carry is stamped with the desktop stage's deferred-command generation, so
-anything that advances it reads as a stale carry. Issuing a transaction's own
-token and re-planning on a value copy advanced it for no workspace change and
-made an eviction refuse the carry it was committing, silently. So a value-copy
-plan does not invalidate, and a transaction reads the carry before claiming the
-guard; its token covers the rest of the span. A probe that stubs a check the
-gesture makes is not coverage of that check; prepare a real carry source.
-
-### Handoff order is carried by a shared sequence, not by source order
-
-Publication before native placement, restore capture between output placement
-and Kadunce's own geometry, and projection retirement before a resume commits
-are duck-typed sequences in `OwnershipHandoff.h` that a caller cannot reorder.
-Checks assert the observable order and what a refusal leaves undone, never where
-a call sits in a file, so a controller may be restructured freely.
-
-## Input and gesture ownership
-
-### Spread comes from the bezel and three fingers; the keys from their tray entry
-
-A swipe up from the bottom bezel opens Spread under
-the finger. Three fingers stay, down for Spread and up for Table, keeping KDE's
-own gestures off the screen; Table's top edge stays its first way in, since a
-hand placed for three fingers scrolled pages by accident. The keys come from a
-text field and from the Keyboard's own tray entry, which asks through Kadunce so
-the request is yours. `INPUT.md` states each gesture. Rejected: the bezel
-bringing the keys, since one finger up is the way into Spread; keys following
-the finger, talking to Kadunce every frame; the recognizer reaching over the dock.
-
-### Spread opens with nothing open
-
-An empty Spread stays until closed, so panels shown only with Spread are
-reachable with nothing open (`CARD-LIFECYCLE.md` § Spread). Rejected: ending at once.
-
-### Kadunce's keys sit on Meta and are never written
-
-A filter ahead of KDE's shortcuts takes Kadunce's keys only while it runs,
-the arrows only while cards or a layout show (`INPUT.md`). An arrow
-moves the focus that way; with `Shift` the window goes, at a layout's edge on
-to the next display. `Meta+Shift+Up` makes a pane whole and `Down` returns it;
-`Meta+Shift+S` stacks, as COSMIC. `Meta+Esc` is the tray's (KGlobalAccel), so
-it turns Cards on too. Rejected: KGlobalAccel for the rest; `Ctrl`, which
-belongs to applications.
-
-### KDE's Overview is set aside while Kadunce runs
-
-Kadunce unloads KDE's Overview while it runs, and
-with it Overview's fingers, `Meta+W`, `Meta+G` and corner, and loads it again
-when it stops unless you turned it off. Rejected: sharing the fingers,
-since KWin runs every registration of a swipe, and taking Overview's gestures
-one by one, which KWin offers no way to do. Sideways three-finger desktop
-switching is built into KWin and stays KDE's.
-
-### One gutter on every edge
-
-The Active card and a Bento layout keep the same gutter on all four sides.
-Rejected: a doubled bottom gutter, left over from a dock that floated above the
-work area; the Shuffle dock reserves its own space, and the doubled gap was the
-one edge that did not match. The keys never change a card's
-gutter.
-
-### The gutters hold the pointer
-
-Its shape names the press there (`INPUT.md`). A touch lets go, as KWin finds
-no window under a touch while an effect holds the pointer. Rejected: an arrow
-everywhere, which hid the paging gap.
-
-### The platform's answer wins where it has one
-
-Where the desktop already answers an interaction, Shuffle uses that answer: a
-task is reached through the ordinary right-click menu, and an application is
-pinned, unpinned and reordered the way every dock does it; touch reaches the
-same menu by a long press. Novelty is spent where Shuffle exists to change
-things (cards, Spread, Bento, Table), because a bespoke gesture elsewhere makes
-you relearn what you know. Rejected: a hold-to-pin gesture built for the
-Shuffle Dock.
-
-The Shuffle Dock starts from everything Plasma's Icons-only Task Manager does; a
-stock feature it lacks is a defect. One dock lists every display's windows, so a
-window a monitor layout sent there is picked up where you already look (rejected: a
-dock on each display). It lists the current
-desktop's windows, a pinned application opening on the desktop in use: Table
-connects desktops.
-
-### Spread gives every move one meaning
-
-A trial of the whole map settled it: in Spread sideways
-travels, up closes, down takes out, a hold carries and a tap opens. A Bento
-group, which can hold eight applications, never closes by a flick; Spread has no
-window menu. On the centred Stack a slow stroke scrubs its cards and a quick one
-moves the row. Bento comes only from carrying the Active card to a side.
-Rejected: the long reorder sweep and edge-dwell paging. Moves told apart by a
-held card's travel need a band between them a hand can feel; a shorter reorder
-that closed it passed every automated check and failed by hand.
-
-### A stack takes no arrival from the desktop
-
-A window carried in from the native desktop becomes an individual card and never
-lands in a stack. This is the intended shape: an arriving
-window needs card status, which an edge already grants, and organizing cards
-into a stack is a second, separate act. It keeps arrival's rules in §8 and stack
-membership in §9, and removes the atomic membership-and-insertion transaction an
-arrival into a stack would need.
-
-### The Active card makes room for the keys
-
-The keys reserve no workspace; the Active card they
-type into gives up their room, its bottom edge resting a gutter above them.
-Rejected: panning to the text cursor, which left the box covered.
-
-While the keys move, the card is drawn above them each frame and sized once a
-motion.
-
-KWin's own lift of the focused window would be a second authority, so Kadunce
-declines `OverlayVirtualKeyboardOnWindows` while loaded, as it does edge tiling.
-Only keys on screen typing into the card or its own dialog make room. Cards
-keep the work area as it stood when the keys came until the dock takes its
-room back. KWin moves only
-windows touching a moved edge, so a panel taking or giving up room places the
-Active card again.
-
-### The keyboard comes up for the text, not for focus
-
-The keys come up only when you ask for them,
-by tapping a text field or Keyboard in Control Center or the tray. An
-application focusing a field on its own is not a request to type, so keys KWin
-raises for it are put back down and the dock stays. The tap that opens a card in
-Spread is Kadunce's own; a tap is answered once its keys begin to go. After
-typing on an attached keyboard, taps bring none until it goes or the tablet
-leaves its cover. Rejected: a tap time limit, which refused slow apps, and any connected
-keyboard, which mouse receivers hold forever.
-
-### The dock steps aside for the keys
-
-KWin seats the keys on the work area's bottom, so the dock gives up its room
-while keys are on screen, not merely asked for.
-
-### The latched trackpad is the pointer
-
-Pointing lives in the latch at the space bar's end,
-which holds the keys up. Rejected after a build: a space-bar slide, whose clicks
-put the keys down.
-
-### The Hide key puts the keys away
-
-The keys come from a text field or their tray entry and go with the layout's
-Hide key; neither the dock nor the keys carry a handle, and their height is
-fixed. Rejected: a handle on the keys that carried them away by a drag or a tap,
-and a scrub column that set their height.
-
-### Places outlive a sign-out; membership does not outlive unload
-
-The live registry goes with the effect. A sign-out keeps only where each app
-stood; its first window returns there by the placement path while Shuffle Core
-asks and launches (`REQUESTS.md` § Bringing apps back). Rejected: a service
-preserving membership; KDE's session restore alone, blind to cards, pairs and
-displays; launching from the compositor; keeping titles.
-
-## Rendering and output
-
-### Every pane is its own card in Spread
-
-On every display a layout in Spread is its panes' cards, side by side in
-layout order until moved. A card's name adds the panes beside it, a Stack's
-the cards behind it (`CARD-LIFECYCLE.md` §4). Choosing one resumes the
-session without a solve; a pane its client moved meanwhile goes back to its
-stored rect. Rejected: one group card for a Solo display's pair,
-the one place a window was not its own card, with gestures of its own.
-
-### Sessions are output-local
-
-Output-local sessions (`ARCHITECTURE.md` invariant 6) let the tablet change
-presentation without disturbing a display you are still reading. Rejected:
-one global session, which makes every tablet gesture a multi-display event.
-
-### A display without cards organizes everything it shows
-
-With `[Spread] OtherDisplays=windows` (`CARD-LIFECYCLE.md` §2). A window with no room waits in the
-dock, never moves to another display on its own, and comes back when room frees
-up. An application too big for any slot takes the Active size, because one you
-just opened has to appear. Rejected: overflow on another desktop.
-
-On the tablet a person names each window it pairs; a monitor is where Plasma
-windows pile up under a mouse, and the value is organizing the pile in one move. Rejected:
-pairing on the monitor, and sending overflow to the tablet.
-
-### A display coming or going keeps Spread's cards on its display
-
-KWin moves windows itself when a display is plugged in, unplugged or moved, and
-Kadunce answers once it has finished: a card KWin moved off Spread's display
-goes back, since §14 returns a card to the desktop only by release or disable,
-and a window KWin moved onto it becomes a card. The arrival you used last
-becomes the Active card; the others and the previous Active card wait behind
-it. Rejected: letting KWin's move stand and dropping the card. A client's late
-answer can take a card back, so the return is checked again after that round
-trip.
-
-### A placement that does not settle sheds; it does not go back to Plasma
-
-A layout asks for its rects once and reads what arrived. Rejected: returning the
-whole session to the desktop when the reading disagreed, which §13 reserves for
-release and disable. A client that
-moved itself while the placement arrived has refused nothing, so the layout asks
-once more; one that will not fit its rect however often it is asked is a window
-the layout cannot show, and leaves for card ownership while the settled panes
-keep theirs. One retry, bounded by the session's token, separates the two
-without guessing. A pane short of its rect overlaps nothing, and stays.
-
-## Safety and packaging
-
-### The tray control is mandatory
-
-Recovery lives outside the compositor plugin (`ARCHITECTURE.md` § Safety and
-teardown), because the failure it exists for is the plugin not loading: a
-control hosted by the thing it recovers cannot recover it, which is why no
-effect test can stand in for it. It must be reachable on every build that is
-tested or shipped, though not on screen at every moment: it
-leaves with the dock while the dock steps aside for the keys.
-
-### Only suite programs drive Kadunce
-
-Rejected (`TETTEGOUCHE-CONTEXT.md` § Who may call): any caller, letting
-anything steal focus; a token anything reads.
-
-### A frozen identity needs a guard that watches both directions
-
-`tests/verify-source.sh` rejects retired vocabulary and names the two frozen
-installed identities as the only permitted occurrences. That catches a regression and
-cannot catch a rename: a vocabulary pass once rewrote the frozen `cardLine`
-value inside three probe assertions, which then asserted a value the effect
-never reports. A frozen wire value is checked on the wire: the source must still
-report it, and every value a test asserts must be one the source can report.
-
-### A packaged install gets a working plugin from the package manager
-
-KDE publishes no stable KWin effect ABI, so a Plasma update can leave the plugin
-unloadable. That failure is safe: KWin declines the plugin, the tray switch
-persists and the desktop keeps working. Decided: the plugin ships as a package
-from a project pacman repository, built per KWin release in CI, so a corrected
-plugin arrives through ordinary system updates. Rejected: the guided repair as
-the everyday path, which needs a full C++, Qt, KDE Frameworks and KWin toolchain
-on every installation.
-
-## Across the suite
-
-### Table is required and uses virtual desktops
-
-Every virtual desktop keeps
-its own cards and layouts (`TABLE.md`). Rejected: KDE's per-display desktop
-switching, under which a window moved between displays changes desktop.
-
-### Table is tabs pulled from the top edge
-
-Pull depth picks a workspace or a card and sideways
-picks which, so any window is one stroke away (`INPUT.md` § Table). Rejected:
-surfaces of small Spreads, a reskinned Overview, a list with submenus, and a
-diagonal hand-off from the edge.
+- Opening Spread first. It costs a tap after every sign-in.
+- Making panels ignore the cards behind the Active card.
 
 ### A Spread on every display
 
-Every window is a card on every display, and each display has its own Spread, Active card and Stacks
-(`CARD-LIFECYCLE.md` §2). A card belongs to the
-display its window stands on, so no card waits on a display it is not shown
-on, and each context line reads its own display. A card moved across takes
-its Stack in one step; a display plugged in takes the dock display's, so
-docking moves everything. The primary display is chosen, else the
-touchscreen's, else the largest; Kadunce finds the touched display as KWin
-places the touchscreen, never by name; of two, the built-in. It takes
-the cards of a display that goes away. Rejected: one Spread holding every
-display's cards, which re-homed cards as they moved; cards only on a touched
-display. `[Spread]
-OtherDisplays=windows` keeps one Spread and the plain-window rule as the
-one-step way back.
+Every window is a card on every display, and each display has its own Spread,
+Active card and Stacks. A card belongs to the display its window stands on.
 
-### A big display plays cards into its layout
+- A card you move to another display takes its Stack along in one step.
+- A display you plug in takes the dock display's cards, so docking moves
+  everything.
+- The primary display is the one you chose, else the touchscreen, else the
+  largest. It takes the cards of a display that goes away.
+- Kadunce finds the touchscreen's display by where KWin puts touches, never by
+  name. If there are two, the built-in one counts.
 
-A display with room for more than two panes is Connected
-(`CARD-LIFECYCLE.md` §5): one card, then halves, then under a half.
-Full, the pane used longest ago yields. Rejected: three strips.
+**Why:** no card waits on a display that doesn't show it, and each display's
+Context Bar, the line that names the card in use, can describe that display.
+
+**We decided against:**
+
+- One Spread with every display's cards. Cards changed home as they moved.
+- Cards on a touch display only. `[Spread] OtherDisplays=windows` still gives
+  you that in one step.
+
+### A display without cards organizes everything it shows
+
+This applies with `[Spread] OtherDisplays=windows`. A window dragged to an edge
+arranges every window on that display. One with no room waits in the dock and
+comes back when there is room. It never moves to another display by itself. An
+app too big for every place takes the Active card's size, because an app you
+just opened has to appear.
+
+**Why:** windows pile up on a monitor under a mouse, and the useful thing is to
+arrange the pile in one move. On a tablet you name each window you pair.
+
+**We decided against:**
+
+- Putting the overflow on another desktop, or sending it to the tablet.
+- Pairing on the monitor.
+
+### A display shows cards or the desktop, never both
+
+**Board off:** a window you let go at the bottom edge lands on the Plasma
+desktop, and the desktop is shown with it. The other cards wait in Spread. On a
+Board the window floats over the row instead.
+
+**We decided against:**
+
+- Leaving windows over cards in this mode. The on-screen keys, the dock and
+  Spread all assume there are none.
+- Letting only the last card leave.
+
+### Spread opens with nothing open
+
+An empty Spread stays open until you close it.
+
+**Why:** some panels show only with Spread, and you can reach them this way.
+
+**We decided against** closing it at once.
+
+### How a pair stands in Spread
+
+On a Board, Spread is the row itself, so two cards that share a view stay beside
+each other.
+
+**Board off:** a pair on a Solo display is one entry, drawn as the display shows
+it. Any other layout shows each pane as a card, side by side in the layout's
+order until you move one. A card's name also lists the panes beside it, or the
+cards behind it in its Stack. Choosing one brings the layout back as it was, and
+a pane its app moved meanwhile goes back to its place.
+
+**Why:** as two cards, a pair looked like two windows and took two steps to
+pass.
+
+**We decided against** two cards with an outline around both. They still take
+two steps. For now, a pane that leads a Stack is still drawn as a separate card.
+
+### A Stack is a ring that keeps its room
+
+Stepping sideways from an open card in a Stack goes round that Stack, never on
+to the next card in the row. Spread or the dock takes you out of it. Every Stack
+keeps the room its fanned cards need, so the row moves only under your finger.
+
+**Why:** you chose to put those cards together.
+
+**We decided against** moving on past the end of a Stack, and centering the row
+again after each step.
+
+### A window from the desktop never lands in a Stack
+
+A window you carry in from the Plasma desktop becomes a card, never part of a
+Stack. Stacking it is a second move.
+
+**Why:** the window has to become a card first anyway.
 
 ### Opened windows join by ticket
 
-By launch ticket only (`REQUESTS.md` § Opened from a card). Rejected: timing,
-which guesses.
+An app opened from a card joins that card only when its launch carried the
+card's ticket (`REQUESTS.md` § Opened from a card).
 
-### Shuffle Keyboard is required and uses system input plumbing
+**We decided against** guessing from timing.
 
-The Shuffle Keyboard owns layout, resizing, editing gestures and the keyboard to
-precision-surface transition; KDE, KWin or another mature input-method stack
-owns locale, keymaps and application delivery. A custom input engine is a last
-resort.
+### A dialog waits with its application
 
-### The install leaves a person's own applications alone
+A dialog belongs to the app that opened it. It is never a card or a pane. If its
+app isn't in front, the dialog waits, hidden and without focus, and the app is
+marked as wanting attention.
 
-Shuffle styles what Plasma draws and the settings KDE
-and GTK share, not a person's terminal or browser. Rejected: installing
-Ghostty's palette, now a reference in `ITASCA-VISUAL-LANGUAGE.md` § Terminal
-palette.
+The mark is Plasma's standard one, so Kadunce and whatever shows it don't depend
+on each other. In Shuffle it shows as something still going on, not as a
+notification.
 
-### App chrome lifts one step, title bar included
-
-Title bars, toolbars and sidebars sit one step above
-content, one frame around it. Rejected: a black title bar over lifted toolbars.
-Rule: `../shuffle/docs/APPEARANCE.md`.
-
-### Ghost White is the highlight out of the box
-
-Shuffle highlights in Ghost White, as Control Center
-does, and an accent you set takes its place, keeping the suite
-monochrome until they ask for color. Rejected: the first appearance's teal. Rule: `../shuffle/docs/APPEARANCE.md`.
-
-### Corners come in three tiers
-
-8 px paper by default; 12 px notes; pills for actions. Rejected: 10 px
-paper. Rule:
-`ITASCA-VISUAL-LANGUAGE.md` § Shape.
-
-### Depth is a flat fill and two hairlines
-
-So every layer draws it the same. Rejected: glow, gradients, grain, cast
-shadows. Rule: `ITASCA-VISUAL-LANGUAGE.md` § Light and depth.
-
-### Kadunce trims window corners itself
-
-The effect that cuts cards cuts windows. Rejected: a second corner effect,
-which KWin updates break: `ITASCA-VISUAL-LANGUAGE.md` § Kadunce geometry.
-
-### Files is the file manager
-
-With Shuffle installed, Files opens every folder,
-Plasma's drive pop-up and "Show in folder" included; Dolphin keeps what Files
-does not browse. Rejected: Dolphin, a folder window beside work. Rule: `../tettegouche/docs/FILES-CONTRACT.md` §
-Answering as the file manager; `../shuffle/install-file-manager.sh` switches
-it on.
-
-### Shuffle Lock shows nothing from the session
-
-The lock shows only the time, the credential field and the
-Keyboard's handle. Contract:
-`../shuffle/docs/LOCK-CONTRACT.md`.
+**Why:** bringing the app forward would let any app interrupt you. A dialog can
+go unnoticed this way, so the app is marked.
 
 ### Apps a launcher starts size themselves
 
-Games and Android apps size themselves; guessing fights them, as does taking
-a size asked in answer to a maximize. Rejected: both. See
-`CARD-LIFECYCLE.md` § Apps that size themselves.
+Games and Android apps keep the size they choose (`CARD-LIFECYCLE.md` § Apps
+that size themselves).
+
+**We decided against:**
+
+- Guessing which apps to leave alone. The guess fights the app.
+- Keeping a size the app asks for when it is told to maximize.
+
+### Table is required and uses virtual desktops
+
+Every virtual desktop keeps its own cards and layouts (`TABLE.md`).
+
+**We decided against** KDE's separate desktops for each display. With them, a
+window moved to another display changes desktop.
+
+### Table is tabs pulled from the top edge
+
+How far you pull picks a workspace or a card, and sliding sideways picks which
+one. You can reach any window in one stroke.
+
+**We decided against:**
+
+- Small Spreads for each workspace
+- KDE's Overview with a new look
+- A list with submenus
+- A diagonal stroke from the edge
+
+## Side by side
+
+### A side snap admits one card; Bento needs two named windows
+
+**Board off:** a window becomes a pane only because a gesture named it: the one
+you carry and one partner. If there is no partner, the carried window becomes an
+ordinary Active card. There is never a layout of one made this way.
+
+**Why:** one snap used to fill every free place from whatever was open. Kadunce,
+not you, chose the windows, and the ones that didn't fit had no proper place.
+
+### Your last card is the partner, and you choose the side
+
+**Board off:** the partner is the card you used just before. The carried window
+takes the side you let it go on, and the partner the other. If there is no such
+card, Kadunce looks along Spread's row, and goes round at its ends.
+
+One function decides who can be a partner. A pair or a Stack is broken up only
+by a partner you named, never by one Kadunce found.
+
+**We decided against:**
+
+- The neighbor in Spread first. Nobody could predict it from the screen.
+- Keeping the partner on its side in Spread. A window dragged right could land
+  left.
+
+### `Meta+B` acts on the display you are using
+
+`Meta+B` acts on the display in use (`CARD-LIFECYCLE.md` §2). **Board off:** on
+a display with cards it names one partner, as a side snap does.
+
+**Why:** it used to act where the pointer was. On a tablet that is wherever you
+last left it, perhaps on a display you aren't looking at.
+
+### A display presenting a layout answers every arrival with the layout
+
+A window never shows on top of the panes in view (`CARD-LIFECYCLE.md` §5). It
+stays unseen until it has drawn at its new size, for 150 ms at most.
+
+**Board off:** on a Solo display a new window never takes half of a full pair.
+It becomes the Active card, and the pair stays one entry in Spread. On other
+displays it can take a pane, and the window it replaces waits in Spread. The
+layout always steps back into Spread before a new card shows.
+
+**We decided against:**
+
+- Drawing the new window over a full layout.
+- Giving it half of the pair. Every app opened from the dock broke a pair chosen
+  by hand.
+
+### A new window takes one place, and only the window there leaves
+
+**Board off:** when a full layout gives a place to a new window, only the window
+in that place leaves. If the new window fits in either pane it takes the
+narrower, so a small tool never replaces the large window. A side you chose by
+hand comes first.
+
+What a display holds, and has room for, decides what happens there. Its name
+never does.
+
+**We decided against:**
+
+- Arranging the whole layout again. It moved two windows when you asked for one.
+- Doing this on external displays only, by guessing from the display's name.
+
+### A big display adds cards to its layout
+
+**Board off:** a display with room for more than two panes is Connected. It
+shows one card, then halves, then a third under one half. When it is full, the
+pane used longest ago leaves.
+
+**We decided against** three strips side by side.
+
+### A window that doesn't fit becomes a card
+
+A window that Kadunce holds and can't show right now is a card. There is no
+fourth place for it. If no place fits it, it moves to a display that holds
+cards, where you find it in Spread.
+
+**Why:** a list of leftover windows used to belong to a layout, and no part of
+the code was responsible for them.
+
+**We decided against:**
+
+- Keeping the list and teaching every change to update it.
+- Giving the window back to Plasma. An ordinary window would then stand inside a
+  display that Kadunce lays out.
+
+### A layout that can't fit every window refuses
+
+If a layout can't fit every awake window it holds, it refuses. The caller then
+makes one window a card and tries again. The layout code only reports. It never
+drops a window or decides which side gives way.
+
+A window that leaves this way does so while the layout still holds it. Its card
+keeps the record of where it stood before the layout, not of its pane.
+
+**We decided against** laying out what fits and reporting the rest. That is the
+leftover list under another name.
+
+### A layout ends into card ownership, never into Plasma
+
+**Board off:** when one pane remains on a Solo display, it becomes a card
+(`CARD-LIFECYCLE.md` §7). Where no display can hold a card, the layout keeps its
+one pane.
+
+**Why:** a window returns to the Plasma desktop only when you give it back or
+switch Kadunce off (`CARD-LIFECYCLE.md` §12).
+
+### The top edge does the same for panes and cards
+
+Letting any window go at the top edge makes it a full card (`CARD-LIFECYCLE.md`
+§5).
+
+**We decided against** separate rules for panes and cards.
+
+### A layout holds only the panes you see
+
+**Board off:** a layout holds only the panes you can see. A pane that is
+minimized leaves as a sleeping card. The layout keeps it only where no display
+can hold a card, because its record would otherwise be lost. No pane can be
+picked as a partner, so a new pair never takes a window from the layout in view.
+
+On a Board the layout is the whole row, so it holds the cards out of view too.
+
+**Why:** you look elsewhere for a window you can't see.
+
+### Two panes on a display 1280 px wide
+
+**Board off:** code for placing a third pane by finger is switched off by
+`BentoContactGrammarPaneCap`. Before raising it, decide which window takes which
+place, also on an upright display, and bring back the tests of the removed
+`column-runtime` scene.
+
+## Displays
+
+### Each display has its own layout
+
+Each display has its own layout (`ARCHITECTURE.md` invariant 6). Changing one
+never disturbs another you are still reading.
+
+**We decided against** one layout across all displays. Every gesture on the
+tablet would then move windows on the monitors.
+
+### A display coming or going keeps Spread's cards on its display
+
+KWin moves windows when a display is plugged in, unplugged or moved. Kadunce
+waits until KWin has finished:
+
+- A card KWin moved away from its display goes back.
+- A window KWin moved onto a display with cards becomes a card. The one you used
+  last is in use, and the others wait behind it.
+- An app that responds late can move its window again, so Kadunce checks once
+  more.
+
+**We decided against** accepting KWin's move and letting the card go.
+
+### A placement that does not settle sheds; it does not go back to Plasma
+
+A layout asks each window for its place once, then reads where it stands. If a
+window moved itself meanwhile, the layout asks once more. A window that still
+doesn't fit becomes a card, and the other panes stay. A window smaller than its
+place covers nothing, so it stays.
+
+**We decided against** giving the whole layout back to the desktop.
+
+## Input
+
+### Spread gives every move one meaning
+
+In Spread, each direction does one thing: sideways moves the row, up closes,
+down takes a card out, holding picks it up and tapping opens it.
+
+- A pair drawn as one entry never closes with a flick, because it can hold up to
+  eight apps.
+- Spread has no window menu.
+- On the middle Stack, a slow stroke steps through its cards and a quick one
+  moves the row.
+
+**We decided against:**
+
+- A long sweep to change the order, and turning pages by waiting at the edge.
+- A shorter sweep. Two moves told apart by distance need a gap your hand can
+  feel. This passed every automated test and failed by hand.
+
+### A swipe from the bottom edge opens Spread, not the keys
+
+One finger up from the bottom edge opens Spread, and it follows the finger.
+Three fingers down open Spread too, and three up open Table. Pulling from the
+top edge is still the main way into Table, because three fingers are easy to put
+down by accident while scrolling.
+
+The on-screen keys come from a text field, or from the keyboard's entry in the
+tray. That entry goes through Kadunce, so that it counts as your request.
+
+**We decided against:**
+
+- Bringing the keys with a swipe from the bottom edge. That opens Spread.
+- Keys that follow the finger. The keyboard would have to talk to Kadunce for
+  every frame.
+- Starting the swipe over the dock.
+
+### Kadunce's keys sit on Meta and are never written
+
+Kadunce reads its keys ahead of KDE's shortcuts, only while it runs, and never
+saves them in KDE's settings. It takes the arrow keys only while cards or a
+layout show.
+
+`Meta+Shift+S` stacks, as in the COSMIC desktop. `Meta+Esc` belongs to the tray
+program and is registered with KDE, so it works while Kadunce is off.
+
+**We decided against** registering the other keys with KDE, and `Ctrl`, which
+belongs to apps.
+
+### KDE's Overview is set aside while Kadunce runs
+
+Kadunce unloads KDE's Overview while it runs, with its three-finger gestures,
+`Meta+W`, `Meta+G` and the corner. It loads Overview again when it stops, unless
+you had turned it off. Swiping sideways with three fingers to change desktop is
+part of KWin and still works.
+
+**We decided against:**
+
+- Sharing the gestures. KWin runs everything registered for a swipe.
+- Taking Overview's gestures one at a time. KWin has no way to do that.
+
+### One gutter on every edge
+
+The Active card and a layout keep the same gap on all four sides. The on-screen
+keys never change it.
+
+**We decided against** a double gap at the bottom. The dock already reserves its
+room.
+
+### The pointer shows what a gap does
+
+The pointer's shape shows what a press in the gap will do. A touch lets the
+pointer go, because KWin finds no window under a finger while Kadunce holds it.
+
+**We decided against** an arrow everywhere. It hid the gap that turns to the
+next card.
 
 ### Edge swipes type on Kadunce's own keyboard
 
-A virtual keyboard in KWin's input presses it. Rejected: a fake-input helper.
+A swipe from a side edge presses its key on a virtual keyboard that Kadunce adds
+to KWin's input.
+
+**We decided against** a separate helper program that fakes input.
+
+### The Active card makes room for the keys
+
+The on-screen keys reserve no room for other windows. The Active card you type
+into gets shorter and ends one gap above them.
+
+- While the keys move, the card is drawn above them in every frame. Its app is
+  asked to resize once.
+- Only visible keys that type into the card or one of its dialogs make room.
+- Cards keep the room they had when the keys came, until the dock is back.
+- Kadunce switches off KWin's `OverlayVirtualKeyboardOnWindows` while it runs.
+  KWin's way of lifting the window would fight with this one.
+- KWin moves only windows that touch an edge that moved, so Kadunce places the
+  Active card again after a panel changes its room.
+
+**We decided against** sliding the card up to the text cursor. It left the text
+box covered.
+
+### The keyboard comes up for the text, not for focus
+
+The keys come up only when you ask: tap a text field, or tap Keyboard in Control
+Center or the tray. If an app focuses a field without your tap, Kadunce puts the
+keys away again and the dock stays.
+
+- The tap that opens a card in Spread doesn't count as a tap in its text.
+- A tap that dismisses the keys counts from the moment they start to go.
+- After you type on an attached keyboard, taps bring no keys for 10 minutes, or
+  until it is removed or the tablet leaves its cover.
+
+**We decided against:**
+
+- A time limit after the tap. It failed with slow apps.
+- Never showing keys while any keyboard is connected. The receiver of a wireless
+  mouse counts as one.
+
+### The dock steps aside for the keys
+
+The dock gives up its room while the keys are on the screen, not as soon as they
+are asked for.
+
+**Why:** KWin puts the keys at the bottom of the room that panels leave.
+
+## Drawing
+
+### Corners come in three tiers
+
+Windows and cards have 8 px corners by default, notes 12 px, and buttons are
+pills. The rule is in `ITASCA-VISUAL-LANGUAGE.md` § Shape.
+
+**We decided against** 10 px for windows and cards.
+
+### Depth is a flat fill and two hairlines
+
+Every program can draw this the same way. The rule is in
+`ITASCA-VISUAL-LANGUAGE.md` § Light and depth.
+
+**We decided against** glows, gradients, grain and cast shadows.
+
+### Kadunce trims window corners itself
+
+The effect that cuts cards also cuts windows (`ITASCA-VISUAL-LANGUAGE.md` §
+Kadunce geometry).
+
+**We decided against** a second effect for this. KWin updates break it.
+
+## Inside the code
+
+### Cards and panes are held side by side
+
+The card stage holds cards and the desktop stage holds panes, on the same
+display at the same time. Neither lets go of the other's windows.
+
+**We decided against** one of them holding the whole display in turn. Starting a
+layout then gave every card back to Plasma.
+
+### The Active card is remembered while Spread is open
+
+**Board off:** the Active card stays remembered while Spread is open. It is the
+partner when you carry another window, and the place the search for a partner
+starts when you carry the Active card. The record is one window's identity, and
+ends when that window stops being a card.
+
+### One check sees all three owners
+
+A window belongs to Plasma, the card stage or the desktop stage.
+`CardOwnership.h` reads both stages and checks in one place that each window has
+one owner. It reports a fault and never repairs it, because the fault is in the
+code that caused it.
+
+### A window can change owner in six ways
+
+Three owners allow six moves between them. `CardOwnershipLedger` accepts only
+those, and refuses a move to the owner a window already has. A caller that
+forgot to update a stage therefore shows up. The ledger reports and never
+repairs.
+
+### Not every prepared change moves a window to a new owner
+
+Kadunce prepares five kinds of change ahead of time. Only two, adding a card and
+removing one, change a window's owner. Putting a card into a Stack changes
+grouping, a prepared drop holds a place, and a carry's source only says where a
+window came from.
+
+### A ticket holds the change, not a copy
+
+Before a change, Kadunce tries it on a copy and keeps only the difference,
+called a ticket. Carrying out the ticket applies that difference to the live
+state. A ticket that names a partner names a window, so it can't act on a
+different one after you move along the row.
+
+**We decided against** keeping the copy in the ticket. It would undo whatever
+you selected or scrolled meanwhile.
+
+### Two revisions, because a ticket and a preview fear different changes
+
+`revision()` counts every change. `ownershipRevision()` counts only changes to
+which cards there are, their order and their Stacks. Adding and removing a card
+use the second, so browsing doesn't cancel them. Putting a card into a Stack
+uses the first, because it names a card you see. This is safe only because a
+ticket holds no view.
+
+### A pane pushed out arrives as a hidden card
+
+A window you carry in becomes the Active card. A pane pushed out of a layout
+becomes a hidden card and is not selected, because the layout is still showing.
+`admitDisplacedPaneAsHiddenCard` does only that.
+
+If the display has no cards yet, a pushed-out pane opens Spread there. A new
+window that a layout refused becomes the Active card.
+
+**Why:** the first way made the window grow over the layout.
+
+### A minimized pane arrives asleep
+
+A minimized pane becomes a sleeping card. It isn't woken, selected or placed.
+`isCardWindow` says what Kadunce can show, so this path asks instead what it can
+hold.
+
+The window's record is read before it leaves, because the desktop stage refuses
+to read it for a minimized window. Without it, switching off would minimize a
+window you had woken.
+
+### The destination accepts before the source lets go
+
+A move between owners starts at the destination (`ARCHITECTURE.md` § Transfer
+transaction). Only the destination knows its display, minimum sizes and state.
+
+**We decided against** starting at the source. It would have to undo its work
+after a refusal, and that isn't reliable once windows have been resized.
+
+### Planning is not a workspace change, and a transaction reads before it claims
+
+A carry remembers a counter in the desktop stage and is stale when the counter
+moves. Trying a plan on a copy doesn't move it. A change reads the carry first
+and takes its turn after.
+
+**Why:** a pane leaving a layout once refused the very carry it belonged to. A
+test that replaces such a check doesn't cover it, so prepare a real carry.
+
+### One file fixes the order of a handoff
+
+`OwnershipHandoff.h` fixes the order of steps that must not be swapped:
+
+- State is published before a window is placed.
+- The record is taken after the move to a display and before Kadunce sets a
+  size.
+- The drawn copy goes before a layout comes back.
+
+Tests check the order you can observe, never where a call stands in a file.
+
+## Installing and safety
+
+### The tray control is mandatory
+
+The switch that turns Cards off lives in a separate program (`ARCHITECTURE.md` §
+Safety and teardown). Every build that is tested or shipped must have it. It may
+leave the screen with the dock while the keys are up.
+
+**Why:** you need it most when the effect won't load. The effect can't rescue
+itself, and no test of the effect can replace a test of the switch.
+
+### Kadunce remembers where apps stood, not its cards
+
+Kadunce forgets its cards, Stacks and layouts when it stops. Across a sign-out
+it keeps only where each app stood. Shuffle Core, a program in Shuffle, can ask
+for those places and start the apps, and each app's first window goes back
+(`REQUESTS.md` § Bringing apps back).
+
+**We decided against:**
+
+- A service that keeps the cards.
+- KDE's session restore alone. It knows nothing of cards, pairs and displays.
+- Starting apps from inside KWin.
+- Keeping window titles.
+
+### Only its sister programs control Kadunce
+
+Calls that act on windows are accepted only from Kadunce's sister programs
+(`TETTEGOUCHE-CONTEXT.md` § Who may call).
+
+**We decided against:**
+
+- Accepting any caller. Any program could then take the focus.
+- A secret token. Any program could read it.
+
+### Checks guard the names other programs read
+
+`tests/verify-source.sh` rejects old names and allows two that installed copies
+depend on. That stops an old name from coming back, but not a rename of a value
+other programs read. So the check also makes sure that every value a test
+expects is one the source can report.
+
+**Why:** a cleanup once renamed `cardLine` inside three tests, which then waited
+for a value Kadunce never sends.
+
+### A packaged install gets a working plugin from the package manager
+
+KWin's plugin interface changes between releases, so a Plasma update can stop
+Kadunce loading. That is safe: KWin skips the plugin, and the tray switch and
+desktop still work. The everyday install is therefore meant to be a package from
+a pacman repository of ours, built for each KWin release, so the fix comes with
+your system updates.
+
+**We decided against** relying on the guided repair every time. It needs a full
+set of build tools on every computer.
+
+## Shuffle's other parts
+
+Choices in Shuffle that Kadunce depends on.
+
+### The platform's answer wins where it has one
+
+If Plasma already has a way to do something, Shuffle uses it. New gestures are
+only for cards, Spread, Bento and Table. The Shuffle Dock does everything
+Plasma's Icons-only Task Manager does, with the same right-click menu, also by a
+long press. A feature it lacks is a bug. One dock lists every display's windows
+on the current desktop, and a pinned app opens on that desktop.
+
+**We decided against** holding an icon to pin it, and a dock on every display.
+
+### The Shuffle Keyboard uses the system's input method
+
+The Shuffle Keyboard handles its layout, size, editing gestures and trackpad.
+KDE, KWin or another established input system handles languages, key maps and
+typing into apps. We write an input engine only as a last resort.
+
+### The latched trackpad is the pointer
+
+The keyboard's trackpad is a latch at the end of the space bar, which keeps the
+keys up.
+
+**We decided against** sliding on the space bar. Its clicks put the keys away.
+
+### The Hide key puts the keys away
+
+The keys go with the Hide key in their layout. Neither the keys nor the dock
+have a handle, and the keys' height is fixed.
+
+**We decided against** a handle that puts the keys away, and a strip that sets
+their height.
+
+### The install leaves a person's own applications alone
+
+Shuffle styles what Plasma draws and the settings KDE and GTK share. It doesn't
+change your terminal or browser.
+
+**We decided against** installing a palette for the Ghostty terminal. It is a
+reference in `ITASCA-VISUAL-LANGUAGE.md` § Terminal palette.
+
+### Title bars and toolbars are one step lighter
+
+Title bars, toolbars and sidebars are one step lighter than the content, as one
+frame around it. The rule is in Shuffle's `docs/APPEARANCE.md`.
+
+**We decided against** a black title bar over lighter toolbars.
+
+### Ghost White is the highlight out of the box
+
+Shuffle highlights in Ghost White until you set an accent color. The rule is in
+Shuffle's `docs/APPEARANCE.md`.
+
+**We decided against** teal.
+
+### Files is the file manager
+
+With Shuffle installed, its Files app opens every folder, also from Plasma's
+drive pop-up and "Show in folder". Dolphin opens what Files can't browse. The
+rule is in Tettegouche's `docs/FILES-CONTRACT.md` § Answering as the file
+manager, and Shuffle's `install-file-manager.sh` switches it on.
+
+**We decided against** Dolphin for this. It opens a folder window beside your
+work.
+
+### Shuffle Lock shows nothing from the session
+
+The lock screen shows only the time, the password field and the keyboard's
+handle. The rule is in Shuffle's `docs/LOCK-CONTRACT.md`.

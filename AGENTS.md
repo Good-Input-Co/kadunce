@@ -1,149 +1,128 @@
-# Repository context and startup
+# Working on Kadunce
 
-For every task, read only this startup set, in order:
+Kadunce is a KWin effect that shows windows as cards. These are the rules for
+anyone who changes this repository, person or assistant.
 
-1. `AGENTS.md`
-2. The suite record, kept privately in the Shuffle checkout beside this one:
-   `../shuffle/docs/suite/CURRENT_STATE.md` and `../shuffle/docs/suite/SWARM.md`.
-   The maintained plan is the Shuffle Desk board linked from
-   `../shuffle/AGENTS.md`, read when ordering work; `ROADMAP-CC.md` is a frozen
-   record.
-   The record's `README.md` says how it is written. When it is not checked out,
-   say that the suite record was unavailable rather than inventing an order.
+## Before you start
 
-Then run `git fetch --all` and list the task branches not yet in `main`:
-`git branch -r --no-merged origin/main`. Any agent lands unfinished work on a
-task branch, never `main`, and one can be ahead of `main` in several
-repositories at once. Read a newer one before planning, and reconcile it
-against what `main` holds, not against the state it forked from, before merging.
+1. Read this page.
+2. Run `git fetch --all`, then `git branch -r --no-merged origin/main`.
+   Unfinished work is kept on branches, never on `main`. Read any newer branch
+   on your subject before you plan. Before you merge one, compare it with what
+   `main` holds now, not with where it started.
+3. Open only the pages and code your change needs. `docs/README.md` lists every
+   page.
+4. Always read these first:
 
-Inspect the branch, working tree, and only the source or reference documents the
-assigned work needs; `docs/README.md` routes each subject to its document. Archived
-evidence is kept privately, not here. For any
-card, Bento, admission, release, or Shuffle navigation task, read
-`docs/CARD-LIFECYCLE.md` before inspecting implementation; for any input,
-`docs/INPUT.md`; and for anything a person sees, `docs/ITASCA-VISUAL-LANGUAGE.md`,
-the suite's visual language.
+| If you change | Read |
+| --- | --- |
+| How windows move, who holds them, layouts, or going between cards | `docs/CARD-LIFECYCLE.md` |
+| Any gesture or key | `docs/INPUT.md` |
+| Anything people see | `docs/ITASCA-VISUAL-LANGUAGE.md` |
 
-`CLAUDE.md` routes into this same startup set.
+If you have the private Shuffle checkout beside this one, also read
+`../shuffle/docs/suite/CURRENT_STATE.md` and `../shuffle/docs/suite/SWARM.md`,
+and, for the order of work, the Shuffle Desk board linked from
+`../shuffle/AGENTS.md`. `ROADMAP-CC.md` beside them is an old record, and their
+`README.md` says how to write there. Without that checkout, say that the plan
+wasn't available. Don't invent an order.
 
-## Holds
+## Rules for every Good Input repository
 
-These hold in every Shuffle repository.
+- Get the maintainer's agreement on behavior and looks before you build. Open an
+  issue with your evidence, limits and alternatives. Don't build a proposal that
+  hasn't been agreed.
+- One person or assistant changes the code in a repository at a time. Anyone
+  else only reviews, or works on different files.
+- Reproduce a bug before you fix it, and measure what causes it. If you can't
+  make it happen, you can't show that it's fixed.
+- Never depend on Shuffle's private features.
 
-- The maintainer approves behavior and visual direction before
-  implementation begins.
-  Engineering may present evidence, constraints and alternatives; an unapproved
-  proposal does not become a candidate.
-- One implementation owner per repository. A second worker is read-only review or
-  a disjoint file set.
-- Reproduce a defect and measure the property controlling it before changing it.
-  A fix whose symptom cannot be reproduced is not yet a fix.
-- Components never depend on Shuffle's private features.
+## Handing out and testing work
 
-## Work packets
+- Keep a task short. Give the repository, the result you need, the pages that
+  matter, the checks, when to stop, and what is allowed. Leave out history.
+- If someone else has to act, write one note in the private record's `SWARM.md`,
+  and delete it when it's done.
+- Put two or three related checks by hand into one build. What passed stays
+  unchanged, and the next build fixes only what failed.
+- Keep a study, a small prototype and the full work apart. Unfinished structural
+  work stays on a named WIP branch.
+- Behavior that tests prove fully goes to `main` when its checks pass. How a
+  gesture feels, and anything that needs real hardware, goes there only after a
+  check by hand.
 
-Keep assignments compact and ordered: repository and roadmap item; required
-outcome; task-relevant contracts; acceptance checks; stop conditions; permissions
-already granted. Omit history and unrelated reading. If another worker must act,
-reduce the dependency to one handoff in the suite record's `SWARM.md` and delete
-it when resolved.
+## Safety
 
-Batch two or three related physical checks into one candidate; freeze what
-passed, and later candidates touch only failures. Keep feasibility, a minimal
-prototype and the full implementation separate. Unfinished architecture work
-lives on a named WIP branch. Behavior that saved tests fully prove reaches
-`main` once its checks pass; how a gesture feels and real hardware reach it only
-after the physical pass.
+- The Cards switch in the tray must always work, also when the effect is off or
+  won't load. Never remove it or make it optional.
+- If the switch's check fails, don't release, whatever the other tests say.
+- If a test can't reach D-Bus or the display, fix the test setup. It doesn't
+  mean the switch is broken (`docs/TESTING.md` § Failure classification).
+- Keep private test sessions and your real session apart. Never test on the live
+  session: outside a private compositor, don't start `plasmashell`, script
+  panels, or kill a process by `$PPID`. This once froze a whole computer.
 
-## Where writing goes
+## Checks
 
-This section is the one home of the writing rules. Each document owns one
-subject, and `docs/README.md` routes every subject to its owner.
+Run `tests/verify.sh` before you call a change finished, and read its own exit
+status, not a pipe's. `docs/TESTING.md` says what each other check proves and
+when a build can be released.
 
-- State a rule once, in its owner, and cite it elsewhere. Replace stale text;
-  never append a correction beside it.
-- Every input Kadunce handles is defined in `docs/INPUT.md`, and other documents
-  cite it. It opens with the controls map: each destination by the name
-  people see, with the touch and key that reach it, and every other action under that
-  name below. A README quick start repeats rows of the map; `tests/verify-public.py`
-  checks both.
-- This repository is public. Its documents, code comments and commit messages
-  describe the software: Kadunce does things, you act, shipped behavior is in the
-  present tense, and planned behavior is kept privately; `docs/LIMITATIONS.md`
-  says what Kadunce does not do yet. They carry no names, approvals or approval
-  dates, and no chat or handover narration.
-  `tests/verify-public.py` checks what a check can, in files and in commits not
-  yet pushed; who decided what belongs in the private suite record.
-- The plan, what work learned, its status and cross-agent handoffs live
-  privately, never in this repository.
-- A durable decision goes in `docs/DECISIONS.md` as its rule in a sentence, why
-  it holds, and what was rejected, citing the document that states the rule.
-- Removed text lives in Git history. How something was found, measured and
-  accepted goes in the commit message; live documents carry no progress
-  narration, worker summaries, candidate hashes or test logs.
-- Code comments explain code behavior and reasoning only, never handoffs,
-  authorship, product instructions or agent conversation.
-- Terminology follows `docs/TERMINOLOGY.md`, whose § Enforcement names the two
-  installed identities that keep the retired workspace term until a versioned
-  migration renames them.
-- A new tracked document is added to `docs/README.md` in the same change, or
-  `tests/verify-docs.py` fails. `docs/README.md` § Keeping documentation small
-  states the word budgets it enforces.
+## Versions
+
+Repairs, polish and regression fixes raise the patch number. A new feature
+raises the minor number.
+
+## Writing
+
+- Say a rule once, on the page for its subject, and link to it elsewhere.
+  Replace old text. Never add a correction beside it.
+- Every gesture and key is defined in `docs/INPUT.md`, which opens with the
+  controls map. README rows repeat the map's. `tests/verify-public.py` checks
+  the map.
+- This repository is public. Describe the software as it is now: Kadunce does
+  things, and you act. No names, approvals, dates of approval, chat or handover
+  notes. `tests/verify-public.py` checks files and commits that aren't pushed
+  yet.
+- Plans, status, what the work taught us and notes between contributors are kept
+  privately. `docs/LIMITATIONS.md` says what Kadunce doesn't do yet.
+- Put a lasting decision in `docs/DECISIONS.md`: the rule, why, and what was
+  turned down.
+- How something was found, measured and accepted goes in the commit message.
+  Pages carry no progress reports, build hashes or test logs. Removed text stays
+  in Git history.
+- Code comments explain what the code does and why, and nothing else.
+- Use the words in `docs/TERMINOLOGY.md`. Its § Enforcement names two old ones
+  that must stay for now.
+- Add a new page to `docs/README.md` in the same change, or
+  `tests/verify-docs.py` fails. It also checks the word limits (`docs/README.md`
+  § Keeping documentation small).
 
 ## Git history
 
-Commits carry no AI-assistant author, committer or credit lines; the
-`Commit credit` check enforces it.
-
-Commit freely on task branches during implementation. Before opening or merging
-a pull request, clean the branch so its history reflects meaningful product or
-engineering changes, not the debugging process.
-
-- Keep commits that represent distinct behavior, architecture, migration or
-  design decisions. Squash failed attempts, test-only repair churn, typo fixes,
-  CI retries, forgotten-file follow-ups and other mechanical corrections into
-  the commit they belong to.
-- Prefer one to three meaningful commits per pull request; never combine
-  unrelated changes to reduce the count.
-- Clean the branch before its head is handed over for an install or a hands-on
-  check, so the head tested there is the head that merges. Rewriting a head
-  after hand-over breaks the hand-over.
-- Never rewrite history already merged to `main` or `next`.
-
-# Safety control
-
-Kadunce's persistent tray enable/disable switch is release-critical, including
-when the workspace effect is disabled or incompatible. Never remove it, make it
-optional, or treat effect tests alone as release evidence. A safety-control
-failure blocks promotion and is never waived by passing effect tests.
-
-A sandbox, D-Bus or transport denial is a test-environment result, not evidence
-that the switch is missing; classify it with `docs/TESTING.md` § Failure
-classification. Preserve private/live bus separation.
-
-Never probe the live session: do not start `plasmashell`, script panels, or kill
-a process by `$PPID` outside a private compositor. A nested Plasma-shell probe
-once froze the machine. Private compositor rules are in `docs/TESTING.md`.
-
-## Verify
-
-Run `tests/verify.sh` before calling any change complete, and check its exit status
-rather than a pipe's. `docs/TESTING.md` says what each further check proves and
-when a candidate is promotable.
-
-## Versioning
-
-Repairs, polish and missing regression fixes are patch revisions. A genuinely
-new capability advances the minor version.
+- Commits carry no AI assistant as author or committer, and no credit lines for
+  one. The `Commit credit` check enforces it.
+- Work freely on your own branch, and commit as you go.
+- Before you open or merge a pull request, clean up the branch. Its history
+  should show product or engineering changes, not your debugging.
+- Keep commits that stand for separate behavior, architecture, migration or
+  design decisions. Squash failed attempts, test repairs, typo fixes, CI retries
+  and forgotten files into the commit they belong to.
+- Aim for one to three meaningful commits per pull request. Don't combine
+  unrelated changes to get there.
+- Clean up the branch before anyone installs or tests it, so that what they test
+  is what gets merged. Don't rewrite it after that.
+- Never rewrite history that is already on `main` or `next`.
 
 ## Installation handover
 
-An agent on the device with the session owner's permission may run
-`./install.sh` itself. Restarting the graphical session and logging out wait for
-the owner's go, and no task packet changes that. Otherwise an agent hands the
-verified candidate over as one copy-pasteable command; the suite record's
-`HANDOVER.md` states what it carries. After installation, `bash tests/verify-live-control.sh` runs
-in the graphical session and confirms the controller is wanted by
-`graphical-session.target`. Do not toggle the live effect or publish unless the
-task says so in words.
+- With the permission of the person whose session it is, an assistant on that
+  computer may run `./install.sh`. Restarting the session and signing out wait
+  for that person's go. No task changes that.
+- Otherwise, hand the tested build over as one command to copy and paste. The
+  private record's `HANDOVER.md` says what to include.
+- After installing, run `bash tests/verify-live-control.sh` in the graphical
+  session. It checks that the tray switch is there and active. It doesn't check
+  that the switch starts with the session.
+- Don't switch the live effect or publish unless the task says so in words.
