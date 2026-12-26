@@ -380,6 +380,8 @@ void DesktopStageController::boardParkAgain()
 {
     // A display that joins can be nearer to a window waiting out of sight
     // than its own, and KWin then counts it there. It waits further out.
+    // One in view now that waited there when KWin last had these displays is
+    // put back out of sight with the rest, and comes into view again.
     const BoardStage *stage = m_host->boardStage();
     if (!stage || m_interactionWindow) return;
     const QStringList keys = m_boards.keys();
@@ -389,8 +391,12 @@ void DesktopStageController::boardParkAgain()
         if (!output || session == m_sessions.end() || session->applying || !session->laidArea) continue;
         const auto snapshots = session->snapshots;
         if (std::any_of(snapshots.cbegin(), snapshots.cend(), [&](const auto &saved) {
-                return saved.window && !saved.window->isDeleted() && saved.window->window() && !saved.window->isMinimized()
-                    && stage->parked(saved.window) && saved.window->window()->moveResizeOutput() != output; }))
+                const auto *client = saved.window && !saved.window->isDeleted() && !saved.window->isMinimized() ? saved.window->window() : nullptr;
+                if (!client) return false;
+                if (stage->parked(saved.window)) return client->moveResizeOutput() != output;
+                const auto screens = KWin::effects->screens();
+                return std::none_of(screens.cbegin(), screens.cend(), [client](const auto *screen) {
+                    return QRectF(screen->geometry()).intersects(QRectF(client->moveResizeGeometry())); }); }))
             (void)applySession(session.value(), false);
     }
 }

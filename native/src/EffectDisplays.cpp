@@ -1382,9 +1382,11 @@ void Effect::handleScreenRemoved(KWin::LogicalOutput *output)
     }
     cancelInputForCardStage();
     if (m_table.isOpen() && tableOutput() == output) closeTable();
-    forEachSession([&] { m_desktopStage->handleScreenRemoved(output); });
-    // KWin still lists the display while announcing its removal.
+    // KWin still lists the display while announcing its removal. Giving its
+    // windows back moves them, which is answered next turn: by then, the
+    // display that takes the place of the one chosen is known.
     QTimer::singleShot(0, this, &Effect::refreshCardOutput);
+    forEachSession([&] { m_desktopStage->handleScreenRemoved(output); });
     scheduleCardDisplaySettle();
 }
 
