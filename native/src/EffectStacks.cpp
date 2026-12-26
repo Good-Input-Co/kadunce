@@ -1593,7 +1593,7 @@ bool Effect::stepStackTo(const QString &windowId)
 
 bool Effect::takeOutOfStack(const QString &windowId)
 {
-    // The card in front leaves its Stack as Meta+Shift+Down takes it out:
+    // The card in front leaves its Stack as Meta+Shift+U takes it out:
     // a pane's, for a pane of its own beside the Stack; the Active card's,
     // as a card of its own.
     if (!callerMayDrive()) return false;
