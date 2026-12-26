@@ -8,6 +8,7 @@
 # a failure does not hide the ones after it.
 set -uo pipefail
 [[ ${XDG_RUNTIME_DIR:-} == /tmp/kadunce-unload-*/runtime ]] || exit 1
+source "$(dirname "${BASH_SOURCE[0]}")/carry-waits.bash"
 probe() { qdbus6 org.kde.KWin /UnloadProbe "$@"; }
 client() { qdbus6 co.goodinput.UnloadClient /Client "$@"; }
 kad() { qdbus6 org.kde.KWin /Kadunce "$@"; }
@@ -100,7 +101,7 @@ for on in Virtual-1 Virtual-0; do
     check "$on: at the sizes drawn" is "$(of "$b" '[(.frame[2] - .drawn[2] | fabs < 2), (.frame[3] - .drawn[3] | fabs < 2)] | all')" true
 
     # A hand hurrying over a place is not at rest on it, however long.
-    hold() { kwriteconfig6 --notify --file kwinrc --group Effect-kadunce --key StackPauseMs "$1"; sleep .3; }
+    hold() { set_pause "$1"; sleep .3; }
     probe activateWindowId "$c" >/dev/null; sleep .8; probe key 31 125 >/dev/null; sleep 1.2
     read -r x y < <(at "$c" .5 .4); press "$x" "$y"; move "$x" $((y - 20)); sleep .1; move "$x" $((y - 50)); sleep .7
     stood=$(others "$c")
@@ -109,7 +110,8 @@ for on in Virtual-1 Virtual-0; do
     hurry 6
     check "$on: under way over it, nothing makes way" is "$(others "$c")" "$stood"
     # The hold is Settings', and a new one counts at once.
-    hold 1500 & setting=$!; hurry 6; wait "$setting"
+    hold 1500 & setting=$!; hurry 6
+    while kill -0 "$setting" 2>/dev/null; do hurry 1; done
     move $(((x + tx) / 2)) $((y - 40)); sleep .1; move $(((x + tx) / 2)) "$y"; sleep .8
     check "$on: at rest for less than a longer hold, nothing yet" is "$(others "$c")" "$stood"
     sleep 1.2
