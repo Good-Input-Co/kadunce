@@ -179,6 +179,7 @@ scenes=(
     board-settings-runtime tablet
     board-chosen-gone-runtime tablet
     board-edge-runtime tablet
+    board-sent-slow-runtime tablet
     board-own-size-runtime tablet
     board-asleep-runtime tablet
     board-table-runtime tablet
