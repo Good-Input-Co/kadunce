@@ -54,6 +54,8 @@ public:
     // wheel turned meanwhile, in notches toward the person; true takes it.
     std::function<void(QPointF)> carryTravel;
     std::function<bool(double)> carryWheel;
+    // Whether a press there only closes the room a card keeps open.
+    std::function<bool(QPointF)> closesRoom;
     // Whether a press there takes an edge of a window alone in its view.
     std::function<bool(QPointF)> edge;
     // Leaves a line held between places where it was; whether one was held.
@@ -156,6 +158,10 @@ public:
                 m_gutterButton = false;
                 return true;
             }
+            if (event->state == KWin::PointerButtonState::Pressed && closesRoom && closesRoom(event->position)) {
+                m_gutterButton = true;
+                return true;
+            }
             // With Meta held it is KWin's, whose shortcuts have to see it.
             const int side = event->state == KWin::PointerButtonState::Pressed && gutterSide && !(edge && edge(event->position)) && !(event->modifiers & Qt::MetaModifier)
                 && onBoard && onBoard(event->position) ? gutterSide(event->position) : 0;
@@ -173,8 +179,9 @@ public:
     {
         if (!carrying && spread.down(event->id, event->pos)) return true;
         if (carrying || m_gutterTouch >= 0 || !gutterSide || !onBoard || !onBoard(event->pos)) return false;
-        const int side = gutterSide(event->pos);
-        if (side == 0) return false;
+        const bool closes = closesRoom && closesRoom(event->pos);
+        const int side = closes ? 0 : gutterSide(event->pos);
+        if (side == 0 && !closes) return false;
         m_gutterTouch = event->id;
         m_gutterSide = side;
         m_gutterStart = m_gutterAt = event->pos;

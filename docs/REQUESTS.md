@@ -54,6 +54,8 @@ A running application's window is placed at once. With an empty `windowId`,
 Kadunce returns `true` and waits up to 10 seconds for the application's first
 window, which the requester launches, then places it. A wait that times out, is
 cancelled or replaced settles with `placed` false.
+On a Board the card that made room keeps to its half meanwhile, unless a press
+lands where it seems not to be or Spread opens.
 
 A card asked onto another display goes there as the Active card carried there
 would. An ordinary window asked onto the card display becomes a card, then is

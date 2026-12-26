@@ -211,13 +211,64 @@ void BoardStage::letGoAsked(const QStringList &applicationIds, const QString &wi
     placed.since.start();
     qInfo() << "Kadunce" << Revision << "Board on" << placed.output << "lets go of" << applicationIds << "at" << m_carry->now;
     m_letGo = placed;
-    // Its neighbour keeps the room it made only for one that comes at once.
-    endAsked(placed.what.running && placed.what.window);
+    if (placed.what.running) {
+        endAsked(bool(placed.what.window));
+        return;
+    }
+    // Its neighbour keeps the room it made while the application starts.
+    m_roomHeld = std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.wanted; });
+    if (!m_roomHeld) {
+        endAsked(false);
+        return;
+    }
+    seeOffGuest();
+    m_carry.reset();
+    repaint(Repaint::Tick);
+}
+
+void BoardStage::closeHeldRoom(bool commit)
+{
+    if (std::exchange(m_roomHeld, false)) settleRooms(commit);
+}
+
+void BoardStage::tendHeldRoom()
+{
+    if (!m_roomHeld) return;
+    // Another carry asks for its own room.
+    if (m_carry) m_roomHeld = false;
+    else if ((!m_letGo && !m_placed) || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [this](const Room &room) {
+                 const auto card = m_drawn.constFind(room.card.data());
+                 return room.wanted && (card == m_drawn.cend() || card->spread || card->tier != Board::Tier::Live); })) closeHeldRoom(false);
+}
+
+bool BoardStage::pressInHeldRoom(QPointF at)
+{
+    const Placed *placed = m_placed ? &*m_placed : nullptr;
+    const KWin::LogicalOutput *output = KWin::effects->screenAt(at.toPoint());
+    if (!m_roomHeld || !placed || !output || output->name() != placed->output || !boardUnder(at)) return false;
+    bool behind = false;
+    for (const Drawn &drawn : std::as_const(m_drawn)) {
+        if (!drawn.window || drawn.output != placed->output || !standsLive(drawn.window)) continue;
+        const QRectF box = drawnNow(drawn);
+        const auto left = inRoom(drawn.window, box);
+        // Seen where it stands, it takes its own.
+        if ((left ? left->shift.isNull() && left->seen.contains(at) : box.contains(at))) return false;
+        behind = behind || box.contains(at);
+    }
+    if (behind) closeHeldRoom(false);
+    return behind;
+}
+
+void BoardStage::forgetLaunch()
+{
+    m_placed.reset();
+    closeHeldRoom(false);
 }
 
 void BoardStage::forgetAsked()
 {
     const auto was = std::exchange(m_letGo, std::nullopt);
+    closeHeldRoom(false);
     // Its neighbour made room for it, and takes its whole place again.
     if (was && m_effect->m_desktopStage) m_effect->m_desktopStage->boardPlaceAll(was->output, true);
 }
@@ -226,6 +277,7 @@ bool BoardStage::landAsked(KWin::EffectWindow *window, KWin::LogicalOutput *outp
 {
     // A window already open is let go now; one just started was let go before.
     const auto was = std::exchange(m_letGo ? m_letGo : m_placed, std::nullopt);
+    closeHeldRoom(window && output && was && output->name() == was->output);
     if (!was || !m_effect->m_desktopStage) return false;
     const Placed &placed = *was;
     DesktopStageController &desktop = *m_effect->m_desktopStage;

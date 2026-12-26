@@ -679,6 +679,7 @@ std::optional<DesktopStageController::BoardAim> BoardStage::takeLanding(const KW
         && m_placed->since.elapsed() <= Effect::PlacementLaunchTimeoutMs
         && m_placed->what.application->matches(applicationIdentity(window))) {
         m_placed->landed = true;
+        closeHeldRoom(true);
         qInfo() << "Kadunce" << Revision << "Board on" << m_placed->output << "opens" << applicationIdentity(window)
                 << "where it was let go:" << kindName(m_placed->aim.kind) << int(m_placed->aim.side);
         return m_placed->aim;
@@ -908,7 +909,7 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
     const auto &named = hosts ? m_guestAim : m_carry ? m_carry->aim : DesktopStageController::BoardAim{};
     if (parts && named.after && !named.lands.isEmpty() && !m_effect->m_desktopStage->boardParted(screen->name())) return;
     // A window from another display gone from the hand asks for no room.
-    if (!m_carry && (!m_visitor || !m_visitor->window || m_visitor->window != m_effect->m_carriedWindow)
+    if (!m_carry && !m_roomHeld && (!m_visitor || !m_visitor->window || m_visitor->window != m_effect->m_carriedWindow)
         && std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.wanted; })) aimRooms(QString(), {});
     // Put back with Escape, it asks for none in Spread either.
     if (!m_carry && hosts && m_visitor && !m_visitor->since.isValid() && m_visitor->window != m_effect->m_carriedWindow)

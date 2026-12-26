@@ -142,6 +142,7 @@ scenes=(
     board-dialogs-runtime tablet
     board-told-runtime tablet
     board-over-runtime tablet
+    board-room-runtime tablet
     card-side-over-runtime tablet
     carry-interrupted-runtime tablet
     carry-interrupted-cards-runtime tablet

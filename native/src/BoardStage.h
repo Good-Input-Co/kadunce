@@ -260,7 +260,7 @@ public:
     // window opens, and one no longer waited for loses it.
     void forgetAsked();
     void keepAsked() { m_placed = std::exchange(m_letGo, std::nullopt); }
-    void forgetLaunch() { m_placed.reset(); }
+    void forgetLaunch();
     // Puts the window it was for in that place, from wherever it stands.
     bool landAsked(KWin::EffectWindow *window, KWin::LogicalOutput *output);
     // Escape ends it; whether there was one.
@@ -418,6 +418,13 @@ private:
     std::optional<Placed> m_letGo;
     const KWin::EffectWindow *m_landed = nullptr; // compared, never followed
     std::optional<Placed> m_placed;
+    // The card beside keeps its room open for one just started, until its
+    // window comes, is waited for no longer, or a person needs what is behind.
+    bool m_roomHeld = false;
+    void closeHeldRoom(bool commit);
+    void tendHeldRoom();
+    // A press where the card seems not to be closes the room, and reaches nothing.
+    bool pressInHeldRoom(QPointF at);
     QHash<QString, QSizeF> m_needs;
     [[nodiscard]] static Asked askedFor(const QStringList &applicationIds, const QString &windowId);
     void endAsked(bool commit);

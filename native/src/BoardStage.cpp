@@ -145,6 +145,7 @@ BoardStage::BoardStage(Effect *effect)
         const int side = m_effect->m_desktopStage ? m_effect->m_desktopStage->boardGutterSide(at) : 0;
         return side != 0 && boardUnder(at) ? side : 0;
     };
+    m_input->closesRoom = [this](QPointF at) { return pressInHeldRoom(at); };
     m_input->edge = [this](QPointF at) { return m_effect->m_desktopStage && m_effect->m_desktopStage->boardLineAt(at, true) != 0 && boardUnder(at); };
     m_input->follows = [this] { return everywhere(); };
     m_input->follow = [this](QPointF from, double by) { turnFollows(from, by); };
@@ -727,6 +728,7 @@ void BoardStage::askAgain()
 
 void BoardStage::tick()
 {
+    tendHeldRoom();
     m_rooms.removeIf([](const Room &room) { return !room.card || (!room.wanted && room.given() <= 0.0); });
     const bool leaves = leavingStirs();
     const bool notes = notesStir();
