@@ -118,8 +118,11 @@ report 'a tap in a page that scrolls, the address holding the text'
 check 'a first tap in a page that scrolls brings them up while another held the text' up
 lower
 
-# A blank document's cursor is nowhere and does not move for a tap.
-client blankTextCompanion
+# A blank document's cursor is nowhere and does not move for a tap. It has a
+# process of its own, as an application just started does.
+"${KADUNCE_UNLOAD_PROBE_BUILD}/bin/unload-client" --blank &
+blank_pid=$!
+trap 'kill "$client_pid" "$blank_pid" 2>/dev/null || true' EXIT
 sleep 2
 lower
 read -r bx by <<<"$(middle 'Keyboard blank probe')"

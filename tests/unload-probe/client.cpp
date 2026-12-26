@@ -499,10 +499,6 @@ void terminalTextCompanion(const QString &app) {
   w->setAttribute(Qt::WA_InputMethodEnabled); w->setFocusPolicy(Qt::StrongFocus); w->resize(560,420); w->show(); w->activateWindow(); w->setFocus();
   QGuiApplication::setDesktopFileName(own);
  }
- void blankTextCompanion() {
-  auto *w = new BlankText; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Keyboard blank probe");
-  w->setAttribute(Qt::WA_InputMethodEnabled); w->setFocusPolicy(Qt::StrongFocus); w->resize(560,420); w->show(); w->activateWindow(); w->setFocus();
- }
  // An editor holding many lines, its cursor on the first.
 void linesTextCompanion() {
   auto *w = new QPlainTextEdit; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Keyboard lines probe");
@@ -824,9 +820,16 @@ static int openedOnly(const QString &app, const QString &title, const QString &t
  if (!ticket.isEmpty()) QTimer::singleShot(500, w, [w, ticket] { KWindowSystem::setCurrentXdgActivationToken(ticket); KWindowSystem::activateWindow(w->windowHandle()); });
  return qApp->exec();
 }
+// The blank document as an application just started shows it. Qt places a cursor
+// it was never told of by the field that last held the text in the process.
+int blankOnly() {
+ BlankText w; w.setWindowTitle("Keyboard blank probe");
+ w.setAttribute(Qt::WA_InputMethodEnabled); w.setFocusPolicy(Qt::StrongFocus); w.resize(560,420); w.show(); w.activateWindow(); w.setFocus();
+ return QApplication::exec();
+}
 int main(int argc,char**argv) {
  // Kept from Qt, which would show it as the window opens.
  QString late;
  if (argc > 3 && QByteArray(argv[2]).endsWith(".late")) { late = qEnvironmentVariable("XDG_ACTIVATION_TOKEN"); qunsetenv("XDG_ACTIVATION_TOKEN"); }
- QApplication a(argc,argv); if (argc > 3 && QByteArray(argv[1]) == "--opened") return openedOnly(QString::fromUtf8(argv[2]), QString::fromUtf8(argv[3]), late); if (argc > 1 && QByteArray(argv[1]) == "--fade") return fadeOnly(); if (argc > 2 && QByteArray(argv[1]) == "--surface") return surfaceOnly(QString::fromUtf8(argv[2]), argc > 3 && QByteArray(argv[3]) == "--frost"); Client w; w.showMaximized(); QDBusConnection::sessionBus().registerService("co.goodinput.UnloadClient"); QDBusConnection::sessionBus().registerObject("/Client",&w,QDBusConnection::ExportAllSlots); return a.exec(); }
+ QApplication a(argc,argv); if (argc > 3 && QByteArray(argv[1]) == "--opened") return openedOnly(QString::fromUtf8(argv[2]), QString::fromUtf8(argv[3]), late); if (argc > 1 && QByteArray(argv[1]) == "--fade") return fadeOnly(); if (argc > 1 && QByteArray(argv[1]) == "--blank") return blankOnly(); if (argc > 2 && QByteArray(argv[1]) == "--surface") return surfaceOnly(QString::fromUtf8(argv[2]), argc > 3 && QByteArray(argv[3]) == "--frost"); Client w; w.showMaximized(); QDBusConnection::sessionBus().registerService("co.goodinput.UnloadClient"); QDBusConnection::sessionBus().registerObject("/Client",&w,QDBusConnection::ExportAllSlots); return a.exec(); }
 #include "client.moc"
