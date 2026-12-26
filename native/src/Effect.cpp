@@ -1624,9 +1624,9 @@ void Effect::handleWindowActivated(KWin::EffectWindow *window)
             // a waiting row, so its application comes forward with it on top.
             if (!opening && m_board && m_board->leadStands(lead)) m_desktopStage->boardReveal(lead, false);
             else if (!opening && !admitActivatedCardToLiveBento(lead)) m_cardStage->handleWindowActivated(lead);
-        } else if (m_board) m_board->usedByDialog(lead);
-        scheduleDependentSync();
-        return;
+        }
+        if (m_board && !m_freshDependents.contains(window)) m_board->usedByDialog(lead);
+        scheduleDependentSync(); return;
     }
     keysLeftOpening(window);
     if (m_closeFocusTo && window != m_closeFocusTo && isApplicationWindow(window)

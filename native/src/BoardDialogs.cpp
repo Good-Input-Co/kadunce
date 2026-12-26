@@ -125,7 +125,8 @@ KWin::EffectWindow *BoardStage::inViewOn(const QString &output) const
 KWin::EffectWindow *BoardStage::besideWaiting(const KWin::EffectWindow *lead) const
 {
     const auto found = m_drawn.constFind(lead);
-    return found == m_drawn.cend() ? nullptr : inViewOn(found->output);
+    const QString output = found != m_drawn.cend() ? found->output : isOn(lead->screen()) ? lead->screen()->name() : QString();
+    return output.isEmpty() ? nullptr : inViewOn(output);
 }
 
 void BoardStage::keysAfterMinimizing(const QString &output)

@@ -107,6 +107,24 @@ check "in the middle of it" jq -ne --argjson a "$(probe windowGeometry "$(idOf '
     '(($a.x + $a.width / 2 - $b.x - $b.width / 2) | fabs < 3) and (($a.y + $a.height / 2 - $b.y - $b.height / 2) | fabs < 24)'
 client closeDialogs; sleep .6
 
+# A modal one, to which KWin gives its application's keys. Come back to from
+# another card, it has them again after Spread.
+use "$owner"; client saveDialog; sleep 1.2
+check "a Save dialog has the keys" is "$(active)" 'Save probe'
+use "$(idOf Beside)"
+check "with its card out of view it waits" is "$(fact 'Save probe' .hidden) $(active)" "true Beside"
+use "$owner"
+check "back at its application, it has the keys" is "$(fact 'Save probe' .hidden) $(active)" "false Save probe"
+kad showCardLine >/dev/null; sleep 1.2
+probe key 1 0 >/dev/null; sleep 1.4
+check "and again as Spread closes" is "$(fact 'Save probe' .hidden) $(active)" "false Save probe"
+# Its application minimized, it goes too, and comes back with it.
+probe minimizeWindow "$owner" true >/dev/null; sleep 1.4
+check "its application minimized, it is not left alone" is "$(fact 'Save probe' .hidden) $(active)" "true Beside"
+use "$owner"
+check "and is there again with its application" is "$(fact 'Save probe' .hidden) $(active)" "false Save probe"
+client closeDialogs; sleep .6
+
 # Beside another card, and moved within view by the keys.
 kad setDisplaySizing Virtual-0 connected >/dev/null; sleep 1
 use "$owner"

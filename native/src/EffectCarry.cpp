@@ -36,6 +36,8 @@ bool Effect::dependentShown(const KWin::EffectWindow *lead) const
 {
     // On its way or in hand, a Board's card has its dialogs drawn on it.
     if (const auto stands = m_board && lead ? m_board->leadStands(lead) : std::nullopt) return *stands != BoardStage::Lead::Away;
+    // KWin leaves a modal dialog standing alone as its application is minimized.
+    if (m_board && lead && lead->isMinimized() && m_board->isOn(lead->screen())) return false;
     const DesktopSession *holder = sessionHolding(lead);
     const CardStageController *cards = holder ? holder->stageHolding(lead) : nullptr;
     if (!lead || !cards) return true;
@@ -77,7 +79,8 @@ void Effect::syncDependentWindows()
                     // keys go to the card in front, and nowhere when that card
                     // is the one the dialog is waiting with.
                     if (window->window()->isActive()) {
-                        auto *front = stands ? m_board->besideWaiting(lead) : m_cardStage->selectedWindow();
+                        m_waitsWithKeys = window;
+                        auto *front = stands || (m_board && m_board->isOn(lead->screen())) ? m_board->besideWaiting(lead) : m_cardStage->selectedWindow();
                         if (front && front != lead && front->window()) {
                             KWin::workspace()->activateWindow(front->window());
                         } else {
@@ -98,8 +101,10 @@ void Effect::syncDependentWindows()
                 // The person came to the application, so its dialog takes the
                 // keys as it would have had it opened in front.
                 // So it does where nothing else has them: Spread closed as it was.
+                const bool hadKeys = m_waitsWithKeys == window;
+                if (hadKeys) m_waitsWithKeys = nullptr;
                 if (lead->window()->isActive() || window->window()->isActive()
-                    || (stands && nothingInUse() && m_board->lastUsed() == lead)) focus = window->window();
+                    || (stands && nothingInUse() && (hadKeys || m_board->lastUsed() == lead))) focus = window->window();
             }
         }
         for (const auto &lead : std::as_const(m_waitingLeads)) {
