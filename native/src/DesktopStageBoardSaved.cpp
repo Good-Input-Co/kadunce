@@ -9,10 +9,31 @@
 #include "LogName.h"
 #include "SavedLayout.h"
 
+#include <KConfigGroup>
+#include <KSharedConfig>
+
 #include <QDebug>
+#include <QJsonDocument>
 
 namespace Kadunce
 {
+void DesktopStageController::clearSavedTitles()
+{
+    KConfigGroup saved = KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(QStringLiteral("BoardSaved"));
+    int cleared = 0;
+    for (const QString &key : saved.keyList()) {
+        const QByteArray text = saved.readEntry(key, QByteArray());
+        if (!text.contains("\"title\"")) continue;
+        const QJsonObject marked = withoutTitles(QJsonDocument::fromJson(text).object()).toObject();
+        if (marked.isEmpty()) saved.deleteEntry(key);
+        else saved.writeEntry(key, QJsonDocument(marked).toJson(QJsonDocument::Compact));
+        ++cleared;
+    }
+    if (cleared == 0) return;
+    saved.sync();
+    qInfo() << "Kadunce" << Revision << "keeps no window titles; cleared those saved with" << cleared << "Boards";
+}
+
 QList<DesktopStageController::BoardSavedPlace> DesktopStageController::boardSaved(const QString &key) const
 {
     QList<BoardSavedPlace> places;

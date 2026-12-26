@@ -35,7 +35,7 @@ namespace
 {
 // Whether a saved place or card waits for this window: for it alone while it
 // stayed open, else for one of its application, and with `titled` its title.
-template<typename Kept> bool waitsFor(const Kept &kept, const QString &self, const QString &app, const QString &title, bool titled)
+template<typename Kept> bool waitsFor(const Kept &kept, const QString &self, const QString &app, const TitleMark &title, bool titled)
 {
     if (!kept.self.isEmpty()) return kept.self == self;
     return !app.isEmpty() && kept.app == app && (!titled || kept.title == title);
@@ -592,8 +592,11 @@ QJsonArray DesktopStageController::boardStacksSaved(const BoardOnDisplay &board,
     QSet<Board::WindowId> written;
     const auto write = [&stacks](const QList<BoardOnDisplay::KeptCard> &cards) {
         QJsonArray stack;
-        for (const auto &card : cards)
-            stack.append(QJsonObject{{QStringLiteral("app"), card.app}, {QStringLiteral("title"), card.title}, {QStringLiteral("window"), card.self}});
+        for (const auto &card : cards) {
+            QJsonObject one{{QStringLiteral("app"), card.app}, {QStringLiteral("window"), card.self}};
+            card.title.saveIn(one);
+            stack.append(one);
+        }
         stacks.append(stack);
     };
     // While places wait for their windows, so do the cards of a Stack.
@@ -624,7 +627,7 @@ void DesktopStageController::boardStacksRead(BoardOnDisplay &board, const QJsonA
         for (const auto &one : each.toArray()) {
             const QJsonObject card = one.toObject();
             const QString self = card.value(QStringLiteral("window")).toString();
-            stack.append({card.value(QStringLiteral("app")).toString(), card.value(QStringLiteral("title")).toString(),
+            stack.append({card.value(QStringLiteral("app")).toString(), TitleMark::saved(card),
                           boardWindowHere(self) ? self : QString()});
         }
         if (stack.size() > 1) board.stacksKept.append(stack);

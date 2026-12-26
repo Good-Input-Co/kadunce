@@ -344,7 +344,7 @@ bool DesktopStageController::admitCardToLiveBento(KWin::EffectWindow *window,
     // Why a card was refused a pane, for the journal.
     const auto refuse = [window](const char *why) {
         qInfo() << "Kadunce" << Revision << "refused"
-                << (window ? window->caption() : QString()) << "a pane:" << why;
+                << logNameOf(window) << "a pane:" << why;
         return false;
     };
     if (m_restoring || !commitSource || !window || window->isDeleted()
@@ -373,7 +373,7 @@ bool DesktopStageController::admitCardToLiveBento(KWin::EffectWindow *window,
                 ownSlot = int(live.windows.indexOf(held.arrival));
     const bool returned = ownSlot >= 0 && takeSlotAtCap(candidate, ownSlot, snapshot);
     if (!returned) candidate = live;
-    qInfo() << "Kadunce" << Revision << "calls" << window->caption() << "into the layout"
+    qInfo() << "Kadunce" << Revision << "calls" << logNameOf(window) << "into the layout"
             << (returned ? "in its own place, which the pane there gives back" : "by the layout's own rule");
     // A pane put to sleep comes back to the place it left, beside the pane it
     // stood by, while that pane still stands here.
@@ -398,8 +398,8 @@ bool DesktopStageController::admitCardToLiveBento(KWin::EffectWindow *window,
         }
     }
     m_sleptPlaces.removeIf([window](const SleptPlace &place) { return !place.window || place.window == window; });
-    if (restored) qInfo() << "Kadunce" << Revision << "calls" << window->caption() << "back into the layout as it slept from it";
-    else if (slept) qInfo() << "Kadunce" << Revision << "calls" << window->caption() << "back to the place it slept from";
+    if (restored) qInfo() << "Kadunce" << Revision << "calls" << logNameOf(window) << "back into the layout as it slept from it";
+    else if (slept) qInfo() << "Kadunce" << Revision << "calls" << logNameOf(window) << "back to the place it slept from";
     // §8: grow first. A layout with room takes the arrival beside everything it
     // already shows, and an empty remainder is what says so.
     if (!returned) candidate.snapshots.append(snapshot);
@@ -414,8 +414,8 @@ bool DesktopStageController::admitCardToLiveBento(KWin::EffectWindow *window,
             if (at < 0 || at >= int(candidate.rects.size())) continue;
             const BentoRect &was = live.rects[std::size_t(i)], &now = candidate.rects[std::size_t(at)];
             if (std::abs(was.x - now.x) <= 12.0 || std::abs(was.y - now.y) <= 12.0) continue;
-            qInfo() << "Kadunce" << Revision << "refused waking" << window->caption() << "where it would carry"
-                    << live.windows.at(i)->caption() << "across the layout; it joins by the layout's own rule";
+            qInfo() << "Kadunce" << Revision << "refused waking" << logNameOf(window) << "where it would carry"
+                    << logNameOf(live.windows.at(i)) << "across the layout; it joins by the layout's own rule";
             candidate = live;
             candidate.snapshots.append(snapshot);
             unshowable.clear();

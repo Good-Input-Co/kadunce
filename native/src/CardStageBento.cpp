@@ -826,7 +826,7 @@ bool CardStageController::releaseCardToLiveBento(KWin::EffectWindow *card)
         || !card->window() || m_presentation != CardPresentation::Bento
         || liveCardIndex(card) < 0) {
         // Named with the line that says the card was kept (DesktopStageArrivals).
-        qInfo() << "Kadunce" << Revision << "keeps" << (card ? card->caption() : QString()) << "as a card: active"
+        qInfo() << "Kadunce" << Revision << "keeps" << logNameOf(card) << "as a card: active"
                 << m_active << "guest" << m_launcherGuestActive << "presentation" << int(m_presentation)
                 << "live index" << liveCardIndex(card);
         return false;

@@ -11,6 +11,7 @@ namespace Kadunce
 DesktopStageController::DesktopStageController(DesktopStageHost *host)
     : m_host(host)
 {
+    clearSavedTitles();
     m_settleTimer.setSingleShot(true);
     m_settleTimer.setInterval(450);
     // The turn after, so a pane just sent to another display has left by then

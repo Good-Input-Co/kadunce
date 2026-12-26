@@ -233,6 +233,7 @@ scenes=(
     signin-workspaces-runtime tablet
     signin-workspaces-cards-runtime tablet
     signin-books-runtime tablet
+    titles-off-drive-runtime tablet
     signin-elsewhere-runtime tablet
     signin-touched-runtime tablet
     signin-touched-cards-runtime tablet

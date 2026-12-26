@@ -779,6 +779,13 @@ for hold in $holds; do
     fi
 done
 
+# The journal and the saved Boards never name a window by its title
+# (LogName.h, TitleMark.h): it names the document or page open in it.
+if rg -n '<<.*caption\(\)|writeEntry\(.*caption\(\)' "$project_dir/native/src"; then
+    echo "A window title would reach the journal or a file" >&2
+    exit 1
+fi
+
 # A scene the gate does not run is not evidence, and it goes stale unseen.
 for scene in "$project_dir"/tests/unload-probe/*session.sh; do
     name=$(basename "$scene" .sh)

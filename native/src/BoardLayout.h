@@ -2,6 +2,7 @@
 #pragma once
 
 #include "BoardBooks.h"
+#include "TitleMark.h"
 
 #include <QHash>
 #include <QJsonArray>
@@ -66,7 +67,7 @@ struct Node {
     WindowId window = NoWindow;
     QSizeF minimum;
     QString app;
-    QString title;
+    TitleMark title;
     // Which window that is while this session lasts, or nothing.
     QString self;
     // Nest.
@@ -82,7 +83,7 @@ struct Arrival {
     WindowId window = NoWindow;
     QSizeF minimum;
     QString app;
-    QString title;
+    TitleMark title;
     // The window itself, while this session lasts.
     QString self = QString();
 };
@@ -385,7 +386,7 @@ public:
     [[nodiscard]] double extent() const { return m_extent; }
 
     // A window's title or minimum size changed; a saved Board keeps the latest.
-    void update(WindowId window, const QString &title, QSizeF minimum)
+    void update(WindowId window, const TitleMark &title, QSizeF minimum)
     {
         const NodeId place = placeOf(window);
         if (place == NoNode) return;
@@ -1319,7 +1320,7 @@ private:
         QJsonObject out;
         if (n->isPlace) {
             out.insert(QStringLiteral("app"), n->app);
-            out.insert(QStringLiteral("title"), n->title);
+            n->title.saveIn(out);
             if (!n->self.isEmpty()) out.insert(QStringLiteral("window"), n->self);
             out.insert(QStringLiteral("minWidth"), n->minimum.width());
             out.insert(QStringLiteral("minHeight"), n->minimum.height());
@@ -1346,7 +1347,7 @@ private:
         if (children.isEmpty()) {
             n.isPlace = true;
             n.app = saved.value(QStringLiteral("app")).toString();
-            n.title = saved.value(QStringLiteral("title")).toString();
+            n.title = TitleMark::saved(saved);
             n.self = saved.value(QStringLiteral("window")).toString();
             n.minimum = QSizeF(saved.value(QStringLiteral("minWidth")).toDouble(), saved.value(QStringLiteral("minHeight")).toDouble());
             m_nodes.insert(n.id, n);

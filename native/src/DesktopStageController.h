@@ -1154,14 +1154,16 @@ private:
         // The Stacks of the saved Board, each front to back. Those that have
         // come back stand together again as the rest do.
         struct KeptCard {
-            QString app, title, self;
+            QString app;
+            TitleMark title;
+            QString self;
             Board::WindowId id = Board::NoWindow;
         };
         QList<QList<KeptCard>> stacksKept;
         // Those minimized when it was saved, until the windows they stood
         // between are back: each by its own mark, and its neighbours'.
         QJsonArray asleepKept;
-        QString reclaimed; // the title kept for the place taken last
+        TitleMark reclaimed; // of the place taken last
         // Several windows arrive together: each goes beside the one before it.
         bool gathering = false;
     };
@@ -1222,6 +1224,8 @@ private:
     // again while it stayed open, and whether one of those is still here.
     [[nodiscard]] static QString boardSelfOf(const KWin::EffectWindow *window);
     [[nodiscard]] static bool boardWindowHere(const QString &self);
+    // Boards saved with their windows' titles keep marks instead (TitleMark.h).
+    static void clearSavedTitles();
     [[nodiscard]] QSizeF boardNeed(const BoardOnDisplay &board, const KWin::EffectWindow *front) const;
     // Of a Stack's cards the one that needs the most, its front where none
     // needs more: what keeps the Stack's place from going smaller.

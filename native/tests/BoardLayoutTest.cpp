@@ -8,6 +8,7 @@
 
 namespace
 {
+using namespace Kadunce;
 using namespace Kadunce::Board;
 
 void require(bool condition, const char *message)
@@ -294,8 +295,25 @@ void reclaimMatchesTitleThenApp()
     require(again.waitingPlaces().size() == 1, "A window with no app reclaimed a place");
     // A title change is what a later save keeps.
     again.update(30, QStringLiteral("c.txt"), QSizeF(320, 240));
-    const QByteArray saved = QJsonDocument(again.save()).toJson();
-    require(saved.contains("c.txt") && !saved.contains("b.txt"), "The saved title was not the latest one");
+    const QJsonObject saved = again.save();
+    Layout later(BenQ, 8);
+    later.restore(saved);
+    const auto left = slotsByWindow(again)[30];
+    later.add(window(50, Small, QStringLiteral("kwrite"), QStringLiteral("c.txt")));
+    require(same(slotsByWindow(later)[50], left), "The saved mark was not the latest title's");
+    // No title is in what is saved, and one saved before is cleared.
+    const QByteArray text = QJsonDocument(saved).toJson();
+    for (const char *title : {"a.txt", "b.txt", "c.txt", "build", "shell", "\"title\""})
+        require(!text.contains(title), "A title was saved");
+    const QJsonObject place{{QStringLiteral("app"), QStringLiteral("kwrite")}, {QStringLiteral("title"), QStringLiteral("a.txt")}};
+    const QJsonObject old{{QStringLiteral("root"), QJsonObject{{QStringLiteral("children"), QJsonArray{place, place}}}},
+                          {QStringLiteral("stacks"), QJsonArray{QJsonArray{place, place}}}, {QStringLiteral("version"), 1}};
+    const QJsonObject cleared = withoutTitles(old).toObject();
+    const QByteArray after = QJsonDocument(cleared).toJson();
+    require(!after.contains("a.txt") && !after.contains("title") && after.contains("kwrite") && cleared.value(QStringLiteral("version")) == 1,
+            "A title saved before was not cleared, or more than titles was");
+    require(TitleMark::saved(cleared.value(QStringLiteral("stacks")).toArray().first().toArray().first().toObject()) == TitleMark(QStringLiteral("a.txt")),
+            "A title saved before is not known by its mark");
 }
 
 void restoreReadsOddSavesSafely()
