@@ -1,0 +1,148 @@
+# Korean translation of kadunce-control.
+# No native speaker has read this yet. Made by machine; corrections are welcome.
+msgid ""
+msgstr ""
+"Project-Id-Version: kadunce-control\n"
+"Report-Msgid-Bugs-To: https://github.com/Good-Input-Co/kadunce/issues\n"
+"POT-Creation-Date: 2026-12-26 12:00+0000\n"
+"PO-Revision-Date: 2026-12-26 12:00+0000\n"
+"Last-Translator: none yet\n"
+"Language-Team: Korean\n"
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: control/src/main.cpp
+msgid "Cards"
+msgstr "카드"
+
+#: control/src/main.cpp
+msgid "Cards on"
+msgstr "카드 켜짐"
+
+#: control/src/main.cpp
+msgid "Cards on or off"
+msgstr "카드 켜기 또는 끄기"
+
+#: control/src/main.cpp
+msgid "Checking KWin compatibility…"
+msgstr "KWin 호환성 확인 중…"
+
+#: control/src/main.cpp
+msgid "Repair for current KWin…"
+msgstr "현재 KWin에 맞게 복구…"
+
+#: control/src/main.cpp
+msgid "Repair cards"
+msgstr "카드 복구"
+
+#: control/src/main.cpp
+msgid "Rebuilt and installed for the current KWin. Your enabled/disabled choice was preserved. No session restart was performed. If KWin still rejects it, save your work and log out and back in."
+msgstr "현재 KWin에 맞게 다시 빌드해 설치했어요. 켜짐/꺼짐 상태는 그대로예요. 세션은 다시 시작하지 않았어요. KWin이 여전히 거부하면 작업을 저장하고 로그아웃했다가 다시 로그인하세요."
+
+#: control/src/main.cpp
+msgid "Repair did not complete. No effect toggle or desktop restart was requested. See details for the failing step."
+msgstr "복구를 마치지 못했어요. 효과를 켜거나 끄지 않았고 바탕 화면도 다시 시작하지 않았어요. 실패한 단계는 자세한 정보에서 확인하세요."
+
+#: control/src/main.cpp
+msgid "Repair could not start"
+msgstr "복구를 시작하지 못했어요"
+
+#: control/src/main.cpp
+msgid "Settings…"
+msgstr "설정…"
+
+#: control/src/main.cpp
+msgid "Repair cards?"
+msgstr "카드를 복구할까요?"
+
+#: control/src/main.cpp
+msgid "Rebuild the source saved during installation for your current KWin? No downloads or development-folder changes are used. Checks run before an administrator prompt installs the plugin. Your workspace switch stays available; nothing will restart automatically."
+msgstr "설치할 때 저장한 소스를 현재 KWin에 맞게 다시 빌드할까요? 다운로드나 개발 폴더의 변경 사항은 쓰지 않아요. 먼저 검사를 한 다음 관리자 확인을 거쳐 플러그인을 설치해요. 작업 공간 스위치는 계속 쓸 수 있고, 자동으로 다시 시작되는 것은 없어요."
+
+#: control/src/main.cpp
+msgid "Cards settings"
+msgstr "카드 설정"
+
+#: control/src/main.cpp
+msgctxt "@item:valuesuffix the gutter, in pixels"
+msgid " px"
+msgstr " px"
+
+#: control/src/main.cpp
+msgid "Space between"
+msgstr "사이 간격"
+
+#: control/src/main.cpp
+msgid ""
+"Between cards and around them. Default: 10 px.\n"
+"Below 10 px, edge swipes may not always work."
+msgstr ""
+"카드 사이와 둘레의 간격이에요. 기본값: 10 px.\n"
+"10 px보다 작으면 가장자리 쓸기가 가끔 안 될 수 있어요."
+
+#: control/src/main.cpp
+msgid "KWin %1 → %2: rebuild needed"
+msgstr "KWin %1 → %2: 다시 빌드해야 함"
+
+#: control/src/main.cpp
+msgid "KWin compatibility could not be determined"
+msgstr "KWin 호환성을 확인하지 못했어요"
+
+#: control/src/main.cpp
+msgid "Built for installed KWin %1"
+msgstr "설치된 KWin %1에 맞게 빌드됨"
+
+#: control/src/main.cpp
+msgid "Repair in progress…"
+msgstr "복구하는 중…"
+
+#: control/src/main.cpp
+msgid "Off"
+msgstr "꺼짐"
+
+#: control/src/main.cpp
+msgid "On"
+msgstr "켜짐"
+
+#: control/src/main.cpp
+msgid "Changing cards…"
+msgstr "카드 전환 중…"
+
+#: control/src/main.cpp
+msgid "Cards need a rebuild"
+msgstr "카드를 다시 빌드해야 해요"
+
+#: control/src/main.cpp
+msgid "KWin was updated. Choose ‘Repair for current KWin’ from this tray menu. If you have not restarted since the system update, finish it with a normal logout/login first."
+msgstr "KWin이 업데이트되었어요. 이 트레이 메뉴에서 ‘현재 KWin에 맞게 복구’를 선택하세요. 시스템 업데이트 후 다시 시작하지 않았다면 먼저 로그아웃했다가 다시 로그인하세요."
+
+#: control/src/main.cpp
+msgid "Cards stayed off"
+msgstr "카드가 꺼진 채로 있어요"
+
+#: control/src/main.cpp
+msgid "KWin did not accept the workspace effect. The previous disabled state was preserved."
+msgstr "KWin이 작업 공간 효과를 받아들이지 않았어요. 이전처럼 꺼진 상태로 두었어요."
+
+#: control/src/main.cpp
+msgid "Spread is ready."
+msgstr "펼쳐 보기를 쓸 수 있어요."
+
+#: control/src/main.cpp
+msgid "Cards stayed on"
+msgstr "카드가 켜진 채로 있어요"
+
+#: control/src/main.cpp
+msgid "KWin could not confirm a safe release, so the enabled state was restored."
+msgstr "KWin이 창을 안전하게 놓아 주었는지 확인하지 못해서 다시 켰어요."
+
+#: control/src/main.cpp
+msgid "Cards off"
+msgstr "카드 꺼짐"
+
+#: control/src/main.cpp
+msgid "Managed windows were safely released."
+msgstr "카드로 관리하던 창을 안전하게 놓아 주었어요."

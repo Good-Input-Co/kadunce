@@ -652,7 +652,9 @@ void CardStageController::advanceCarry(double seconds)
             const double shown = std::abs(m_carry.position - before) * m_carry.scale
                 / std::max(seconds, 0.001);
             m_carry.sliding = shown > CarrySlideShown;
-            if (m_carry.position != before) moving = true;
+            // A frame in the same millisecond as the hand's move has moved
+            // the row nowhere yet: it is under way, not at an end.
+            if (m_carry.position != before || (speed != 0.0 && seconds <= 0.0)) moving = true;
         }
         // Come to rest over a card, the row settles it under the held one,
         // where the held card stood then; it does not follow the finger after.

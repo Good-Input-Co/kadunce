@@ -194,10 +194,34 @@ public:
     [[nodiscard]] bool standsLive(const KWin::EffectWindow *window) const;
     // The application window last in use, whatever has the keys now.
     [[nodiscard]] KWin::EffectWindow *lastUsed() const { return m_lastUsed; }
+    // Its dialog has the keys, so it is the one in use.
+    void usedByDialog(KWin::EffectWindow *lead);
+    // Effect::nothingInUse, for the controller.
+    [[nodiscard]] static bool nothingInUse();
     // The one in use before it: a window just opened is in use itself.
     [[nodiscard]] KWin::EffectWindow *usedBefore() const { return m_usedBefore; }
     // Drawn moved or scaled this frame.
     [[nodiscard]] bool transforms(const KWin::EffectWindow *window) const;
+    // Dialogs (BoardDialogs.cpp). Whether a Board window stands in view, is
+    // on its way or in hand, or is seen elsewhere than where it stands or not
+    // at all; nothing for one on no Board.
+    enum class Lead { Stands, Comes, Away };
+    // The application window a dialog belongs to; any other window itself.
+    [[nodiscard]] KWin::EffectWindow *leadOf(KWin::EffectWindow *window) const;
+    [[nodiscard]] std::optional<Lead> leadStands(const KWin::EffectWindow *lead) const;
+    // Drawn with its application's card, not where it stands.
+    [[nodiscard]] bool drawsOnCard(const KWin::EffectWindow *dialog) const;
+    // Learns where on its card a dialog is; whether the card now stands
+    // elsewhere than the dialog followed it to, and bringing it there.
+    [[nodiscard]] bool dialogStrays(KWin::EffectWindow *dialog, const KWin::EffectWindow *lead);
+    void bringDialog(KWin::EffectWindow *dialog, const KWin::EffectWindow *lead);
+    void forgetDialog(const KWin::EffectWindow *dialog) { m_dialogPlaces.remove(dialog); }
+    // Of the windows in view on a display, the one last in use; and that one
+    // where this window's Board is.
+    [[nodiscard]] KWin::EffectWindow *inViewOn(const QString &output) const;
+    [[nodiscard]] KWin::EffectWindow *besideWaiting(const KWin::EffectWindow *lead) const;
+    // The window in use there was minimized: one in view takes the keys.
+    void keysAfterMinimizing(const QString &output);
     // In Spread or in hand, one picture of the whole window is drawn.
     [[nodiscard]] bool drawsWhole(const KWin::EffectWindow *window) const;
     // Draws a Board window at its place; nothing for any other window.
@@ -210,6 +234,8 @@ public:
     // takes the carry from KWin (BoardCarry.cpp). False for any other move.
     bool beginCarry(KWin::EffectWindow *window);
     [[nodiscard]] bool carries(const KWin::EffectWindow *window) const;
+    // One the person moved, sized or stacked keeps to this display.
+    void placedByHand(KWin::EffectWindow *window) const;
     // A window carried from another display is over `output`: on a Board
     // display its place map names where it would go. False on any other.
     bool visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, QPointF at);
@@ -279,7 +305,10 @@ public:
     bool finishSpread(bool open);
     [[nodiscard]] bool spreadOpenOn(const KWin::LogicalOutput *output) const;
     [[nodiscard]] bool spreadOpenAnywhere() const;
-    // Whether Gooseberry's own notes step aside: Spread draws them.
+    // Spread is open and no hand still pulls it so.
+    [[nodiscard]] bool spreadFormed() const { return spreadHere().value_or(false) && !m_followsSpread; }
+    // Whether Gooseberry's own notes step aside: Spread draws them, and goes
+    // on doing so on each card in view as it closes, until they stand there.
     [[nodiscard]] bool notesAside() const;
     // The stage the keys act on: a Board display's open Spread before
     // `otherwise`, the display in use first.
@@ -288,6 +317,10 @@ public:
     [[nodiscard]] bool spreadTakesKeys() const;
     // What a display's Spread tells the panels.
     [[nodiscard]] KWin::EffectWindow *spreadSelected() const;
+    // What a screen reader hears of its chosen card; empty with none.
+    [[nodiscard]] QString spokenLine(const KWin::LogicalOutput *output) const;
+    // The display whose Spread that is: the one in use, else any with it open.
+    [[nodiscard]] KWin::LogicalOutput *spokenDisplay() const;
     [[nodiscard]] bool spreadEmptyHere() const;
 
     // Lets saved places go whose windows have not come back in this time.
@@ -453,6 +486,18 @@ private:
         QElapsedTimer cameIn;
         double pulled = 1.0;
     };
+    // Where on its card a dialog is, its middle as a share of the card, and
+    // the card's frame when it was last brought there.
+    struct DialogPlace {
+        QRectF card;
+        QPointF at{0.5, 0.5};
+    };
+    QHash<const KWin::EffectWindow *, DialogPlace> m_dialogPlaces;
+    [[nodiscard]] bool drawnElsewhere(const KWin::EffectWindow *lead) const;
+    // Those of a card just drawn with its corner there, at its scale.
+    bool paintDialogs(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *lead,
+                      QPointF corner, double scale, double opacity, const KWin::Region &clip);
+    bool m_viewTold = false;
     // Drawn as KWin has it: it fills the screen, or is being resized.
     [[nodiscard]] static bool asItIs(const Drawn &drawn);
     // Where it is on its way to its place, and where it is drawn: as much
@@ -595,6 +640,8 @@ private:
     void homeStands(bool travel);
     [[nodiscard]] QRectF homeNow() const;
     // Held near a side of the display it is drawn smaller, and stays on it.
+    // A fine line round it, to tell it from a card of its own colour.
+    void drawCarriedEdge(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::Region &deviceRegion, const QRectF &box);
     [[nodiscard]] double carryNear() const;
     [[nodiscard]] double carryOver() const;
     [[nodiscard]] bool carryTucks() const;
@@ -683,6 +730,16 @@ private:
     [[nodiscard]] QList<NotesCard> notesCards() const;
     [[nodiscard]] KWin::EffectWindow *notesCardWindow(const QUuid &id) const;
     void wireNotes();
+    struct NotesStay {
+        QList<QPointer<KWin::EffectWindow>> cards;
+        QElapsedTimer since;
+    };
+    QHash<QString, NotesStay> m_notesStay;
+    // The card a tap in Spread asked the notes up on.
+    QUuid m_notesAsked;
+    void keepNotes(const QString &output);
+    // Lets go of those standing by now; whether any are still waited for.
+    bool notesStir();
     void noteLetGo(QPointF at, bool still);
     void drawNotes(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                    const KWin::Region &deviceRegion, KWin::LogicalOutput *screen);

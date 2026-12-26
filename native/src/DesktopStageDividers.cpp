@@ -4,6 +4,7 @@
 */
 
 // Moving a placed window and the dividers between panes.
+#include "BoardStage.h"
 #include "DesktopStageInternal.h"
 
 #include "BentoCrossings.h"
@@ -750,6 +751,8 @@ void DesktopStageController::teachResizedPanes(const Session &session, const std
     if (!output || before.size() != session.rects.size()) return;
     for (int i = 0; i < session.windows.size() && i < int(session.rects.size()); ++i) {
         const double width = session.rects[i].width;
+        if ((std::abs(width - before[i].width) > .005 || std::abs(session.rects[i].height - before[i].height) > .005) && session.windows.at(i) && m_host->boardStage())
+            m_host->boardStage()->placedByHand(session.windows.at(i));
         if (std::abs(width - before[i].width) > .005 && width < .999 && session.windows.at(i))
             m_host->teachNaturalWidthForDesktopStage(session.windows.at(i).data(), output, width);
     }

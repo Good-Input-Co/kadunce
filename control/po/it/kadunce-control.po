@@ -1,0 +1,148 @@
+# Italian translation of kadunce-control.
+# No native speaker has read this yet. Made by machine; corrections are welcome.
+msgid ""
+msgstr ""
+"Project-Id-Version: kadunce-control\n"
+"Report-Msgid-Bugs-To: https://github.com/Good-Input-Co/kadunce/issues\n"
+"POT-Creation-Date: 2026-12-26 12:00+0000\n"
+"PO-Revision-Date: 2026-12-26 12:00+0000\n"
+"Last-Translator: none yet\n"
+"Language-Team: Italian\n"
+"Language: it\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: control/src/main.cpp
+msgid "Cards"
+msgstr "Schede"
+
+#: control/src/main.cpp
+msgid "Cards on"
+msgstr "Schede attive"
+
+#: control/src/main.cpp
+msgid "Cards on or off"
+msgstr "Attiva o disattiva le schede"
+
+#: control/src/main.cpp
+msgid "Checking KWin compatibility…"
+msgstr "Controllo della compatibilità con KWin…"
+
+#: control/src/main.cpp
+msgid "Repair for current KWin…"
+msgstr "Ripara per il KWin attuale…"
+
+#: control/src/main.cpp
+msgid "Repair cards"
+msgstr "Ripara le schede"
+
+#: control/src/main.cpp
+msgid "Rebuilt and installed for the current KWin. Your enabled/disabled choice was preserved. No session restart was performed. If KWin still rejects it, save your work and log out and back in."
+msgstr "Ricostruite e installate per il KWin attuale. La tua scelta tra attive e disattivate è rimasta. La sessione non è stata riavviata. Se KWin le rifiuta ancora, salva il lavoro, termina la sessione e accedi di nuovo."
+
+#: control/src/main.cpp
+msgid "Repair did not complete. No effect toggle or desktop restart was requested. See details for the failing step."
+msgstr "La riparazione non è stata completata. Non è stato chiesto di cambiare l'effetto né di riavviare il desktop. Nei dettagli trovi il passaggio non riuscito."
+
+#: control/src/main.cpp
+msgid "Repair could not start"
+msgstr "Impossibile avviare la riparazione"
+
+#: control/src/main.cpp
+msgid "Settings…"
+msgstr "Impostazioni…"
+
+#: control/src/main.cpp
+msgid "Repair cards?"
+msgstr "Riparare le schede?"
+
+#: control/src/main.cpp
+msgid "Rebuild the source saved during installation for your current KWin? No downloads or development-folder changes are used. Checks run before an administrator prompt installs the plugin. Your workspace switch stays available; nothing will restart automatically."
+msgstr "Ricostruire per il KWin attuale i sorgenti salvati durante l'installazione? Non si scarica nulla e non si toccano cartelle di sviluppo. Prima si fanno i controlli, poi viene chiesta la password di amministratore per installare l'estensione. L'interruttore degli spazi di lavoro resta disponibile; nulla si riavvia da solo."
+
+#: control/src/main.cpp
+msgid "Cards settings"
+msgstr "Impostazioni delle schede"
+
+#: control/src/main.cpp
+msgctxt "@item:valuesuffix the gutter, in pixels"
+msgid " px"
+msgstr " px"
+
+#: control/src/main.cpp
+msgid "Space between"
+msgstr "Spazio in mezzo"
+
+#: control/src/main.cpp
+msgid ""
+"Between cards and around them. Default: 10 px.\n"
+"Below 10 px, edge swipes may not always work."
+msgstr ""
+"Tra le schede e intorno. Predefinito: 10 px.\n"
+"Sotto i 10 px, gli scorrimenti dal bordo potrebbero non funzionare sempre."
+
+#: control/src/main.cpp
+msgid "KWin %1 → %2: rebuild needed"
+msgstr "KWin %1 → %2: va ricostruito"
+
+#: control/src/main.cpp
+msgid "KWin compatibility could not be determined"
+msgstr "Impossibile stabilire la compatibilità con KWin"
+
+#: control/src/main.cpp
+msgid "Built for installed KWin %1"
+msgstr "Fatto per il KWin %1 installato"
+
+#: control/src/main.cpp
+msgid "Repair in progress…"
+msgstr "Riparazione in corso…"
+
+#: control/src/main.cpp
+msgid "Off"
+msgstr "Disattivato"
+
+#: control/src/main.cpp
+msgid "On"
+msgstr "Attivo"
+
+#: control/src/main.cpp
+msgid "Changing cards…"
+msgstr "Modifica delle schede…"
+
+#: control/src/main.cpp
+msgid "Cards need a rebuild"
+msgstr "Le schede vanno ricostruite"
+
+#: control/src/main.cpp
+msgid "KWin was updated. Choose ‘Repair for current KWin’ from this tray menu. If you have not restarted since the system update, finish it with a normal logout/login first."
+msgstr "KWin è stato aggiornato. Scegli «Ripara per il KWin attuale» da questo menu del vassoio. Se non hai riavviato dopo l'aggiornamento di sistema, prima completalo terminando la sessione e accedendo di nuovo."
+
+#: control/src/main.cpp
+msgid "Cards stayed off"
+msgstr "Le schede sono rimaste disattivate"
+
+#: control/src/main.cpp
+msgid "KWin did not accept the workspace effect. The previous disabled state was preserved."
+msgstr "KWin non ha accettato l'effetto degli spazi di lavoro. È rimasto disattivato, com'era prima."
+
+#: control/src/main.cpp
+msgid "Spread is ready."
+msgstr "Ventaglio è pronto."
+
+#: control/src/main.cpp
+msgid "Cards stayed on"
+msgstr "Le schede sono rimaste attive"
+
+#: control/src/main.cpp
+msgid "KWin could not confirm a safe release, so the enabled state was restored."
+msgstr "KWin non ha potuto confermare un rilascio sicuro, quindi le schede sono di nuovo attive."
+
+#: control/src/main.cpp
+msgid "Cards off"
+msgstr "Schede disattivate"
+
+#: control/src/main.cpp
+msgid "Managed windows were safely released."
+msgstr "Le finestre gestite sono state rilasciate in sicurezza."

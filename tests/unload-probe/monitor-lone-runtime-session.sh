@@ -22,6 +22,7 @@ for attempt in {1..40}; do
     sleep .1
 done
 for scenario in side top; do
+    probe pointer 500 350 >/dev/null
     "${KADUNCE_UNLOAD_PROBE_BUILD}/bin/unload-client" &
     client_pid=$!
     sleep .5
@@ -36,6 +37,7 @@ for scenario in side top; do
     probe contactButton true
     sleep .1
     if [[ $scenario == side ]]; then probe contactMotion 2555 380; else probe contactMotion 1900 2; fi
+    echo "held $(kad nativeCarryState)"
     preview=$(kad nativeCarryState | jq -c '.destinationRect')
     echo "preview $scenario $preview"
     probe contactButton false

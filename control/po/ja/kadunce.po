@@ -1,0 +1,245 @@
+# Japanese translation of kadunce.
+# No native speaker has read this yet. Made by machine; corrections are welcome.
+msgid ""
+msgstr ""
+"Project-Id-Version: kadunce\n"
+"Report-Msgid-Bugs-To: https://github.com/Good-Input-Co/kadunce/issues\n"
+"POT-Creation-Date: 2026-12-26 12:00+0000\n"
+"PO-Revision-Date: 2026-12-26 12:00+0000\n"
+"Last-Translator: none yet\n"
+"Language-Team: Japanese\n"
+"Language: ja\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: native/src/BoardBars.cpp
+msgctxt "@info an application and its window's title"
+msgid "%1: %2"
+msgstr "%1：%2"
+
+#: native/src/BoardBars.cpp
+msgctxt "@info:status a card held among its Stack's: its name, its place, of how many"
+msgid "%1, %2 of %3"
+msgstr "%1、%3枚中%2枚目"
+
+#: native/src/CardLabelPresentation.h
+msgid "%1 and %2"
+msgstr "%1と%2"
+
+#: native/src/CardLabelPresentation.h
+msgid "%1 · with %2"
+msgstr "%1 · %2と一緒"
+
+#: native/src/CardLabelPresentation.h
+msgid "%1 · then %2"
+msgstr "%1 · 次に%2"
+
+#: native/src/DesktopExitLabel.h
+msgid "return to desktop"
+msgstr "デスクトップに戻る"
+
+#: native/src/Effect.cpp
+msgid "Show Spread"
+msgstr "一覧を表示"
+
+#: native/src/Effect.cpp
+msgid "Show Active card"
+msgstr "アクティブなカードを表示"
+
+#: native/src/EffectContext.cpp
+msgid "%1 app can't go any narrower"
+msgid_plural "%1 apps can't go any narrower"
+msgstr[0] "%1個のアプリは、これ以上幅を狭くできません"
+
+#: native/src/EffectContext.cpp
+msgid "%1 app can't go any shorter"
+msgid_plural "%1 apps can't go any shorter"
+msgstr[0] "%1個のアプリは、これ以上高さを低くできません"
+
+#: native/src/EffectContext.cpp
+msgid "An open app can't go any narrower"
+msgstr "開いているアプリに、これ以上幅を狭くできないものがあります"
+
+#: native/src/EffectContext.cpp
+msgid "An open app can't go any shorter"
+msgstr "開いているアプリに、これ以上高さを低くできないものがあります"
+
+#: native/src/EffectContext.cpp
+msgid "%1 can't go any narrower"
+msgstr "%1はこれ以上幅を狭くできません"
+
+#: native/src/EffectContext.cpp
+msgid "%1 can't go any shorter"
+msgstr "%1はこれ以上高さを低くできません"
+
+#: native/src/EffectContext.cpp
+msgid "Return to desktop"
+msgstr "デスクトップに戻る"
+
+#: native/src/EffectContext.cpp
+msgid "Empty. It dissolves when you leave."
+msgstr "空です。離れると消えます。"
+
+#: native/src/EffectContext.cpp
+msgid "Workspace %1"
+msgstr "ワークスペース%1"
+
+#: native/src/EffectContext.cpp
+msgid "Workspace %1, %2"
+msgstr "ワークスペース%1、%2"
+
+#: native/src/EffectContext.cpp
+msgid "%1, current"
+msgstr "%1、現在"
+
+#: native/src/EffectContext.cpp native/src/EffectTable.cpp
+msgid "Let go to cancel"
+msgstr "離すとキャンセル"
+
+#: native/src/EffectContext.cpp
+msgid "New workspace"
+msgstr "新しいワークスペース"
+
+#: native/src/EffectContext.cpp
+msgid "Stack with %1"
+msgstr "%1と重ねる"
+
+#: native/src/EffectContext.cpp
+msgid "Hold to stack with %1"
+msgstr "そのまま保つと%1に重なります"
+
+#: native/src/EffectContext.cpp
+msgid "Move to %1"
+msgstr "%1に移動"
+
+#: native/src/EffectContext.cpp
+msgid "Moving %1"
+msgstr "%1を移動中"
+
+#: native/src/EffectContext.cpp
+msgid "%1, %2, %3 of %4"
+msgstr "%1、%2、%4枚中%3枚目"
+
+#: native/src/EffectContext.cpp native/src/SpreadReading.h
+msgid "%1, %2"
+msgstr "%1、%2"
+
+#: native/src/EffectContext.cpp
+msgid "Table"
+msgstr "テーブル"
+
+#: native/src/EffectContext.cpp
+msgid "Spread, %1"
+msgstr "一覧、%1"
+
+#: native/src/EffectContext.cpp
+msgid "Table, %1"
+msgstr "テーブル、%1"
+
+#: native/src/EffectNames.cpp
+msgctxt "@label a workspace Table made empty, before an application names it"
+msgid "New"
+msgstr "新規"
+
+#: native/src/EffectOffers.cpp
+msgid "Pick one for this side · Esc leaves it open"
+msgstr "こちら側に置くものを選択 · Escで空けておく"
+
+#: native/src/EffectTable.cpp
+msgid "1 window"
+msgid_plural "%1 windows"
+msgstr[0] "%1個のウィンドウ"
+
+#: native/src/EffectTable.cpp
+msgid "Empty workspace"
+msgstr "空のワークスペース"
+
+#: native/src/EffectTable.cpp
+msgid "Nothing open"
+msgstr "何も開いていません"
+
+#: native/src/EffectTable.cpp
+msgid "New"
+msgstr "新規"
+
+#: native/src/EffectTable.cpp
+msgid "Remove workspace"
+msgstr "ワークスペースを削除"
+
+#: native/src/EffectTable.cpp
+msgid "Let go of Shift to set it down; Escape puts it back"
+msgstr "Shiftを離すと置き、Escで元に戻します"
+
+#: native/src/EffectTable.cpp
+msgid "A named workspace stays, even empty"
+msgstr "名前のあるワークスペースは、空でも残ります"
+
+#: native/src/EffectTable.cpp
+msgid "Empty. Named, so it stays."
+msgstr "空です。名前があるので残ります。"
+
+#: native/src/EffectTable.cpp
+msgid "Empty, hold its tab to name it"
+msgstr "空です。タブを長押しすると名前を付けられます"
+
+#: native/src/EffectTable.cpp
+msgid "Empty, right click to name it"
+msgstr "空です。右クリックで名前を付けられます"
+
+#: native/src/EffectTable.cpp
+msgid "That Layout could not open just now, so nothing changed."
+msgstr "今はそのレイアウトを開けなかったため、何も変わっていません。"
+
+#: native/src/EffectTable.cpp
+msgid "Home"
+msgstr "Home"
+
+#: native/src/GestureNote.h
+msgid "Nothing to pair it with"
+msgstr "並べる相手がありません"
+
+#: native/src/GestureNote.h
+msgid "Not enough room for it here"
+msgstr "ここには十分な場所がありません"
+
+#: native/src/GestureNote.h
+msgid "This window can't be arranged"
+msgstr "このウィンドウは配置できません"
+
+#: native/src/GestureNote.h
+msgid "It can't go there"
+msgstr "そこには置けません"
+
+#: native/src/SpreadReading.h
+msgid "then %1"
+msgstr "次に%1"
+
+#: native/src/SpreadReading.h
+msgid "with %1"
+msgstr "%1と一緒"
+
+#: native/src/SpreadReading.h
+msgid "Stack of %1 cards"
+msgstr "%1枚のカードのスタック"
+
+#: native/src/SpreadReading.h
+msgid "sleeping"
+msgstr "スリープ中"
+
+#: native/src/SpreadReading.h
+msgid "Card"
+msgstr "カード"
+
+#: native/src/SpreadReading.h
+msgid "%1 of %2"
+msgstr "%1 / %2"
+
+#: native/src/StackHoldLabel.h
+msgid "Hold to stack"
+msgstr "そのまま保つと重なります"
+
+#: native/src/StackHoldLabel.h
+msgid "Stack"
+msgstr "重ねる"

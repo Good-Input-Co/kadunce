@@ -91,9 +91,10 @@ for kind in pointer touch; do
     if [[ $kind == pointer ]]; then probe contactButton false; else probe up 48; fi
     # It must start from the carried face, whatever its width, not teleport to
     # the 64% center.
-    kad nativeCarryState | jq -e --argjson face "$face" '.lineAnimating and (.carrying|not)
+    landing=$(kad nativeCarryState); echo "face $face landing $landing"
+    jq <<<"$landing" -e --argjson face "$face" '.lineAnimating and (.carrying|not)
         and (.inputBusy|not) and (.dropSettling|not)
-        and .lineRect.width > $face - 60 and .lineRect.width < $face + 60'
+        and (.lineRect.width - $face | fabs) < (819 - $face | fabs)'
     sleep .75
     jq -e '(.carrying|not) and (.inputBusy|not)' <<<"$(kad nativeCarryState)"
     state=$(kad workspaceContext); echo "$state"

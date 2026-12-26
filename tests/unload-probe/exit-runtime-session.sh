@@ -79,13 +79,15 @@ for scenario in ${KADUNCE_EXIT_SCENARIOS:-detach multi withdrawn dock release}; 
         probe contactState | jq -e '(.moving|not)'
     fi
     kad nativeCarryState | jq -e '(.carrying|not) and (.inputBusy|not) and (.detachPreview|not)'
-    state=$(kad workspaceContext)
+    state=$(kad workspaceContext); echo "$scenario $(jq -c .desktopStage <<<"$state")"
     if [[ $scenario == detach || $scenario == multi ]]; then
-        probe windowGeometry "$main" | jq -e --argjson target "$exit_target" '. == $target'
+        placed=$(probe windowGeometry "$main"); echo "placed $placed for $exit_target"
+        jq -e --argjson target "$exit_target" '. == $target' <<<"$placed"
     fi
     if [[ $scenario == detach || $scenario == release ]]; then
         jq -e '(.desktopStage.active|not)' <<<"$state"
-        kad nativeCarryState | jq -e '(.rendererActive|not)'
+        # Cards a display holds are drawn on; only the carry is over.
+        kad nativeCarryState | jq -e '(.carrying|not) and (.dropSettling|not)'
     else jq -e '.desktopStage.active' <<<"$state"; fi
     if [[ $scenario == multi ]]; then
         probe windowGeometry "$other" | jq -e '.width > 1200 and .height > 700'

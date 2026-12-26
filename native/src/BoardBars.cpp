@@ -48,6 +48,12 @@ double ownBar(const KWin::EffectWindow *window)
 // How long the pointer rests on a top before its card is named.
 constexpr int TipAfterMs = 300;
 
+// How long an application has to draw a size it was given.
+constexpr qint64 DrawsWithinMs = 1500;
+
+// How much larger than its place would show it a card of another shape may be.
+constexpr double Fits = 1.1;
+
 QString nameOf(const QString &app, const QString &title)
 {
     constexpr int Longest = 48;
@@ -88,11 +94,13 @@ bool BoardStage::barCovered(const Drawn &drawn, const QRectF &box) const
         const QRectF frame(next.window->frameGeometry()), over = drawnNow(next);
         if (frame.isEmpty()) return false;
         // One that keeps a lower size of its own stands there as it is; one
-        // that has yet to draw its place's leaves the rest open for now.
-        constexpr qint64 DrawsWithinMs = 1500;
-        const double down = std::min(over.height(), frame.height() * over.width() / frame.width());
+        // that has yet to draw its place's leaves the rest open for now, as
+        // does one that goes up, or keeps a shape too narrow for its place.
+        const double scale = std::min(over.width() / frame.width(), Fits * (over.height() + next.bar->lift) / frame.height());
+        const double down = std::min(over.height(), frame.height() * scale);
         const bool draws = next.resizing && next.resizing->elapsed() < DrawsWithinMs;
-        return (!draws || over.top() + down >= box.bottom() - 2.0) && over.top() <= box.top() + drawn.bar->covered + 2.0
+        return over.bottom() >= box.bottom() - 2.0 && (!draws || over.top() + down >= box.bottom() - 2.0)
+            && frame.width() * scale >= over.width() * 0.97 && over.top() <= box.top() + drawn.bar->covered + 2.0
             && std::abs(over.center().x() - box.center().x()) < box.width() * 0.05;
     }
     return false;
@@ -113,7 +121,6 @@ std::optional<BoardStage::Barred> BoardStage::barred(const Drawn &drawn, const Q
     card.box = box;
     // As wide as its card, and cut below. One that keeps another shape is
     // drawn no larger than its place would show it.
-    constexpr double Fits = 1.1;
     card.scale = std::min(box.width() / frame.width(), Fits * (box.height() + bar.lift * by) / frame.height());
     // Its window's own top is the card's, with nothing drawn in its stead.
     card.shown = shown;
@@ -155,7 +162,7 @@ bool BoardStage::paintBarred(const KWin::RenderTarget &renderTarget, const KWin:
     });
     const bool done = painted([&] {
         return KWin::effects->paintWindow(renderTarget, viewport, window, mask | KWin::Effect::PAINT_WINDOW_TRANSFORMED, clip, data);
-    });
+    }) && paintDialogs(renderTarget, viewport, window, card.picture.topLeft(), card.scale, opacity, clip);
     // Drawn with its card, so whatever stands over that stands over it. A fine
     // line tells one from the next, in the highlight round the one held.
     QList<QRectF> parts;
@@ -170,6 +177,17 @@ bool BoardStage::paintBarred(const KWin::RenderTarget &renderTarget, const KWin:
                                            inkOf(tone.accent), std::max(0.f, corner - float(in)));
     if (const auto spot = barSpot(drawn, card)) drawSpot(renderTarget, viewport, deviceRegion, *drawn.bar, card, *spot, opacity);
     return done;
+}
+
+void BoardStage::drawCarriedEdge(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::Region &deviceRegion, const QRectF &box)
+{
+    if (!KWin::effects->isOpenGLCompositing() || !m_effect->m_destinationShader) return;
+    QList<QRectF> parts;
+    for (const auto &dirty : deviceRegion.rects())
+        if (const QRectF part = QRectF(viewport.mapFromDeviceCoordinates(KWin::RectF(dirty))).intersected(box); !part.isEmpty()) parts.append(part);
+    const double lifted = m_carry ? m_carry->lifted.width() : 0.0;
+    const float corner = float(cardTuning().cornerRadius * (lifted > 0.0 ? std::min(1.0, box.width() / lifted) : 1.0));
+    m_effect->fillDestinationParts(renderTarget, viewport, parts, box, 0.f, 0.3f, inkOf(SurfaceTone::current().text), corner);
 }
 
 std::optional<BoardStage::BarSpot> BoardStage::barSpot(const Drawn &drawn, const Barred &card) const
@@ -249,7 +267,11 @@ void BoardStage::notePointed()
 
 bool BoardStage::barsStir() const
 {
-    return m_input->spread.barWaits() || (m_pointed && (m_pointedSince.elapsed() <= MarkComesUpMs + 50 || m_tipSince.elapsed() <= TipAfterMs + MarkComesUpMs + 50));
+    // To its end too: a card behind is cut again then.
+    const bool draws = std::any_of(m_drawn.cbegin(), m_drawn.cend(), [](const Drawn &drawn) {
+        return drawn.spread && drawn.bar && drawn.resizing && drawn.resizing->elapsed() <= DrawsWithinMs + 50;
+    });
+    return draws || m_input->spread.barWaits() || (m_pointed && (m_pointedSince.elapsed() <= MarkComesUpMs + 50 || m_tipSince.elapsed() <= TipAfterMs + MarkComesUpMs + 50));
 }
 
 void BoardStage::drawTip(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::LogicalOutput *screen)

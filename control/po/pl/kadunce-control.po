@@ -1,0 +1,148 @@
+# Polish translation of kadunce-control.
+# No native speaker has read this yet. Made by machine; corrections are welcome.
+msgid ""
+msgstr ""
+"Project-Id-Version: kadunce-control\n"
+"Report-Msgid-Bugs-To: https://github.com/Good-Input-Co/kadunce/issues\n"
+"POT-Creation-Date: 2026-12-26 12:00+0000\n"
+"PO-Revision-Date: 2026-12-26 12:00+0000\n"
+"Last-Translator: none yet\n"
+"Language-Team: Polish\n"
+"Language: pl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+#: control/src/main.cpp
+msgid "Cards"
+msgstr "Karty"
+
+#: control/src/main.cpp
+msgid "Cards on"
+msgstr "Karty włączone"
+
+#: control/src/main.cpp
+msgid "Cards on or off"
+msgstr "Włącz lub wyłącz Karty"
+
+#: control/src/main.cpp
+msgid "Checking KWin compatibility…"
+msgstr "Sprawdzanie zgodności z KWin…"
+
+#: control/src/main.cpp
+msgid "Repair for current KWin…"
+msgstr "Napraw dla obecnego KWin…"
+
+#: control/src/main.cpp
+msgid "Repair cards"
+msgstr "Napraw Karty"
+
+#: control/src/main.cpp
+msgid "Rebuilt and installed for the current KWin. Your enabled/disabled choice was preserved. No session restart was performed. If KWin still rejects it, save your work and log out and back in."
+msgstr "Przebudowano i zainstalowano dla obecnego KWin. Karty są włączone lub wyłączone tak jak przedtem. Sesji nie uruchomiono ponownie. Jeśli KWin nadal je odrzuca, zapisz pracę, wyloguj się i zaloguj ponownie."
+
+#: control/src/main.cpp
+msgid "Repair did not complete. No effect toggle or desktop restart was requested. See details for the failing step."
+msgstr "Naprawa się nie zakończyła. Nie przełączono efektu ani nie uruchomiono ponownie pulpitu. Szczegóły pokazują, który krok zawiódł."
+
+#: control/src/main.cpp
+msgid "Repair could not start"
+msgstr "Nie udało się rozpocząć naprawy"
+
+#: control/src/main.cpp
+msgid "Settings…"
+msgstr "Ustawienia…"
+
+#: control/src/main.cpp
+msgid "Repair cards?"
+msgstr "Naprawić Karty?"
+
+#: control/src/main.cpp
+msgid "Rebuild the source saved during installation for your current KWin? No downloads or development-folder changes are used. Checks run before an administrator prompt installs the plugin. Your workspace switch stays available; nothing will restart automatically."
+msgstr "Przebudować źródło zapisane podczas instalacji dla obecnego KWin? Nic nie zostanie pobrane i nie zostaną użyte zmiany z katalogu programistycznego. Najpierw odbędą się testy, a potem administrator zatwierdzi instalację wtyczki. Przełącznik obszaru roboczego pozostaje dostępny. Nic nie uruchomi się ponownie samo."
+
+#: control/src/main.cpp
+msgid "Cards settings"
+msgstr "Ustawienia Kart"
+
+#: control/src/main.cpp
+msgctxt "@item:valuesuffix the gutter, in pixels"
+msgid " px"
+msgstr " px"
+
+#: control/src/main.cpp
+msgid "Space between"
+msgstr "Odstęp"
+
+#: control/src/main.cpp
+msgid ""
+"Between cards and around them. Default: 10 px.\n"
+"Below 10 px, edge swipes may not always work."
+msgstr ""
+"Między kartami i wokół nich. Domyślnie: 10 px.\n"
+"Poniżej 10 px przesunięcia od krawędzi mogą nie zawsze działać."
+
+#: control/src/main.cpp
+msgid "KWin %1 → %2: rebuild needed"
+msgstr "KWin %1 → %2: trzeba przebudować"
+
+#: control/src/main.cpp
+msgid "KWin compatibility could not be determined"
+msgstr "Nie udało się ustalić zgodności z KWin"
+
+#: control/src/main.cpp
+msgid "Built for installed KWin %1"
+msgstr "Zbudowano dla zainstalowanego KWin %1"
+
+#: control/src/main.cpp
+msgid "Repair in progress…"
+msgstr "Trwa naprawa…"
+
+#: control/src/main.cpp
+msgid "Off"
+msgstr "Wyłączone"
+
+#: control/src/main.cpp
+msgid "On"
+msgstr "Włączone"
+
+#: control/src/main.cpp
+msgid "Changing cards…"
+msgstr "Zmienianie Kart…"
+
+#: control/src/main.cpp
+msgid "Cards need a rebuild"
+msgstr "Karty trzeba przebudować"
+
+#: control/src/main.cpp
+msgid "KWin was updated. Choose ‘Repair for current KWin’ from this tray menu. If you have not restarted since the system update, finish it with a normal logout/login first."
+msgstr "KWin został uaktualniony. Wybierz „Napraw dla obecnego KWin” z tego menu w tacce. Jeśli po uaktualnieniu systemu nie było jeszcze ponownego logowania, najpierw wyloguj się i zaloguj."
+
+#: control/src/main.cpp
+msgid "Cards stayed off"
+msgstr "Karty pozostały wyłączone"
+
+#: control/src/main.cpp
+msgid "KWin did not accept the workspace effect. The previous disabled state was preserved."
+msgstr "KWin nie przyjął efektu obszaru roboczego. Karty są wyłączone, tak jak przedtem."
+
+#: control/src/main.cpp
+msgid "Spread is ready."
+msgstr "Wachlarz jest gotowy."
+
+#: control/src/main.cpp
+msgid "Cards stayed on"
+msgstr "Karty pozostały włączone"
+
+#: control/src/main.cpp
+msgid "KWin could not confirm a safe release, so the enabled state was restored."
+msgstr "KWin nie potwierdził, że okna można bezpiecznie zwolnić, więc Karty są znów włączone."
+
+#: control/src/main.cpp
+msgid "Cards off"
+msgstr "Karty wyłączone"
+
+#: control/src/main.cpp
+msgid "Managed windows were safely released."
+msgstr "Bezpiecznie zwolniono okna z Kart."

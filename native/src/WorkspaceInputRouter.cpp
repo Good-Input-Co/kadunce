@@ -651,8 +651,7 @@ bool WorkspaceInputRouter::routeTouchDown(KWin::TouchDownEvent *event)
     // to the window under it.
     const WorkspaceInputGeometry edges = m_target->geometryForInput();
     const auto edgeDisplay = touchEdgeDisplayAt(event->pos, edges.spreadEdges(), edges.touchscreen);
-    const bool topStrip = m_ownsSystemEdges && edges.isValid()
-        && atTouchTopEdge(event->pos, edgeDisplay, TopBezelWidth);
+    const bool topStrip = startsAtTopEdge(event->pos);
     const bool offSpread = !m_target->isTabletPoint(event->pos);
     const TouchMode offSpreadMode = touchModeAt(event->pos);
     if (offSpread && (m_target->launcherGuestActiveForInput()
@@ -705,7 +704,7 @@ bool WorkspaceInputRouter::routeTouchDown(KWin::TouchDownEvent *event)
         m_topCandidateLast = event->pos;
         // A card a layout hides behind its panes, drawing its own title bar,
         // reaches up here with its resize border: the strip is Kadunce's.
-        m_topCandidateOwned = (aboveActive || m_target->inCardGapForInput(event->pos)
+        m_topCandidateOwned = (aboveActive || m_target->boardSpreadForInput(event->pos) || m_target->inCardGapForInput(event->pos)
                                   || m_target->hiddenCardTakesForInput(event->pos))
             && !m_target->isPanelPoint(event->pos);
         if (m_topCandidateOwned) m_ownedTouchIds.insert(event->id);
@@ -1353,6 +1352,13 @@ void WorkspaceInputRouter::stopCardHold(HoldSource source)
         m_holdTimer.stop();
         m_holdSource = HoldSource::None;
     }
+}
+
+bool WorkspaceInputRouter::startsAtTopEdge(const QPointF &position) const
+{
+    const WorkspaceInputGeometry edges = m_target->geometryForInput();
+    return m_ownsSystemEdges && edges.isValid()
+        && atTouchTopEdge(position, touchEdgeDisplayAt(position, edges.spreadEdges(), edges.touchscreen), TopBezelWidth);
 }
 
 WorkspaceInputRouter::TouchMode

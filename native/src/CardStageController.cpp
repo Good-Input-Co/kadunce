@@ -1434,6 +1434,7 @@ void CardStageController::handleWindowClosed(KWin::EffectWindow *window)
     m_openedAt.remove(window);
     m_activeWidths.remove(window);
     m_heldInPlace.remove(window);
+    m_takenIn.remove(window);
     m_liftedInPlace.remove(window);
     m_ownSizes.remove(window);
     m_ownSizeLooks.remove(window);

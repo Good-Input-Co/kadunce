@@ -1,0 +1,248 @@
+# Italian translation of kadunce.
+# No native speaker has read this yet. Made by machine; corrections are welcome.
+msgid ""
+msgstr ""
+"Project-Id-Version: kadunce\n"
+"Report-Msgid-Bugs-To: https://github.com/Good-Input-Co/kadunce/issues\n"
+"POT-Creation-Date: 2026-12-26 12:00+0000\n"
+"PO-Revision-Date: 2026-12-26 12:00+0000\n"
+"Last-Translator: none yet\n"
+"Language-Team: Italian\n"
+"Language: it\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: native/src/BoardBars.cpp
+msgctxt "@info an application and its window's title"
+msgid "%1: %2"
+msgstr "%1: %2"
+
+#: native/src/BoardBars.cpp
+msgctxt "@info:status a card held among its Stack's: its name, its place, of how many"
+msgid "%1, %2 of %3"
+msgstr "%1, %2 di %3"
+
+#: native/src/CardLabelPresentation.h
+msgid "%1 and %2"
+msgstr "%1 e %2"
+
+#: native/src/CardLabelPresentation.h
+msgid "%1 · with %2"
+msgstr "%1 · con %2"
+
+#: native/src/CardLabelPresentation.h
+msgid "%1 · then %2"
+msgstr "%1 · poi %2"
+
+#: native/src/DesktopExitLabel.h
+msgid "return to desktop"
+msgstr "torna al desktop"
+
+#: native/src/Effect.cpp
+msgid "Show Spread"
+msgstr "Mostra Ventaglio"
+
+#: native/src/Effect.cpp
+msgid "Show Active card"
+msgstr "Mostra la scheda attiva"
+
+#: native/src/EffectContext.cpp
+msgid "%1 app can't go any narrower"
+msgid_plural "%1 apps can't go any narrower"
+msgstr[0] "%1 app non può restringersi oltre"
+msgstr[1] "%1 app non possono restringersi oltre"
+
+#: native/src/EffectContext.cpp
+msgid "%1 app can't go any shorter"
+msgid_plural "%1 apps can't go any shorter"
+msgstr[0] "%1 app non può accorciarsi oltre"
+msgstr[1] "%1 app non possono accorciarsi oltre"
+
+#: native/src/EffectContext.cpp
+msgid "An open app can't go any narrower"
+msgstr "Un'app aperta non può restringersi oltre"
+
+#: native/src/EffectContext.cpp
+msgid "An open app can't go any shorter"
+msgstr "Un'app aperta non può accorciarsi oltre"
+
+#: native/src/EffectContext.cpp
+msgid "%1 can't go any narrower"
+msgstr "%1 non può restringersi oltre"
+
+#: native/src/EffectContext.cpp
+msgid "%1 can't go any shorter"
+msgstr "%1 non può accorciarsi oltre"
+
+#: native/src/EffectContext.cpp
+msgid "Return to desktop"
+msgstr "Torna al desktop"
+
+#: native/src/EffectContext.cpp
+msgid "Empty. It dissolves when you leave."
+msgstr "Vuoto. Si dissolve quando esci."
+
+#: native/src/EffectContext.cpp
+msgid "Workspace %1"
+msgstr "Spazio di lavoro %1"
+
+#: native/src/EffectContext.cpp
+msgid "Workspace %1, %2"
+msgstr "Spazio di lavoro %1, %2"
+
+#: native/src/EffectContext.cpp
+msgid "%1, current"
+msgstr "%1, attuale"
+
+#: native/src/EffectContext.cpp native/src/EffectTable.cpp
+msgid "Let go to cancel"
+msgstr "Lascia per annullare"
+
+#: native/src/EffectContext.cpp
+msgid "New workspace"
+msgstr "Nuovo spazio di lavoro"
+
+#: native/src/EffectContext.cpp
+msgid "Stack with %1"
+msgstr "Impila con %1"
+
+#: native/src/EffectContext.cpp
+msgid "Hold to stack with %1"
+msgstr "Tieni fermo per impilare con %1"
+
+#: native/src/EffectContext.cpp
+msgid "Move to %1"
+msgstr "Sposta in %1"
+
+#: native/src/EffectContext.cpp
+msgid "Moving %1"
+msgstr "Spostamento di %1"
+
+#: native/src/EffectContext.cpp
+msgid "%1, %2, %3 of %4"
+msgstr "%1, %2, %3 di %4"
+
+#: native/src/EffectContext.cpp native/src/SpreadReading.h
+msgid "%1, %2"
+msgstr "%1, %2"
+
+#: native/src/EffectContext.cpp
+msgid "Table"
+msgstr "Tavolo"
+
+#: native/src/EffectContext.cpp
+msgid "Spread, %1"
+msgstr "Ventaglio, %1"
+
+#: native/src/EffectContext.cpp
+msgid "Table, %1"
+msgstr "Tavolo, %1"
+
+#: native/src/EffectNames.cpp
+msgctxt "@label a workspace Table made empty, before an application names it"
+msgid "New"
+msgstr "Nuovo"
+
+#: native/src/EffectOffers.cpp
+msgid "Pick one for this side · Esc leaves it open"
+msgstr "Scegline una per questo lato · Esc lo lascia libero"
+
+#: native/src/EffectTable.cpp
+msgid "1 window"
+msgid_plural "%1 windows"
+msgstr[0] "1 finestra"
+msgstr[1] "%1 finestre"
+
+#: native/src/EffectTable.cpp
+msgid "Empty workspace"
+msgstr "Spazio di lavoro vuoto"
+
+#: native/src/EffectTable.cpp
+msgid "Nothing open"
+msgstr "Nulla di aperto"
+
+#: native/src/EffectTable.cpp
+msgid "New"
+msgstr "Nuovo"
+
+#: native/src/EffectTable.cpp
+msgid "Remove workspace"
+msgstr "Rimuovi lo spazio di lavoro"
+
+#: native/src/EffectTable.cpp
+msgid "Let go of Shift to set it down; Escape puts it back"
+msgstr "Rilascia Maiusc per posarla; Esc la rimette a posto"
+
+#: native/src/EffectTable.cpp
+msgid "A named workspace stays, even empty"
+msgstr "Uno spazio di lavoro con un nome resta, anche vuoto"
+
+#: native/src/EffectTable.cpp
+msgid "Empty. Named, so it stays."
+msgstr "Vuoto. Ha un nome, quindi resta."
+
+#: native/src/EffectTable.cpp
+msgid "Empty, hold its tab to name it"
+msgstr "Vuoto, tieni premuta la linguetta per dargli un nome"
+
+#: native/src/EffectTable.cpp
+msgid "Empty, right click to name it"
+msgstr "Vuoto, clic destro per dargli un nome"
+
+#: native/src/EffectTable.cpp
+msgid "That Layout could not open just now, so nothing changed."
+msgstr "Non è stato possibile aprire quella disposizione ora, quindi nulla è cambiato."
+
+#: native/src/EffectTable.cpp
+msgid "Home"
+msgstr "Home"
+
+#: native/src/GestureNote.h
+msgid "Nothing to pair it with"
+msgstr "Nulla a cui affiancarla"
+
+#: native/src/GestureNote.h
+msgid "Not enough room for it here"
+msgstr "Qui non c'è abbastanza spazio"
+
+#: native/src/GestureNote.h
+msgid "This window can't be arranged"
+msgstr "Questa finestra non si può disporre"
+
+#: native/src/GestureNote.h
+msgid "It can't go there"
+msgstr "Non può andare lì"
+
+#: native/src/SpreadReading.h
+msgid "then %1"
+msgstr "poi %1"
+
+#: native/src/SpreadReading.h
+msgid "with %1"
+msgstr "con %1"
+
+#: native/src/SpreadReading.h
+msgid "Stack of %1 cards"
+msgstr "Pila di %1 schede"
+
+#: native/src/SpreadReading.h
+msgid "sleeping"
+msgstr "sospesa"
+
+#: native/src/SpreadReading.h
+msgid "Card"
+msgstr "Scheda"
+
+#: native/src/SpreadReading.h
+msgid "%1 of %2"
+msgstr "%1 di %2"
+
+#: native/src/StackHoldLabel.h
+msgid "Hold to stack"
+msgstr "Tieni fermo per impilare"
+
+#: native/src/StackHoldLabel.h
+msgid "Stack"
+msgstr "Impila"

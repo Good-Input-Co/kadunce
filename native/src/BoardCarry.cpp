@@ -50,6 +50,7 @@ const char *kindName(DesktopStageController::BoardAim::Kind kind)
     case DesktopStageController::BoardAim::Kind::Home: return "the place it left";
     case DesktopStageController::BoardAim::Kind::Desktop: return "the desktop";
     case DesktopStageController::BoardAim::Kind::Stand: return "a part of its view";
+    case DesktopStageController::BoardAim::Kind::First: return "an empty display";
     }
     return "nothing";
 }
@@ -85,6 +86,7 @@ bool BoardStage::beginCarry(KWin::EffectWindow *window)
 
 void BoardStage::startCarry(KWin::EffectWindow *window, QPointF at)
 {
+    placedByHand(window);
     const auto found = m_drawn.constFind(window);
     m_carry = std::make_unique<BoardCarry>();
     m_marks = {};
@@ -99,6 +101,11 @@ void BoardStage::startCarry(KWin::EffectWindow *window, QPointF at)
     m_carry->rest.setSingleShot(true);
     connect(&m_carry->rest, &QTimer::timeout, this, [this] { carryAim(); });
     m_input->carrying = true;
+}
+
+void BoardStage::placedByHand(KWin::EffectWindow *window) const
+{
+    m_effect->keepWherePut(window);
 }
 
 bool BoardStage::carries(const KWin::EffectWindow *window) const
@@ -692,8 +699,10 @@ std::optional<DesktopStageController::BoardAim> BoardStage::takeLanding(const KW
     }
     const auto aim = m_visitor->aim;
     m_visitor.reset();
-    // With no place named, or the one it left, it goes where it stood.
-    if (aim.kind == DesktopStageController::BoardAim::Kind::None || aim.kind == DesktopStageController::BoardAim::Kind::Home) return std::nullopt;
+    // With no place named, or the one it left, it goes where it stood, and the
+    // first on a display as any arrival there does.
+    using Kind = DesktopStageController::BoardAim::Kind;
+    if (aim.kind == Kind::None || aim.kind == Kind::Home || aim.kind == Kind::First) return std::nullopt;
     m_landed = window;
     return aim;
 }
@@ -739,7 +748,8 @@ void BoardStage::sendAway(KWin::EffectWindow *window, KWin::LogicalOutput *there
 bool BoardStage::leaving(const KWin::EffectWindow *window) const
 {
     const auto found = m_drawn.constFind(window);
-    return found != m_drawn.cend() && found->sent && found->sentTo && window->screen() != found->sentTo
+    // There already, it is still on its way until the display it left lets go.
+    return found != m_drawn.cend() && found->sent && found->sentTo && found->output != found->sentTo->name()
         && found->sent->elapsed() <= AnswersWithinMs;
 }
 
@@ -857,6 +867,8 @@ void BoardStage::carryEnd(bool commit)
                 qInfo() << "Kadunce" << Revision << "Board carry of" << applicationIdentity(carry->window)
                         << "changed nothing";
             }
+            // With the Stack it joined.
+            placedByHand(carry->window);
         } else {
             if (commit) m_effect->m_desktopStage->boardUnfill(carry->output, carry->window);
             if (commit && carry->knob && !carry->taken) (void)m_effect->m_desktopStage->boardWiden(carry->output, carry->window, carry->knob->width);
@@ -949,7 +961,7 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
         fill(aim.named, 0.85f, 0.f);
         return;
     }
-    if (aim.kind == Kind::Whole || aim.kind == Kind::Desktop || aim.kind == Kind::Stand) {
+    if (aim.kind == Kind::Whole || aim.kind == Kind::Desktop || aim.kind == Kind::Stand || aim.kind == Kind::First) {
         fill(aim.named, 0.17f, 0.9f);
         return;
     }
