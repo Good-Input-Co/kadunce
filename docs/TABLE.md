@@ -39,9 +39,9 @@ cards a display has by default, cards that share a view move together.
   workspace, or from the last one to the one before.
 
 If you have saved Layouts, `+` offers an empty workspace and each Layout as a
-card, with a picture of it. A Layout opens through Split Rock, Shuffle's
-assistant, in a new workspace with its name. If it can't open, the new workspace
-is removed.
+card, with a picture of it. A Layout opens through Split Rock, which looks after
+the computer, in a new workspace with its name. If it can't open, the new
+workspace is removed.
 
 ### When a workspace goes away
 

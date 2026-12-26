@@ -1,8 +1,8 @@
 # Placement requests
 
-D-Bus calls for programs that open or arrange apps in Kadunce, such as Shuffle
-Core, the program that sets up workspaces in the Shuffle desktop. A caller names
-an app and a place, and Kadunce decides what that place means and moves the
+D-Bus calls for programs that open or arrange apps in Kadunce, such as Core,
+the background program of Split Rock, which looks after the computer. A caller
+names an app and a place, and Kadunce decides what that place means and moves the
 window. The rest of the interface, and who may call it, is in
 [TETTEGOUCHE-CONTEXT.md](TETTEGOUCHE-CONTEXT.md).
 
@@ -79,7 +79,7 @@ ways back:
 - **Windows that KDE reopens** go back to their display, workspace and place
   without a call.
 - **Apps that aren't running** come back when a program calls `bringBack`. That
-  program launches them. Kadunce never does. Shuffle Core asks you first.
+  program launches them. Kadunce never does. Core asks you first.
 
 | Call | Result |
 | --- | --- |
@@ -208,7 +208,7 @@ of any other layout it opens as any window does.
 
 A saved layout is a set of apps and where they stand on one workspace. Kadunce
 reads the workspace shown, and arranges one from a list. It never launches an
-app. Shuffle Core keeps the layouts and launches what isn't running.
+app. Core keeps the layouts and launches what isn't running.
 
 | Call | Result |
 | --- | --- |

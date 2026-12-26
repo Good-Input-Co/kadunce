@@ -15,7 +15,7 @@ A few words used on this page:
 - **Card stage** and **desktop stage:** the two parts of the code that hold
   cards and panes.
 - **Shuffle for Plasma:** the desktop that bundles Kadunce with other parts.
-  Tettegouche is its search, Temperance its status panel and Gooseberry its
+  Tettegouche is its search, Temperance its status bar and Gooseberry its
   notes app.
 
 ## Cards and Stacks
@@ -612,8 +612,8 @@ itself, and no test of the effect can replace a test of the switch.
 ### Kadunce remembers where apps stood, not its cards
 
 Kadunce forgets its cards, Stacks and layouts when it stops. Across a sign-out
-it keeps only where each app stood. Shuffle Core, a program in Shuffle, can ask
-for those places and start the apps, and each app's first window goes back
+it keeps only where each app stood. Core, Split Rock's background program, can
+ask for those places and start the apps, and each app's first window goes back
 (`REQUESTS.md` § Bringing apps back).
 
 **We decided against:**
