@@ -1909,6 +1909,8 @@ private:
     QList<QPointer<KWin::EffectWindow>> m_heldDependents;
     QList<QPointer<KWin::EffectWindow>> m_freshDependents;
     QList<QPointer<KWin::Window>> m_waitingLeads;
+    // The dialog that last had the keys as it was hidden.
+    QPointer<KWin::EffectWindow> m_waitsWithKeys;
     bool m_dependentSyncQueued = false;
     bool m_cardDisplaySettleQueued = false;
     bool m_cardDisplayMoved = false;
