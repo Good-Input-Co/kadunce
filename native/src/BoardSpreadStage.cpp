@@ -72,6 +72,8 @@ bool BoardStage::isPopup(const KWin::EffectWindow *window)
 
 bool BoardStage::handedBack(KWin::EffectWindow *window)
 {
+    // KWin turns to a desktop by itself only as the window in use goes.
+    m_desktopTaken = window && window->isDesktop() && m_lastUsed && !m_lastUsed->isDeleted() && !m_lastUsed->isMinimized() ? window : nullptr;
     // Only the window next after the popup can be KWin's own choice.
     const bool popupHadKeys = std::exchange(m_popupHadKeys, isPopup(window));
     if (m_popupHadKeys) m_popup = window;

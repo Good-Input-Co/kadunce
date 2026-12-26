@@ -98,6 +98,14 @@ check "closed as it was, the card has the keys again" is "$(opened) $(active)" "
 swipe
 probe key 28 0 >/dev/null; sleep 1.2
 check "Enter opens the card that was in use" is "$(opened) $(active) $(stands Virtual-0)" "false Two Two"
+# Taken there on purpose, the keys stay with one display's desktop as a card on
+# another is minimized.
+use Far
+probe down 7 640 799 >/dev/null; sleep .05; probe up 7 >/dev/null; sleep .6
+check "a tap on the desktop leaves no window in use" test -z "$(active)"
+minimize Far
+check "minimized on the other display, still none is" test -z "$(active)"
+use Far
 use Three
 client closeTitled Three; sleep 1.4
 check "the one in use closed, one now in view has the keys" is "$(active)" "$(stands Virtual-0)"

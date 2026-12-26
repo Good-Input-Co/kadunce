@@ -588,6 +588,8 @@ private:
     // The application window last in use, whatever has the keys now, and the
     // popup that has had them since.
     QPointer<KWin::EffectWindow> m_lastUsed;
+    // The desktop in use because a person went to it.
+    QPointer<KWin::EffectWindow> m_desktopTaken;
     QPointer<KWin::EffectWindow> m_usedBefore;
     QPointer<KWin::EffectWindow> m_popup;
     // A display's row of cards as its rail shows it.
