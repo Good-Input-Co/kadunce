@@ -102,6 +102,9 @@
 
 namespace Kadunce
 {
+// Whether Plasma opens an app on its list again: installed, in the launcher,
+// and with no autostart entry of its name (EffectSignInGlass.cpp).
+[[nodiscard]] bool plasmaReopens(const QString &id);
 // Whether the compositor itself began moments ago (EffectSignInGlass.cpp).
 [[nodiscard]] bool compositorJustBegun(qint64 withinMs = 15000);
 // How long ago the application of `window` began, -1 where not known: of its
@@ -726,6 +729,10 @@ void Effect::forEachDisplayStage(F &&f)
         f(*m_cardStage);
     }
 }
+
+// How long after a session starts its apps and displays may still be coming
+// back.
+inline constexpr qint64 ComesBackMs = 60000;
 
 // Where an offered card's picture stands in its tile: in its own shape, as
 // large as the tile allows, centred.

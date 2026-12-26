@@ -238,6 +238,7 @@ bool BoardStage::landAsked(KWin::EffectWindow *window, KWin::LogicalOutput *outp
         // One that waits in a Stack comes to its front, and the Stack goes whole.
         if (desktop.boardFrontOf(window)) (void)desktop.boardCallForward(window);
         const bool done = desktop.boardDrop(placed.output, window, placed.aim);
+        placedByHand(window);
         if (done) KWin::effects->activateWindow(window);
         // Refused after all, its neighbour takes its whole place again.
         else desktop.boardPlaceAll(placed.output, true);

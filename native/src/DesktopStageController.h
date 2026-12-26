@@ -828,6 +828,10 @@ public:
     }
     // An unplugged display gives `window` its place back as it returns, and no
     // other one does. An empty key: none.
+    void boardParkAgain();
+    void boardWaitedFor();
+    // On its way to another display, it is not put back where it waited.
+    [[nodiscard]] bool handsOver(const KWin::EffectWindow *window) const { return window && m_handsOver == window; }
     void boardReturnsTo(const QString &key, KWin::EffectWindow *window);
     // The place kept on `key` for one of a Stack is `front`'s, unless it has
     // one of its own there.
@@ -1021,6 +1025,8 @@ public:
     // Over the rest, with the cards behind it in their order under it.
     void boardRaise(KWin::EffectWindow *front) const;
     [[nodiscard]] KWin::EffectWindow *boardSpreadSelected(const QString &key) const;
+    // The front card of each place in its Spread, in the order of the row.
+    [[nodiscard]] QList<KWin::EffectWindow *> boardSpreadRow(const QString &key) const;
     // The one Delete closes; from then on the chosen card is outlined.
     [[nodiscard]] KWin::EffectWindow *boardSpreadCloses(const QString &key);
     [[nodiscard]] bool boardEmpty(const QString &key) const;
@@ -1241,6 +1247,7 @@ private:
     QList<QPointer<KWin::EffectWindow>> m_boardLeaving;
     QList<QList<BoardStands>> m_boardTogether;
     QHash<QString, QList<QPointer<KWin::EffectWindow>>> m_boardUnplugged;
+    const KWin::EffectWindow *m_handsOver = nullptr;
     void boardUnplug(const QString &key);
     void boardStandTogether(BoardOnDisplay &board, KWin::EffectWindow *window, Board::WindowId id);
     // Those that never went are given back a place.
@@ -1300,8 +1307,9 @@ public:
     struct BoardAim {
         // Whole: the display's top edge, which gives it the whole screen.
         // Home: the place it left on this display. Stand: where one with a
-        // view to itself would stand in it.
-        enum class Kind { None, Beside, Swap, Edge, Stack, Alone, Whole, Home, Desktop, Stand };
+        // view to itself would stand in it. First: where it would stand as the
+        // only card of a display that holds none.
+        enum class Kind { None, Beside, Swap, Edge, Stack, Alone, Whole, Home, Desktop, Stand, First };
         Kind kind = Kind::None;
         Board::WindowId target = Board::NoWindow;
         Board::Side side = Board::Side::Right;
@@ -1334,6 +1342,7 @@ public:
     [[nodiscard]] static std::optional<Board::Spread> boardHandTurned(const BoardOnDisplay &board, int direction);
     // The place a window left on that display, where the view there shows it.
     [[nodiscard]] BoardAim boardAimHome(const QString &key, const KWin::EffectWindow *window) const;
+    [[nodiscard]] BoardAim boardAimFirst(const BoardOnDisplay &board, const Board::Arrival &coming) const;
     // Its own place, as wide as the wheel made it in the hand.
     [[nodiscard]] static BoardAim boardAimSized(const BoardOnDisplay &board, Board::WindowId window, double wide);
     [[nodiscard]] BoardAim boardAim(const QString &key, KWin::EffectWindow *carried, QPointF at,

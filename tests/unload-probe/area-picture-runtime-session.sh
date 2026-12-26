@@ -73,11 +73,12 @@ shares monitor=1480,200,800,400 >/dev/null
 sleep .3
 check 'taking a picture moves no card' test "$before" = "$(kad workspaceContext | jq -c '[.applications[] | {title, spreadRect}]')"
 
-# A display whose Board switch is on shows its windows side by side there too.
+# A display whose Board switch is on shows the window its view has, a view wide
+# here, and not the one out of view beside it.
 qdbus6 org.kde.KWin /Kadunce/Board co.goodinput.Kadunce.Board.setBoard Virtual-1 true >/dev/null
 sleep 2
-seen=$(shares monitor=1280,0,1280,800 tablet=0,0,1280,800); echo "the monitor side by side $seen"
-check 'an area of a Board shows its windows side by side' holds "$seen" '.monitor.monitor > .3 and .monitor.waiting > .3'
+seen=$(shares monitor=1280,0,1280,800 tablet=0,0,1280,800); echo "the monitor as a Board $seen"
+check 'an area of a Board shows the window in view' holds "$seen" '.monitor.monitor > .7 and .monitor.waiting == 0'
 check 'and none of them on the other display' holds "$seen" '.tablet.monitor == 0 and .tablet.waiting == 0'
 if ((failures == 0)); then echo 'PASS: an area picture shows the windows of every display in it'; fi
 exit "$failures"

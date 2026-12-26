@@ -17,6 +17,7 @@ namespace Kadunce
 
 void Effect::countInput()
 {
+    ++m_inputs;
     QString app = KWin::effects ? applicationIdentity(KWin::effects->activeWindow()) : QString();
     if (app.isEmpty()) app = QStringLiteral("desktop");
     // A bounded table: applications seen in one session stay well under it.

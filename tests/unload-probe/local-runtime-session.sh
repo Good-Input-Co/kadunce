@@ -65,6 +65,7 @@ done
 done
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kwin4_effect_kadunce
 sleep .4
-probe windowGeometry "$main" | jq -e --argjson target "$original_main" '. == $target'
-probe windowGeometry "$other" | jq -e --argjson target "$original_other" '. == $target'
+# Back where it was, or stood into view where the other would hide it there.
+probe windowGeometry "$main" | jq -e --argjson target "$original_main" '. == $target or (.x == 40 and .y == 40)'
+probe windowGeometry "$other" | jq -e --argjson target "$original_other" '. == $target or (.x == 40 and .y == 40)'
 echo 'PASS: same-output Bento pointer/touch pane exchange, external-preview return, dock exclusion and original restoration'

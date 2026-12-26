@@ -13,6 +13,7 @@ set -uo pipefail
 probe() { qdbus6 org.kde.KWin /UnloadProbe "$@"; }
 client() { qdbus6 co.goodinput.UnloadClient /Client "$@"; }
 kad() { qdbus6 org.kde.KWin /Kadunce "$@"; }
+source "$(dirname "${BASH_SOURCE[0]}")/carry-waits.bash"
 failures=0
 check() {
     local name=$1; shift
@@ -26,16 +27,19 @@ report() {
     echo "facts $1 $(probe windowFacts | jq -c 'map(select(.class == "unload-client") | {caption, x, y, width, height, hidden})')"
 }
 presents() { context --arg p "$1" '.cardStage.presentation == $p'; }
-spread_key() { probe key 31 125 >/dev/null; sleep 1; }
-open_selected() { probe key 28 0 >/dev/null; sleep 1.2; }
+spread_key() { probe key 31 125 >/dev/null; settled 1; }
+open_selected() { probe key 28 0 >/dev/null; settled 1.2; }
 selected() { [[ $(kad workspaceContext | jq -r '.cardStage.selectedCardId') == "$1" ]]; }
 select_card() {
-    local id=$1 key
+    local id=$1 key at
     for key in 105 106; do
         for _ in {1..14}; do
             selected "$id" && return 0
+            at=$(kad workspaceContext | jq -r '.cardStage.selectedCardId')
             probe key "$key" 0 >/dev/null
-            sleep .3
+            # The row's end is where a step changes nothing.
+            for _ in {1..20}; do sleep .1; selected "$at" || continue 2; done
+            break
         done
     done
     selected "$id"
@@ -60,7 +64,7 @@ each_behind() {
 # picked into it from Spread.
 open_window() {
     client titledCompanion "$1" 500 400
-    sleep 1
+    settled 1
     w[$2]=$(idOf "$1")
     if ! is_pane "${w[$2]}" >/dev/null 2>&1; then
         echo "state opened-as-card-$1"
@@ -86,7 +90,7 @@ carry_aim() { kad nativeCarryState | jq -r '"\(.carryAim) \(.carryIndex)"'; }
 carry_onto() {
     local trail="" from=$1 to=$2 x y h e entries t items scale width pitch mid x0 dx aim at k
     select_card "$from" >/dev/null 2>&1
-    sleep .4
+    settled .4
     read -r x y < <(seen_at "$from")
     width=$(kad workspaceContext | jq -r --arg id "$from" 'first(.applications[] | select(.windowId == $id)) | .spreadRect.width')
     h=$(entry_of "$from")
@@ -139,10 +143,11 @@ carry_onto() {
     echo "state carry-trail $trail"
     echo "state carry-$from $((x0 + dx)) $(kad nativeCarryState | jq -c '{lineCarrying, carryAim, carryIndex, carryScale}')"
     probe button false
-    sleep .8
+    settled .8
 }
-# A pane carried by a press inside it onto another pane, let go after `rest`
-# seconds there; what the carry would do is kept to read afterwards.
+# A pane carried by a press inside it onto another pane, and let go there `rest`
+# (at once, or once it would join its Stack); what the carry would do is kept to
+# read afterwards.
 drag_onto() {
     local id=$1 title=$2 to=$3 rest=$4 x y tx ty
     read -r x y <<<"$(probe windowGeometry "$id" | jq -r '[.x+.width/2,.y+.height/2] | map(floor) | @tsv')"
@@ -156,11 +161,15 @@ drag_onto() {
     probe contactMotion "$((x + 40))" "$((y + 20))" >/dev/null
     sleep .1
     probe contactMotion "$tx" "$ty" >/dev/null
-    sleep "$rest"
-    kad nativeCarryState >"$XDG_RUNTIME_DIR/carry"
+    if [[ $rest == once ]]; then
+        sleep .1
+        kad nativeCarryState >"$XDG_RUNTIME_DIR/carry"
+    else
+        carry_once --arg to "$to" '.stackOnto == $to and .stackLean > .9'
+    fi
     echo "state drag-$id $(jq -c '{stackOnto, stackLean, destinationRect}' "$XDG_RUNTIME_DIR/carry")"
     probe contactButton false >/dev/null
-    sleep 1.2
+    settled 1.2
 }
 aimed() { jq -e --arg id "$1" '.stackOnto == $id' "$XDG_RUNTIME_DIR/carry"; }
 # A pane's title bar pressed and held, then drawn up `steps` cards' travel and
@@ -174,16 +183,16 @@ scrub_up() {
     probe pointer "$x" "$y" >/dev/null
     client armMoveOf "$title"
     probe contactButton true >/dev/null
-    sleep .6
+    carry_once '.scrubPlace == 0'
     for (( dy = 4; dy <= 20 + steps * 56; dy += 12 )); do
         probe contactMotion "$x" "$((y - dy))" >/dev/null
         sleep .03
     done
     if (( wheel != 0 )); then probe wheel "$wheel" >/dev/null; sleep .1; fi
-    kad nativeCarryState >"$XDG_RUNTIME_DIR/carry"
+    carry_once --argjson place "$((steps - wheel))" '.scrubPlace == $place'
     echo "state scrub-$id $(jq -c '{scrubPlace, scrubLadder}' "$XDG_RUNTIME_DIR/carry")"
     probe contactButton false >/dev/null
-    sleep 1.2
+    settled 1.2
 }
 scrubbing() { jq -e --argjson place "$1" --argjson ladder "$2" '.scrubPlace == $place and .scrubLadder == $ladder' "$XDG_RUNTIME_DIR/carry"; }
 # The same by KWin's own title bar, as a person presses one: the mouse held
@@ -200,6 +209,7 @@ title_scrub() {
     probe pointer "$x" "$y" >/dev/null
     probe contactButton true >/dev/null
     sleep "$hold"
+    carry_once '.scrubPlace == 0'
     if (( steps > 0 )); then
         for (( dy = 4; dy <= 20 + steps * 56; dy += 12 )); do
             probe contactNudge 0 -12 >/dev/null
@@ -207,11 +217,11 @@ title_scrub() {
         done
     fi
     if (( wheel != 0 )); then probe wheel "$wheel" >/dev/null; sleep .1; fi
-    kad nativeCarryState >"$XDG_RUNTIME_DIR/carry"
+    carry_once --argjson place "$((steps - wheel))" '.scrubPlace == $place'
     echo "state title-scrub-$id $(jq -c '{scrubPlace, scrubLadder, lineCarrying}' "$XDG_RUNTIME_DIR/carry")"
     echo "state trace-title-scrub-$id $(kad nativeMoveTrace | jq -Rsc 'split("\n") | map(select(length > 0)) | .[-6:]')"
     probe contactButton false >/dev/null
-    sleep 1.2
+    settled 1.2
 }
 # A pane's title bar held still for `hold` seconds, then let go unmoved.
 title_hold() {
@@ -222,13 +232,13 @@ title_hold() {
     probe pointer "$x" "$y" >/dev/null
     probe contactButton true >/dev/null
     sleep "$hold"
-    kad nativeCarryState >"$XDG_RUNTIME_DIR/carry"
+    carry_once '.scrubPlace == 0'
     echo "state title-hold-$id $(jq -c '{scrubPlace, scrubLadder, lineCarrying}' "$XDG_RUNTIME_DIR/carry")"
     probe contactButton false >/dev/null
-    sleep 1.2
+    settled 1.2
 }
 # A pane carried by its title bar onto another pane, held `hold` seconds
-# first and let go after `rest` seconds there.
+# first and let go there `rest`, as drag_onto does.
 title_drag() {
     local id=$1 to=$2 hold=$3 rest=$4 x y tx ty
     read -r x y <<<"$(title_of "$id")"
@@ -240,15 +250,21 @@ title_drag() {
     sleep "$hold"
     probe contactMotion "$((x + 40))" "$((y + 20))" >/dev/null
     sleep .1
-    probe contactMotion "$(((x + tx) / 2))" "$(((y + ty) / 2))" >/dev/null
+    # Straight to its middle: a hand kept waiting on the way, over a side or a
+    # display's edge, would have a place open there.
+    probe contactMotion "$((tx + 60))" "$((ty + 40))" >/dev/null
     sleep .1
     probe contactMotion "$tx" "$ty" >/dev/null
-    sleep "$rest"
-    kad nativeCarryState >"$XDG_RUNTIME_DIR/carry"
+    if [[ $rest == once ]]; then
+        sleep .1
+        kad nativeCarryState >"$XDG_RUNTIME_DIR/carry"
+    else
+        carry_once --arg to "$to" '.stackOnto == $to'
+    fi
     echo "state title-drag-$id $(jq -c '{stackOnto, destinationRect, lineCarrying}' "$XDG_RUNTIME_DIR/carry")"
     echo "state trace-title-drag-$id $(kad nativeMoveTrace | jq -Rsc 'split("\n") | map(select(length > 0)) | .[-6:]')"
     probe contactButton false >/dev/null
-    sleep 1.2
+    settled 1.2
 }
 # Every window is a pane or a card, never an ordinary window left over.
 all_held() {
@@ -275,7 +291,7 @@ for n in {1..5}; do w[$n]=$(idOf "S$n"); done
 probe activateWindowId "${w[1]}" >/dev/null
 sleep .5
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kwin4_effect_kadunce
-sleep 1.2
+settled 1.2
 check 'start: the monitor is sized Connected' bash -c "[[ \$(qdbus6 org.kde.KWin /Kadunce displaySizing Virtual-0) == connected ]]"
 
 # Three panes, two cards waiting in Spread.
@@ -308,11 +324,14 @@ check 'spread open: the held card fills the pane it joined' is_pane "${w[3]}"
 check 'spread open: the card it covered waits behind it' behind_is "${w[3]}" "[\"${w[2]}\"]"
 check 'spread open: the Stack of three fills one pane' behind_count "${w[5]}" 2
 
-# In the layout: a pane carried onto another and rested joins its Stack.
+# In the layout: a pane carried onto another and rested joins its Stack. The
+# rest is a long one from here, so that a pane let go at once never passes for
+# one that rested, however slowly the hand is driven.
+rest_to_join 2000
 open_window S6 6
 report sixth
 check 'sixth: a window opened joins the layout' panes 3
-drag_onto "${w[6]}" S6 "${w[3]}" .9
+drag_onto "${w[6]}" S6 "${w[3]}" rested
 report rested
 check 'rest: the carry names the pane it would join' aimed "${w[3]}"
 check 'rest: the carried window leans into that Stack, shrunk and tilted' jq -e '.stackLean > .9' "$XDG_RUNTIME_DIR/carry"
@@ -326,7 +345,7 @@ report swap-ready
 check 'two opened: four panes' panes 4
 # Let go at once, two panes swap as before.
 slot7=$(rect "${w[7]}") slot10=$(rect "${w[10]}")
-drag_onto "${w[10]}" S10 "${w[7]}" .1
+drag_onto "${w[10]}" S10 "${w[7]}" once
 report swapped
 check 'quick: the carry names no Stack' jq -e '.stackOnto == ""' "$XDG_RUNTIME_DIR/carry"
 check 'quick: the carried pane takes the other place' same_rect "${w[10]}" "$slot7"
@@ -334,7 +353,7 @@ check 'quick: and the other takes its place' same_rect "${w[7]}" "$slot10"
 check 'quick: still four panes' panes 4
 for n in 8 9 11 12; do
     open_window "S$n" "$n"
-    drag_onto "${w[$n]}" "S$n" "${w[$((n - 1))]}" .9
+    drag_onto "${w[$n]}" "S$n" "${w[$((n - 1))]}" rested
 done
 report built
 check 'built: four panes' panes 4
@@ -361,7 +380,7 @@ check 'wheel: it went in second' behind_is "${w[2]}" "[\"${w[3]}\",\"${w[6]}\"]"
 # pane with its next card.
 spread_key
 select_card "${w[12]}"
-sleep 1
+settled 1
 read -r x y < <(kad workspaceContext | jq -r --arg id "${w[12]}" 'first(.applications[] | select(.windowId == $id)) | .spreadRect
     | "\((.x + .width / 2) | floor) \((.y + .height / 2) | floor)"')
 probe down 62 "$x" "$y"
@@ -369,7 +388,7 @@ sleep .1
 for step in 40 100 180 260 340; do probe motion 62 "$x" "$((y + step))"; sleep .08; done
 sleep .2
 probe up 62
-sleep 1.2
+settled 1.2
 report pulled
 check 'pull: the card left its Stack' context --arg id "${w[12]}" 'first(.applications[] | select(.windowId == $id)) | .stackSize == 1'
 check 'pull: the Stack stays whole without it' one_stack "[\"${w[11]}\",\"${w[10]}\"]"
@@ -384,7 +403,7 @@ check 'pull: the pulled card is no pane' is_card "${w[12]}"
 # KWin starts the move itself, the pane still reorders, and a held pane carried
 # sideways still swaps or stacks as a pane rather than becoming a window.
 for n in {1..12}; do probe serverDecorate "${w[$n]}" >/dev/null; done
-sleep 1.5
+settled 1.5
 report decorated
 check 'title: every pane has a title bar of KWin'"'"'s' bash -c "for id in ${w[2]} ${w[9]} ${w[11]}; do qdbus6 org.kde.KWin /UnloadProbe titleBarOf \$id | jq -e '.height > 0' || exit 1; done"
 check 'title: still four panes' panes 4
@@ -404,7 +423,7 @@ check 'title held still: the ladder shows before the hand moves' scrubbing 0 "[\
 check 'title held still: let go unmoved, the Stack keeps its order' behind_is "${w[2]}" "[\"${w[6]}\",\"${w[3]}\"]"
 check 'title held still: still four panes' panes 4
 slot2=$(rect "${w[2]}") slot9=$(rect "${w[9]}")
-title_drag "${w[2]}" "${w[9]}" .9 .1
+title_drag "${w[2]}" "${w[9]}" .9 once
 report title-swapped
 check 'title swap: held, then carried and let go at once, it swaps' same_rect "${w[2]}" "$slot9"
 check 'title swap: and the other takes its place' same_rect "${w[9]}" "$slot2"
@@ -412,7 +431,7 @@ check 'title swap: still four panes' panes 4
 check 'title swap: its Stack stays whole' behind_count "${w[2]}" 2
 check 'title swap: and the other'"'"'s too' behind_count "${w[9]}" 2
 check 'title swap: no window is left ordinary' all_held
-title_drag "${w[9]}" "${w[11]}" .1 .9
+title_drag "${w[9]}" "${w[11]}" .1 rested
 report title-stacked
 check 'title stack: rested on a pane, it joins its Stack in front, its own Stack with it' \
     behind_is "${w[9]}" "[\"${w[8]}\",\"${w[7]}\",\"${w[11]}\",\"${w[10]}\"]"
@@ -422,7 +441,7 @@ check 'title stack: no window is left ordinary' all_held
 # A card waiting behind a pane, called from the dock or the task switcher,
 # comes to the front of its pane; its Stack stays whole and no pane is added.
 probe activateWindowId "${w[10]}" >/dev/null
-sleep 1.2
+settled 1.2
 report called
 check 'called: the card called fills its pane' is_pane "${w[10]}"
 check 'called: the rest of its Stack waits behind it, in turn' \
@@ -433,7 +452,7 @@ book_clean() { [[ -z $(kad cardBookMismatches | tr -d '[:space:][]') ]]; }
 check 'called: the card book holds every card' book_clean
 # Meta+Tab steps the focused pane's Stack in place, and only that one: each
 # pane of a monitor's layout keeps a Stack of its own.
-step_key() { probe activateWindowId "$1" >/dev/null; sleep .4; probe key 15 125 >/dev/null; sleep 1.2; }
+step_key() { probe activateWindowId "$1" >/dev/null; settled .4; probe key 15 125 >/dev/null; settled 1.2; }
 step_key "${w[10]}"
 report stepped
 check 'step: the next card of the Stack fills the pane' is_pane "${w[9]}"
@@ -450,7 +469,7 @@ check 'step: the card book holds every card' book_clean
 # A window that keeps its own size, as Shuffle Settings does, floats centred
 # over the layout; it takes no pane and is no card.
 client fixedCompanion 'Fixed probe' 3a7bd5 900 600
-sleep 1.2
+settled 1.2
 fixed=$(idOf 'Fixed probe')
 report fixed
 check 'fixed: it is no card' context --arg id "$fixed" 'first(.applications[] | select(.windowId == $id)) // {} | (.hasCard // false) | not'
@@ -471,7 +490,7 @@ sleep .1
 probe contactMotion "$x" 1439 >/dev/null
 sleep .4
 probe contactButton false >/dev/null
-sleep 1.5
+settled 1.5
 report bottom
 check 'bottom: the pane went to the desktop' context --arg id "${w[9]}" 'first(.applications[] | select(.windowId == $id)) | (.hasCard | not) and (.pane | not)'
 check 'bottom: the cards behind it stay one Stack' one_stack "[\"${w[8]}\",\"${w[7]}\",\"${w[11]}\",\"${w[10]}\"]"

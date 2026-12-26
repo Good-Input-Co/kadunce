@@ -32,7 +32,10 @@ KWin::EffectWindow *Effect::windowForStackKeys() const
         if (m_desktopStage->managesWindow(chosen)) return chosen;
         if (chosen->isMinimized()) return nullptr;
     }
-    return KWin::effects->activeWindow();
+    // A dialog's keys are its application's, on a Board.
+    KWin::EffectWindow *active = KWin::effects->activeWindow();
+    KWin::EffectWindow *lead = m_board ? m_board->leadOf(active) : nullptr;
+    return lead && m_board->leadStands(lead) ? lead : active;
 }
 
 void Effect::stackByKeys()

@@ -27,10 +27,11 @@ sleep .8
 context() { kad workspaceContext | jq -e "$1" >/dev/null; }
 context '.displayContext.edgeBackend == "z13-direct"'
 context '.cardStage.presentation == "active"'
-# The bezel band holds nothing but the background.
+# The bezel band holds nothing but the background; the card's title bar theme
+# may take presses a little way past its frame.
 bottom=$(probe windowAt 640 796)
 printf 'bezel %s\n' "$bottom"
-jq -e '.target.class == "unload-client" and .target.layer == 0' <<<"$bottom" >/dev/null
+jq -e '.target.class == "unload-client" and (.stack | length) == 0' <<<"$bottom" >/dev/null
 echo 'PASS: the tablet presents an Active card over a desktop background, with no dock'
 # A short swipe that stops before letting go: the Active card goes back.
 probe down 91 640 796

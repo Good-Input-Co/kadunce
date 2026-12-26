@@ -239,6 +239,7 @@ bool DesktopStageController::handoffPaneToOutput(KWin::EffectWindow *window,
     // On a Board its Stack goes with it, so none of it takes the place meanwhile.
     const QList<KWin::EffectWindow *> behind = boardBehind(window);
     boardLeaves(behind);
+    const auto over = qScopeGuard([this, before = std::exchange(m_handsOver, window)] { m_handsOver = before; });
     if (!handoffWindowToOutput(window, destination, window->frameGeometry())) {
         // A refused transfer keeps the layout it had, the pane back in it.
         qInfo() << "Kadunce" << Revision << "kept" << logNameOf(window) << "in the layout on"

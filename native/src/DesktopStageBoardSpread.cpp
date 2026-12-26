@@ -97,7 +97,12 @@ bool DesktopStageController::boardOpenSpread(const QString &key, double pulled)
     boardMeasure(board.layout, output);
     const bool opening = !board.spread;
     if (opening) {
-        KWin::EffectWindow *active = KWin::effects->activeWindow();
+        // A dialog in use stands for its application.
+        KWin::EffectWindow *active = stage->leadOf(KWin::effects->activeWindow());
+        // A finger that began on the desktop beside a card gave the desktop
+        // the keys. The card in view last used is in use here all the same.
+        KWin::EffectWindow *here = stage->inViewOn(key);
+        if (BoardStage::nothingInUse()) active = here;
         Board::Spread spread;
         spread.selected = active ? m_boardIds.value(active, Board::NoWindow) : Board::NoWindow;
         board.spread = spread;
@@ -112,6 +117,7 @@ bool DesktopStageController::boardOpenSpread(const QString &key, double pulled)
         }
         spread.open(board.row(), middle);
         const QList<Board::WindowId> all = board.row().windows();
+        if (!all.contains(spread.selected) && here) spread.selected = m_boardIds.value(here, Board::NoWindow);
         if (!all.contains(spread.selected)) spread.selected = all.isEmpty() ? Board::NoWindow : all.first();
         board.spread = spread;
         board.inUse = active;
@@ -133,6 +139,14 @@ bool DesktopStageController::boardCloseSpread(const QString &key, KWin::EffectWi
     // A card still in the hand is back in the Stack it was taken from.
     if (board->hand && board->hand->taken) boardReturnCard(key);
     if (board->taken && !board->inHandOnly(board->taken->id)) board->taken.reset();
+    // Closed where it was, the one in use as it opened is in use again, unless
+    // something else is by then.
+    if (!chosen && !wakes && board->inUse)
+        QTimer::singleShot(0, m_host->boardStage(), [this, key, was = board->inUse] {
+            const auto now = m_boards.constFind(key);
+            if (was && !was->isDeleted() && !was->isMinimized() && was->isOnCurrentDesktop() && now != m_boards.cend()
+                && !now->spread && BoardStage::nothingInUse()) KWin::effects->activateWindow(was);
+        });
     board->spread.reset();
     board->hand.reset();
     board->held.reset();
@@ -224,6 +238,16 @@ KWin::EffectWindow *DesktopStageController::boardSpreadSelected(const QString &k
     const auto board = m_boards.constFind(key);
     if (board == m_boards.cend() || !board->spread) return nullptr;
     return board->windowOf(board->spread->selected);
+}
+
+QList<KWin::EffectWindow *> DesktopStageController::boardSpreadRow(const QString &key) const
+{
+    QList<KWin::EffectWindow *> row;
+    const auto board = m_boards.constFind(key);
+    if (board == m_boards.cend() || !board->spread) return row;
+    for (const Board::WindowId id : board->row().windows())
+        if (KWin::EffectWindow *window = board->windowOf(id); window && !window->isDeleted()) row.append(window);
+    return row;
 }
 
 QString DesktopStageController::boardRailState(const QString &key) const

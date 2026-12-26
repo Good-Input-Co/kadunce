@@ -212,6 +212,8 @@ public:
     // A card a presented layout hides would take a press here, in the
     // layout's gutter or margin: the press is the layout's, and goes nowhere.
     [[nodiscard]] virtual bool hiddenCardTakesForInput(const QPointF &) const { return false; }
+    // Whether a Board's Spread is what a touch there would reach.
+    [[nodiscard]] virtual bool boardSpreadForInput(const QPointF &) const { return false; }
     // Beside a Solo layout on the tablet, in the margin left or right of its
     // panes: -1 or 1, and a press there pages to the Spread entry that side,
     // as one beside the Active card does. 0 elsewhere.
@@ -273,6 +275,8 @@ public:
         return touchModeAt(position) == TouchMode::BottomEdge;
     }
     [[nodiscard]] bool ownsSystemEdges() const { return m_ownsSystemEdges; }
+    // Whether a touch starting there may become the pull that brings Table.
+    [[nodiscard]] bool startsAtTopEdge(const QPointF &position) const;
     // What the router still holds, for the log: a contact it never saw lift
     // would keep every later one from starting a swipe.
     [[nodiscard]] QString heldForLog() const {

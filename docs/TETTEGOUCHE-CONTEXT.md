@@ -31,13 +31,19 @@ service:   org.kde.KWin
 path:      /Kadunce
 interface: co.goodinput.Kadunce
 method:    activateApplicationWindow(windowId)
-result:    true only when that live application window was activated
+result:    true only when that live application window was activated and is in sight
 ```
 
 The command accepts only a current application `windowId` from the snapshot.
 Kadunce restores minimized windows and sends card-backed windows through its
 own activation handling, so Kadunce stays in charge of selection, stack
 membership and presentation.
+
+A window on another workspace comes as Settings says apps come: it is brought
+here, or the person is taken to it, and the answer is `true`. One that stays
+where it is, because its application offers New window or Settings says "Don't
+change", is answered `false` with nothing raised, no keys moved and the guest
+still open; the caller opens the application afresh.
 
 ### Who may call
 
@@ -79,7 +85,7 @@ must reject unknown major versions instead of guessing at fields.
   Cards leaves it at its own size; `setSizesItselfForWindow(windowId, sizes)`
   chooses that for its app.
 - `elsewhere`: other workspaces' application windows (`windowId`, `appId`);
-  `activateApplicationWindow` brings one here.
+  `activateApplicationWindow` brings one here, or answers `false`.
 - `cardStage`: the stage of the display in use (the one last touched or
   focused): whether Card Stage is active, its presentation, the selected
   card UUID, and ordered selected-stack member UUIDs. The presentation is one

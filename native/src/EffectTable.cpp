@@ -7,6 +7,7 @@
 #include <KLocalizedString>
 #include "EffectInternal.h"
 #include "BringHere.h"
+#include "KeysStayInSight.h"
 #include "OpenedFromWatch.h"
 
 namespace Kadunce
@@ -138,15 +139,31 @@ void Effect::handleDesktopRemoved(KWin::VirtualDesktop *desktop)
     Q_EMIT workspaceContextChanged();
 }
 
+void Effect::keepKeysInSight()
+{
+    m_keysInSight = new KeysStayInSight(this);
+    m_keysInSight->inHand = [this](KWin::EffectWindow *window) { return window && window == m_carriedWindow; };
+    m_keysInSight->returning = [this](KWin::EffectWindow *window) {
+        m_guestFocusReturn = m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread
+            ? window : nullptr;
+    };
+}
+
 void Effect::handleWindowDesktopsChanged(KWin::EffectWindow *window)
 {
     if (!window || window->isDeleted()) return;
+    m_keysInSight->moved(window);
     noteCalledOver(window); DesktopSession *holder = sessionHolding(window);
-    if (holder
-        && bringHereInstead(window, holder->desktop, applicationIdentity(window),
-                            !m_openedFrom || m_openedFrom->personAskedFor(window),
-                            m_openedFrom ? m_openedFrom->latestPress() : QString()))
+    KWin::VirtualDesktop *from = holder ? holder->desktop.data()
+        : isApplicationWindow(window, true) ? askedForFrom(window) : nullptr;
+    if (from
+        && bringHereInstead(window, from, applicationIdentity(window),
+                            window == m_activationAsked || !m_openedFrom || m_openedFrom->personAskedFor(window),
+                            m_openedFrom ? m_openedFrom->latestPress() : QString())) {
+        if (window->window()->isDemandingAttention() && m_openedFrom && m_openedFrom->anythingPressed())
+            m_keysInSight->waits(window->window());
         return;
+    }
     // A window a workspace holds that stands on a second one too: named, so
     // whatever put it there is found (it was KDE's own key on a pane).
     if (holder && !window->isOnAllDesktops() && window->desktops().size() > 1)
@@ -1263,6 +1280,7 @@ void Effect::moveTableCard(int workspace, int card, KWin::VirtualDesktop *destin
         });
     }
     if (moved.stacked > 0) m_pendingDecks[destination->id()].append(moved.windows);
+    for (const auto &window : moved.windows) keepWherePut(window);
     for (const auto &window : moved.windows)
         if (window && !window->isDeleted()) KWin::effects->windowToDesktops(window, {destination});
     // Shown there by that workspace's rule, as a card sent by the keys is: a layout takes it in.
@@ -1390,6 +1408,7 @@ bool Effect::stackTableCard(const TableAction &action)
         if (!deck.contains(window)) deck.append(window);
     deck.removeIf([](const auto &window) { return !window || window->isDeleted(); });
     if (deck.size() < 2 || carried.isEmpty() || !carried.first()) return false;
+    for (const auto &window : std::as_const(deck)) keepWherePut(window);
     KWin::EffectWindow *face = carried.first();
     // Neither Stack waits to be stacked again anywhere else.
     for (auto &decks : m_pendingDecks)

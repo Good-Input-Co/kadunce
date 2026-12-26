@@ -9,6 +9,7 @@
 #include "BoardStage.h"
 #include "CardTuning.h"
 #include "EffectInternal.h"
+#include "SpreadReading.h"
 
 #include <core/output.h>
 #include <effect/effecthandler.h>
@@ -110,6 +111,34 @@ KWin::EffectWindow *BoardStage::spreadSelected() const
     return output && m_effect->m_desktopStage ? m_effect->m_desktopStage->boardSpreadSelected(output->name()) : nullptr;
 }
 
+KWin::LogicalOutput *BoardStage::spokenDisplay() const
+{
+    KWin::LogicalOutput *open = nullptr;
+    for (KWin::LogicalOutput *output : KWin::effects->screens())
+        if (spreadOpenOn(output) && (!open || m_effect->stageKeyFor(output) == m_effect->m_inUseKey)) open = output;
+    return open;
+}
+
+QString BoardStage::spokenLine(const KWin::LogicalOutput *output) const
+{
+    // Search over it speaks for itself.
+    if (!spreadOpenOn(output) || Effect::isSearchSurface(KWin::effects->activeWindow())) return QString();
+    const auto *stage = m_effect->m_desktopStage;
+    const QList<KWin::EffectWindow *> row = stage->boardSpreadRow(output->name());
+    QList<SpreadReadingEntry> entries;
+    entries.reserve(row.size());
+    for (KWin::EffectWindow *window : row) {
+        SpreadReadingEntry entry;
+        entry.application = m_effect->applicationDisplayName(window);
+        entry.title = window->caption();
+        entry.sleeping = window->isMinimized();
+        for (KWin::EffectWindow *behind : stage->boardBehind(window)) entry.behind.append(m_effect->applicationDisplayName(behind));
+        entry.stacked = 1 + int(entry.behind.size());
+        entries.append(entry);
+    }
+    return spreadLine(entries, int(row.indexOf(stage->boardSpreadSelected(output->name()))));
+}
+
 bool BoardStage::spreadEmptyHere() const
 {
     const KWin::LogicalOutput *output = displayHere();
@@ -126,6 +155,8 @@ void BoardStage::noteSpread()
     noteHeld();
     m_drawn.removeIf([&](const auto &entry) { return entry->asleep && !now.contains(entry->output); });
     if (now == m_spreadTold) return;
+    for (const QString &name : std::as_const(m_spreadTold))
+        if (!now.contains(name)) keepNotes(name);
     m_spreadTold = now;
     // The panels show and leave with Spread; told once the change is made.
     QTimer::singleShot(0, m_effect, [effect = m_effect, opened = !now.isEmpty()] {
@@ -248,6 +279,7 @@ void BoardStage::wireSpreadInput()
         return output ? output->name() : QString();
     };
     spread.takes = [this](QPointF at) { return spreadTakes(at); };
+    spread.pullsTable = [this](QPointF at) { return m_effect->m_inputRouter && m_effect->m_inputRouter->startsAtTopEdge(at); };
     spread.pointer = [] { return KWin::effects->cursorPos(); };
     spread.slide = [this, displayAt](QPointF at, double distance) {
         if (m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardSlideSpread(displayAt(at), distance);
@@ -358,7 +390,10 @@ QRectF BoardStage::peekBox(const Drawn &drawn) const
 void BoardStage::drawSpread(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                             const KWin::Region &deviceRegion, KWin::LogicalOutput *screen)
 {
-    if (!spreadOpenOn(screen)) return;
+    if (!spreadOpenOn(screen)) {
+        if (screen) drawNotes(renderTarget, viewport, deviceRegion, screen);
+        return;
+    }
     const Board::Spread &spread = *m_effect->m_desktopStage->boardSpread(screen->name());
     const auto partsOf = [&](const QRectF &box) {
         QList<QRectF> parts;

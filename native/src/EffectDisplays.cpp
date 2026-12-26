@@ -13,10 +13,6 @@
 
 namespace
 {
-// How long after a session starts its apps and displays may still be coming
-// back.
-constexpr qint64 ComesBackMs = 60000;
-
 // Longer than KWin's own animations of a window going to the dock.
 constexpr int MinimizingAbove = 600;
 }
@@ -444,15 +440,6 @@ KWin::LogicalOutput *Effect::tabletOutput() const
 KWin::LogicalOutput *Effect::primaryOutput() const
 {
     return screenNamed(m_cardOutputName);
-}
-
-bool Effect::isTabletOutputForDesktopStage(
-    const KWin::LogicalOutput *output) const
-{
-    // Asked for its own display (SessionHost), every display holding cards is
-    // its layouts' card display: its own stage presents them, and takes the
-    // windows they shed.
-    return isTabletOutput(output);
 }
 
 bool Effect::allowsDesktopStageOnOutput(
@@ -1087,7 +1074,8 @@ void Effect::liftMinimizing(KWin::EffectWindow *window)
     // its place, not under it: KWin raises the window it activates next, and
     // the one minimized would be drawn going away beneath it. It is held
     // above for as long as that goes on.
-    if (!window || window->isDeleted() || !m_cardStage->isActive() || !isCardDisplay(window->screen())) return;
+    if (!window || window->isDeleted() || !isCardDisplay(window->screen())
+        || !(m_cardStage->isActive() || (m_board && m_board->isOn(window->screen()) && !m_board->spreadOpenOn(window->screen())))) return;
     KWin::effects->setElevatedWindow(window, true);
     qInfo() << "Kadunce" << Revision << logNameOf(window) << "goes to the dock over the card coming forward";
     QTimer::singleShot(motion(MinimizingAbove), this, [window = QPointer<KWin::EffectWindow>(window)] {
@@ -1376,6 +1364,8 @@ void Effect::handleScreenRemoved(KWin::LogicalOutput *output)
 {
     m_displaysChanged.start();
     if (output) m_displayLeft[output->name()].start();
+    if (output && output->isInternal()) m_ownDisplay = output->name();
+    m_inUseAsItLeft = KWin::effects->activeWindow();
     // §11: a stage takes no card while Search is open or a card is held on
     // it, and a hand-over it refused is not asked again. What any display
     // holds open is closed before the gone display's cards are handed over,
@@ -1417,7 +1407,9 @@ void Effect::settleCardsOnDisplays()
     // §11: a stage whose display went away, or that the way displays hold
     // cards no longer keeps, gives each card to the display it stands on now.
     handOverGoneStages();
+    m_desktopStage->boardParkAgain();
     moveCardsToJoinedDisplay();
+    for (const auto &entry : m_sessions) entry.second->layouts->boardWaitedFor();
     // Each display holding cards settles its own, and is held again once
     // every card is placed.
     QTimer::singleShot(0, this, [this] { (void)holdDisplaysInCards(nullptr); });
@@ -1448,6 +1440,8 @@ void Effect::handOverGoneStages()
     if (m_scopeDepth == 0) restInUse();
     KWin::LogicalOutput *primary = primaryOutput();
     if (!primary || !isCardDisplay(primary)) return;
+    const auto shown = cardsShownNow();
+    bool handed = false;
     for (const auto &entry : m_sessions) {
         DesktopSession *session = entry.second.get();
         QStringList gone;
@@ -1464,6 +1458,7 @@ void Effect::handOverGoneStages()
             for (const auto &card : stage->liveCards())
                 if (card && !card->isDeleted()) cards.append(card);
             if (cards.isEmpty()) continue;
+            handed = true;
             qInfo() << "Kadunce" << Revision << "hands" << cards.size() << "cards held for"
                     << (key.isEmpty() ? QStringLiteral("the one card display") : key) << "to the displays they stand on";
             // The card the gone display showed is shown where it went, when
@@ -1503,53 +1498,16 @@ void Effect::handOverGoneStages()
             const auto heldAt = wasShown && !wasShown->isDeleted() ? session->keyHolding(wasShown) : std::nullopt;
             if (heldAt && *heldAt != key) {
                 SessionScope there(this, session, *heldAt);
-                if (m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Desktop)
-                    (void)m_cardStage->presentCardActive(wasShown, false);
+                if (m_cardStage->isActive() && (m_cardStage->presentation() == CardPresentation::Desktop
+                        || (m_cardStage->presentation() == CardPresentation::Active && cards.contains(m_cardStage->activeCardIdentity())
+                            && std::none_of(shown.cbegin(), shown.cend(), [&](const auto &card) { return card && session->keyHolding(card) == heldAt; }))))
+                    (void)m_cardStage->presentCardActive(wasShown, wasShown == m_inUseAsItLeft);
             }
         }
     }
+    showCardsAgain(shown);
+    if (handed) m_inUseSince = KWin::effects->activeWindow();
     forgetGoneStages();
-}
-
-KWin::LogicalOutput *Effect::dockDisplayBesides(const KWin::LogicalOutput *joined) const
-{
-    // The display a dock stands along the bottom of: the Shuffle Dock, or
-    // Plasma's own bottom panel. Without one, the primary display.
-    for (KWin::EffectWindow *window : KWin::effects->stackingOrder()) {
-        if (!window || window->isDeleted() || !window->isDock()) continue;
-        KWin::LogicalOutput *output = window->screen();
-        if (!output || output == joined || !isCardDisplay(output)) continue;
-        const QRectF frame(window->frameGeometry());
-        const QRectF area(output->geometry());
-        // A floating panel stands a little above the edge.
-        if (frame.y() > area.center().y() && frame.y() + frame.height() >= area.y() + area.height() - 32)
-            return output;
-    }
-    KWin::LogicalOutput *primary = primaryOutput();
-    return primary != joined ? primary : nullptr;
-}
-
-void Effect::noteDisplayJoined(KWin::LogicalOutput *output)
-{
-    // Read as KWin announces the display, before the dock has moved for it.
-    if (!output || !m_cardsOnEveryDisplay || m_releasing) return;
-    KWin::LogicalOutput *dock = dockDisplayBesides(output);
-    if (!dock) return;
-    // A display back within moments, as one is through sleep or a loose
-    // cable, was not plugged in by the person: its cards come back as KWin
-    // puts their windows back, and the rest stay where they are.
-    constexpr qint64 ShortAbsence = 10000;
-    const auto left = m_displayLeft.constFind(output->name());
-    const bool returned = left != m_displayLeft.cend() && left->isValid() && left->elapsed() < ShortAbsence;
-    // One that wakes late as the session starts was not plugged in either: it
-    // takes the windows it had at sign-out, and the rest keep their display.
-    const bool signIn = !returned && steadyMs() - m_sessionStartedMs < ComesBackMs && m_memory.hasOffer()
-        && std::any_of(m_memory.offered->windows.cbegin(), m_memory.offered->windows.cend(),
-                       [&](const auto &was) { return displayRememberedAs(was.output) == output; });
-    m_displayJoined = DisplayJoin{dock->name(), output->name(), returned || signIn, signIn};
-    qInfo() << "Kadunce" << Revision << output->name()
-            << (returned ? "came back" : signIn ? "woke as the session started" : "was plugged in")
-            << "beside the dock on" << dock->name();
 }
 
 void Effect::moveCardsToJoinedDisplay()
@@ -1573,22 +1531,35 @@ void Effect::moveCardsToJoinedDisplay()
     const QList<KWin::EffectWindow *> reopened = takeSignInAway(to);
     const QPointer<KWin::EffectWindow> inUseBefore = KWin::effects->activeWindow();
     const auto before = m_leftPlaces ? m_leftPlaces->takeCameFrom(to->uuid()) : QList<KWin::Window *>{};
+    const QString leftWith = m_leftPlaces ? m_leftPlaces->nameItLeftWith(to->uuid()) : QString();
+    // One the session reopened there before its own display woke.
+    const auto meantElsewhere = [this, to](const KWin::Window *window) {
+        const auto place = m_signInPlaces.constFind(window->effectWindow());
+        const auto *meant = place == m_signInPlaces.cend() ? nullptr : displayRememberedAs(place->output);
+        return meant && meant != to;
+    };
     for (DesktopSession *session : sessions) {
         auto home = session->layouts->boardTakeUnplugged(join->to);
+        if (home.isEmpty() && !leftWith.isEmpty() && !screenNamed(leftWith)) home = session->layouts->boardTakeUnplugged(leftWith);
+        const QHash<KWin::EffectWindow *, QString> lent = boards ? lentBackTo(session, *join, leftWith) : QHash<KWin::EffectWindow *, QString>{};
+        for (auto it = lent.cbegin(); it != lent.cend(); ++it) if (!home.contains(it.key())) home.append(it.key());
         for (KWin::Window *window : before)
-            if (window->effectWindow() && !home.contains(window->effectWindow()) && session->layouts->boardHolding(window->effectWindow()) == join->from) home.append(window->effectWindow());
+            if (!meantElsewhere(window) && window->effectWindow() && !isLent(window->effectWindow()) && !home.contains(window->effectWindow()) && session->layouts->boardHolding(window->effectWindow()) == join->from) home.append(window->effectWindow());
         if (boards) {
             for (auto *window : reopened)
                 if (!home.contains(window) && session->layouts->boardHolding(window) == join->from) home.append(window);
-            SessionScope here(this, session, join->from);
             QList<KWin::EffectWindow *> gone;
             for (const auto &window : home) {
                 if (!window || window->isDeleted() || gone.contains(window)) continue;
+                const QString at = lent.value(window, join->from);
+                SessionScope here(this, session, at);
+                // One put on another display meanwhile stays there.
+                if (const QString on = m_desktopStage->boardHolding(window); !on.isEmpty() && on != at) continue;
                 // Its Stack goes with it, but for what joined it meanwhile.
                 (void)m_desktopStage->boardCallForward(window);
                 QList<KWin::EffectWindow *> with, others;
                 for (auto *member : m_desktopStage->boardBehind(window)) (home.contains(member) ? with : others).append(member);
-                if (!m_desktopStage->handoffPaneToOutput(window, to) || m_desktopStage->boardHolding(window) == join->from) continue;
+                if (!m_desktopStage->handoffPaneToOutput(window, to) || m_desktopStage->boardHolding(window) == at) continue;
                 gone += with;
                 moved += 1 + int(with.size());
                 if (!others.isEmpty()) m_desktopStage->boardStays(window, others);
@@ -1598,9 +1569,13 @@ void Effect::moveCardsToJoinedDisplay()
         }
     }
     if (boards) {
+        // One on a workspace not shown yet is held by no Board.
+        for (auto *window : reopened)
+            if (window->window() && !sessionHolding(window)) window->window()->sendToOutput(to);
         // The app in use stays the one in use, whichever display it is on.
         if (inUseBefore && !inUseBefore->isDeleted() && KWin::effects->activeWindow() != inUseBefore)
             KWin::effects->activateWindow(inUseBefore);
+        noteLent(join->to);
         qInfo() << "Kadunce" << Revision << "gave" << moved << "windows back to the Board on" << join->to;
         if (moved > 0) {
             observeCardOwnership();
@@ -1608,9 +1583,12 @@ void Effect::moveCardsToJoinedDisplay()
         }
         return;
     }
-    if (join->signIn)
-        for (auto *window : reopened)
-            if (window->window()) window->window()->sendToOutput(to);
+    for (auto *window : reopened)
+        if (window->window()) window->window()->sendToOutput(to);
+    // KWin puts none back on a monitor that is on another socket now.
+    if (join->returned && !leftWith.isEmpty() && leftWith != join->to)
+        for (KWin::Window *window : before)
+            if (window->moveResizeOutput() == from && !meantElsewhere(window)) window->sendToOutput(to);
     for (DesktopSession *session : sessions) {
         const auto found = session->displays.find(join->from);
         if (found == session->displays.end()) continue;
@@ -1619,8 +1597,8 @@ void Effect::moveCardsToJoinedDisplay()
             return window && window->window() && window->window()->moveResizeOutput() == to;
         };
         // The window in use there: the Active card, else the one used last.
-        QPointer<KWin::EffectWindow> inUse = stage->isActive() && stage->presentation() == CardPresentation::Active
-            ? stage->activeCardIdentity() : nullptr;
+        const bool showedCard = stage->isActive() && stage->presentation() == CardPresentation::Active;
+        QPointer<KWin::EffectWindow> inUse = showedCard ? stage->activeCardIdentity() : nullptr;
         if (!inUse) {
             quint64 latest = 0;
             QList<QPointer<KWin::EffectWindow>> candidates = stage->liveCards();
@@ -1664,6 +1642,15 @@ void Effect::moveCardsToJoinedDisplay()
             if (moveCardToDisplay(card, to, show)) ++moved;
         }
         // A desktop not shown shows it there when it is shown again.
+        if (join->returned) {
+            // Each display shows one of its own again, not the bare desktop.
+            // The app in use as it left is in use again, unless the person has
+            // taken up another since.
+            const bool since = inUseBefore && inUseBefore != m_inUseSince;
+            const KWin::EffectWindow *inUseNow = since || !m_inUseAsItLeft ? inUseBefore : m_inUseAsItLeft;
+            showLastUsedCard(session, join->to, inUseNow);
+            if (showedCard) showLastUsedCard(session, join->from, inUseNow);
+        }
         if (join->returned || session == m_currentSession || !inUse || inUse->isDeleted()) continue;
         SessionScope there(this, session, join->to);
         if (m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Desktop
@@ -1968,8 +1955,11 @@ void Effect::readCardBook()
         KWin::EffectWindow *window = it.value();
         CardBookEntry entry;
         entry.window = it.key();
-        entry.screen = window->screen() ? window->screen()->name() : QString();
         const QStringList held = stagesOf.value(it.key());
+        // One just sent stands there once its app answers.
+        const auto *asked = window->window() ? window->window()->moveResizeOutput() : nullptr;
+        const auto *at = asked && held.contains(asked->name()) ? asked : window->screen();
+        entry.screen = at ? at->name() : QString();
         entry.card = !held.isEmpty();
         entry.cardStage = held.isEmpty() ? QString() : held.first();
         entry.cardStages = int(held.size());

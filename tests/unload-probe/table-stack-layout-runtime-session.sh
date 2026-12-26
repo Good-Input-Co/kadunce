@@ -70,6 +70,8 @@ members=$(kad workspaceContext | jq -c '[.applications[] | select(.hasCard and .
 test "$(jq length <<<"$members")" = 2 || { state stack; false; }
 echo 'PASS: one workspace holds only a layout, the other a stack'
 
+# Spread keeps the top edge while it is open.
+kad showActive; sleep .6
 pull 640
 slide "$(at '.layout.tabs[1][0]')" "$(row)"
 slide "$(at '.layout.tabs[1][0]')" "$(cards_row)"

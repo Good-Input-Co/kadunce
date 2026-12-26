@@ -64,12 +64,24 @@ msgid "New workspace"
 msgstr "Nuevo espacio de trabajo"
 
 #: native/src/EffectContext.cpp
+msgid "Stack with %1"
+msgstr "Apilar con %1"
+
+#: native/src/EffectContext.cpp
+msgid "Hold to stack with %1"
+msgstr "Mantén para apilar con %1"
+
+#: native/src/EffectContext.cpp
 msgid "Move to %1"
 msgstr "Mover a %1"
 
 #: native/src/EffectContext.cpp
 msgid "Moving %1"
 msgstr "Moviendo %1"
+
+#: native/src/EffectContext.cpp
+msgid "%1, %2, %3 of %4"
+msgstr "%1, %2, %3 de %4"
 
 #: native/src/EffectContext.cpp
 msgid "Table"
@@ -83,9 +95,28 @@ msgstr "Abanico, %1"
 msgid "Table, %1"
 msgstr "Mesa, %1"
 
+#: native/src/EffectNames.cpp
+msgctxt "@label a workspace Table made empty, before an application names it"
+msgid "New"
+msgstr "Nuevo"
+
 #: native/src/EffectOffers.cpp
 msgid "Pick one for this side · Esc leaves it open"
 msgstr "Elige uno para este lado · Esc lo deja abierto"
+
+#: native/src/EffectTable.cpp
+msgid "1 window"
+msgid_plural "%1 windows"
+msgstr[0] "%1 ventana"
+msgstr[1] "%1 ventanas"
+
+#: native/src/EffectTable.cpp
+msgid "Empty workspace"
+msgstr "Espacio de trabajo vacío"
+
+#: native/src/EffectTable.cpp
+msgid "Nothing open"
+msgstr "Nada abierto"
 
 #: native/src/EffectTable.cpp
 msgid "New"
@@ -100,12 +131,32 @@ msgid "Remove workspace"
 msgstr "Eliminar espacio de trabajo"
 
 #: native/src/EffectTable.cpp
+msgid "Let go of Shift to set it down; Escape puts it back"
+msgstr "Suelta Mayús para dejarla aquí; Esc la devuelve a su sitio"
+
+#: native/src/EffectTable.cpp
 msgid "A named workspace stays, even empty"
 msgstr "Un espacio de trabajo con nombre se mantiene, aunque esté vacío"
 
 #: native/src/EffectTable.cpp
 msgid "Empty. Named, so it stays."
 msgstr "Vacío. Tiene nombre, así que se mantiene."
+
+#: native/src/EffectTable.cpp
+msgid "Empty, hold its tab to name it"
+msgstr "Vacío, mantén su pestaña para ponerle nombre"
+
+#: native/src/EffectTable.cpp
+msgid "Empty, right click to name it"
+msgstr "Vacío, clic derecho para ponerle nombre"
+
+#: native/src/EffectTable.cpp
+msgid "That Layout could not open just now, so nothing changed."
+msgstr "No se pudo abrir esa distribución ahora, así que no ha cambiado nada."
+
+#: native/src/EffectTable.cpp
+msgid "Home"
+msgstr "Home"
 
 #: native/src/GestureNote.h
 msgid "Nothing to pair it with"
@@ -147,6 +198,14 @@ msgstr "Tarjeta"
 msgid "%1 of %2"
 msgstr "%1 de %2"
 
+#: native/src/StackHoldLabel.h
+msgid "Hold to stack"
+msgstr "Mantén para apilar"
+
+#: native/src/StackHoldLabel.h
+msgid "Stack"
+msgstr "Apilar"
+
 #: native/src/SpreadReading.h
 msgid "%1, %2"
 msgstr "%1, %2"
@@ -178,3 +237,14 @@ msgid "%1 app can't go any shorter"
 msgid_plural "%1 apps can't go any shorter"
 msgstr[0] "%1 app no puede ser más baja"
 msgstr[1] "%1 apps no pueden ser más bajas"
+
+#: native/src/BoardBars.cpp
+msgctxt "@info an application and its window's title"
+msgid "%1: %2"
+msgstr "%1: %2"
+
+#: native/src/BoardBars.cpp
+msgctxt ""
+"@info:status a card held among its Stack's: its name, its place, of how many"
+msgid "%1, %2 of %3"
+msgstr "%1, %2 de %3"

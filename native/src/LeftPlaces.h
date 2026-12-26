@@ -39,6 +39,9 @@ public:
     // Board holding them: Kadunce was not loaded, or their workspace not yet
     // entered. Asked once, as it is plugged in.
     [[nodiscard]] QList<KWin::Window *> takeCameFrom(const QString &uuid);
+    // The name a display had as it went away, empty for one never seen. KWin
+    // knows a monitor again on another socket, where it has another name.
+    [[nodiscard]] QString nameItLeftWith(const QString &uuid) const { return m_leftWith.value(uuid); }
 
 private:
     struct Display {
@@ -53,6 +56,7 @@ private:
     QString m_seen;
     // By the uuid of a display not there.
     QHash<QString, QList<QPointer<KWin::Window>>> m_cameFrom;
+    QHash<QString, QString> m_leftWith;
     // Those had while Kadunce runs, by KWin's own name for the set.
     QHash<QString, QList<Display>> m_sets;
 };

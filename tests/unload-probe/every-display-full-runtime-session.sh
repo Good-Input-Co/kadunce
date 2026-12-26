@@ -93,8 +93,8 @@ carry_to() {
     probe contactMotion "$(((x + tx) / 2))" "$(((y + ty) / 2))" >/dev/null
     sleep .1
     probe contactMotion "$tx" "$ty" >/dev/null
-    sleep .2
-    echo "state carry-$id $(kad nativeCarryState | jq -c '{carrying, destination, destinationRect, stackOnto}')"
+    # Let go at once: rested there any longer, it would join a Stack.
+    sleep .1
     probe contactButton false >/dev/null
     sleep 1.6
 }

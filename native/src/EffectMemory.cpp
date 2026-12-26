@@ -350,11 +350,8 @@ bool Effect::signInStillExpected() const
     for (const auto &remembered : m_memory.offered->windows) {
         const QString app = LaunchIdentity::normalized(remembered.appId);
         if (app.isEmpty() || arrived.contains(app)) continue;
-        // Plasma opens those on its list, less any with an autostart entry of
-        // the same name, which it takes as started.
         if (!restores.isEmpty()
-            && (std::none_of(restores.cbegin(), restores.cend(), [&app](const QString &id) { return LaunchIdentity::normalized(id) == app; })
-                || !QStandardPaths::locate(QStandardPaths::GenericConfigLocation, QStringLiteral("autostart/%1.desktop").arg(remembered.appId)).isEmpty())) continue;
+            && std::none_of(restores.cbegin(), restores.cend(), [&app](const QString &id) { return LaunchIdentity::normalized(id) == app && plasmaReopens(id); })) continue;
         // One removed since then never comes.
         if (KService::serviceByDesktopName(remembered.appId)) return true;
     }
@@ -374,7 +371,11 @@ bool Effect::holdForSignIn(KWin::EffectWindow *window, const std::function<void(
         if (m_signInOwed.removeAll(window) > 0) (void)sendLateSignInHome(window);
         return !window->isOnCurrentDesktop();
     }
-    if (!m_signInBurst.arrive(steadyMs() - m_sessionStartedMs)) return false;
+    if (!m_signInBurst.arrive(steadyMs() - m_sessionStartedMs)) {
+        // The others have come up and the glass is about to go.
+        if (m_signInOwed.removeAll(window) > 0) (void)sendLateSignInHome(window);
+        return false;
+    }
     window->window()->setHidden(true);
     traceSignInDraws(window);
     m_signInHeld.append({window, admit, window->screen() ? window->screen()->name() : QString()});
@@ -460,7 +461,7 @@ bool Effect::sendLateSignInHome(KWin::EffectWindow *window)
         qInfo() << "Kadunce" << Revision << logNameOf(window) << "is taken as opened by the person, not the session:" << how;
         return false;
     }
-    if (m_signInGlass.on && !m_signInGlass.clearing) {
+    if (m_signInGlass.on && !m_signInGlass.clearing && !m_signInBurst.over()) {
         // Held behind the glass and sent home with the others, unless it goes
         // before this one is ready.
         m_signInOwed.append(window);
@@ -498,10 +499,25 @@ QList<KWin::EffectWindow *> Effect::takeSignInAway(const KWin::LogicalOutput *jo
         if (!away.window || away.window->isDeleted()) return true;
         if (displayRememberedAs(away.output) != joined) return false;
         const KWin::LogicalOutput *at = away.window->screen();
-        if (at == joined || !at || at->name() == away.stands) theirs.append(away.window);
+        if (!away.byLayout && (at == joined || !at || at->name() == away.stands)) theirs.append(away.window);
         return true;
     });
     return theirs;
+}
+
+void Effect::keepWherePut(KWin::EffectWindow *window)
+{
+    // Moved, sized, carried or stacked since sign-in, it and its Stack stay
+    // where the person put them when the display they had at sign-out is there
+    // again, hours later too. Called for the person's own hand and keys alone,
+    // never for a move Kadunce or KWin makes.
+    if (!window || m_signInAway.isEmpty()) return;
+    const QList<KWin::EffectWindow *> stack = stackHolding(window);
+    m_signInAway.removeIf([&](const SignInAway &away) {
+        if (!away.window || (away.window != window && !stack.contains(away.window))) return false;
+        qInfo() << "Kadunce" << Revision << logNameOf(away.window) << "stays where the person put it since sign-in";
+        return true;
+    });
 }
 
 void Effect::traceSignInDraws(KWin::EffectWindow *window)

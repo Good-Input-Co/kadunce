@@ -24,6 +24,10 @@ msgid "Cards on"
 msgstr "Karten an"
 
 #: control/src/main.cpp
+msgid "Cards on or off"
+msgstr "Karten ein- oder ausschalten"
+
+#: control/src/main.cpp
 msgid "Checking KWin compatibility…"
 msgstr "KWin-Kompatibilität wird geprüft…"
 

@@ -18,7 +18,7 @@ check() {
     if "$@" >/dev/null 2>&1; then echo "ok: $name"; else echo "FAIL: companion guest: $name" >&2; failures=$((failures + 1)); fi
 }
 context() { kad workspaceContext | jq -e "$@"; }
-hosted() { kad workspaceContext | jq -e '.. | objects | select(has("launcherGuestActive")) | .launcherGuestActive' >/dev/null; }
+hosted() { kad workspaceContext | jq -e '[.. | objects | select(has("launcherGuestActive")) | .launcherGuestActive] | any' >/dev/null; }
 closed() { ! hosted; }
 calls="$XDG_RUNTIME_DIR/companion-calls"
 : >"$calls"
