@@ -1059,9 +1059,7 @@ private:
         double rest = 0.0;
         double home = 0.0;
         bool slid = false;
-        // How far down the hand is now, and whether it was well down before:
-        // coming back up from there, a wide space around is its place.
-        double down = 0.0;
+        // It has been well down since, and the row out with it.
         bool pulled = false;
         // It has gone to a side since. Only up and down, over a card it stood
         // above or below, it has chosen neither side of that one.
