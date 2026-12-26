@@ -44,6 +44,8 @@ trap 'kill "$client_pid" 2>/dev/null || true' EXIT
 sleep 1
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kwin4_effect_kadunce
 sleep .8
+# Plasma's desktop, which KWin gives the keys to when it finds no window.
+client desktopSurface true; sleep .4
 owner=$(idOf unload-client)
 kad setDisplaySizing Virtual-0 solo >/dev/null; sleep .4
 client colouredCompanion Beside 2e8b57 500 400; sleep 1.2
@@ -120,6 +122,11 @@ probe keyHeld "$key" 1 125 42 >/dev/null; sleep 1.4
 check "with the dialog in use, the keys move its card" is "$(half)" "$other"
 check "the dialog goes with it" is "$(apart 'Dialog probe')" "$stood"
 check "and keeps the keys" is "$(fact 'Dialog probe' .hidden) $(active)" "false Dialog probe"
+# Back from the card beside it, and Spread opened and closed as it was.
+use "$(idOf Beside)"; use "$(idOf 'Dialog probe')"
+kad showCardLine >/dev/null; sleep 1.2
+probe key 1 0 >/dev/null; sleep 1.4
+check "the card beside it used in between, it has the keys again after Spread" is "$(fact 'Dialog probe' .hidden) $(active)" "false Dialog probe"
 use "$(idOf Beside)"
 key=$((211 - key))
 probe keyHeld "$key" 1 125 42 >/dev/null; sleep 1.4

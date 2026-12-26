@@ -74,6 +74,21 @@ minimize "$last"
 check "one not in use minimized takes no keys from the one that is" is "$(active)" Far
 use Two; use One; use Three
 check "called back, the last one called has the keys" is "$(active)" Three
+# With Plasma's desktop behind them, which KWin gives the keys to rather than
+# to a window parked beyond every display.
+client desktopSurface true; sleep 1
+use Three
+minimize Three
+check "with a desktop behind, the one now in view has the keys" is "$(active)" "$(stands Virtual-0)"
+minimize "$(active)"
+check "and once more" is "$(active)" "$(stands Virtual-0)"
+minimize "$(active)"
+check "with none left, none has them" test -z "$(stands Virtual-0)$(active)"
+use Two; use One; use Three
+client closeTitled Three; sleep 1.4
+check "the one in use closed, one now in view has the keys" is "$(active)" "$(stands Virtual-0)"
+client titledCompanion Three 400 300; sleep 1
+use Two; use One; use Three
 kad showCardLine >/dev/null; sleep 1
 minimize Three
 check "minimized in Spread, Spread stays" is "$(board boardState | jq '[.[] | select(.output == "Virtual-0" and .spread)] | length > 0')" true

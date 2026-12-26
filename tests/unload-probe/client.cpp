@@ -579,7 +579,8 @@ void linesTextCompanion() {
  static void tint(QWidget *w, QColor c) { QPalette p = w->palette(); p.setColor(QPalette::Window, c); w->setPalette(p); w->setAutoFillBackground(true); }
  // Plasma's desktop view on Wayland: a layer surface with the desktop scope,
  // under everything on the first output, where the tablet fixture holds cards.
- void desktopSurface() {
+ // Plasma's takes the keys when nothing else has them; this one if asked.
+ void desktopSurface(bool takesKeys = false) {
   if (qGuiApp->platformName() != "wayland") return;
   auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); tint(w, QColor(0x33, 0x44, 0x55));
   w->winId();
@@ -590,7 +591,7 @@ void linesTextCompanion() {
    layer->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop | LayerShellQt::Window::AnchorBottom
     | LayerShellQt::Window::AnchorLeft | LayerShellQt::Window::AnchorRight));
    layer->setExclusiveZone(-1);
-   layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+   layer->setKeyboardInteractivity(takesKeys ? LayerShellQt::Window::KeyboardInteractivityOnDemand : LayerShellQt::Window::KeyboardInteractivityNone);
    layer->setScreenConfiguration(LayerShellQt::Window::ScreenFromQWindow);
   }
   w->show();

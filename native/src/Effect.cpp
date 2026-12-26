@@ -1554,7 +1554,7 @@ void Effect::handleWindowClosed(KWin::EffectWindow *window)
                 // used before, often a card behind another pane, and taking
                 // that would change the other pane under the person.
                 const bool inUse = window == m_lastActiveApplication.data()
-                    || KWin::effects->activeWindow() == window || !KWin::effects->activeWindow();
+                    || KWin::effects->activeWindow() == window || nothingInUse();
                 if (inUse) {
                     m_closeFocusTo = next;
                     activateShownPane(next);
@@ -1624,7 +1624,7 @@ void Effect::handleWindowActivated(KWin::EffectWindow *window)
             // a waiting row, so its application comes forward with it on top.
             if (!opening && m_board && m_board->leadStands(lead)) m_desktopStage->boardReveal(lead, false);
             else if (!opening && !admitActivatedCardToLiveBento(lead)) m_cardStage->handleWindowActivated(lead);
-        }
+        } else if (m_board) m_board->usedByDialog(lead);
         scheduleDependentSync();
         return;
     }

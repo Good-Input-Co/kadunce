@@ -99,7 +99,7 @@ void Effect::syncDependentWindows()
                 // keys as it would have had it opened in front.
                 // So it does where nothing else has them: Spread closed as it was.
                 if (lead->window()->isActive() || window->window()->isActive()
-                    || (stands && !KWin::effects->activeWindow() && m_board->lastUsed() == lead)) focus = window->window();
+                    || (stands && nothingInUse() && m_board->lastUsed() == lead)) focus = window->window();
             }
         }
         for (const auto &lead : std::as_const(m_waitingLeads)) {

@@ -8,6 +8,12 @@
 
 namespace Kadunce
 {
+bool Effect::nothingInUse()
+{
+    const KWin::EffectWindow *active = KWin::effects->activeWindow();
+    return !active || active->isDesktop();
+}
+
 void Effect::updateDrawnDialogs()
 {
     // By its application's own display: asked of whichever is being drawn, one
