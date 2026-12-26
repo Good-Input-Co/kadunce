@@ -1,0 +1,148 @@
+# Japanese translation of kadunce-control.
+# No native speaker has read this yet. Made by machine; corrections are welcome.
+msgid ""
+msgstr ""
+"Project-Id-Version: kadunce-control\n"
+"Report-Msgid-Bugs-To: https://github.com/Good-Input-Co/kadunce/issues\n"
+"POT-Creation-Date: 2026-12-26 12:00+0000\n"
+"PO-Revision-Date: 2026-12-26 12:00+0000\n"
+"Last-Translator: none yet\n"
+"Language-Team: Japanese\n"
+"Language: ja\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: control/src/main.cpp
+msgid "Cards"
+msgstr "カード"
+
+#: control/src/main.cpp
+msgid "Cards on"
+msgstr "カードはオン"
+
+#: control/src/main.cpp
+msgid "Cards on or off"
+msgstr "カードのオン/オフ"
+
+#: control/src/main.cpp
+msgid "Checking KWin compatibility…"
+msgstr "KWinとの互換性を確認中…"
+
+#: control/src/main.cpp
+msgid "Repair for current KWin…"
+msgstr "現在のKWinに合わせて修復…"
+
+#: control/src/main.cpp
+msgid "Repair cards"
+msgstr "カードを修復"
+
+#: control/src/main.cpp
+msgid "Rebuilt and installed for the current KWin. Your enabled/disabled choice was preserved. No session restart was performed. If KWin still rejects it, save your work and log out and back in."
+msgstr "現在のKWin向けに再構築してインストールしました。オン/オフの設定は元のままです。セッションの再起動はしていません。それでもKWinに拒否される場合は、作業を保存し、ログアウトしてもう一度ログインしてください。"
+
+#: control/src/main.cpp
+msgid "Repair did not complete. No effect toggle or desktop restart was requested. See details for the failing step."
+msgstr "修復は完了しませんでした。エフェクトの切り替えやデスクトップの再起動は行っていません。失敗した手順は詳細で確認できます。"
+
+#: control/src/main.cpp
+msgid "Repair could not start"
+msgstr "修復を開始できませんでした"
+
+#: control/src/main.cpp
+msgid "Settings…"
+msgstr "設定…"
+
+#: control/src/main.cpp
+msgid "Repair cards?"
+msgstr "カードを修復しますか？"
+
+#: control/src/main.cpp
+msgid "Rebuild the source saved during installation for your current KWin? No downloads or development-folder changes are used. Checks run before an administrator prompt installs the plugin. Your workspace switch stays available; nothing will restart automatically."
+msgstr "インストール時に保存したソースを、現在のKWin向けに再構築しますか？ダウンロードや開発用フォルダの変更は使いません。確認を行ってから、プラグインをインストールするために管理者の認証を求めます。ワークスペースのスイッチは引き続き使えます。自動で再起動するものはありません。"
+
+#: control/src/main.cpp
+msgid "Cards settings"
+msgstr "カードの設定"
+
+#: control/src/main.cpp
+msgctxt "@item:valuesuffix the gutter, in pixels"
+msgid " px"
+msgstr " px"
+
+#: control/src/main.cpp
+msgid "Space between"
+msgstr "間隔"
+
+#: control/src/main.cpp
+msgid ""
+"Between cards and around them. Default: 10 px.\n"
+"Below 10 px, edge swipes may not always work."
+msgstr ""
+"カードの間と周囲の間隔です。初期設定：10 px。\n"
+"10 px未満では、端からのスワイプが効かないことがあります。"
+
+#: control/src/main.cpp
+msgid "KWin %1 → %2: rebuild needed"
+msgstr "KWin %1 → %2：再構築が必要です"
+
+#: control/src/main.cpp
+msgid "KWin compatibility could not be determined"
+msgstr "KWinとの互換性を確認できませんでした"
+
+#: control/src/main.cpp
+msgid "Built for installed KWin %1"
+msgstr "インストール済みのKWin %1向けに構築済み"
+
+#: control/src/main.cpp
+msgid "Repair in progress…"
+msgstr "修復中…"
+
+#: control/src/main.cpp
+msgid "Off"
+msgstr "オフ"
+
+#: control/src/main.cpp
+msgid "On"
+msgstr "オン"
+
+#: control/src/main.cpp
+msgid "Changing cards…"
+msgstr "カードを変更中…"
+
+#: control/src/main.cpp
+msgid "Cards need a rebuild"
+msgstr "カードの再構築が必要です"
+
+#: control/src/main.cpp
+msgid "KWin was updated. Choose ‘Repair for current KWin’ from this tray menu. If you have not restarted since the system update, finish it with a normal logout/login first."
+msgstr "KWinが更新されました。このトレイメニューから「現在のKWinに合わせて修復」を選んでください。システムの更新後にまだ再起動していない場合は、先に通常どおりログアウトしてログインし、更新を完了してください。"
+
+#: control/src/main.cpp
+msgid "Cards stayed off"
+msgstr "カードはオフのままです"
+
+#: control/src/main.cpp
+msgid "KWin did not accept the workspace effect. The previous disabled state was preserved."
+msgstr "KWinがワークスペースエフェクトを受け付けませんでした。元のオフの状態を保っています。"
+
+#: control/src/main.cpp
+msgid "Spread is ready."
+msgstr "一覧を使えます。"
+
+#: control/src/main.cpp
+msgid "Cards stayed on"
+msgstr "カードはオンのままです"
+
+#: control/src/main.cpp
+msgid "KWin could not confirm a safe release, so the enabled state was restored."
+msgstr "KWinが安全な解除を確認できなかったため、オンの状態に戻しました。"
+
+#: control/src/main.cpp
+msgid "Cards off"
+msgstr "カードはオフです"
+
+#: control/src/main.cpp
+msgid "Managed windows were safely released."
+msgstr "管理していたウィンドウを安全に解放しました。"

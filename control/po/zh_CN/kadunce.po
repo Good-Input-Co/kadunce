@@ -1,0 +1,245 @@
+# Simplified Chinese translation of kadunce.
+# No native speaker has read this yet. Made by machine; corrections are welcome.
+msgid ""
+msgstr ""
+"Project-Id-Version: kadunce\n"
+"Report-Msgid-Bugs-To: https://github.com/Good-Input-Co/kadunce/issues\n"
+"POT-Creation-Date: 2026-12-26 12:00+0000\n"
+"PO-Revision-Date: 2026-12-26 12:00+0000\n"
+"Last-Translator: none yet\n"
+"Language-Team: Simplified Chinese\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: native/src/BoardBars.cpp
+msgctxt "@info an application and its window's title"
+msgid "%1: %2"
+msgstr "%1：%2"
+
+#: native/src/BoardBars.cpp
+msgctxt "@info:status a card held among its Stack's: its name, its place, of how many"
+msgid "%1, %2 of %3"
+msgstr "%1，第 %2 张，共 %3 张"
+
+#: native/src/CardLabelPresentation.h
+msgid "%1 and %2"
+msgstr "%1 和 %2"
+
+#: native/src/CardLabelPresentation.h
+msgid "%1 · with %2"
+msgstr "%1 · 与 %2 一起"
+
+#: native/src/CardLabelPresentation.h
+msgid "%1 · then %2"
+msgstr "%1 · 接着是 %2"
+
+#: native/src/DesktopExitLabel.h
+msgid "return to desktop"
+msgstr "返回桌面"
+
+#: native/src/Effect.cpp
+msgid "Show Spread"
+msgstr "显示“展开”"
+
+#: native/src/Effect.cpp
+msgid "Show Active card"
+msgstr "显示活动卡片"
+
+#: native/src/EffectContext.cpp
+msgid "%1 app can't go any narrower"
+msgid_plural "%1 apps can't go any narrower"
+msgstr[0] "有 %1 个应用不能再窄了"
+
+#: native/src/EffectContext.cpp
+msgid "%1 app can't go any shorter"
+msgid_plural "%1 apps can't go any shorter"
+msgstr[0] "有 %1 个应用不能再矮了"
+
+#: native/src/EffectContext.cpp
+msgid "An open app can't go any narrower"
+msgstr "有打开的应用不能再窄了"
+
+#: native/src/EffectContext.cpp
+msgid "An open app can't go any shorter"
+msgstr "有打开的应用不能再矮了"
+
+#: native/src/EffectContext.cpp
+msgid "%1 can't go any narrower"
+msgstr "%1 不能再窄了"
+
+#: native/src/EffectContext.cpp
+msgid "%1 can't go any shorter"
+msgstr "%1 不能再矮了"
+
+#: native/src/EffectContext.cpp
+msgid "Return to desktop"
+msgstr "返回桌面"
+
+#: native/src/EffectContext.cpp
+msgid "Empty. It dissolves when you leave."
+msgstr "空的。离开后就会消失。"
+
+#: native/src/EffectContext.cpp
+msgid "Workspace %1"
+msgstr "工作区 %1"
+
+#: native/src/EffectContext.cpp
+msgid "Workspace %1, %2"
+msgstr "工作区 %1，%2"
+
+#: native/src/EffectContext.cpp
+msgid "%1, current"
+msgstr "%1，当前"
+
+#: native/src/EffectContext.cpp native/src/EffectTable.cpp
+msgid "Let go to cancel"
+msgstr "松手即可取消"
+
+#: native/src/EffectContext.cpp
+msgid "New workspace"
+msgstr "新工作区"
+
+#: native/src/EffectContext.cpp
+msgid "Stack with %1"
+msgstr "与 %1 叠放"
+
+#: native/src/EffectContext.cpp
+msgid "Hold to stack with %1"
+msgstr "按住即可与 %1 叠放"
+
+#: native/src/EffectContext.cpp
+msgid "Move to %1"
+msgstr "移动到 %1"
+
+#: native/src/EffectContext.cpp
+msgid "Moving %1"
+msgstr "正在移动 %1"
+
+#: native/src/EffectContext.cpp
+msgid "%1, %2, %3 of %4"
+msgstr "%1，%2，第 %3 张，共 %4 张"
+
+#: native/src/EffectContext.cpp native/src/SpreadReading.h
+msgid "%1, %2"
+msgstr "%1，%2"
+
+#: native/src/EffectContext.cpp
+msgid "Table"
+msgstr "桌台"
+
+#: native/src/EffectContext.cpp
+msgid "Spread, %1"
+msgstr "展开，%1"
+
+#: native/src/EffectContext.cpp
+msgid "Table, %1"
+msgstr "桌台，%1"
+
+#: native/src/EffectNames.cpp
+msgctxt "@label a workspace Table made empty, before an application names it"
+msgid "New"
+msgstr "新建"
+
+#: native/src/EffectOffers.cpp
+msgid "Pick one for this side · Esc leaves it open"
+msgstr "选一个放在这一侧 · 按 Esc 留空"
+
+#: native/src/EffectTable.cpp
+msgid "1 window"
+msgid_plural "%1 windows"
+msgstr[0] "%1 个窗口"
+
+#: native/src/EffectTable.cpp
+msgid "Empty workspace"
+msgstr "空工作区"
+
+#: native/src/EffectTable.cpp
+msgid "Nothing open"
+msgstr "没有打开的内容"
+
+#: native/src/EffectTable.cpp
+msgid "New"
+msgstr "新建"
+
+#: native/src/EffectTable.cpp
+msgid "Remove workspace"
+msgstr "移除工作区"
+
+#: native/src/EffectTable.cpp
+msgid "Let go of Shift to set it down; Escape puts it back"
+msgstr "松开 Shift 放下；按 Esc 放回原处"
+
+#: native/src/EffectTable.cpp
+msgid "A named workspace stays, even empty"
+msgstr "有名称的工作区即使空着也会保留"
+
+#: native/src/EffectTable.cpp
+msgid "Empty. Named, so it stays."
+msgstr "空的。有名称，所以会保留。"
+
+#: native/src/EffectTable.cpp
+msgid "Empty, hold its tab to name it"
+msgstr "空的，按住它的标签即可命名"
+
+#: native/src/EffectTable.cpp
+msgid "Empty, right click to name it"
+msgstr "空的，右键点击即可命名"
+
+#: native/src/EffectTable.cpp
+msgid "That Layout could not open just now, so nothing changed."
+msgstr "那个布局刚才无法打开，因此没有任何更改。"
+
+#: native/src/EffectTable.cpp
+msgid "Home"
+msgstr "Home"
+
+#: native/src/GestureNote.h
+msgid "Nothing to pair it with"
+msgstr "没有可以并排的卡片"
+
+#: native/src/GestureNote.h
+msgid "Not enough room for it here"
+msgstr "这里空间不够"
+
+#: native/src/GestureNote.h
+msgid "This window can't be arranged"
+msgstr "此窗口无法排列"
+
+#: native/src/GestureNote.h
+msgid "It can't go there"
+msgstr "不能放到那里"
+
+#: native/src/SpreadReading.h
+msgid "then %1"
+msgstr "接着是 %1"
+
+#: native/src/SpreadReading.h
+msgid "with %1"
+msgstr "与 %1 一起"
+
+#: native/src/SpreadReading.h
+msgid "Stack of %1 cards"
+msgstr "%1 张卡片的卡叠"
+
+#: native/src/SpreadReading.h
+msgid "sleeping"
+msgstr "睡眠中"
+
+#: native/src/SpreadReading.h
+msgid "Card"
+msgstr "卡片"
+
+#: native/src/SpreadReading.h
+msgid "%1 of %2"
+msgstr "%1 / %2"
+
+#: native/src/StackHoldLabel.h
+msgid "Hold to stack"
+msgstr "按住即可叠放"
+
+#: native/src/StackHoldLabel.h
+msgid "Stack"
+msgstr "叠放"

@@ -1,0 +1,148 @@
+# Simplified Chinese translation of kadunce-control.
+# No native speaker has read this yet. Made by machine; corrections are welcome.
+msgid ""
+msgstr ""
+"Project-Id-Version: kadunce-control\n"
+"Report-Msgid-Bugs-To: https://github.com/Good-Input-Co/kadunce/issues\n"
+"POT-Creation-Date: 2026-12-26 12:00+0000\n"
+"PO-Revision-Date: 2026-12-26 12:00+0000\n"
+"Last-Translator: none yet\n"
+"Language-Team: Simplified Chinese\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: control/src/main.cpp
+msgid "Cards"
+msgstr "卡片"
+
+#: control/src/main.cpp
+msgid "Cards on"
+msgstr "卡片已开启"
+
+#: control/src/main.cpp
+msgid "Cards on or off"
+msgstr "开启或关闭卡片"
+
+#: control/src/main.cpp
+msgid "Checking KWin compatibility…"
+msgstr "正在检查与 KWin 的兼容性…"
+
+#: control/src/main.cpp
+msgid "Repair for current KWin…"
+msgstr "针对当前 KWin 修复…"
+
+#: control/src/main.cpp
+msgid "Repair cards"
+msgstr "修复卡片"
+
+#: control/src/main.cpp
+msgid "Rebuilt and installed for the current KWin. Your enabled/disabled choice was preserved. No session restart was performed. If KWin still rejects it, save your work and log out and back in."
+msgstr "已针对当前 KWin 重新构建并安装。你原来的开关状态保持不变。没有重启会话。如果 KWin 仍然拒绝它，请保存工作，注销后重新登录。"
+
+#: control/src/main.cpp
+msgid "Repair did not complete. No effect toggle or desktop restart was requested. See details for the failing step."
+msgstr "修复未完成。没有切换效果，也没有重启桌面。失败的步骤请查看详细信息。"
+
+#: control/src/main.cpp
+msgid "Repair could not start"
+msgstr "无法开始修复"
+
+#: control/src/main.cpp
+msgid "Settings…"
+msgstr "设置…"
+
+#: control/src/main.cpp
+msgid "Repair cards?"
+msgstr "修复卡片？"
+
+#: control/src/main.cpp
+msgid "Rebuild the source saved during installation for your current KWin? No downloads or development-folder changes are used. Checks run before an administrator prompt installs the plugin. Your workspace switch stays available; nothing will restart automatically."
+msgstr "要针对当前 KWin 重新构建安装时保存的源代码吗？不会下载内容，也不会使用开发文件夹中的更改。先进行检查，再由管理员授权安装插件。工作区开关仍然可用；不会自动重启任何东西。"
+
+#: control/src/main.cpp
+msgid "Cards settings"
+msgstr "卡片设置"
+
+#: control/src/main.cpp
+msgctxt "@item:valuesuffix the gutter, in pixels"
+msgid " px"
+msgstr " px"
+
+#: control/src/main.cpp
+msgid "Space between"
+msgstr "间距"
+
+#: control/src/main.cpp
+msgid ""
+"Between cards and around them. Default: 10 px.\n"
+"Below 10 px, edge swipes may not always work."
+msgstr ""
+"卡片之间和四周的间距。默认：10 px。\n"
+"低于 10 px 时，边缘滑动可能不总是有效。"
+
+#: control/src/main.cpp
+msgid "KWin %1 → %2: rebuild needed"
+msgstr "KWin %1 → %2：需要重新构建"
+
+#: control/src/main.cpp
+msgid "KWin compatibility could not be determined"
+msgstr "无法确定与 KWin 的兼容性"
+
+#: control/src/main.cpp
+msgid "Built for installed KWin %1"
+msgstr "已针对安装的 KWin %1 构建"
+
+#: control/src/main.cpp
+msgid "Repair in progress…"
+msgstr "正在修复…"
+
+#: control/src/main.cpp
+msgid "Off"
+msgstr "关"
+
+#: control/src/main.cpp
+msgid "On"
+msgstr "开"
+
+#: control/src/main.cpp
+msgid "Changing cards…"
+msgstr "正在更改卡片…"
+
+#: control/src/main.cpp
+msgid "Cards need a rebuild"
+msgstr "卡片需要重新构建"
+
+#: control/src/main.cpp
+msgid "KWin was updated. Choose ‘Repair for current KWin’ from this tray menu. If you have not restarted since the system update, finish it with a normal logout/login first."
+msgstr "KWin 已更新。请在此托盘菜单中选择“针对当前 KWin 修复”。如果系统更新后还没有重启，请先正常注销再登录，以完成更新。"
+
+#: control/src/main.cpp
+msgid "Cards stayed off"
+msgstr "卡片仍为关闭"
+
+#: control/src/main.cpp
+msgid "KWin did not accept the workspace effect. The previous disabled state was preserved."
+msgstr "KWin 未接受工作区效果。已保持原来的关闭状态。"
+
+#: control/src/main.cpp
+msgid "Spread is ready."
+msgstr "“展开”已就绪。"
+
+#: control/src/main.cpp
+msgid "Cards stayed on"
+msgstr "卡片仍为开启"
+
+#: control/src/main.cpp
+msgid "KWin could not confirm a safe release, so the enabled state was restored."
+msgstr "KWin 无法确认能安全释放，因此已恢复为开启状态。"
+
+#: control/src/main.cpp
+msgid "Cards off"
+msgstr "卡片已关闭"
+
+#: control/src/main.cpp
+msgid "Managed windows were safely released."
+msgstr "受管理的窗口已安全释放。"

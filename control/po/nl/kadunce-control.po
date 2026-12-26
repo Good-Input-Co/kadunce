@@ -1,0 +1,148 @@
+# Dutch translation of kadunce-control.
+# No native speaker has read this yet. Made by machine; corrections are welcome.
+msgid ""
+msgstr ""
+"Project-Id-Version: kadunce-control\n"
+"Report-Msgid-Bugs-To: https://github.com/Good-Input-Co/kadunce/issues\n"
+"POT-Creation-Date: 2026-12-26 12:00+0000\n"
+"PO-Revision-Date: 2026-12-26 12:00+0000\n"
+"Last-Translator: none yet\n"
+"Language-Team: Dutch\n"
+"Language: nl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: control/src/main.cpp
+msgid "Cards"
+msgstr "Kaarten"
+
+#: control/src/main.cpp
+msgid "Cards on"
+msgstr "Kaarten aan"
+
+#: control/src/main.cpp
+msgid "Cards on or off"
+msgstr "Kaarten aan of uit"
+
+#: control/src/main.cpp
+msgid "Checking KWin compatibility…"
+msgstr "Controleren of KWin past…"
+
+#: control/src/main.cpp
+msgid "Repair for current KWin…"
+msgstr "Repareren voor huidige KWin…"
+
+#: control/src/main.cpp
+msgid "Repair cards"
+msgstr "Kaarten repareren"
+
+#: control/src/main.cpp
+msgid "Rebuilt and installed for the current KWin. Your enabled/disabled choice was preserved. No session restart was performed. If KWin still rejects it, save your work and log out and back in."
+msgstr "Opnieuw gebouwd en geïnstalleerd voor de huidige KWin. Je keuze voor aan of uit is bewaard. De sessie is niet opnieuw gestart. Weigert KWin het nog steeds, sla dan je werk op, meld je af en weer aan."
+
+#: control/src/main.cpp
+msgid "Repair did not complete. No effect toggle or desktop restart was requested. See details for the failing step."
+msgstr "De reparatie is niet voltooid. Er is niet gevraagd het effect om te zetten of het bureaublad opnieuw te starten. In de details staat welke stap mislukte."
+
+#: control/src/main.cpp
+msgid "Repair could not start"
+msgstr "De reparatie kon niet starten"
+
+#: control/src/main.cpp
+msgid "Settings…"
+msgstr "Instellingen…"
+
+#: control/src/main.cpp
+msgid "Repair cards?"
+msgstr "Kaarten repareren?"
+
+#: control/src/main.cpp
+msgid "Rebuild the source saved during installation for your current KWin? No downloads or development-folder changes are used. Checks run before an administrator prompt installs the plugin. Your workspace switch stays available; nothing will restart automatically."
+msgstr "De broncode die bij de installatie is bewaard opnieuw bouwen voor je huidige KWin? Er wordt niets gedownload en er worden geen ontwikkelmappen gebruikt. Eerst volgen controles, daarna wordt om het beheerderswachtwoord gevraagd om de plug-in te installeren. De schakelaar voor werkruimten blijft beschikbaar; er start niets vanzelf opnieuw."
+
+#: control/src/main.cpp
+msgid "Cards settings"
+msgstr "Instellingen van Kaarten"
+
+#: control/src/main.cpp
+msgctxt "@item:valuesuffix the gutter, in pixels"
+msgid " px"
+msgstr " px"
+
+#: control/src/main.cpp
+msgid "Space between"
+msgstr "Tussenruimte"
+
+#: control/src/main.cpp
+msgid ""
+"Between cards and around them. Default: 10 px.\n"
+"Below 10 px, edge swipes may not always work."
+msgstr ""
+"Tussen en rondom kaarten. Standaard: 10 px.\n"
+"Onder 10 px werkt vegen vanaf de rand misschien niet altijd."
+
+#: control/src/main.cpp
+msgid "KWin %1 → %2: rebuild needed"
+msgstr "KWin %1 → %2: opnieuw bouwen nodig"
+
+#: control/src/main.cpp
+msgid "KWin compatibility could not be determined"
+msgstr "Kon niet vaststellen of KWin past"
+
+#: control/src/main.cpp
+msgid "Built for installed KWin %1"
+msgstr "Gebouwd voor geïnstalleerde KWin %1"
+
+#: control/src/main.cpp
+msgid "Repair in progress…"
+msgstr "Bezig met repareren…"
+
+#: control/src/main.cpp
+msgid "Off"
+msgstr "Uit"
+
+#: control/src/main.cpp
+msgid "On"
+msgstr "Aan"
+
+#: control/src/main.cpp
+msgid "Changing cards…"
+msgstr "Kaarten wijzigen…"
+
+#: control/src/main.cpp
+msgid "Cards need a rebuild"
+msgstr "Kaarten moeten opnieuw worden gebouwd"
+
+#: control/src/main.cpp
+msgid "KWin was updated. Choose ‘Repair for current KWin’ from this tray menu. If you have not restarted since the system update, finish it with a normal logout/login first."
+msgstr "KWin is bijgewerkt. Kies “Repareren voor huidige KWin” in dit menu in het systeemvak. Heb je sinds de systeemupdate niet opnieuw gestart, rond die dan eerst af door je af en weer aan te melden."
+
+#: control/src/main.cpp
+msgid "Cards stayed off"
+msgstr "Kaarten bleven uit"
+
+#: control/src/main.cpp
+msgid "KWin did not accept the workspace effect. The previous disabled state was preserved."
+msgstr "KWin nam het werkruimte-effect niet aan. Het blijft uit, zoals het was."
+
+#: control/src/main.cpp
+msgid "Spread is ready."
+msgstr "Waaier is klaar."
+
+#: control/src/main.cpp
+msgid "Cards stayed on"
+msgstr "Kaarten bleven aan"
+
+#: control/src/main.cpp
+msgid "KWin could not confirm a safe release, so the enabled state was restored."
+msgstr "KWin kon niet bevestigen dat de vensters veilig werden losgelaten, dus de kaarten staan weer aan."
+
+#: control/src/main.cpp
+msgid "Cards off"
+msgstr "Kaarten uit"
+
+#: control/src/main.cpp
+msgid "Managed windows were safely released."
+msgstr "De beheerde vensters zijn veilig losgelaten."

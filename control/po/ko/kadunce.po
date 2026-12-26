@@ -1,0 +1,245 @@
+# Korean translation of kadunce.
+# No native speaker has read this yet. Made by machine; corrections are welcome.
+msgid ""
+msgstr ""
+"Project-Id-Version: kadunce\n"
+"Report-Msgid-Bugs-To: https://github.com/Good-Input-Co/kadunce/issues\n"
+"POT-Creation-Date: 2026-12-26 12:00+0000\n"
+"PO-Revision-Date: 2026-12-26 12:00+0000\n"
+"Last-Translator: none yet\n"
+"Language-Team: Korean\n"
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: native/src/BoardBars.cpp
+msgctxt "@info an application and its window's title"
+msgid "%1: %2"
+msgstr "%1: %2"
+
+#: native/src/BoardBars.cpp
+msgctxt "@info:status a card held among its Stack's: its name, its place, of how many"
+msgid "%1, %2 of %3"
+msgstr "%1, %3개 중 %2번째"
+
+#: native/src/CardLabelPresentation.h
+msgid "%1 and %2"
+msgstr "%1, %2"
+
+#: native/src/CardLabelPresentation.h
+msgid "%1 · with %2"
+msgstr "%1 · 함께: %2"
+
+#: native/src/CardLabelPresentation.h
+msgid "%1 · then %2"
+msgstr "%1 · 다음: %2"
+
+#: native/src/DesktopExitLabel.h
+msgid "return to desktop"
+msgstr "바탕 화면으로 돌아가기"
+
+#: native/src/Effect.cpp
+msgid "Show Spread"
+msgstr "펼쳐 보기 표시"
+
+#: native/src/Effect.cpp
+msgid "Show Active card"
+msgstr "활성 카드 표시"
+
+#: native/src/EffectContext.cpp
+msgid "%1 app can't go any narrower"
+msgid_plural "%1 apps can't go any narrower"
+msgstr[0] "앱 %1개는 더 좁힐 수 없어요"
+
+#: native/src/EffectContext.cpp
+msgid "%1 app can't go any shorter"
+msgid_plural "%1 apps can't go any shorter"
+msgstr[0] "앱 %1개는 더 낮출 수 없어요"
+
+#: native/src/EffectContext.cpp
+msgid "An open app can't go any narrower"
+msgstr "열린 앱 하나는 더 좁힐 수 없어요"
+
+#: native/src/EffectContext.cpp
+msgid "An open app can't go any shorter"
+msgstr "열린 앱 하나는 더 낮출 수 없어요"
+
+#: native/src/EffectContext.cpp
+msgid "%1 can't go any narrower"
+msgstr "더 좁힐 수 없음: %1"
+
+#: native/src/EffectContext.cpp
+msgid "%1 can't go any shorter"
+msgstr "더 낮출 수 없음: %1"
+
+#: native/src/EffectContext.cpp
+msgid "Return to desktop"
+msgstr "바탕 화면으로 돌아가기"
+
+#: native/src/EffectContext.cpp
+msgid "Empty. It dissolves when you leave."
+msgstr "비어 있어요. 떠나면 사라져요."
+
+#: native/src/EffectContext.cpp
+msgid "Workspace %1"
+msgstr "작업 공간 %1"
+
+#: native/src/EffectContext.cpp
+msgid "Workspace %1, %2"
+msgstr "작업 공간 %1, %2"
+
+#: native/src/EffectContext.cpp
+msgid "%1, current"
+msgstr "%1, 현재"
+
+#: native/src/EffectContext.cpp native/src/EffectTable.cpp
+msgid "Let go to cancel"
+msgstr "놓으면 취소돼요"
+
+#: native/src/EffectContext.cpp
+msgid "New workspace"
+msgstr "새 작업 공간"
+
+#: native/src/EffectContext.cpp
+msgid "Stack with %1"
+msgstr "함께 쌓기: %1"
+
+#: native/src/EffectContext.cpp
+msgid "Hold to stack with %1"
+msgstr "길게 눌러 함께 쌓기: %1"
+
+#: native/src/EffectContext.cpp
+msgid "Move to %1"
+msgstr "%1에 옮기기"
+
+#: native/src/EffectContext.cpp
+msgid "Moving %1"
+msgstr "옮기는 중: %1"
+
+#: native/src/EffectContext.cpp
+msgid "%1, %2, %3 of %4"
+msgstr "%1, %2, %4개 중 %3번째"
+
+#: native/src/EffectContext.cpp native/src/SpreadReading.h
+msgid "%1, %2"
+msgstr "%1, %2"
+
+#: native/src/EffectContext.cpp
+msgid "Table"
+msgstr "테이블"
+
+#: native/src/EffectContext.cpp
+msgid "Spread, %1"
+msgstr "펼쳐 보기, %1"
+
+#: native/src/EffectContext.cpp
+msgid "Table, %1"
+msgstr "테이블, %1"
+
+#: native/src/EffectNames.cpp
+msgctxt "@label a workspace Table made empty, before an application names it"
+msgid "New"
+msgstr "새 작업 공간"
+
+#: native/src/EffectOffers.cpp
+msgid "Pick one for this side · Esc leaves it open"
+msgstr "이쪽에 둘 카드를 고르세요 · Esc를 누르면 비워 둬요"
+
+#: native/src/EffectTable.cpp
+msgid "1 window"
+msgid_plural "%1 windows"
+msgstr[0] "창 %1개"
+
+#: native/src/EffectTable.cpp
+msgid "Empty workspace"
+msgstr "빈 작업 공간"
+
+#: native/src/EffectTable.cpp
+msgid "Nothing open"
+msgstr "열린 앱 없음"
+
+#: native/src/EffectTable.cpp
+msgid "New"
+msgstr "새로 만들기"
+
+#: native/src/EffectTable.cpp
+msgid "Remove workspace"
+msgstr "작업 공간 제거"
+
+#: native/src/EffectTable.cpp
+msgid "Let go of Shift to set it down; Escape puts it back"
+msgstr "Shift를 떼면 내려놓고, Escape를 누르면 제자리로 돌아가요"
+
+#: native/src/EffectTable.cpp
+msgid "A named workspace stays, even empty"
+msgstr "이름 있는 작업 공간은 비어 있어도 남아요"
+
+#: native/src/EffectTable.cpp
+msgid "Empty. Named, so it stays."
+msgstr "비어 있어요. 이름이 있어서 남아요."
+
+#: native/src/EffectTable.cpp
+msgid "Empty, hold its tab to name it"
+msgstr "비어 있음, 탭을 길게 눌러 이름 짓기"
+
+#: native/src/EffectTable.cpp
+msgid "Empty, right click to name it"
+msgstr "비어 있음, 오른쪽 클릭으로 이름 짓기"
+
+#: native/src/EffectTable.cpp
+msgid "That Layout could not open just now, so nothing changed."
+msgstr "지금은 그 레이아웃을 열 수 없어서 아무것도 바뀌지 않았어요."
+
+#: native/src/EffectTable.cpp
+msgid "Home"
+msgstr "Home"
+
+#: native/src/GestureNote.h
+msgid "Nothing to pair it with"
+msgstr "짝지을 카드가 없어요"
+
+#: native/src/GestureNote.h
+msgid "Not enough room for it here"
+msgstr "여기에는 자리가 부족해요"
+
+#: native/src/GestureNote.h
+msgid "This window can't be arranged"
+msgstr "이 창은 배치할 수 없어요"
+
+#: native/src/GestureNote.h
+msgid "It can't go there"
+msgstr "거기에는 놓을 수 없어요"
+
+#: native/src/SpreadReading.h
+msgid "then %1"
+msgstr "다음: %1"
+
+#: native/src/SpreadReading.h
+msgid "with %1"
+msgstr "함께: %1"
+
+#: native/src/SpreadReading.h
+msgid "Stack of %1 cards"
+msgstr "카드 %1개 스택"
+
+#: native/src/SpreadReading.h
+msgid "sleeping"
+msgstr "잠자는 중"
+
+#: native/src/SpreadReading.h
+msgid "Card"
+msgstr "카드"
+
+#: native/src/SpreadReading.h
+msgid "%1 of %2"
+msgstr "%1/%2"
+
+#: native/src/StackHoldLabel.h
+msgid "Hold to stack"
+msgstr "길게 눌러 쌓기"
+
+#: native/src/StackHoldLabel.h
+msgid "Stack"
+msgstr "쌓기"
