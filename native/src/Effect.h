@@ -709,7 +709,7 @@ private:
     [[nodiscard]] int tableCardAt(const QPointF &local) const;
     [[nodiscard]] bool tableOpenForInput() const override { return m_table.isOpen(); }
     [[nodiscard]] bool aboveActiveCardForInput(const QPointF &position) const override;
-    [[nodiscard]] bool inCardGapForInput(const QPointF &position) const override { return inCardGap(position); } [[nodiscard]] bool hiddenCardTakesForInput(const QPointF &position) const override; [[nodiscard]] int layoutSideForInput(const QPointF &position) const override; void pageBesideLayoutFromInput(int side) override; [[nodiscard]] bool edgeSwipeSetForInput(int side) const override; void sendEdgeSwipeKeyFromInput(int side) override;
+    [[nodiscard]] bool inCardGapForInput(const QPointF &position) const override { return inCardGap(position); } [[nodiscard]] bool hiddenCardTakesForInput(const QPointF &position) const override; [[nodiscard]] bool boardSpreadForInput(const QPointF &position) const override; [[nodiscard]] int layoutSideForInput(const QPointF &position) const override; void pageBesideLayoutFromInput(int side) override; [[nodiscard]] bool edgeSwipeSetForInput(int side) const override; void sendEdgeSwipeKeyFromInput(int side) override;
     void beginTableFromInput(const QPointF &position) override;
     void pressTableFromInput(const QPointF &position, bool touch) override;
     void contextTableFromInput(const QPointF &position) override;
@@ -838,7 +838,7 @@ private:
     [[nodiscard]] KWin::LogicalOutput *displayRememberedAs(const QString &saved) const;
     QHash<const KWin::EffectWindow *, Memory::RememberedWindow> m_signInPlaces;
     QList<SignInAway> m_signInAway;
-    [[nodiscard]] QList<KWin::EffectWindow *> takeSignInAway(const KWin::LogicalOutput *joined);
+    [[nodiscard]] QList<KWin::EffectWindow *> takeSignInAway(const KWin::LogicalOutput *joined); void keepWherePut(KWin::EffectWindow *window);
     void settleSignIn(); [[nodiscard]] bool signInStillExpected() const; void restoreSignInPair(const QList<SignInHeld> &held); void placeSignInPane(QList<Memory::ReadyPlacement> pair, int index);
     void completeBringBackForWindow(KWin::EffectWindow *window);
     void placeBroughtBack(QList<Memory::ReadyPlacement> ready);
@@ -861,7 +861,7 @@ private:
     bool claimLayoutWindow(KWin::EffectWindow *window);
     void completeLayoutForWindow(KWin::EffectWindow *window);
     void settleLayout();
-    void arrangeLayoutCards(bool order); void bringLayoutWindowsOver(), noteBroughtOver(KWin::EffectWindow *window), noteCalledOver(KWin::EffectWindow *window), standBoardsBack(int tries), checkBroughtOver(), forgetBroughtOver(); [[nodiscard]] QList<SavedLayouts::Stood> boardStood(const QString &display) const; [[nodiscard]] QList<KWin::EffectWindow *> stackHolding(KWin::EffectWindow *window);
+    void arrangeLayoutCards(bool order); void bringLayoutWindowsOver(), noteBroughtOver(KWin::EffectWindow *window, bool toDisplay = false), noteCalledOver(KWin::EffectWindow *window), standBoardsBack(int tries), checkBroughtOver(), forgetBroughtOver(); [[nodiscard]] QList<SavedLayouts::Stood> boardStood(const QString &display) const; [[nodiscard]] QList<KWin::EffectWindow *> stackHolding(KWin::EffectWindow *window);
     void standLayoutOnBoard(const QString &outputName, const QList<SavedLayouts::LayoutRun::Stood> &stood, const QString &desktopId,
                             bool order, int tries, quint64 generation);
     // Forms the layout's Stacks and puts its row in order, tried `tries` more times.
@@ -1302,14 +1302,15 @@ private:
     bool settleCardsOnThisDisplay();
     // §11: the cards of a stage no display holds any more go to the displays
     // their windows stand on, and empty stages of that kind are let go.
-    void handOverGoneStages();
+    void handOverGoneStages(); void showCardsAgain(const QList<QPointer<KWin::EffectWindow>> &shown); [[nodiscard]] QList<QPointer<KWin::EffectWindow>> cardsShownNow() const;
     // Whether `window`, from a Board just unplugged, was on another display.
     bool sendUnpluggedToPrimary(KWin::EffectWindow *window);
     void forgetGoneStages();
     // §11: a display plugged in takes the cards of the display with the dock.
     // Back from a short absence, it takes only those KWin put back there.
     void noteDisplayJoined(KWin::LogicalOutput *output);
-    void moveCardsToJoinedDisplay();
+    void standInFor(const QString &joined); QHash<KWin::EffectWindow *, QString> lentBackTo(DesktopSession *session, const DisplayJoin &join, const QString &leftWith); void noteLent(const QString &on); [[nodiscard]] bool isLent(const KWin::EffectWindow *window) const;
+    void moveCardsToJoinedDisplay(); void showLastUsedCard(DesktopSession *session, const QString &key, const KWin::EffectWindow *inUse);
     [[nodiscard]] KWin::LogicalOutput *dockDisplayBesides(const KWin::LogicalOutput *joined) const;
     // KWin rearranged windows for a display that came, went or moved, so a
     // window it moved between displays just now was not sent by the person.
@@ -1395,7 +1396,7 @@ private:
     std::shared_ptr<TypedKeyboardSpy> m_typedKeyboardSpy; // shared: see m_signInGlassSpy
     void watchTypedKeyboards(); QString typedHold() const;
     void dropTypedKeyboardSpy(); void dropEdgeSwipeKeyboard();
-    void keyboardTypedOn(quintptr device, quint32 code); void countInput(); QHash<QString, quint64> m_inputCounts; // counts only (EffectInputCounts.cpp)
+    void keyboardTypedOn(quintptr device, quint32 code); void countInput(); quint64 m_inputs = 0; QHash<QString, quint64> m_inputCounts; // counts only (EffectInputCounts.cpp)
     void typedKeyboardsForgotten(const char *why);
     // Whether raiseKeyboard asked for the keys a moment ago.
     [[nodiscard]] bool keyboardJustAsked() const;
@@ -1764,7 +1765,7 @@ private:
     static constexpr int SignInFrontGrowMs = 260;
     static constexpr int SignInFromBlackMs = 1000;
     static constexpr double SignInFrontStartScale = 0.96;
-    void beginSignInGlass(bool windowsOpen);
+    void beginSignInGlass(bool windowsOpen); [[nodiscard]] bool signInAppsToCome() const;
     void clearSignInGlass(const char *why);
     void dropSignInGlassSpy();
     void revealSignInFront(KWin::EffectWindow *window);
@@ -1906,21 +1907,26 @@ private:
     QHash<QString, QString> m_sizingChoices;
     QHash<QString, QString> m_sizingIdentities;
     QList<QPointer<KWin::EffectWindow>> m_dependents;
-    QList<QPointer<KWin::EffectWindow>> m_heldDependents;
+    QList<QPointer<KWin::EffectWindow>> m_heldDependents, m_seenDependents; // Seen: once on screen with their application.
     QList<QPointer<KWin::EffectWindow>> m_freshDependents;
     QList<QPointer<KWin::Window>> m_waitingLeads;
+    // The dialog that last had the keys as it was hidden.
+    QPointer<KWin::EffectWindow> m_waitsWithKeys;
     bool m_dependentSyncQueued = false;
     bool m_cardDisplaySettleQueued = false;
     bool m_cardDisplayMoved = false;
+    class KeysStayInSight *m_keysInSight = nullptr; void keepKeysInSight(); // never with a window on a workspace not shown
     QElapsedTimer m_displaysChanged; class LeftPlaces *m_leftPlaces = nullptr; [[nodiscard]] QHash<KWin::Window *, QString> unpluggedHomes() const; [[nodiscard]] bool onABoard(KWin::Window *window) const;
     int m_cardDisplaySettleRounds = 0;
-    std::optional<DisplayJoin> m_displayJoined;
-    QHash<QString, QElapsedTimer> m_displayLeft;
+    std::optional<DisplayJoin> m_displayJoined; QList<LentTo> m_lent; QString m_ownDisplay;
+    QHash<QString, QElapsedTimer> m_displayLeft; QPointer<KWin::EffectWindow> m_inUseAsItLeft, m_inUseSince;
     bool m_holdingDependents = false;
     // Waiting dialogs drawn on their cards in Spread. KWin keeps them hidden,
     // so each is held paintable for as long as it is drawn.
     std::map<KWin::EffectWindow *, std::unique_ptr<KWin::EffectWindowVisibleRef>> m_drawnDialogs;
     void updateDrawnDialogs();
+    // No window has the keys, or only Plasma's desktop, which KWin falls back to.
+    [[nodiscard]] static bool nothingInUse();
     [[nodiscard]] QList<KWin::EffectWindow *> drawnDialogsOf(const KWin::EffectWindow *lead) const;
     // Draws dialogs as their application was just drawn: the same scale and
     // turn about the same point, so each stands where it stands over it.

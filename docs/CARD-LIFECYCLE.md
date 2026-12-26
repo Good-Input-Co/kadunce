@@ -432,21 +432,21 @@ display. A Stack member the other display cannot take now keeps the whole Stack
 here. A held card dropped on another display becomes its card or joins its
 layout.
 
-Sent there, it is shown: in a layout there, else as its Active card. Sent
+Sent there, it shows in a layout there, else as its Active card. Sent
 by `Meta+Shift+Left` or `Right`, it also pairs with a lone card there: the
 Active card, or a single half standing beside the desktop. When that card fills
 the display, the arrival takes the side facing the display it came from. A pane
 the keys carried off remembers its side, and carried home takes it back, with
-whichever card is then in front of its Stack.
+whichever card then fronts its Stack.
 
 Sized Solo, a display shows one card: one carried or sent there is that card,
 Stack and all; carrying it off brings back the one before. It stays though its
 application stops short (§5). Sized Connected, it plays cards into its layout.
 
 Unplugged, a display's cards wait in the Spread of the display KWin moves them
-to, else the primary's. Plugged in, a display takes the dock display's cards
-and panes, showing the one in use; back within ten seconds, only those KWin
-returns; waking late at sign-in, only its own.
+to, else the primary's. Plugged in, it takes the dock display's cards
+and panes, showing the one in use; back within ten seconds, as the lid opens or
+late at sign-in, only its own, less any placed since sign-in.
 
 ## 9. Between workspaces
 

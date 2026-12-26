@@ -121,10 +121,13 @@ bool DesktopStageController::boardLand(Board::Layout &layout, Board::WindowId id
 
 bool DesktopStageController::boardCanHold(const QString &key, const KWin::EffectWindow *window)
 {
+    // On a workspace not used yet the display has no Board so far. One is
+    // measured as it is laid out, so one that holds nothing has not been yet,
+    // or was before its display or a panel there changed.
+    KWin::LogicalOutput *output = outputForKey(key);
+    if (const BoardStage *stage = m_host->boardStage(); output && stage && stage->isOn(output)) (void)openBoard(key);
     const auto board = m_boards.find(key);
-    // A Board is measured as it is laid out. One that holds nothing has not
-    // been yet, or was before its display or a panel there changed.
-    if (KWin::LogicalOutput *output = outputForKey(key); output && board != m_boards.end() && board->windows.isEmpty())
+    if (output && board != m_boards.end() && board->windows.isEmpty())
         boardMeasure(board->layout, output);
     return !boardEverywhere() || board == m_boards.end() || !board->layout.books() || board->layout.books()->canHold(boardNeed(*board, window));
 }
@@ -335,6 +338,18 @@ bool DesktopStageController::boardAimLandsBooks(const BoardOnDisplay &board, con
     if (aim.wide > 0.0 && aim.kind != BoardAim::Kind::Swap) (void)after.widen(coming.window, aim.wide);
     if (aim.kind != BoardAim::Kind::Alone) boardAimShows(board, after, coming.window, aim);
     return true;
+}
+
+DesktopStageController::BoardAim DesktopStageController::boardAimFirst(const BoardOnDisplay &board, const Board::Arrival &coming) const
+{
+    // It goes there wherever on the display it is let go.
+    BoardAim aim;
+    Board::Layout after = board.layout;
+    if (after.area().isEmpty() || (boardEverywhere() && after.books() && !after.books()->canHold(coming.minimum))) return aim;
+    (void)after.add(coming, Board::NoWindow);
+    aim.kind = BoardAim::Kind::First;
+    aim.card = aim.named = board.onScreen(after.rectOf(after.placeOf(coming.window)));
+    return aim;
 }
 
 DesktopStageController::BoardAim DesktopStageController::boardAimSized(const BoardOnDisplay &board, Board::WindowId window, double wide)

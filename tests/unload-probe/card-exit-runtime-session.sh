@@ -81,8 +81,8 @@ for kind in pointer touch; do
             test "$(probe windowAt "$cx" "$cy" | jq -r .target.class)" = unload-client
             light "$(colour "$cx" "$cy" "returned-$kind-$1")"
             # Elsewhere the desktop: no card is drawn there, and none takes a touch.
-            test "$(probe windowAt 40 40 | jq -r '.target.caption // ""')" != Neighbour
-            if red "$(colour 40 40 "desktop-$kind-$1")"; then echo "a card shows over the desktop" >&2; exit 1; fi
+            test "$(probe windowAt 60 60 | jq -r '.target.caption // ""')" != Neighbour
+            if red "$(colour 60 60 "desktop-$kind-$1")"; then echo "a card shows over the desktop" >&2; exit 1; fi
         }
         seen released
         # Spread brings the neighbour back; going back returns to the desktop.
@@ -100,7 +100,7 @@ for kind in pointer touch; do
         probe key 28 0
         sleep .8
         kad workspaceContext | jq -e --arg id "$neighbour" '.cardStage.presentation == "active" and .cardStage.selectedCardId == $id'
-        red "$(colour 40 40 "active-$kind")"
+        red "$(colour 60 60 "active-$kind")"
         # Asking for the returned window, as the dock does, shows the desktop.
         probe contactFocus
         sleep .8
@@ -122,8 +122,8 @@ for kind in pointer touch; do
         cx=$(jq '.x+.width/2|floor' <<<"$target"); cy=$(jq '.y+.height/2|floor' <<<"$target")
         test "$(probe windowAt "$cx" "$cy" | jq -r .target.class)" = unload-client
         light "$(colour "$cx" "$cy" "pane-returned-$kind")"
-        test "$(probe windowAt 40 40 | jq -r '.target.caption // ""')" != Neighbour
-        if red "$(colour 40 40 "pane-desktop-$kind")"; then echo "a pane shows over the desktop" >&2; exit 1; fi
+        test "$(probe windowAt 60 60 | jq -r '.target.caption // ""')" != Neighbour
+        if red "$(colour 60 60 "pane-desktop-$kind")"; then echo "a pane shows over the desktop" >&2; exit 1; fi
         # Spread brings back what the layout left; going back returns here.
         kad showCardLine
         sleep .8

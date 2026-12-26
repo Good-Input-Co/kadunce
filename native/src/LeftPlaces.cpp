@@ -210,15 +210,24 @@ void LeftPlaces::look()
     m_sets.insert(now, displays);
     if (before.isEmpty() || before == now) return;
     const QList<Display> had = m_sets.value(before);
+    // With the lid shut a monitor that blinks as it wakes leaves its windows on
+    // the device's own display for that moment. They waited there for the
+    // monitor and do not come back to it when the lid opens.
+    const auto waited = [&](KWin::Window *window) {
+        return std::any_of(displays.cbegin(), displays.cend(), [&](const Display &each) {
+            return std::none_of(had.cbegin(), had.cend(), [&each](const Display &one) { return one.uuid == each.uuid; })
+                && m_cameFrom.value(each.uuid).contains(window); });
+    };
     for (const Display &gone : had) {
         if (std::any_of(displays.cbegin(), displays.cend(), [&gone](const Display &each) { return each.uuid == gone.uuid; })) continue;
+        m_leftWith.insert(gone.uuid, gone.name);
         auto &from = m_cameFrom[gone.uuid];
         from.clear();
         const auto &places = placesOf(tracker);
         const auto set = places.constFind(before);
         if (set == places.cend()) continue;
         for (auto place = set->cbegin(); place != set->cend(); ++place)
-            if (place->outputUuid == gone.uuid && !m_held(place.key())) from.append(place.key());
+            if (place->outputUuid == gone.uuid && !m_held(place.key()) && !waited(place.key())) from.append(place.key());
     }
 }
 

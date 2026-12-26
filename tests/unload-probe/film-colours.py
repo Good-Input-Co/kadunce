@@ -21,8 +21,13 @@ STEP = 8
 
 
 def shows(pixel, colour):
-    # The strongest channel of the colour stands well clear of the others.
+    # The strongest channel of the colour stands well clear of the others, and
+    # those are no further apart than in the colour: an app's orange icon is
+    # not a red window.
     main = colour.index(max(colour))
+    one, two = (n for n in range(3) if n != main)
+    if abs(pixel[one] - pixel[two]) > abs(colour[one] - colour[two]) + 40:
+        return False
     return all(pixel[main] - pixel[other] > 40 for other in range(3) if other != main)
 
 

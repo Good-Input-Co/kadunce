@@ -382,6 +382,7 @@ bool BoardStage::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat
         // In Spread, the card it stands on.
         KWin::EffectWindow *window = m_effect->windowForStackKeys();
         if (repeat) return m_effect->m_desktopStage->boardHoldsActive(window);
+        placedByHand(window);
         if (m_effect->m_desktopStage->boardStepAlone(window, key == Qt::Key_Right ? Board::Side::Right : Board::Side::Left)) return true;
         return m_effect->m_desktopStage->boardSwapActive(window, key == Qt::Key_Right ? Board::Side::Right : Board::Side::Left);
     }
@@ -391,6 +392,7 @@ bool BoardStage::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat
         const QString held = window ? m_effect->m_desktopStage->boardHolding(window) : QString();
         if (held.isEmpty()) return false;
         if (repeat || m_effect->m_desktopStage->boardSpread(held)) return true;
+        placedByHand(window);
         QTimer::singleShot(0, this, [this, window, up = key == Qt::Key_Up] {
             auto *stage = m_effect->m_desktopStage;
             const QString now = stage && window ? stage->boardHolding(window) : QString();
@@ -409,6 +411,7 @@ bool BoardStage::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat
         && key == Qt::Key_B && m_effect->m_desktopStage) {
         const QPointer<KWin::EffectWindow> window = m_effect->windowForStackKeys();
         if (!window || m_effect->m_desktopStage->boardHolding(window).isEmpty()) return false;
+        placedByHand(window);
         if (!repeat)
             QTimer::singleShot(0, this, [this, window] {
                 if (window && m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardPairOrPart(window);
@@ -484,6 +487,7 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
         const auto found = m_drawn.constFind(next.window.data());
         return m_landed && next.window == m_landed && !next.behind && found != m_drawn.cend() && !standsAt(placedNow(*found), next.screen);
     });
+    bool seenOthers = false;
     for (const BoardDrawn &next : drawn) {
         KWin::EffectWindow *window = next.window.data();
         if (!window || window->isDeleted()) continue;
@@ -507,6 +511,7 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
         const bool cuts = next.tier == Board::Tier::Live || (next.tier == Board::Tier::Parked && found != m_drawn.end() && found->cropped);
         entry.cropped = stood && cuts && !next.spread && !next.fills
             && (found->cropped || (next.screen.size() - from.size()).width() != 0.0 || (next.screen.size() - from.size()).height() != 0.0);
+        seenOthers = seenOthers || found == m_drawn.end() || (found->tier == Board::Tier::Parked) != (next.tier == Board::Tier::Parked);
         entry.tier = next.tier;
         entry.from = from;
         entry.to = next.screen;
@@ -545,6 +550,12 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
         m_drawn.insert(window, entry);
         watch(window);
     }
+    // The panels name what a display shows, which paging changes.
+    if (seenOthers && !std::exchange(m_viewTold, true))
+        QTimer::singleShot(0, this, [this] {
+            m_viewTold = false;
+            Q_EMIT m_effect->workspaceContextChanged();
+        });
     if (settleAfter) {
         QTimer *&timer = m_settles[output];
         if (!timer) {
@@ -647,8 +658,9 @@ void BoardStage::frameChanged(KWin::EffectWindow *window)
     auto found = m_drawn.find(window);
     if (found == m_drawn.end() || !window->window()) return;
     const QRectF frame(window->frameGeometry());
-    if (found->sent && window->screen() == found->sentTo) found->sent.reset();
-    if (found->tier == Board::Tier::Parked && onAnyDisplay(frame) && !onAnyDisplay(found->frame)) {
+    if (found->sent && found->sentTo && found->output == found->sentTo->name()) found->sent.reset();
+    if (found->tier == Board::Tier::Parked && onAnyDisplay(frame) && !onAnyDisplay(found->frame)
+        && !(m_effect->m_desktopStage && m_effect->m_desktopStage->handsOver(window))) {
         // Something other than the Board moved a parked window onto a
         // display, as KWin does with one that has drawn a new size: it goes
         // back where it was parked, moved only.
@@ -717,7 +729,8 @@ void BoardStage::tick()
 {
     m_rooms.removeIf([](const Room &room) { return !room.card || (!room.wanted && room.given() <= 0.0); });
     const bool leaves = leavingStirs();
-    const bool stirs = spreadStirs() || barsStir() || leaves;
+    const bool notes = notesStir();
+    const bool stirs = spreadStirs() || barsStir() || leaves || notes;
     notePointed();
     const bool leans = carryTuck();
     QList<QPair<QPointer<KWin::EffectWindow>, QPointF>> left;
@@ -888,6 +901,16 @@ bool BoardStage::transforms(const KWin::EffectWindow *window) const
     return carries(window) || inRoom(window, found->to) || found->spread || found->tier != Board::Tier::Live || travelling(*found) || !inPlace(*found, QRectF(window->frameGeometry()));
 }
 
+bool BoardStage::drawnElsewhere(const KWin::EffectWindow *lead) const
+{
+    const auto found = m_drawn.constFind(lead);
+    if (found == m_drawn.cend() || found->asleep || !lead->isOnCurrentDesktop()) return false;
+    if (carries(lead)) return true;
+    if (asItIs(*found) || (standsLive(lead) && m_effect->bentoMotionRect(found->window))) return false;
+    return found->spread || found->behind || found->tier != Board::Tier::Live
+        || (travelling(*found) && !standsAt(QRectF(lead->frameGeometry()), drawnNow(*found)));
+}
+
 bool BoardStage::drawsWhole(const KWin::EffectWindow *window) const
 {
     if (fading(window)) return KWin::effects->isOpenGLCompositing();
@@ -990,10 +1013,15 @@ std::optional<bool> BoardStage::paintWindow(const KWin::RenderTarget &renderTarg
         m_effect->m_fanApertureSize = {};
         m_effect->m_fanApertureRadius = 0.0F;
     });
-    return painted([&] {
+    const bool done = painted([&] {
         return KWin::effects->paintWindow(renderTarget, viewport, window,
                                           mask | KWin::Effect::PAINT_WINDOW_TRANSFORMED, clip, data);
     });
+    if (carried) drawCarriedEdge(renderTarget, viewport, deviceRegion, box);
+    // In the row each keeps to its card, clear of the cards beside it.
+    const QRectF whole = seen.value_or(box);
+    return paintDialogs(renderTarget, viewport, window, box.topLeft(), std::min(sx, sy), data.opacity(),
+        found->spread && !carried ? deviceRegion & KWin::Region(viewport.mapToDeviceCoordinatesAligned(KWin::RectF(whole))) : deviceRegion) && done;
 }
 
 void BoardStage::drawIcon(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
@@ -1098,6 +1126,8 @@ void BoardStage::noteRails()
 QString BoardStage::boardState() const
 {
     QJsonArray out;
+    const QRectF visits = m_visitor && m_visitorLight && m_visitorLight->shows() > 0.0F
+        ? (m_visitor->aim.lands.isEmpty() ? m_visitor->aim.named : m_visitor->aim.lands) : QRectF();
     for (const Drawn &drawn : m_drawn) {
         if (!drawn.window) continue;
         const QRectF frame(drawn.window->frameGeometry());
@@ -1125,6 +1155,10 @@ QString BoardStage::boardState() const
             {QStringLiteral("hand"), carries(drawn.window) ? QJsonValue(QJsonArray{carriedBox().x(), carriedBox().y(), carriedBox().width(), carriedBox().height()}) : QJsonValue()},
             {QStringLiteral("lit"), carries(drawn.window) && m_carry->light.shows() > 0.0F && m_carry->aim.kind != DesktopStageController::BoardAim::Kind::None
                 && (!m_carry->up || !m_carry->aim.after || m_carry->aim.lands.isEmpty() || m_effect->m_desktopStage->boardParted(drawn.output))},
+            // The place lit for it on another display.
+            {QStringLiteral("place"), !visits.isEmpty() && m_visitor->window == drawn.window
+                ? QJsonValue(QJsonArray{visits.x(), visits.y(), visits.width(), visits.height()}) : QJsonValue()},
+            {QStringLiteral("notesStay"), m_notesStay.value(drawn.output).cards.contains(drawn.window)},
             {QStringLiteral("active"), KWin::effects->activeWindow() == drawn.window}});
     }
     return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));

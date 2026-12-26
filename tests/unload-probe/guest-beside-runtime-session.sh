@@ -20,7 +20,7 @@ check() {
     if "$@" >/dev/null 2>&1; then echo "ok: $name"; else echo "FAIL: guest beside: $name" >&2; failures=$((failures + 1)); fi
 }
 context() { kad workspaceContext | jq -e "$@"; }
-hosted() { kad workspaceContext | jq -e '.. | objects | select(has("launcherGuestActive")) | .launcherGuestActive' >/dev/null; }
+hosted() { kad workspaceContext | jq -e '[.. | objects | select(has("launcherGuestActive")) | .launcherGuestActive] | any' >/dev/null; }
 closed() { ! hosted; }
 report() {
     echo "state $1 $(kad workspaceContext | jq -c '{p: .cardStage.presentation, apps: [.applications[] | {windowId, title, entry, selected, spreadRect}]}')"
