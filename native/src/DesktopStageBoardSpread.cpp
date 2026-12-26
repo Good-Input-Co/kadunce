@@ -97,7 +97,8 @@ bool DesktopStageController::boardOpenSpread(const QString &key, double pulled)
     boardMeasure(board.layout, output);
     const bool opening = !board.spread;
     if (opening) {
-        KWin::EffectWindow *active = KWin::effects->activeWindow();
+        // A dialog in use stands for its application.
+        KWin::EffectWindow *active = stage->leadOf(KWin::effects->activeWindow());
         Board::Spread spread;
         spread.selected = active ? m_boardIds.value(active, Board::NoWindow) : Board::NoWindow;
         board.spread = spread;
@@ -224,6 +225,16 @@ KWin::EffectWindow *DesktopStageController::boardSpreadSelected(const QString &k
     const auto board = m_boards.constFind(key);
     if (board == m_boards.cend() || !board->spread) return nullptr;
     return board->windowOf(board->spread->selected);
+}
+
+QList<KWin::EffectWindow *> DesktopStageController::boardSpreadRow(const QString &key) const
+{
+    QList<KWin::EffectWindow *> row;
+    const auto board = m_boards.constFind(key);
+    if (board == m_boards.cend() || !board->spread) return row;
+    for (const Board::WindowId id : board->row().windows())
+        if (KWin::EffectWindow *window = board->windowOf(id); window && !window->isDeleted()) row.append(window);
+    return row;
 }
 
 QString DesktopStageController::boardRailState(const QString &key) const

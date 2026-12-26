@@ -79,6 +79,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/BoardCarry.cpp
         src/BoardMarks.cpp
         src/BoardAsleep.cpp
+        src/BoardDialogs.cpp
         src/BoardNotes.cpp
         src/BoardBars.cpp
         src/BoardLadder.cpp
@@ -112,6 +113,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/WorkspaceNames.h
         src/EffectCarry.cpp
         src/EffectDisplayReturn.cpp
+        src/EffectDialogs.cpp
         src/EffectStacks.cpp
         src/EffectInput.cpp
         src/EffectEdgeSwipe.cpp

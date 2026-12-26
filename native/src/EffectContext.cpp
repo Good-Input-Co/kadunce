@@ -661,7 +661,7 @@ QString Effect::workspaceContext() const
         } else if (m_desktopStage->hasSessionOnOutput(output->name())) {
             presents = QStringLiteral("layout");
             for (const auto &pane : m_desktopStage->panesOn(output->name()))
-                if (pane && !pane->isMinimized()) shows.append(windowIdentity(pane));
+                if (pane && !pane->isMinimized() && !(m_board && m_board->parked(pane))) shows.append(windowIdentity(pane));
         } else if (holdsCards && own.value(QStringLiteral("active")).toBool()) {
             presents = own.value(QStringLiteral("presentation")).toString();
             if (own.value(QStringLiteral("activeCardId")).isString())
@@ -1276,6 +1276,10 @@ void Effect::syncSpokenLine()
         output = tabletOutput();
         surface = SpokenSurface::Spread;
         line = spreadLine();
+    } else if (m_board && !m_previewDesktop) {
+        output = tabletOutput();
+        surface = SpokenSurface::Spread;
+        line = m_board->spokenLine();
     }
     if (!output || line.isEmpty()) {
         m_spokenSurface = SpokenSurface::None;

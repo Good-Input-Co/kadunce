@@ -162,7 +162,7 @@ bool BoardStage::paintBarred(const KWin::RenderTarget &renderTarget, const KWin:
     });
     const bool done = painted([&] {
         return KWin::effects->paintWindow(renderTarget, viewport, window, mask | KWin::Effect::PAINT_WINDOW_TRANSFORMED, clip, data);
-    });
+    }) && paintDialogs(renderTarget, viewport, window, card.picture.topLeft(), card.scale, opacity, clip);
     // Drawn with its card, so whatever stands over that stands over it. A fine
     // line tells one from the next, in the highlight round the one held.
     QList<QRectF> parts;
