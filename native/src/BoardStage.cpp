@@ -382,6 +382,7 @@ bool BoardStage::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat
         // In Spread, the card it stands on.
         KWin::EffectWindow *window = m_effect->windowForStackKeys();
         if (repeat) return m_effect->m_desktopStage->boardHoldsActive(window);
+        placedByHand(window);
         if (m_effect->m_desktopStage->boardStepAlone(window, key == Qt::Key_Right ? Board::Side::Right : Board::Side::Left)) return true;
         return m_effect->m_desktopStage->boardSwapActive(window, key == Qt::Key_Right ? Board::Side::Right : Board::Side::Left);
     }
@@ -391,6 +392,7 @@ bool BoardStage::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat
         const QString held = window ? m_effect->m_desktopStage->boardHolding(window) : QString();
         if (held.isEmpty()) return false;
         if (repeat || m_effect->m_desktopStage->boardSpread(held)) return true;
+        placedByHand(window);
         QTimer::singleShot(0, this, [this, window, up = key == Qt::Key_Up] {
             auto *stage = m_effect->m_desktopStage;
             const QString now = stage && window ? stage->boardHolding(window) : QString();
@@ -409,6 +411,7 @@ bool BoardStage::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat
         && key == Qt::Key_B && m_effect->m_desktopStage) {
         const QPointer<KWin::EffectWindow> window = m_effect->windowForStackKeys();
         if (!window || m_effect->m_desktopStage->boardHolding(window).isEmpty()) return false;
+        placedByHand(window);
         if (!repeat)
             QTimer::singleShot(0, this, [this, window] {
                 if (window && m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardPairOrPart(window);
@@ -656,7 +659,8 @@ void BoardStage::frameChanged(KWin::EffectWindow *window)
     if (found == m_drawn.end() || !window->window()) return;
     const QRectF frame(window->frameGeometry());
     if (found->sent && found->sentTo && found->output == found->sentTo->name()) found->sent.reset();
-    if (found->tier == Board::Tier::Parked && onAnyDisplay(frame) && !onAnyDisplay(found->frame)) {
+    if (found->tier == Board::Tier::Parked && onAnyDisplay(frame) && !onAnyDisplay(found->frame)
+        && !(m_effect->m_desktopStage && m_effect->m_desktopStage->handsOver(window))) {
         // Something other than the Board moved a parked window onto a
         // display, as KWin does with one that has drawn a new size: it goes
         // back where it was parked, moved only.

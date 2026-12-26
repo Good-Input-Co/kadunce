@@ -811,6 +811,16 @@ bool Effect::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat, co
 
 void Effect::runKeyAction(KeyAction action)
 {
+    // What the keys place stays there, before the action and with what it is
+    // stacked with after.
+    QPointer<KWin::EffectWindow> placed;
+    if (keyActionPlaces(action)) {
+        placed = windowForStackKeys();
+        if (m_cardStage->isActive() && !(placed && m_desktopStage->managesWindow(placed)))
+            placed = m_cardStage->presentation() == CardPresentation::Spread ? m_cardStage->selectedWindow() : m_cardStage->activeCardIdentity();
+        keepWherePut(placed);
+    }
+    const auto after = qScopeGuard([this, &placed] { keepWherePut(placed); });
     switch (action) {
     case KeyAction::Spread: toggle(); break;
     case KeyAction::Previous: pageLeft(); break;

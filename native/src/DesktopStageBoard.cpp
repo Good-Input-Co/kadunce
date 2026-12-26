@@ -572,7 +572,11 @@ void DesktopStageController::boardFinishRail(bool commit)
         qInfo() << "Kadunce" << Revision << "Board on" << rail.key << (commit ? "lets go of its line at" : "leaves its line at")
                 << (commit ? rail.lines.at(i).at : rail.startedAt.at(i)) << "from" << rail.startedAt.at(i);
     if (!commit || !rail.preview) return;
+    QHash<Board::WindowId, QSizeF> sized;
+    for (const Board::Slot &slot : board->layout.placed()) sized.insert(slot.window, slot.rect.size());
     for (const Board::Divider &line : rail.lines) (void)board->layout.drag(line, line.at);
+    for (const Board::Slot &slot : board->layout.placed())
+        if (m_host->boardStage() && sized.value(slot.window) != slot.rect.size()) m_host->boardStage()->placedByHand(board->windows.value(slot.window));
     // Each window then travels to its new size as a layout's panes do,
     // cropped by its place and never stretched.
     const QList<QPointer<KWin::EffectWindow>> windows = session->windows;
@@ -716,6 +720,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         stage->noteNeed(window, minimum);
         if (landing) {
             landedBy = landing->target;
+            stage->placedByHand(board->windows.value(landing->kind == BoardAim::Kind::Stack ? landing->target : id));
             if (landing->kind == BoardAim::Kind::Stack) (void)boardJoinFrom(*board, before, coming, landing->target, landing->rung.value_or(0));
             else if (landing->kind == BoardAim::Kind::Whole)
                 boardFill(window);
@@ -1575,6 +1580,8 @@ void DesktopStageController::boardSwitched(const QString &outputName, bool on)
         return;
     }
     if (!m_boards.contains(outputName)) return;
+    // The lid opening as the last monitor goes switches it off before it is told gone.
+    if (!output) boardUnplug(outputName);
     for (auto stack = m_boards[outputName].behind.cbegin(); stack != m_boards[outputName].behind.cend(); ++stack) {
         QList<QPointer<KWin::EffectWindow>> whole = stack.value();
         whole.prepend(m_boards[outputName].windows.value(stack.key()));

@@ -96,6 +96,7 @@ void BoardStage::riseEnds(double speed)
             // On the next turn, never inside the input filter's own callback.
             QTimer::singleShot(0, this, [this, window] {
                 if (window && m_effect->m_desktopStage) (void)m_effect->m_desktopStage->boardPart(window);
+                placedByHand(window);
             });
         } else if (outcome == LiftOutcome::Close) {
             QTimer::singleShot(0, this, [this, window, speed] {

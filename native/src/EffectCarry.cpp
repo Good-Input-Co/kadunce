@@ -148,6 +148,8 @@ void Effect::handleWindowOutputChanged()
         KWin::LogicalOutput *there = window && window->window() ? window->window()->moveResizeOutput() : nullptr;
         CardStageController *holder = window ? stageHolding(window) : nullptr;
         if (sendUnpluggedToPrimary(window) || (holder && holder->placeAgainAfterLateAnswer(window))) return;
+        // Out of sight beyond the displays, it is nearest to one that joins.
+        if (window && m_board && m_board->parked(window) && displaysJustChanged()) return;
         if (window && !m_releasing && window->window() && !window->isUserMove()
             && window != m_carriedWindow && window != m_nativeCarry && stageHolding(window)
             && !displaysJustChanged() && isCardDisplay(there) && stageKeyOf(window) != stageKeyFor(there)) {
@@ -342,7 +344,7 @@ void Effect::handleWindowMoveResizeStarted(KWin::EffectWindow *window)
     if (m_releasing) return;
     SessionScope scope(this, m_scopedSession, stageKeyOf(window));
     noteDisplayInUse(window ? window->screen() : nullptr);
-    if (window && window == m_letGoOnDisplay) m_letGoOnDisplay.clear();
+    if (window && window == m_letGoOnDisplay) m_letGoOnDisplay.clear(); keepWherePut(window);
     // A Board window's title bar on a Board display is the Board's to carry (BoardCarry.cpp).
     if (m_board && m_board->beginCarry(window)) return;
     if (window && window->window()) {
@@ -1466,19 +1468,6 @@ QRectF Effect::carriedPose() const
     // Where it is drawn, leaning into a Stack included, so a drop grows from there.
     return leanedIntoStack(carryDrawnRect(),
                            m_carryStackOnto ? stackLeanNow() : 0.0);
-}
-
-bool Effect::cardDisplayPresents(KWin::EffectWindow *window) const
-{
-    // What the card display shows: its layout's panes while it presents the
-    // layout, the Active card alone among the cards, and anything it does not
-    // own as it stands.
-    if (!window || !m_cardStage->isActive()) return true;
-    if (m_desktopStage->managesWindow(window)) return m_cardStage->presentsBento();
-    if (m_cardStage->liveCardIndex(window) >= 0)
-        return m_cardStage->presentation() == CardPresentation::Active
-            && m_cardStage->selectedWindow() == window;
-    return true;
 }
 
 void Effect::glideIntoActive(KWin::EffectWindow *window, KWin::LogicalOutput *output, const QRectF &from)

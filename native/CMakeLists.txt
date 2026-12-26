@@ -112,6 +112,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/EffectNames.cpp
         src/WorkspaceNames.h
         src/EffectCarry.cpp
+        src/EffectDisplayReturn.cpp
         src/EffectDialogs.cpp
         src/EffectStacks.cpp
         src/EffectInput.cpp

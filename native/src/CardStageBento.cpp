@@ -898,7 +898,11 @@ bool CardStageController::admitCardFromOtherDisplay(
     const auto admission = m_workspace.prepareAdmission(arrival, false);
     if (!admission || !m_workspace.commitAdmission(*admission, commitSource)) return false;
     // Admission selects the arrival; the entry this display had stays selected.
-    if (!started && previousSelection >= 0) m_workspace.selectIndex(previousSelection);
+    // KWin can give the keys to another card here as the arrival leaves its own
+    // stage, which shows that one: what is shown and selected stays one card.
+    if (!started && previousSelection >= 0
+        && (m_presentation != CardPresentation::Active || !activeCardIdentity() || !selectCardEntry(activeCardIdentity())))
+        m_workspace.selectIndex(previousSelection);
     if (started) {
         // A stage that held nothing shows the desktop, with this card aside.
         m_active = true;

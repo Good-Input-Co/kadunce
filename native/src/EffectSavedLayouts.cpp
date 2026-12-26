@@ -360,6 +360,7 @@ void Effect::settleLayout()
         KWin::EffectWindow *window = nullptr;
         for (KWin::EffectWindow *candidate : KWin::effects->stackingOrder())
             if (candidate && !candidate->isDeleted() && windowIdentity(candidate) == slot.windowId) window = candidate;
+        for (auto &away : m_signInAway) away.byLayout |= window && away.window == window;
         // Each window goes to the display its group stood on.
         KWin::LogicalOutput *output = screenNamed(displayOfGroup(m_layoutRun, slot.group, m_layoutOutput));
         if (!output) output = KWin::effects->activeScreen();
@@ -687,6 +688,8 @@ int Effect::putBackBroughtOver(const QString &token)
         || m_carriedWindow || m_nativeCarry || m_releasing) return 0;
     checkBroughtOver();
     const auto back = std::exchange(m_broughtOver, std::nullopt);
+    // As before the layout: an app that waits for its display goes home to it.
+    for (auto &away : m_signInAway) away.byLayout = false;
     const auto windowNamed = [](const QString &id) {
         for (KWin::EffectWindow *window : KWin::effects->stackingOrder())
             if (!window->isDeleted() && windowIdentity(window) == id) return window;
