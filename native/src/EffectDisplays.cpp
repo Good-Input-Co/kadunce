@@ -1932,6 +1932,8 @@ void Effect::readCardBook()
             const QString name = display.first.isEmpty() ? m_cardOutputName : display.first;
             for (const auto &card : cards.liveCards()) {
                 if (!card) continue;
+                // On a slow machine one can still be on its way: read later.
+                if (cards.onItsWayHere(card)) return observeCardBook();
                 add(card.data());
                 stagesOf[reinterpret_cast<quintptr>(card.data())].append(name);
             }

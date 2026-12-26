@@ -994,6 +994,14 @@ bool CardStageController::placeAgainAfterLateAnswer(KWin::EffectWindow *window)
     return true;
 }
 
+bool CardStageController::onItsWayHere(const KWin::EffectWindow *window) const
+{
+    const auto it = m_takenIn.constFind(window);
+    const KWin::Window *client = window ? window->window() : nullptr;
+    return it != m_takenIn.cend() && client && it->from && it->since.elapsed() <= LateAnswerMs
+        && client->moveResizeOutput() == it->from;
+}
+
 bool CardStageController::giveCardToDisplay(KWin::EffectWindow *card,
     KWin::LogicalOutput *destination)
 {
