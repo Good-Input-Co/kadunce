@@ -1,13 +1,12 @@
 # French translation of kadunce-control.
-# Machine-made first translation; corrections from native speakers are welcome.
-#, fuzzy
+# No native speaker has read this yet. Made by machine; corrections are welcome.
 msgid ""
 msgstr ""
 "Project-Id-Version: kadunce-control\n"
 "Report-Msgid-Bugs-To: https://github.com/Good-Input-Co/kadunce/issues\n"
-"POT-Creation-Date: 2026-10-30 14:21+0000\n"
-"PO-Revision-Date: 2026-10-30 00:00+0000\n"
-"Last-Translator: Claude\n"
+"POT-Creation-Date: 2026-12-26 12:00+0000\n"
+"PO-Revision-Date: 2026-12-26 12:00+0000\n"
+"Last-Translator: none yet\n"
 "Language-Team: French\n"
 "Language: fr\n"
 "MIME-Version: 1.0\n"
