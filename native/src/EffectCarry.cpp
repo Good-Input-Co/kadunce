@@ -59,7 +59,7 @@ void Effect::syncDependentWindows()
 {
     m_dependentSyncQueued = false;
     m_dependents.removeIf([](const auto &w) { return !w || w->isDeleted(); });
-    m_heldDependents.removeIf([](const auto &w) { return !w || w->isDeleted(); });
+    for (auto *kept : {&m_heldDependents, &m_seenDependents}) kept->removeIf([](const auto &w) { return !w || w->isDeleted(); });
     KWin::Window *focus = nullptr;
     {
         QScopedValueRollback<bool> holding(m_holdingDependents, true);
@@ -91,11 +91,17 @@ void Effect::syncDependentWindows()
                     window->window()->setHidden(true);
                 }
                 if (!held) m_heldDependents.append(window);
-                if (!lead->window()->isActive() && !lead->window()->isDemandingAttention()) {
+                // An application minimized with its dialog open was put away
+                // knowingly: only one the person has not seen asks for them.
+                const bool putAway = lead->isMinimized() && m_seenDependents.contains(window);
+                if (!putAway && !lead->window()->isActive() && !lead->window()->isDemandingAttention()) {
                     lead->window()->demandAttention(true);
                     if (!m_waitingLeads.contains(lead->window())) m_waitingLeads.append(lead->window());
                 }
-            } else if (held) {
+                continue;
+            }
+            if (!m_seenDependents.contains(window)) m_seenDependents.append(window);
+            if (held) {
                 m_heldDependents.removeAll(window);
                 window->window()->setHidden(false);
                 // The person came to the application, so its dialog takes the

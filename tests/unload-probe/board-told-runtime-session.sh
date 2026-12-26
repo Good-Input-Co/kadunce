@@ -85,6 +85,20 @@ check "and once more" is "$(active)" "$(stands Virtual-0)"
 minimize "$(active)"
 check "with none left, none has them" test -z "$(stands Virtual-0)$(active)"
 use Two; use One; use Three
+# A finger up from the desktop, bare beneath a dock, opens Spread, and gives
+# the desktop the keys as it lands.
+client dockSurface 56 16; sleep 1.2
+swipe() { probe down 7 640 799 >/dev/null; sleep .1; for y in 700 600 500 400; do probe motion 7 640 $y >/dev/null; sleep .04; done; probe up 7 >/dev/null; sleep 1.2; }
+opened() { board boardState | jq '[.[] | select(.output == "Virtual-0")] | any(.spread)'; }
+use Two
+swipe
+check "a swipe up opens Spread" is "$(opened)" true
+probe key 1 0 >/dev/null; sleep 1.2
+check "closed as it was, the card has the keys again" is "$(opened) $(active)" "false Two"
+swipe
+probe key 28 0 >/dev/null; sleep 1.2
+check "Enter opens the card that was in use" is "$(opened) $(active) $(stands Virtual-0)" "false Two Two"
+use Three
 client closeTitled Three; sleep 1.4
 check "the one in use closed, one now in view has the keys" is "$(active)" "$(stands Virtual-0)"
 client titledCompanion Three 400 300; sleep 1

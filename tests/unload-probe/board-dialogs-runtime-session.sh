@@ -27,6 +27,7 @@ idOf() { probe windowIdByCaption "$1"; }
 fact() { probe windowFacts | jq -r --arg c "$1" "first(.[] | select(.caption == \$c)) | $2"; }
 active() { probe windowFacts | jq -r 'first(.[] | select(.active)) | .caption'; }
 under() { probe windowAt "$1" "$2" | jq -r '.target.caption'; }
+asks() { probe windowFacts | jq --arg id "$owner" 'any(.[]; .id == $id and .attention)'; }
 use() { probe activateWindowId "$1" >/dev/null; sleep 1.2; }
 # How a dialog's corner stands from its application's.
 apart() { jq -nc --argjson a "$(probe windowGeometry "$(idOf "$1")")" --argjson b "$(probe windowGeometry "$owner")" '[$a.x - $b.x, $a.y - $b.y] | map(round)'; }
@@ -121,8 +122,16 @@ check "and again as Spread closes" is "$(fact 'Save probe' .hidden) $(active)" "
 # Its application minimized, it goes too, and comes back with it.
 probe minimizeWindow "$owner" true >/dev/null; sleep 1.4
 check "its application minimized, it is not left alone" is "$(fact 'Save probe' .hidden) $(active)" "true Beside"
+check "put away on purpose, it asks for no attention" is "$(asks)" false
 use "$owner"
 check "and is there again with its application" is "$(fact 'Save probe' .hidden) $(active)" "false Save probe"
+client closeDialogs; sleep .6
+# One that opens while its application is minimized is news, so that one asks.
+use "$(idOf Beside)"
+probe minimizeWindow "$owner" true >/dev/null; sleep 1.2
+client plainDialog; sleep 1.2
+check "one that opens for a minimized application asks for attention" is "$(fact 'Dialog probe' .hidden) $(asks)" "true true"
+use "$owner"
 client closeDialogs; sleep .6
 
 # Beside another card, and moved within view by the keys.

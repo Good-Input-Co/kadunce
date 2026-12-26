@@ -196,6 +196,8 @@ public:
     [[nodiscard]] KWin::EffectWindow *lastUsed() const { return m_lastUsed; }
     // Its dialog has the keys, so it is the one in use.
     void usedByDialog(KWin::EffectWindow *lead);
+    // Effect::nothingInUse, for the controller.
+    [[nodiscard]] static bool nothingInUse();
     // The one in use before it: a window just opened is in use itself.
     [[nodiscard]] KWin::EffectWindow *usedBefore() const { return m_usedBefore; }
     // Drawn moved or scaled this frame.

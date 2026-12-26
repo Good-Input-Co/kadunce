@@ -1907,7 +1907,7 @@ private:
     QHash<QString, QString> m_sizingChoices;
     QHash<QString, QString> m_sizingIdentities;
     QList<QPointer<KWin::EffectWindow>> m_dependents;
-    QList<QPointer<KWin::EffectWindow>> m_heldDependents;
+    QList<QPointer<KWin::EffectWindow>> m_heldDependents, m_seenDependents; // Seen: once on screen with their application.
     QList<QPointer<KWin::EffectWindow>> m_freshDependents;
     QList<QPointer<KWin::Window>> m_waitingLeads;
     // The dialog that last had the keys as it was hidden.
