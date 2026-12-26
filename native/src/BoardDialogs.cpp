@@ -33,6 +33,11 @@ KWin::EffectWindow *BoardStage::leadOf(KWin::EffectWindow *window) const
     return Effect::isDependentWindow(window) ? Effect::dependentLead(window) : window;
 }
 
+bool BoardStage::nothingInUse()
+{
+    return Effect::nothingInUse();
+}
+
 void BoardStage::usedByDialog(KWin::EffectWindow *lead)
 {
     if (!m_drawn.contains(lead)) return;

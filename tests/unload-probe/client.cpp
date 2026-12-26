@@ -598,7 +598,8 @@ void linesTextCompanion() {
  }
  // A dock along the tablet's bottom edge that reserves its height, and gives
  // the reservation up and takes it back as a bottom surface does for the keys.
- void dockSurface(int height) {
+ // Raised off the edge, it leaves the desktop bare beneath it.
+ void dockSurface(int height, int raised = 0) {
   if (qGuiApp->platformName() != "wayland") return;
   auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setObjectName("dock"); tint(w, QColor(0x10, 0x10, 0x10));
   w->winId();
@@ -609,6 +610,7 @@ void linesTextCompanion() {
    layer->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorBottom
     | LayerShellQt::Window::AnchorLeft | LayerShellQt::Window::AnchorRight));
    layer->setExclusiveZone(height);
+   layer->setMargins(QMargins(0, 0, 0, raised));
    layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
    layer->setScreenConfiguration(LayerShellQt::Window::ScreenFromQWindow);
   }
