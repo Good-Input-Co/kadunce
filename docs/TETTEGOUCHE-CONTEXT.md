@@ -340,10 +340,11 @@ in 1.5 seconds, KWin's opens. `over` ends a menu: its window closed, displays
 changed, or KWin's opened.
 
 `window` is JSON: `windowId`, `application`, `title`; `x`, `y` for the menu's
-corner, `opened` (`pointer`, `hold`, `icon`, `keys`) and `sincePress` in
-milliseconds; `output` and `area`; `card`, false for a loose window;
-`displays` and `workspaces` it can go to; what it can do (`canMaximize`) and is
-(`maximized`). `src/WindowMenu.cpp` lists these and `perform`'s actions.
+corner, `opened` (`pointer`, `hold`, `icon`, `keys`), and in milliseconds
+`sincePress` and `pressedAt` (steady clock); `output` and `area`; `card`, false
+for a loose window; `displays` and `workspaces` it can go to; what it can do
+(`canMaximize`) and is (`maximized`). `src/WindowMenu.cpp` lists these and
+`perform`'s actions.
 
 ## Typing in Spread
 

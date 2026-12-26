@@ -337,6 +337,7 @@ void WindowMenu::tell(KWin::Window *window, Opened opened, QPointF at)
     static const char *const names[] = {"pointer", "hold", "icon", "keys"};
     facts.insert(QStringLiteral("opened"), QLatin1String(names[int(opened)]));
     facts.insert(QStringLiteral("sincePress"), m_hands ? double(steadyMs() - m_hands->pressed) : 0.0);
+    if (m_hands) facts.insert(QStringLiteral("pressedAt"), double(m_hands->pressed));
     // What it does next is about this window, whoever had the keys.
     if (KWin::workspace()->activeWindow() != window) KWin::workspace()->activateWindow(window);
     m_told.start();
