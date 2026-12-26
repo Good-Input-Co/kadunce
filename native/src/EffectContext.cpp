@@ -1275,9 +1275,9 @@ void Effect::syncSpokenLine()
         surface = SpokenSurface::Spread;
         line = spreadLine();
     } else if (m_board && !m_previewDesktop) {
-        output = tabletOutput();
+        output = m_board->spokenDisplay();
         surface = SpokenSurface::Spread;
-        line = m_board->spokenLine();
+        line = m_board->spokenLine(output);
     }
     if (!output || line.isEmpty()) {
         m_spokenSurface = SpokenSurface::None;

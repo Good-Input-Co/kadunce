@@ -111,10 +111,17 @@ KWin::EffectWindow *BoardStage::spreadSelected() const
     return output && m_effect->m_desktopStage ? m_effect->m_desktopStage->boardSpreadSelected(output->name()) : nullptr;
 }
 
-QString BoardStage::spokenLine() const
+KWin::LogicalOutput *BoardStage::spokenDisplay() const
+{
+    KWin::LogicalOutput *open = nullptr;
+    for (KWin::LogicalOutput *output : KWin::effects->screens())
+        if (spreadOpenOn(output) && (!open || m_effect->stageKeyFor(output) == m_effect->m_inUseKey)) open = output;
+    return open;
+}
+
+QString BoardStage::spokenLine(const KWin::LogicalOutput *output) const
 {
     // Search over it speaks for itself.
-    const KWin::LogicalOutput *output = displayHere();
     if (!spreadOpenOn(output) || Effect::isSearchSurface(KWin::effects->activeWindow())) return QString();
     const auto *stage = m_effect->m_desktopStage;
     const QList<KWin::EffectWindow *> row = stage->boardSpreadRow(output->name());

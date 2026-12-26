@@ -91,6 +91,14 @@ sleep .6
 check "which is said once" test -z "$(probe spoken)"
 probe key 1 0 >/dev/null; sleep 1
 check "closed, it says no more of it" test -z "$(probe spoken | grep 'of 3')"
+# On a display that is not the card display, as on a computer with only a monitor.
+use Far
+probe spoken >/dev/null
+probe pointer 1900 400 >/dev/null; sleep .1
+probe key 31 125 >/dev/null; sleep 1.2
+heard=$(probe spoken)
+check "Spread on the other display says so too" grep -Eq '^Spread, unload-client, Far, [0-9] of [0-9]$' <<<"$heard"
+probe key 1 0 >/dev/null; sleep 1
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board told: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: a Board says which window is in use, in view and chosen'
