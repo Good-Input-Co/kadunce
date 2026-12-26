@@ -28,8 +28,6 @@ carry_once() {
         sleep .05
     done
 }
-# How long a carried window rests on another before it joins it.
-rest_to_join() { kwriteconfig6 --notify --file kwinrc --group Effect-kadunce --key StackPauseMs "$1"; sleep .5; }
 # Sets the space between cards while Kadunce runs, until the session log says
 # it was taken. kwriteconfig6 can end before its message is on the bus, a few
 # times in a hundred on a busy machine, and says nothing when the value it
@@ -48,5 +46,24 @@ set_gutter() {
         kwriteconfig6 --file kwinrc --group Effect-kadunce --key ActiveCardGutter --delete
     done
     echo "the gutter of $1 px was never taken"
+    return 1
+}
+# How long a carried window rests on another before it joins it.
+rest_to_join() { set_pause "$1"; sleep .5; }
+# Sets that hold while Kadunce runs, until the session log says it was taken,
+# for the reason set_gutter gives.
+set_pause() {
+    local log until
+    log="$(dirname "$XDG_RUNTIME_DIR")/session.log"
+    for _ in {1..5}; do
+        kwriteconfig6 --notify --file kwinrc --group Effect-kadunce --key StackPauseMs "$1"
+        until=$((SECONDS + 2))
+        while (( SECONDS < until )); do
+            [[ $(grep -ao 'stacking after [0-9]* ms' "$log" | tail -1) == "stacking after $1 ms" ]] && return 0
+            sleep .05
+        done
+        kwriteconfig6 --file kwinrc --group Effect-kadunce --key StackPauseMs --delete
+    done
+    echo "the hold of $1 ms was never taken"
     return 1
 }

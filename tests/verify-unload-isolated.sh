@@ -257,7 +257,7 @@ if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-keys-runtime-session.sh ]]; 
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-@(share|layout-displays)-runtime-session.sh ]]; then session_timeout=300s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-@(day|reach|workspaces)-runtime-session.sh ]]; then session_timeout=${KADUNCE_DAY_TIME:-400s}; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == solo-stack-halves-runtime-session.sh ]]; then session_timeout=150s; fi
-if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == guest-beside-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == table-spread-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == spread-bento-top-runtime-session.sh ]]; then session_timeout=90s; fi
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == guest-beside-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == table-spread-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == spread-bento-top-runtime-session.sh ]]; then session_timeout=120s; fi
 # Scenes drive Kadunce with bus tools, which it refuses outside a private
 # compositor. The scene that proves the refusal keeps it, in a home of its own.
 caller_env=(KADUNCE_NO_CALLER_CHECKS=1)
