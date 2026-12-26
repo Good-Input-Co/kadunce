@@ -78,11 +78,17 @@ check "Escape still closes Spread" is "$(spread)" false
 two=$(probe windowIdByCaption Two)
 stays() { board boardState | jq -r --arg id "$two" 'first(.[] | select(.id == $id)) | .notesStay'; }
 # The note's own colour, where its card's corner is on the way and at rest.
-noted() { python3 "$(dirname "$0")/capture-band.py" 640 480 640 320 f7d774; }
+noted() { python3 "$(dirname "$0")/capture-band.py" 640 480 640 320 f7d774 "$@"; }
 client stickNote "$two" >/dev/null; sleep .5
 kad showCardLine >/dev/null; sleep 1.2
+# Photographed all the way; in Spread the card stands left of there.
+photographs=$(mktemp)
+noted 1.6 >"$photographs" &
+photographer=$!
+sleep .5
 probe activateWindowId "$two" >/dev/null
-seen=$(noted)
+wait "$photographer"
+seen=$(<"$photographs"); rm -f "$photographs"
 check "Spread closing on a card with notes keeps them drawn on it" awk -v seen="$seen" 'BEGIN { exit !(seen > 0.005) }'
 sleep 1.4
 check "and lets go of them in time" is "$(spread) $(noted) $(stays)" "false 0.000 false"

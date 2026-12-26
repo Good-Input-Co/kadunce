@@ -314,7 +314,9 @@ public:
     // What a display's Spread tells the panels.
     [[nodiscard]] KWin::EffectWindow *spreadSelected() const;
     // What a screen reader hears of its chosen card; empty with none.
-    [[nodiscard]] QString spokenLine() const;
+    [[nodiscard]] QString spokenLine(const KWin::LogicalOutput *output) const;
+    // The display whose Spread that is: the one in use, else any with it open.
+    [[nodiscard]] KWin::LogicalOutput *spokenDisplay() const;
     [[nodiscard]] bool spreadEmptyHere() const;
 
     // Lets saved places go whose windows have not come back in this time.
