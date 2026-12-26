@@ -621,7 +621,6 @@ ask for those places and start the apps, and each app's first window goes back
 - A service that keeps the cards.
 - KDE's session restore alone. It knows nothing of cards, pairs and displays.
 - Starting apps from inside KWin.
-- Keeping window titles.
 
 ### Only its sister programs control Kadunce
 

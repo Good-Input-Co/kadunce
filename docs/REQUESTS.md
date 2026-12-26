@@ -109,8 +109,8 @@ as the session ends. For each window of an app with a desktop file it keeps:
 - Its side or its place in the row, its size class and its share of the width
 - Whether it was in use, and whether it was minimized
 
-It keeps no title, document or workspace name. The record of the previous
-sign-in is the one offered, until it is brought back or dismissed.
+The record of the previous sign-in is the one offered, until it is brought back
+or dismissed.
 
 ### Coming back
 
