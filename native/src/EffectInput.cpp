@@ -411,6 +411,7 @@ void Effect::showHeldPointer(HeldPointer held, bool wasHeld)
 void Effect::touchBeganForInput()
 {
     m_keysUpAtTouch = m_keysForPerson;
+    watchKeysAsked();
     m_pointerResting = true;
     if (m_table.isOpen() || m_heldPointer == HeldPointer::None) return;
     m_heldPointer = HeldPointer::None;
