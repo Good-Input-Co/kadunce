@@ -71,9 +71,9 @@ edge while they're up.
 | Tap, click or swipe inward in the gap beside a card | The card before or after slides in. Panels keep their own taps. |
 | Wheel in that gap | Up brings the card before, down the one after. |
 | `Meta+Ctrl+Shift+Left`, `Right` | The card and its Stack go to the next workspace. In Spread, the middle card goes. |
-| `Meta+Ctrl` and the wheel, or two fingers | You go to the next workspace, one for each flick, unless KDE's Zoom uses these keys. |
-| Tap a text field, the typing line of a terminal, or Keyboard in Control Center or the tray | The on-screen keys rise and the card makes room. After you type on a keyboard, taps don't bring them for 10 minutes. |
-| Point in any other gap | Nothing resizes there. |
+| `Meta+Ctrl` and the wheel, tilted too, or two fingers | The workspace beside, one a flick, unless KDE's Zoom has them. |
+| Control Center or tray keyboard, a tap on the typing line or a terminal | The keys rise; the Active card makes room. Taps bring none for 10 minutes after keyboard typing. |
+| Point in any other gutter | An arrow; nothing resizes there. |
 
 ## Bento
 
