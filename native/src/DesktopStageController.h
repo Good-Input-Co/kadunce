@@ -768,6 +768,7 @@ private:
     std::vector<std::unique_ptr<RestoredMinimization>> m_restoredMinimizations;
     QList<QPointer<KWin::LogicalOutput>> m_retiredOutputs;
     QTimer m_settleTimer;
+    bool m_settleDue = false;
     // The placement each output has already been given a second grace for. A
     // client that moves itself inside the grace reads as unsettled, so every
     // placement is asked for once more before the layout answers for it.

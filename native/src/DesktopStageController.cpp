@@ -13,8 +13,13 @@ DesktopStageController::DesktopStageController(DesktopStageHost *host)
 {
     m_settleTimer.setSingleShot(true);
     m_settleTimer.setInterval(450);
+    // The turn after, so a pane just sent to another display has left by then
+    // and is not asked back.
     QObject::connect(&m_settleTimer, &QTimer::timeout, [this]() {
-        settleSessions();
+        m_settleDue = true;
+        QTimer::singleShot(0, &m_settleTimer, [this] {
+            if (std::exchange(m_settleDue, false)) settleSessions();
+        });
     });
 }
 
@@ -22,6 +27,7 @@ void DesktopStageController::stopPendingSettle()
 {
     m_applicationGuard.invalidate();
     m_settleTimer.stop();
+    m_settleDue = false;
 }
 
 std::optional<PreparedCarrySource> DesktopStageController::prepareNativeCarrySource(KWin::EffectWindow *window) const
