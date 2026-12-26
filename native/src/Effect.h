@@ -1923,6 +1923,8 @@ private:
     // so each is held paintable for as long as it is drawn.
     std::map<KWin::EffectWindow *, std::unique_ptr<KWin::EffectWindowVisibleRef>> m_drawnDialogs;
     void updateDrawnDialogs();
+    // No window has the keys, or only Plasma's desktop, which KWin falls back to.
+    [[nodiscard]] static bool nothingInUse();
     [[nodiscard]] QList<KWin::EffectWindow *> drawnDialogsOf(const KWin::EffectWindow *lead) const;
     // Draws dialogs as their application was just drawn: the same scale and
     // turn about the same point, so each stands where it stands over it.

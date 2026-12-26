@@ -33,6 +33,15 @@ KWin::EffectWindow *BoardStage::leadOf(KWin::EffectWindow *window) const
     return Effect::isDependentWindow(window) ? Effect::dependentLead(window) : window;
 }
 
+void BoardStage::usedByDialog(KWin::EffectWindow *lead)
+{
+    if (!m_drawn.contains(lead)) return;
+    m_effect->m_activationOrder.insert(windowIdentity(lead), ++m_effect->m_activationSequence);
+    if (lead == m_lastUsed) return;
+    m_usedBefore = m_lastUsed;
+    m_lastUsed = lead;
+}
+
 std::optional<BoardStage::Lead> BoardStage::leadStands(const KWin::EffectWindow *lead) const
 {
     const auto found = m_drawn.constFind(lead);
@@ -122,9 +131,9 @@ KWin::EffectWindow *BoardStage::besideWaiting(const KWin::EffectWindow *lead) co
 void BoardStage::keysAfterMinimizing(const QString &output)
 {
     // Next turn, once KWin has chosen for itself. What waits out of view is
-    // nothing to type into, so it often finds none.
+    // nothing to type into, so it often finds none, or the desktop itself.
     QTimer::singleShot(0, this, [this, output] {
-        KWin::EffectWindow *active = KWin::effects->activeWindow();
+        KWin::EffectWindow *active = Effect::nothingInUse() ? nullptr : KWin::effects->activeWindow();
         KWin::EffectWindow *next = inViewOn(output);
         if (!next || active == next || (active && !m_effect->isApplicationWindow(active))) return;
         // One standing there already will do, as will one floating over it.
