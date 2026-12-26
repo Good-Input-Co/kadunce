@@ -32,15 +32,15 @@ for attempt in {1..40}; do
     if effects loadEffect kadunce_unload_probe; then break; fi
     sleep .1
 done
-kscreen-doctor output.Virtual-0.scale.2 output.Virtual-1.scale.1.2 output.Virtual-1.position.640,0 >/dev/null 2>&1; sleep 1.5
+kscreen-doctor output.Virtual-0.scale.2 output.Virtual-1.scale.1.5 output.Virtual-1.position.640,0 >/dev/null 2>&1; sleep 1.5
 effects loadEffect kwin4_effect_kadunce; sleep .8
 "${KADUNCE_UNLOAD_PROBE_BUILD}/bin/unload-client" &
 client_pid=$!
 trap 'kill "$client_pid" 2>/dev/null || true' EXIT
 sleep 1
 client hideMain; sleep .5
-probe pointer 1200 300 >/dev/null
-for title in One Two; do client colouredCompanion "$title" 336699 1066 666; sleep 1.2; done
+probe pointer 1000 250 >/dev/null
+for title in One Two; do client colouredCompanion "$title" 336699 852 532; sleep 1.2; done
 effects unloadEffect kwin4_effect_kadunce; sleep 1
 stood=$(rest); echo "Cards off: $stood on $(probe displays)"
 check "both stand on the display, apart" jq -e '.[0][1] == "Virtual-1" and .[1][1] == "Virtual-1" and .[0][2:4] != .[1][2:4]' <<<"$stood"

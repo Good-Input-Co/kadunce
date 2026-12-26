@@ -65,7 +65,7 @@ def off():
 def on():
     global loaded
     if loaded: return None
-    effects("loadEffect"); loaded = True; time.sleep(1.5); return "cards on"
+    effects("loadEffect"); loaded = True; kept.pop(key(), None); time.sleep(1.5); return "cards on"
 def plug():
     there = "Virtual-1" in displays()
     away = {} if loaded else {n: (w["width"], w["height"]) for n, w in facts().items() if not w["onCurrentDesktop"]}
@@ -96,7 +96,10 @@ def faults(did):
         whole = any(fits(x, wide, a, c) and fits(y, tall, b, d) for a, b, c, d in screens.values())
         bar = any(y >= b - 2 and y + 30 <= b + d and min(x + wide, a + c) - max(x, a) >= min(100, wide) for a, b, c, d in screens.values())
         where = f"{name} at {x:.0f},{y:.0f} {wide:.0f}x{tall:.0f}"
-        if now in seen and not whole and name not in kept.get(now, ()): out.append(f"{where} does not stand whole on a display")
+        # Its old size is excused only where the display it is on has no room for it.
+        on_ = screens.get(w["output"], [0, 0, 0, 0])
+        excused = name in kept.get(now, ()) and (wide > on_[2] + 2 or tall > on_[3] + 2)
+        if now in seen and not whole and not excused: out.append(f"{where} does not stand whole on a display")
         elif not bar: out.append(f"{where} has its title bar out of reach")
     if loaded:
         state = {w["id"] for w in json.loads(board("boardState"))}

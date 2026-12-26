@@ -689,7 +689,7 @@ public Q_SLOTS:
     }
     // Moves one window's frame to x, y, keeping its size, as a person
     // dragging it there would leave it.
-    bool placeCaption(const QString &caption, int x, int y) {
+    bool placeCaption(const QString &caption, double x, double y) {
         for (auto *w : KWin::effects->stackingOrder()) {
             if (w->isDeleted() || !w->window() || w->caption() != caption) continue;
             const auto g = w->window()->moveResizeGeometry();
