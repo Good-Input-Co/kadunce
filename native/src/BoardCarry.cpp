@@ -766,12 +766,13 @@ bool BoardStage::leaving(KWin::EffectWindow *window)
     const auto within = [](const KWin::LogicalOutput *output, const KWin::RectF &frame) {
         return QRectF(output->geometry()).contains(QRectF(frame).center());
     };
-    // Moved as a display came or went, it is the Board's to place again.
-    const auto &changed = m_effect->m_displaysChanged;
-    const bool rearranged = changed.isValid() && changed.elapsed() <= AnswersWithinMs;
-    const bool away = !rearranged && here && there && there != here && here->name() == found->output
+    const bool away = here && there && there != here && here->name() == found->output
         && within(here, window->window()->frameGeometry()) && within(there, window->window()->moveResizeGeometry());
+    // Asked there as a display came or went, it is the Board's to place again,
+    // however long it takes to answer.
+    const auto &changed = m_effect->m_displaysChanged;
     if (!away) found->stayed = false;
+    else if (!found->sent && changed.isValid() && changed.elapsed() <= AnswersWithinMs) found->stayed = true;
     else if (!found->sent && !found->stayed) noteSent(window, there);
     // There already, it is still on its way until the display it left lets go.
     return found->sent && found->sentTo && found->output != found->sentTo->name()

@@ -249,6 +249,8 @@ scenes=(
     lid-socket-runtime tablet
     lid-other-monitor-runtime tablet
     signin-docked-runtime tablet
+    signin-docked-silent-runtime tablet
+    signin-docked-fills-runtime tablet
     signin-placed-runtime tablet
     signin-placed-cards-runtime tablet
     lid-cards-runtime tablet
