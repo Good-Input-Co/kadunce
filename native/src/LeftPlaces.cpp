@@ -47,6 +47,14 @@ auto &placesOf(KWin::PlacementTracker &tracker);
 const QString &keyOf(const KWin::PlacementTracker &tracker);
 template struct ReachTracker<&KWin::PlacementTracker::m_data, &KWin::PlacementTracker::m_currentKey>;
 
+// KWin remembers a display that has gone in whole points, less than one of a
+// fractional scale has, and leaves a window that reaches past them the size it
+// had. The room ends short of that, by more than a size is rounded.
+QRectF roomOf(KWin::clientAreaOption area, const KWin::LogicalOutput *output)
+{
+    return QRectF(KWin::workspace()->clientArea(area, output)).intersected(QRectF(output->geometry()).adjusted(0.0, 0.0, -1.0, -1.0));
+}
+
 // One reaching past the room gets smaller, so its buttons stay on the
 // display; one that can't get so small stands further back instead.
 QRectF within(const QRectF &room, QRectF at, QSizeF least)
@@ -172,7 +180,7 @@ void stepApart()
         }
         const int at = ++same->second;
         const QPointF by((at % StepsInARow + at / StepsInARow) * StepPx, (at % StepsInARow) * StepPx);
-        const QRectF room = KWin::workspace()->clientArea(KWin::PlacementArea, window);
+        const QRectF room = roomOf(KWin::PlacementArea, window->output());
         window->moveResize(KWin::RectF(within(room, frame.translated(by), QSizeF(window->minSize()))));
         ++stepped;
     }
@@ -204,7 +212,7 @@ void LeftPlaces::look()
     if (!KWin::workspace()) return;
     QList<Display> displays;
     for (KWin::LogicalOutput *output : KWin::workspace()->outputs())
-        displays.append({output->uuid(), output->name(), QRectF(KWin::workspace()->clientArea(KWin::MaximizeArea, output))});
+        displays.append({output->uuid(), output->name(), roomOf(KWin::MaximizeArea, output)});
     KWin::PlacementTracker &tracker = *trackerOf(*KWin::workspace());
     const QString now = keyOf(tracker), before = std::exchange(m_seen, now);
     m_sets.insert(now, displays);
