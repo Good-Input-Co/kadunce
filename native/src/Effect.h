@@ -1970,6 +1970,7 @@ private:
     // over; admitCardToDesktopStage reads it as it reads a carry's.
     std::optional<DesktopStageController::PreparedDrop> m_placementDrop;
     void completePlacementForWindow(KWin::EffectWindow *window);
+    void giveUpLaunch(quint64 generation, int after);
     // The icon a dock carries (EffectCarriedIcon.cpp).
     [[nodiscard]] static bool isCarriedIcon(const KWin::EffectWindow *window); bool cancelCarriedIcon();
     void layPlaceUnderIcon(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::EffectWindow *window);

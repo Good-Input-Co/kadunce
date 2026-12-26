@@ -1046,7 +1046,7 @@ void Effect::openWhereLastUsed(KWin::EffectWindow *window)
     // What the session reopens goes home, whatever is open meanwhile.
     if (window && sendLateSignInHome(window)) return;
     if (!window || !window->window() || !isApplicationWindow(window) || !window->isNormalWindow()
-        || dependentLead(window) || m_placementLaunch || m_bringBack || anySpreadShown()
+        || dependentLead(window) || (m_placementLaunch && m_placementLaunch->matches(applicationIdentity(window))) || m_bringBack || anySpreadShown()
         || m_launcherGuestLaunchPending || !m_launcherGuestOwner.isEmpty()) return;
     // One that comes back as the person signs in goes to the display whose
     // Board kept its place.
@@ -1090,7 +1090,7 @@ void Effect::keepWhereLaunched(KWin::EffectWindow *window)
     // where its own saved place would put it. An X11 app places itself; KWin
     // places a Wayland one where it was asked for. A dock launch names its own
     // place.
-    if (!window || !window->window() || !window->isX11Client() || m_placementLaunch
+    if (!window || !window->window() || !window->isX11Client() || (m_placementLaunch && m_placementLaunch->matches(applicationIdentity(window)))
         || !sizesItselfForCardStage(window)) return;
     const auto answer = m_sizesItself.constFind(window);
     if (answer == m_sizesItself.cend()) return;

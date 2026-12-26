@@ -676,7 +676,7 @@ std::optional<DesktopStageController::BoardAim> BoardStage::takeLanding(const KW
     // An application just started for a place lands in it as it opens there.
     if (m_placed && !m_placed->landed && !m_placed->what.running && window && window->screen()
         && window->screen()->name() == m_placed->output && m_placed->what.application
-        && m_placed->since.elapsed() <= Effect::PlacementLaunchTimeoutMs
+        && (m_roomHeld || m_placed->since.elapsed() <= Effect::PlacementLaunchTimeoutMs)
         && m_placed->what.application->matches(applicationIdentity(window))) {
         m_placed->landed = true;
         closeHeldRoom(true);
@@ -684,6 +684,8 @@ std::optional<DesktopStageController::BoardAim> BoardStage::takeLanding(const KW
                 << "where it was let go:" << kindName(m_placed->aim.kind) << int(m_placed->aim.side);
         return m_placed->aim;
     }
+    // Another arriving there first needs the view as it is.
+    if (m_roomHeld && m_placed && window && window->screen() && window->screen()->name() == m_placed->output) closeHeldRoom(false);
     // Opened from a card it is to stand in front of.
     if (const auto from = takeOpenedFrom(window, true)) {
         DesktopStageController::BoardAim aim;

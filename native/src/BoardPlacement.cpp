@@ -19,6 +19,8 @@ namespace
 {
 // A requester that says nothing for this long is not carrying any more.
 constexpr int QuietMs = 30000;
+// The longest an application still starting is waited for.
+constexpr int StartsWithinMs = 60000;
 }
 
 BoardStage::Asked BoardStage::askedFor(const QStringList &applicationIds, const QString &windowId)
@@ -224,19 +226,47 @@ void BoardStage::letGoAsked(const QStringList &applicationIds, const QString &wi
     seeOffGuest();
     m_carry.reset();
     repaint(Repaint::Tick);
+    if (!placed.what.application) return;
+    m_start.begin(*placed.what.application, [this] {
+        qInfo() << "Kadunce" << Revision << "the application let go opened no window; the card has its place again";
+        closeHeldRoom(false);
+    });
+    // One that only brings a window forward has answered with it.
+    m_answers = std::make_unique<QObject>();
+    for (KWin::EffectWindow *window : KWin::effects->stackingOrder()) {
+        if (!m_effect->isApplicationWindow(window) || !window->window() || !placed.what.application->matches(applicationIdentity(window))
+            || (standsLive(window) && window->screen() && window->screen()->name() == placed.output)) continue;
+        const auto answered = [this, client = window->window()] {
+            // Next turn: this may be what is being called from.
+            if (client->isActive() || client->isDemandingAttention())
+                QTimer::singleShot(0, m_answers.get(), [this] { closeHeldRoom(false); });
+        };
+        connect(window->window(), &KWin::Window::activeChanged, m_answers.get(), answered);
+        connect(window->window(), &KWin::Window::demandsAttentionChanged, m_answers.get(), answered);
+    }
 }
 
 void BoardStage::closeHeldRoom(bool commit)
 {
+    m_start.end();
+    m_answers.reset();
     if (std::exchange(m_roomHeld, false)) settleRooms(commit);
+}
+
+bool BoardStage::stillStarting() const
+{
+    return m_roomHeld && m_placed && m_start.starting() && m_placed->since.elapsed() < StartsWithinMs;
 }
 
 void BoardStage::tendHeldRoom()
 {
     if (!m_roomHeld) return;
     // Another carry asks for its own room.
-    if (m_carry) m_roomHeld = false;
-    else if ((!m_letGo && !m_placed) || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [this](const Room &room) {
+    if (m_carry) {
+        m_roomHeld = false;
+        m_start.end();
+        m_answers.reset();
+    } else if ((!m_letGo && !m_placed) || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [this](const Room &room) {
                  const auto card = m_drawn.constFind(room.card.data());
                  return room.wanted && (card == m_drawn.cend() || card->spread || card->tier != Board::Tier::Live); })) closeHeldRoom(false);
 }

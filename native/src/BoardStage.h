@@ -2,6 +2,7 @@
 #pragma once
 
 #include <array>
+#include "AppStart.h"
 #include <QElapsedTimer>
 #include "BoardCamera.h"
 #include "CardStageController.h"
@@ -261,6 +262,8 @@ public:
     void forgetAsked();
     void keepAsked() { m_placed = std::exchange(m_letGo, std::nullopt); }
     void forgetLaunch();
+    // Kept waiting for past the usual, with its room still open.
+    [[nodiscard]] bool stillStarting() const;
     // Puts the window it was for in that place, from wherever it stands.
     bool landAsked(KWin::EffectWindow *window, KWin::LogicalOutput *output);
     // Escape ends it; whether there was one.
@@ -421,6 +424,10 @@ private:
     // The card beside keeps its room open for one just started, until its
     // window comes, is waited for no longer, or a person needs what is behind.
     bool m_roomHeld = false;
+    // While it is held: whether the application is still starting, and what
+    // hears one of its windows, open all along, answer in its stead.
+    AppStart m_start;
+    std::unique_ptr<QObject> m_answers;
     void closeHeldRoom(bool commit);
     void tendHeldRoom();
     // A press where the card seems not to be closes the room, and reaches nothing.

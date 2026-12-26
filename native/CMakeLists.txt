@@ -150,6 +150,8 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/PaintResult.h
         src/TableGesture.h
         src/TableLayout.h
+        src/AppStart.cpp
+        src/AppStart.h
         src/TableLayoutSource.cpp
         src/TableLayoutSource.h
         src/TablePresenter.cpp

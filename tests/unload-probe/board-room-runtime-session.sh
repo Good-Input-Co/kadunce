@@ -2,7 +2,8 @@
 # REQUESTS.md: an application let go beside a card before it is open. The card
 # keeps to its half until the window comes, and takes its whole place again
 # when it is waited for no longer, when a press lands where the card seems not
-# to be, and when Spread opens.
+# to be, and when Spread opens. One still starting is waited for longer, and one
+# that has answered without a new window no longer.
 #
 # Needs the tablet fixture. Every check is reported, so a failure does not
 # hide the ones after it.
@@ -80,6 +81,54 @@ check "as the window comes, the card is never wider again" test "$wide" -lt 700
 sleep .6
 late=$(idOf Late)
 check "it stands beside the card" jq -en --argjson s "$(board boardState)" --arg a "$card" --arg b "$late" \
+    '($s[] | select(.id == $a) | .drawn) as $a | ($s[] | select(.id == $b) | .drawn) as $b | $a[2] < 700 and $b[2] < 700 and $b[0] > $a[0] + $a[2] * .9'
+
+# A service manager of the scene's own says which applications are starting,
+# one unit's name a line, as the desktop's does.
+units=$(mktemp)
+python3 - "$units" <<'PY' &
+import sys, dbus, dbus.service, dbus.mainloop.glib
+from gi.repository import GLib
+dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+bus = dbus.SessionBus()
+name = dbus.service.BusName("org.freedesktop.systemd1", bus)
+class Manager(dbus.service.Object):
+    @dbus.service.method("org.freedesktop.systemd1.Manager", in_signature="asas", out_signature="a(ssssssouso)")
+    def ListUnitsByPatterns(self, states, patterns):
+        return [(unit, "", "loaded", "active", "running", "", "/x", 0, "", "/") for unit in open(sys.argv[1]).read().split()]
+manager = Manager(bus, "/org/freedesktop/systemd1")
+GLib.MainLoop().run()
+PY
+manager_pid=$!
+trap 'kill "$client_pid" "$manager_pid" 2>/dev/null || true; rm -f "$units"' EXIT
+sleep 1
+client closeTitled Late; sleep 1.2
+check "alone again" is "$(shows)" 10
+echo "app-$app@before.service" >"$units"
+let_go slow
+sleep .5; echo "app-$app@now.service" >>"$units"
+sleep 11
+check "still starting after ten seconds, the room is still open" is "$(through)" "5 5 "
+echo "app-$app@before.service" >"$units"; sleep 4
+check "ended without a window, the card is whole" is "$(shows)" 10
+kad cancelPlacement slow; sleep .3
+
+# It may only bring forward a window of its own, open elsewhere.
+probe pointer 1900 400 >/dev/null
+client titledCompanion Elsewhere 240 160; sleep 1
+probe pointer 600 400 >/dev/null
+probe activateWindowId "$card" >/dev/null; sleep .8
+let_go answered
+probe activateWindowId "$(idOf Elsewhere)" >/dev/null; sleep .8
+check "answered with a window open elsewhere, the card is whole" is "$(shows)" 10
+kad cancelPlacement answered; sleep .3
+
+let_go later
+sleep .5; echo "app-$app@later.service" >>"$units"
+sleep 11
+client titledCompanion Later 240 160; sleep 1.4
+later=$(idOf Later)
+check "opened after more than ten seconds, it stands beside the card" jq -en --argjson s "$(board boardState)" --arg a "$card" --arg b "$later" \
     '($s[] | select(.id == $a) | .drawn) as $a | ($s[] | select(.id == $b) | .drawn) as $b | $a[2] < 700 and $b[2] < 700 and $b[0] > $a[0] + $a[2] * .9'
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board room: $failures checks failed" >&2; exit 1; fi
