@@ -103,8 +103,21 @@ for title in A B; do
     reopen
     check "$title comes back from the other display" is "$(screen_of "$title")" Virtual-1
     check "and the layout is whole with $title" is "$(kept)" "$saved"
+    check "one to put back" is "$(count)" 1
     check "with $title at the size of its place" is "$(of "$(idOf "$title")" '((.frame[2] - .drawn[2] | fabs) < 2) and ((.frame[3] - .drawn[3] | fabs) < 2)')" true
 done
+# Put back, it stands on the other display again, and the rest stay.
+moved=$(put_back)
+check "$title is put back on its display" is "$moved $(screen_of "$title") $(of "$(idOf "$title")" .output)" '1 Virtual-0 "Virtual-0"'
+check "alone" is "$(where)" "1 Virtual-0 3 Virtual-1"
+check "and nothing more is offered" is "$(count)" 0
+reopen; check "opened again, it comes once more" is "$(kept) $(count)" "$saved 1"
+# Taken by hand since, it is no longer offered; one that did not move never was.
+send "$title" Virtual-0
+sleep 1
+check "taken there by hand, it is not put back" is "$(count)" 0
+reopen; reopen
+check "opened where all stand, nothing is offered" is "$(count)" 0
 
 # 2. From a Stack there, with one that is no part of the layout.
 client titledCompanion Own 240 160; sleep 1.2
@@ -115,11 +128,17 @@ check "A stands in a Stack there" is "$(of "$a" "[.output, .stack]") $(of "$own"
 reopen
 check "A comes out of the Stack to its place" is "$(kept)" "$saved"
 check "and the one it was stacked with stays" is "$(screen_of Own) $(board boardState | jq -r --arg id "$own" 'first(.[] | select(.id == $id)) | "\(.tier) \(.behind)"')" "Virtual-0 live false"
+moved=$(put_back)
+check "put back, it stands in that Stack again" is "$moved $(screen_of A) $(board boardState | jq -c --arg id "$own" '[.[] | select(.output == "Virtual-0") | .stack] | max')" "1 Virtual-0 2"
+reopen
 
 # 3. Several at once.
 send A Virtual-0; send B Virtual-0
 reopen 7
 check "two at once come back" is "$(kept)" "$saved"
+check "both can be put back" is "$(put_back) $(screen_of A) $(screen_of B)" "2 Virtual-0 Virtual-0"
+reopen 7
+check "and come again" is "$(kept)" "$saved"
 
 # 4. From a display that shows one card at a time.
 board setBoard Virtual-0 false >/dev/null; sleep 1.2
@@ -127,6 +146,8 @@ send A Virtual-0
 check "A is a card there" is "$(screen_of A) $(of "$a" .id)" "Virtual-0 "
 reopen
 check "A comes back from the card display" is "$(kept)" "$saved"
+check "and is put back as a card" is "$(put_back) $(screen_of A) $(app "$a" .hasCard)" "1 Virtual-0 true"
+reopen
 board setBoard Virtual-0 true >/dev/null; sleep 1.2
 
 # 5. Two windows of one app, one on either display, are two places.

@@ -70,7 +70,7 @@ file named for the class, a private `EffectInternal.h`, `CardStageInternal.h` or
 `DesktopStageInternal.h` that their files share, and area files named for what
 they hold:
 
-- `Effect`: `EffectDisplays`, `EffectTable`, `EffectCarry`, `EffectStacks`,
+- `Effect`: `EffectDisplays`, `EffectTable`, `EffectCarry`, `EffectDialogs`, `EffectStacks`,
   `EffectInput`, `EffectKeys`, `EffectContext`, `EffectNotes`, `EffectOffers`,
   `EffectPaint`, `EffectAreaPaint`, `EffectGuest`, `EffectMemory` and
   `EffectSavedLayouts`.

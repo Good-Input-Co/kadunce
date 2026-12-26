@@ -34,6 +34,10 @@ bool Effect::isDependentWindow(const KWin::EffectWindow *window)
 
 bool Effect::dependentShown(const KWin::EffectWindow *lead) const
 {
+    // On its way or in hand, a Board's card has its dialogs drawn on it.
+    if (const auto stands = m_board && lead ? m_board->leadStands(lead) : std::nullopt) return *stands != BoardStage::Lead::Away;
+    // KWin leaves a modal dialog standing alone as its application is minimized.
+    if (m_board && lead && lead->isMinimized() && m_board->isOn(lead->screen())) return false;
     const DesktopSession *holder = sessionHolding(lead);
     const CardStageController *cards = holder ? holder->stageHolding(lead) : nullptr;
     if (!lead || !cards) return true;
@@ -55,7 +59,7 @@ void Effect::syncDependentWindows()
 {
     m_dependentSyncQueued = false;
     m_dependents.removeIf([](const auto &w) { return !w || w->isDeleted(); });
-    m_heldDependents.removeIf([](const auto &w) { return !w || w->isDeleted(); });
+    for (auto *kept : {&m_heldDependents, &m_seenDependents}) kept->removeIf([](const auto &w) { return !w || w->isDeleted(); });
     KWin::Window *focus = nullptr;
     {
         QScopedValueRollback<bool> holding(m_holdingDependents, true);
@@ -64,6 +68,10 @@ void Effect::syncDependentWindows()
             auto *lead = dependentLead(window);
             if (!m_dependents.contains(window)) m_dependents.append(window);
             const bool held = m_heldDependents.contains(window);
+            const auto stands = m_board ? m_board->leadStands(lead) : std::nullopt;
+            if (stands) m_board->bringDialog(window, lead);
+            // Nothing else changes until the card is where it goes.
+            if (stands == BoardStage::Lead::Comes) continue;
             if (!dependentShown(lead)) {
                 if (!window->window()->isHidden()) {
                     // Hiding the focused window would have KWin focus the next
@@ -71,7 +79,8 @@ void Effect::syncDependentWindows()
                     // keys go to the card in front, and nowhere when that card
                     // is the one the dialog is waiting with.
                     if (window->window()->isActive()) {
-                        auto *front = m_cardStage->selectedWindow();
+                        m_waitsWithKeys = window;
+                        auto *front = stands || (m_board && m_board->isOn(lead->screen())) ? m_board->besideWaiting(lead) : m_cardStage->selectedWindow();
                         if (front && front != lead && front->window()) {
                             KWin::workspace()->activateWindow(front->window());
                         } else {
@@ -82,16 +91,26 @@ void Effect::syncDependentWindows()
                     window->window()->setHidden(true);
                 }
                 if (!held) m_heldDependents.append(window);
-                if (!lead->window()->isActive() && !lead->window()->isDemandingAttention()) {
+                // An application minimized with its dialog open was put away
+                // knowingly: only one the person has not seen asks for them.
+                const bool putAway = lead->isMinimized() && m_seenDependents.contains(window);
+                if (!putAway && !lead->window()->isActive() && !lead->window()->isDemandingAttention()) {
                     lead->window()->demandAttention(true);
                     if (!m_waitingLeads.contains(lead->window())) m_waitingLeads.append(lead->window());
                 }
-            } else if (held) {
+                continue;
+            }
+            if (!m_seenDependents.contains(window)) m_seenDependents.append(window);
+            if (held) {
                 m_heldDependents.removeAll(window);
                 window->window()->setHidden(false);
                 // The person came to the application, so its dialog takes the
                 // keys as it would have had it opened in front.
-                if (lead->window()->isActive() || window->window()->isActive()) focus = window->window();
+                // So it does where nothing else has them: Spread closed as it was.
+                const bool hadKeys = m_waitsWithKeys == window;
+                if (hadKeys) m_waitsWithKeys = nullptr;
+                if (lead->window()->isActive() || window->window()->isActive()
+                    || (stands && nothingInUse() && (hadKeys || m_board->lastUsed() == lead))) focus = window->window();
             }
         }
         for (const auto &lead : std::as_const(m_waitingLeads)) {
@@ -127,7 +146,8 @@ void Effect::handleWindowOutputChanged()
         // §11, Every display: a card sent to another display that holds its
         // own cards leaves its stage for that display's, which shows it.
         KWin::LogicalOutput *there = window && window->window() ? window->window()->moveResizeOutput() : nullptr;
-        if (sendUnpluggedToPrimary(window)) return;
+        CardStageController *holder = window ? stageHolding(window) : nullptr;
+        if (sendUnpluggedToPrimary(window) || (holder && holder->placeAgainAfterLateAnswer(window))) return;
         if (window && !m_releasing && window->window() && !window->isUserMove()
             && window != m_carriedWindow && window != m_nativeCarry && stageHolding(window)
             && !displaysJustChanged() && isCardDisplay(there) && stageKeyOf(window) != stageKeyFor(there)) {
@@ -226,64 +246,6 @@ void Effect::returnDependentWindows()
     m_waitingLeads.clear();
     m_drawnDialogs.clear();
     releaseCarriedDialogs();
-}
-
-void Effect::updateDrawnDialogs()
-{
-    // By its application's own display: asked of whichever is being drawn, one
-    // without Spread would let go of it again in every frame.
-    const auto spread = [this](KWin::EffectWindow *dialog) {
-        SessionScope scope(this, m_currentSession, stageKeyOf(dependentLead(dialog)));
-        return m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread;
-    };
-    bool changed = std::erase_if(m_drawnDialogs, [&](const auto &drawn) {
-        return !m_heldDependents.contains(drawn.first) || drawn.first->isDeleted() || !spread(drawn.first); }) > 0;
-    for (const auto &dialog : std::as_const(m_heldDependents)) {
-        if (!dialog || dialog->isDeleted() || m_drawnDialogs.contains(dialog) || !spread(dialog)) continue;
-        m_drawnDialogs.emplace(dialog, std::make_unique<KWin::EffectWindowVisibleRef>(dialog, KWin::EffectWindow::PAINT_DISABLED));
-        changed = true;
-    }
-    if (changed) KWin::effects->addRepaintFull();
-}
-
-QList<KWin::EffectWindow *> Effect::drawnDialogsOf(const KWin::EffectWindow *lead) const
-{
-    QList<KWin::EffectWindow *> dialogs;
-    if (m_drawnDialogs.empty()) return dialogs;
-    for (auto *window : KWin::effects->stackingOrder()) {
-        if (m_drawnDialogs.contains(window) && !window->isDeleted() && dependentLead(window) == lead)
-            dialogs.append(window);
-    }
-    return dialogs;
-}
-
-bool Effect::paintDialogsOn(const KWin::RenderTarget &renderTarget,
-                            const KWin::RenderViewport &viewport, KWin::EffectWindow *lead,
-                            const QList<KWin::EffectWindow *> &dialogs, const KWin::Region &clip,
-                            const KWin::WindowPaintData &leadData)
-{
-    for (auto *dialog : dialogs) {
-        // Its application is scaled about its own corner and moved; the same
-        // mapping about the dialog's corner moves it by its offset's change.
-        const QPointF offset = dialog->pos() - lead->pos();
-        KWin::WindowPaintData data;
-        data.setOpacity(leadData.opacity());
-        data.setXScale(leadData.xScale());
-        data.setYScale(leadData.yScale());
-        data.setXTranslation(leadData.xTranslation() + offset.x() * (leadData.xScale() - 1.0));
-        data.setYTranslation(leadData.yTranslation() + offset.y() * (leadData.yScale() - 1.0));
-        if (!qFuzzyIsNull(leadData.rotationAngle())) {
-            const QVector3D origin = leadData.rotationOrigin();
-            data.setRotationAngle(leadData.rotationAngle());
-            data.setRotationOrigin(QVector3D(origin.x() - offset.x(), origin.y() - offset.y(), origin.z()));
-        }
-        if (!painted([&] {
-                return KWin::effects->paintWindow(renderTarget, viewport, dialog,
-                    PAINT_WINDOW_TRANSFORMED | PAINT_WINDOW_TRANSLUCENT, clip, data);
-            }))
-            return false;
-    }
-    return true;
 }
 
 void Effect::takeCarriedDialogs(KWin::EffectWindow *lead)
@@ -765,6 +727,8 @@ void Effect::updateNativeCarryDestination(QPointF contact)
     const bool local = target->name() == handoff.source()->origin().output;
     const bool tablet = isTabletOutput(target);
     auto edge = carryEdgeAt(target, contact); if (!edge && local && tablet && !bento && !desktopWindow) edge = aimActiveCarryMap(target, contact, previousPlacePane, previousPanePlace);
+    // A card display lets one from another in at its sides as anywhere, beside the card it shows.
+    if (!local && tablet && (edge == CarryEdge::Left || edge == CarryEdge::Right) && m_cardStage->canOwnCards(target) && !m_desktopStage->hasSessionOnOutput(target->name())) edge.reset();
     if (!edge && m_partnerMiddle && m_carryPartner) { // the tablet map's middle: rested there, the card stacks on (EffectPageSlide.cpp)
         aimingPane = true; holdOverPartner(m_partnerMiddle, contact);
         if (const auto there = m_carryStackOnto ? monitorDropIntent(target->name(), 0, std::nullopt, CarryEdge::Top) : std::nullopt)

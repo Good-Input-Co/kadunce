@@ -446,15 +446,6 @@ KWin::LogicalOutput *Effect::primaryOutput() const
     return screenNamed(m_cardOutputName);
 }
 
-bool Effect::isTabletOutputForDesktopStage(
-    const KWin::LogicalOutput *output) const
-{
-    // Asked for its own display (SessionHost), every display holding cards is
-    // its layouts' card display: its own stage presents them, and takes the
-    // windows they shed.
-    return isTabletOutput(output);
-}
-
 bool Effect::allowsDesktopStageOnOutput(
     const KWin::LogicalOutput *output) const
 {
@@ -1087,7 +1078,8 @@ void Effect::liftMinimizing(KWin::EffectWindow *window)
     // its place, not under it: KWin raises the window it activates next, and
     // the one minimized would be drawn going away beneath it. It is held
     // above for as long as that goes on.
-    if (!window || window->isDeleted() || !m_cardStage->isActive() || !isCardDisplay(window->screen())) return;
+    if (!window || window->isDeleted() || !isCardDisplay(window->screen())
+        || !(m_cardStage->isActive() || (m_board && m_board->isOn(window->screen()) && !m_board->spreadOpenOn(window->screen())))) return;
     KWin::effects->setElevatedWindow(window, true);
     qInfo() << "Kadunce" << Revision << logNameOf(window) << "goes to the dock over the card coming forward";
     QTimer::singleShot(motion(MinimizingAbove), this, [window = QPointer<KWin::EffectWindow>(window)] {

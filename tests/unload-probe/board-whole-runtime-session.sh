@@ -2,7 +2,7 @@
 # A Stack in Spread shows its cards whole. One let go onto it, whose window has
 # yet to draw its new size, leaves the card behind in sight around it and
 # nothing dark; and the front card lifted off leaves the next one whole at once,
-# not only the top of it. Filmed, as what is drawn is all that tells.
+# not only the top of it, by the mouse or a finger. Filmed, as what is drawn is all that tells.
 #
 # Needs the tablet fixture and slowed animations.
 set -uo pipefail
@@ -92,5 +92,16 @@ echo "in the hand: $(of "$slow" .hand | jq -c .), the other $(of "$red" '[.drawn
 check "lifted off, the next is whole at once" awk -v foot="$foot" '$2 != "-" { split($2, box, ","); if (box[4] >= foot - 24) ++whole; else if (whole || box[4] - box[2] > 60) ++part } END { exit !(whole >= 3 && !part) }' "$XDG_RUNTIME_DIR/../film-off.txt"
 probe key 1 0 >/dev/null; sleep 2; probe button false >/dev/null; sleep 3
 check "Escape puts it back over the other" test "$(of "$red" .behind)" = true
+
+# A finger takes the front card up: the next shows under it all the way down.
+read -r x y < <(middle "$slow"); foot=$(of "$red" '.drawn | .[1] + .[3] | floor')
+probe down 3 "$x" "$y" >/dev/null
+for i in {1..5}; do probe motion 3 "$x" $((y - 40 * i)) >/dev/null; sleep .02; done
+film .4 >"$XDG_RUNTIME_DIR/../film-up.txt"
+uniq -f1 "$XDG_RUNTIME_DIR/../film-up.txt"
+read -r whole cut < <(down "$XDG_RUNTIME_DIR/../film-up.txt" "$foot")
+check "the front taken up, the next is whole under it ($whole whole, $cut cut)" test "$whole" -ge 1 -a "$cut" = 0
+probe up 3 >/dev/null; sleep 2
+
 ((failures == 0)) || { echo "FAIL: board whole: $failures checks failed" >&2; exit 1; }
 echo 'PASS: a Stack in Spread shows its cards whole, as one is let go onto it and as its front is lifted off'

@@ -150,11 +150,13 @@ void Effect::prePaintScreen(KWin::ScreenPrePaintData &data)
         // Every way Spread opens ends in a frame of it formed; a swipe still under the fingers may yet spring back.
         const bool spreadOpen = m_notesSpreadShown && !m_cardStage->spreadOpening();
         // Read before Search is asked in, so keys typing into it stay; put away after the frame, not in its paint.
-        if (spreadOpen && !std::exchange(m_spreadKeysAnswered, true)) {
-            const bool searchBeside = m_cardStage->launcherGuestActive() || !m_floatingLauncherOwner.isEmpty();
+        const bool boardOpen = m_board && m_board->spreadFormed();
+        if ((spreadOpen || boardOpen) && !std::exchange(m_spreadKeysAnswered, true)) {
+            const bool searchBeside = m_cardStage->launcherGuestActive() || !m_floatingLauncherOwner.isEmpty()
+                || isSearchSurface(KWin::effects->activeWindow());
             if (!searchBeside) QTimer::singleShot(0, this, &Effect::putKeysAwayForSpread);
         }
-        if (!m_notesSpreadShown) m_spreadKeysAnswered = false;
+        if (!m_notesSpreadShown && !boardOpen) m_spreadKeysAnswered = false;
         if (spreadOpen && !std::exchange(m_spreadOpenForLauncher, true)) inviteFloatingLauncher();
         if (!spreadOpen) m_spreadOpenForLauncher = false;
     }
@@ -163,8 +165,11 @@ void Effect::prePaintScreen(KWin::ScreenPrePaintData &data)
     // application is first seen to come to the front or leave it.
     for (const auto &window : std::as_const(m_dependents)) {
         if (!window || window->isDeleted() || !window->window()) continue;
-        const bool shown = dependentShown(dependentLead(window));
-        if ((!shown && !window->window()->isHidden())
+        auto *lead = dependentLead(window);
+        const bool strays = m_board && lead && m_board->dialogStrays(window, lead);
+        if (!strays && m_board && lead && m_board->leadStands(lead) == BoardStage::Lead::Comes) continue;
+        const bool shown = dependentShown(lead);
+        if (strays || (!shown && !window->window()->isHidden())
             || (shown && m_heldDependents.contains(window))) {
             scheduleDependentSync();
             break;
@@ -447,7 +452,7 @@ void Effect::prePaintWindow(KWin::RenderView *view,
     if (notesSurfaceStepsAside(window)) data.setTranslucent();
     if (steppingInUnseen(window) || openingUnseen(window) || openingCardDrawn(window)) { data.setTransformed(); data.setTranslucent(); }
     // Drawn with its card, not where it stands, so it hides nothing there.
-    if (m_drawnDialogs.contains(window) || drawnWithCarriedCard(window)) data.setTranslucent();
+    if (m_drawnDialogs.contains(window) || drawnWithCarriedCard(window) || (m_board && m_board->drawsOnCard(window))) data.setTranslucent();
     // Its trimmed corners show what is under them, so that must be drawn.
     if (trimsCorners(window)) data.setTranslucent();
     // Its shadow falls outside it, and KWin draws a window only inside its own
@@ -1418,7 +1423,7 @@ PaintResult Effect::paintWindow(const KWin::RenderTarget &renderTarget,
     // opens behind the card in front is never seen for a frame.
     if (isDependentWindow(window) && !dependentShown(dependentLead(window))) return paintResult(true);
     // Drawn with its card in hand, after the card.
-    if (drawnWithCarriedCard(window)) return paintResult(true);
+    if (drawnWithCarriedCard(window) || (m_board && m_board->drawsOnCard(window))) return paintResult(true);
     // Gooseberry's notes over a window, while Spread draws them on its card.
     if (notesSurfaceStepsAside(window)) return paintResult(true);
     // Keys are drawn only once they are known to be the person's.

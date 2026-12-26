@@ -970,38 +970,6 @@ QHash<KWin::Window *, QString> Effect::unpluggedHomes() const
     return homes;
 }
 
-bool Effect::sendUnpluggedToPrimary(KWin::EffectWindow *window)
-{
-    // KWin puts them where it last had them with these displays, or on
-    // whichever comes first. Only as their display goes: one a person moves
-    // to another display afterwards stays there, whatever changes next.
-    constexpr qint64 LeavingMs = 1500;
-    KWin::Window *client = window && !window->isDeleted() ? window->window() : nullptr;
-    KWin::LogicalOutput *primary = primaryOutput();
-    if (!client || !primary || m_releasing || client->moveResizeOutput() == primary) return false;
-    const bool leaves = std::any_of(m_sessions.cbegin(), m_sessions.cend(), [&](const auto &entry) {
-        const auto &unplugged = entry.second->layouts->boardUnplugged();
-        return std::any_of(unplugged.keyValueBegin(), unplugged.keyValueEnd(), [&](const auto &display) {
-            const auto left = m_displayLeft.constFind(display.first);
-            return left != m_displayLeft.cend() && !left->hasExpired(LeavingMs) && !screenNamed(display.first) && display.second.contains(window);
-        });
-    });
-    if (!leaves) return false;
-    client->sendToOutput(primary);
-    // From a parked place off the screen it is only sent as far off this one.
-    if (client->moveResizeOutput() != primary)
-        client->move(KWin::effects->clientArea(KWin::MaximizeArea, primary).topLeft());
-    return true;
-}
-
-bool Effect::onABoard(KWin::Window *window) const
-{
-    // Held by one now, or waiting for the display it had one on.
-    return unpluggedHomes().contains(window)
-        || std::any_of(m_sessions.cbegin(), m_sessions.cend(), [window](const auto &entry) {
-               return !entry.second->layouts->boardHolding(window->effectWindow()).isEmpty(); });
-}
-
 void Effect::release()
 {
     // Windows given back here may come back from minimized; that is no pick.
@@ -1714,7 +1682,7 @@ void Effect::drawHeldBoxUnder(const KWin::RenderTarget &renderTarget, const KWin
     }
 }
 
-Effect::PaneMapAim Effect::aimAtPaneMap(KWin::LogicalOutput *target, const QPointF &contact, KWin::EffectWindow *carried,
+Effect::PaneMapAim Effect::aimAtPaneMap(KWin::LogicalOutput *target, const QPointF &held, KWin::EffectWindow *carried,
                                         KWin::EffectWindow *beforePane, std::optional<PanePlace> beforePlace)
 {
     // In hand over another display and rested on Spread's Active card, or on
@@ -1723,10 +1691,17 @@ Effect::PaneMapAim Effect::aimAtPaneMap(KWin::LogicalOutput *target, const QPoin
     // §11, Connected: the card a display shows alone is mapped as a pane is,
     // and a side of it lays the two out there once the arrival has landed.
     PaneMapAim aim;
+    QPointF contact = held;
     KWin::EffectWindow *over = nullptr, *lone = nullptr;
     if (isTabletOutput(target) && m_cardStage->isActive()
         && m_cardStage->presentation() == CardPresentation::Active) {
         KWin::EffectWindow *card = m_cardStage->selectedWindow();
+        // At a side edge of the display, past the card, it is at that side of it.
+        if (const auto edge = card && card != carried && !card->isDeleted() ? carryEdgeAt(target, held) : std::nullopt;
+            edge == CarryEdge::Left || edge == CarryEdge::Right) {
+            const QRectF frame = QRectF(card->frameGeometry()).adjusted(1, 1, -1, -1);
+            contact.setX(std::clamp(held.x(), frame.left(), std::max(frame.left(), frame.right())));
+        }
         if (card && card != carried && !card->isDeleted()
             && QRectF(card->frameGeometry()).contains(contact)) over = lone = card;
     }
