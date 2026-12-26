@@ -114,6 +114,7 @@ use "$owner"; client saveDialog; sleep 1.2
 check "a Save dialog has the keys" is "$(active)" 'Save probe'
 use "$(idOf Beside)"
 check "with its card out of view it waits" is "$(fact 'Save probe' .hidden) $(active)" "true Beside"
+check "left knowingly, it asks for no attention" is "$(asks)" false
 use "$owner"
 check "back at its application, it has the keys" is "$(fact 'Save probe' .hidden) $(active)" "false Save probe"
 kad showCardLine >/dev/null; sleep 1.2
