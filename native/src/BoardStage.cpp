@@ -660,6 +660,10 @@ void BoardStage::frameChanged(KWin::EffectWindow *window)
     if (found == m_drawn.end() || !window->window()) return;
     const QRectF frame(window->frameGeometry());
     if (found->sent && found->sentTo && found->output == found->sentTo->name()) found->sent.reset();
+    // KWin's key or menu took it to another display and it is there, before
+    // the display it left has let go of it.
+    if (auto *there = window->screen(); there && !found->sent && !found->stayed && there->name() != found->output && window->window()->moveResizeOutput() == there
+        && !displaysJustChanged() && !carries(window) && !window->isUserMove() && !window->isUserResize() && QRectF(there->geometry()).contains(frame.center())) noteSent(window, there);
     if (found->tier == Board::Tier::Parked && onAnyDisplay(frame) && !onAnyDisplay(found->frame) && !leaving(window)
         && !(m_effect->m_desktopStage && m_effect->m_desktopStage->handsOver(window))) {
         // Something other than the Board moved a parked window onto a
@@ -741,9 +745,10 @@ void BoardStage::tick()
         left.append({drawn.window, drawn.frame.topLeft()});
         goOn(drawn, false);
     }
-    // Moved once the list is read: a move can change it.
+    // Moved once the list is read: a move can change it. Not one on its way to
+    // another display, which would then draw its new size here and stay.
     for (const auto &[window, to] : std::as_const(left))
-        if (window && !window->isDeleted() && window->window()) window->window()->move(to);
+        if (window && !window->isDeleted() && window->window() && !leaving(window)) window->window()->move(to);
     const bool moving = asleepComesIn() || carryStirs() || leans || stirs || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.given() != (room.wanted ? 1.0 : 0.0) || room.resizes(); })
         || std::any_of(m_drawn.cbegin(), m_drawn.cend(), [this](const Drawn &d) { return travelling(d); });
     repaint(Repaint::Tick);

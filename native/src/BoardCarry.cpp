@@ -755,6 +755,12 @@ void BoardStage::noteSent(KWin::EffectWindow *window, KWin::LogicalOutput *there
     });
 }
 
+bool BoardStage::displaysJustChanged() const
+{
+    const auto &changed = m_effect->m_displaysChanged;
+    return changed.isValid() && changed.elapsed() <= AnswersWithinMs;
+}
+
 bool BoardStage::leaving(KWin::EffectWindow *window)
 {
     const auto found = m_drawn.find(window);
@@ -770,9 +776,8 @@ bool BoardStage::leaving(KWin::EffectWindow *window)
         && within(here, window->window()->frameGeometry()) && within(there, window->window()->moveResizeGeometry());
     // Asked there as a display came or went, it is the Board's to place again,
     // however long it takes to answer.
-    const auto &changed = m_effect->m_displaysChanged;
     if (!away) found->stayed = false;
-    else if (!found->sent && changed.isValid() && changed.elapsed() <= AnswersWithinMs) found->stayed = true;
+    else if (!found->sent && displaysJustChanged()) found->stayed = true;
     else if (!found->sent && !found->stayed) noteSent(window, there);
     // There already, it is still on its way until the display it left lets go.
     return found->sent && found->sentTo && found->output != found->sentTo->name()

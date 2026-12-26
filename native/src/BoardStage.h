@@ -297,6 +297,7 @@ public:
     // to draw the size that takes it there.
     [[nodiscard]] bool leaving(KWin::EffectWindow *window);
     void noteSent(KWin::EffectWindow *window, KWin::LogicalOutput *there);
+    [[nodiscard]] bool displaysJustChanged() const;
 
     // Spread on Board displays (BoardSpreadStage.cpp). The display meant is
     // the one the effect's calls are scoped to; nothing, where its Board is off.
