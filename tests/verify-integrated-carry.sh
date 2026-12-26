@@ -80,6 +80,7 @@ scenes=(
     keyboard-offscreen-runtime tablet
     keyboard-first-runtime tablet
     keyboard-spread-runtime tablet
+    keyboard-board-runtime tablet
     keyboard-click-runtime tablet
     start-cards-runtime tablet
     minimized-start-runtime tablet
@@ -138,6 +139,9 @@ scenes=(
     board-lift-runtime tablet
     board-whole-runtime tablet
     board-empty-runtime tablet
+    board-dialogs-runtime tablet
+    board-told-runtime tablet
+    board-over-runtime tablet
     card-side-over-runtime tablet
     carry-interrupted-runtime tablet
     carry-interrupted-cards-runtime tablet

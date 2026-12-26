@@ -356,11 +356,13 @@ bool DesktopStageController::boardMinimizedChanged(KWin::EffectWindow *window)
             << "was minimized, so its place closes up";
     BoardStage *stage = m_host->boardStage();
     const bool away = stage && stage->parked(window);
+    const bool used = stage && window->isOnCurrentDesktop() && (KWin::effects->activeWindow() == window || stage->lastUsed() == window);
     const QPointer<KWin::Window> client = window->window();
     const QPointF home = boardRect(stageArea(window->screen())).topLeft();
     removeWindow(window, false);
     // It comes back on its display, whoever brings it back.
     if (away && client) client->move(home);
+    if (used) stage->keysAfterMinimizing(key);
     return true;
 }
 
@@ -929,7 +931,9 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         : activeParked ? firstLive.data() : nullptr;
     if (wanted && wanted->window()) {
         KWin::workspace()->raiseWindow(wanted->window());
-        focusShownWindow(wanted->window());
+        // Its dialog in use keeps the keys, unless it waits.
+        const bool byDialog = active && active != wanted && stage->leadOf(active) == wanted && active->window() && !active->window()->isHidden();
+        if (!byDialog) focusShownWindow(wanted->window());
     }
     if (boardSpread(key)) boardPlaceAll(key, true);
     return true;
@@ -1035,7 +1039,7 @@ void DesktopStageController::boardReveal(KWin::EffectWindow *window, bool handed
             QTimer::singleShot(0, m_host->boardStage(), [this, key = board.key(), chosen = QPointer<KWin::EffectWindow>(window)] {
                 const auto now = m_boards.constFind(key);
                 if (!chosen || now == m_boards.cend() || !now->spread || now->pulled < 1.0 || chosen == now->inUse
-                    || (now->lost.isValid() && now->lost.elapsed() < 600) || KWin::effects->activeWindow() != chosen) return;
+                    || (now->lost.isValid() && now->lost.elapsed() < 600) || m_host->boardStage()->leadOf(KWin::effects->activeWindow()) != chosen) return;
                 qInfo() << "Kadunce" << Revision << "Board on" << key << "leaves Spread for" << logNameOf(chosen) << "called";
                 (void)boardCloseSpread(key, chosen);
             });

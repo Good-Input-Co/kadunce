@@ -462,6 +462,11 @@ bool Effect::inCardGap(const QPointF &position) const
 // the gutter and the margins, where nothing of the layout is drawn. A press
 // there would go to the hidden card, which KWin raises and the layout then
 // calls into a pane, swapping a pane out from under the person.
+bool Effect::boardSpreadForInput(const QPointF &position) const
+{
+    return m_board && m_board->spreadOpenOn(KWin::effects->screenAt(position.toPoint()));
+}
+
 bool Effect::hiddenCardTakesForInput(const QPointF &position) const
 {
     if (!m_cardStage->presentsBento()) return false;

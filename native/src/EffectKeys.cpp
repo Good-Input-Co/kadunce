@@ -663,7 +663,7 @@ void Effect::putKeysAwayForSpread()
     // floating over the work about to be asked in.
     KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
     if (!method || !method->isVisible() || m_cardStage->launcherGuestActive()
-        || !m_cardStage->isActive() || m_cardStage->presentation() != CardPresentation::Spread) return;
+        || (!(m_board && m_board->spreadFormed()) && (!m_cardStage->isActive() || m_cardStage->presentation() != CardPresentation::Spread))) return;
     const KWin::Window *target = method->activeWindow();
     qInfo() << "Kadunce puts the keyboard away for Spread from"
             << (target ? logNameOf(target) : QStringLiteral("no window"));

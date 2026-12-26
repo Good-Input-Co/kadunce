@@ -1021,6 +1021,8 @@ public:
     // Over the rest, with the cards behind it in their order under it.
     void boardRaise(KWin::EffectWindow *front) const;
     [[nodiscard]] KWin::EffectWindow *boardSpreadSelected(const QString &key) const;
+    // The front card of each place in its Spread, in the order of the row.
+    [[nodiscard]] QList<KWin::EffectWindow *> boardSpreadRow(const QString &key) const;
     // The one Delete closes; from then on the chosen card is outlined.
     [[nodiscard]] KWin::EffectWindow *boardSpreadCloses(const QString &key);
     [[nodiscard]] bool boardEmpty(const QString &key) const;

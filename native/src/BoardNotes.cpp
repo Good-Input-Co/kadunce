@@ -26,8 +26,10 @@ QList<NotesCard> BoardStage::notesCards() const
     const auto order = KWin::effects->stackingOrder();
     for (auto each = order.crbegin(); each != order.crend(); ++each) {
         const auto drawn = m_drawn.constFind(*each);
-        if (drawn == m_drawn.cend() || !drawn->spread || !facesUp(*drawn) || (*each)->isDeleted()
-            || !m_effect->m_desktopStage->boardSpread(drawn->output)) continue;
+        if (drawn == m_drawn.cend() || (*each)->isDeleted()) continue;
+        const auto stay = m_notesStay.constFind(drawn->output);
+        if ((stay == m_notesStay.cend() || !stay->cards.contains(*each))
+            && (!drawn->spread || !facesUp(*drawn) || !m_effect->m_desktopStage->boardSpread(drawn->output))) continue;
         // One in the hand takes its notes along, over all the others.
         const bool held = carries(*each);
         const QRectF box = held ? carriedBox() : drawnNow(*drawn);
@@ -48,7 +50,49 @@ KWin::EffectWindow *BoardStage::notesCardWindow(const QUuid &id) const
 
 bool BoardStage::notesAside() const
 {
-    return spreadOpenAnywhere();
+    return spreadOpenAnywhere() || !m_notesStay.isEmpty();
+}
+
+void BoardStage::keepNotes(const QString &output)
+{
+    const QUuid asked = std::exchange(m_notesAsked, QUuid());
+    m_notesStay.remove(output);
+    if (!m_effect->m_stuckNotesWatcher || !m_effect->m_stuckNotesWatcher->present()) return;
+    NotesStay stay;
+    for (const Drawn &drawn : std::as_const(m_drawn)) {
+        KWin::EffectWindow *window = drawn.window;
+        if (!window || drawn.output != output || !standsLive(window)) continue;
+        const auto *entry = m_effect->m_stuckNotes.entryFor(window->internalId());
+        if (entry && (entry->shown || window->internalId() == asked)) stay.cards.append(window);
+    }
+    if (stay.cards.isEmpty()) return;
+    stay.since.start();
+    m_notesStay.insert(output, stay);
+    m_frames.start();
+}
+
+bool BoardStage::notesStir()
+{
+    if (m_notesStay.isEmpty()) return false;
+    const auto stands = [this](const KWin::EffectWindow *card) {
+        const QRectF display = card->screen() ? QRectF(card->screen()->geometry()) : QRectF();
+        for (const KWin::EffectWindow *window : KWin::effects->stackingOrder())
+            if (window && !window->isDeleted() && window->window() && window->window()->readyForPainting() && m_effect->isNotesSurface(window)
+                && notesSurfaceStandsOn(QRectF(window->frameGeometry()), QRectF(card->frameGeometry()), display)) return true;
+        return false;
+    };
+    m_notesStay.removeIf([&](auto stay) {
+        const bool late = stay->since.elapsed() > Effect::NotesHandoverLimitMs;
+        stay->cards.removeIf([&](const auto &card) {
+            if (late || !card || card->isDeleted() || !standsLive(card) || !m_effect->m_stuckNotes.entryFor(card->internalId())) return true;
+            return !travelling(m_drawn[card]) && stands(card);
+        });
+        return stay->cards.isEmpty();
+    });
+    if (!m_notesStay.isEmpty()) return true;
+    // Gooseberry's own show from here on.
+    KWin::effects->addRepaintFull();
+    return false;
 }
 
 void BoardStage::wireNotes()
@@ -87,6 +131,7 @@ void BoardStage::noteLetGo(QPointF at, bool still)
         watcher->stickTo(request->noteId, id, window->caption(), app);
         return;
     }
+    m_notesAsked = window->internalId();
     if (request->kind == Kind::Write) watcher->write(request->noteId, id, window->caption(), app);
     else watcher->show(id, window->caption(), app);
     // Then its card opens, as from a tap anywhere else on it, on the next
@@ -101,7 +146,7 @@ void BoardStage::noteLetGo(QPointF at, bool still)
 void BoardStage::drawNotes(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                            const KWin::Region &deviceRegion, KWin::LogicalOutput *screen)
 {
-    if (!spreadOpenOn(screen) || m_effect->m_stuckNotes.isEmpty()) return;
+    if ((!spreadOpenOn(screen) && !m_notesStay.contains(screen->name())) || m_effect->m_stuckNotes.isEmpty()) return;
     const QList<NotesCard> cards = notesCards();
     const auto carried = m_effect->m_stuckNotes.carriedNote();
     // No note of the row shows through a card in the hand.

@@ -27,6 +27,7 @@
 #include <workspace.h>
 #include <screenedge.h>
 #include <effect/effecthandler.h>
+#include <QAccessible>
 #include <QDBusConnection>
 #include <QElapsedTimer>
 #include <QJsonArray>
@@ -359,6 +360,16 @@ public Q_SLOTS:
     QString pointerFocus() {
         const KWin::Window *window = KWin::input()->pointer()->focus();
         return window ? window->caption() : QString();
+    }
+    // What a screen reader hears from here on: the name of each thing that
+    // takes the focus. Answers what was heard since it was last asked.
+    QStringList spoken() {
+        QAccessible::installUpdateHandler([](QAccessibleEvent *event) {
+            if (event->type() != QAccessible::Focus) return;
+            if (auto *heard = event->accessibleInterface()) s_spoken.append(heard->text(QAccessible::Name));
+        });
+        QAccessible::setActive(true);
+        return std::exchange(s_spoken, {});
     }
     // Whether an effect holds the pointer.
     bool mouseIntercepted() { return KWin::effects->isMouseInterception(); }
@@ -974,6 +985,7 @@ private:
     QJsonArray bandSamples;
     QElapsedTimer keysWatch;
     QJsonArray keysSamples;
+    static inline QStringList s_spoken;
     QMetaObject::Connection keysWatchConnection;
     KWin::LogicalOutput *paintingOutput = nullptr;
     int carryPaints = 0;

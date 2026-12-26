@@ -1507,7 +1507,7 @@ void Effect::handleWindowClosed(KWin::EffectWindow *window)
         window->setData(KWin::WindowClosedGrabRole, QVariant::fromValue(static_cast<void *>(this)));
     if (m_dependents.contains(window)) {
         m_dependents.removeAll(window);
-        m_heldDependents.removeAll(window);
+        m_heldDependents.removeAll(window); if (m_board) m_board->forgetDialog(window);
         m_freshDependents.removeAll(window);
         scheduleDependentSync();
     }
@@ -1622,7 +1622,8 @@ void Effect::handleWindowActivated(KWin::EffectWindow *window)
             const bool opening = m_freshDependents.contains(window) || !m_dependents.contains(window);
             // The person asked for it through the dock, the task switcher or
             // a waiting row, so its application comes forward with it on top.
-            if (!opening && !admitActivatedCardToLiveBento(lead)) m_cardStage->handleWindowActivated(lead);
+            if (!opening && m_board && m_board->leadStands(lead)) m_desktopStage->boardReveal(lead, false);
+            else if (!opening && !admitActivatedCardToLiveBento(lead)) m_cardStage->handleWindowActivated(lead);
         }
         scheduleDependentSync();
         return;

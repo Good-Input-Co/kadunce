@@ -229,7 +229,7 @@ void Effect::syncNotesPause()
         m_notesPaused = false;
         return;
     }
-    const bool aside = m_notesSpreadShown || bool(m_carriedWindow) || (m_board && m_board->notesAside());
+    const bool aside = m_notesSpreadShown || bool(m_carriedWindow) || (m_board && m_board->spreadOpenAnywhere());
     if (m_notesPaused == aside) return;
     m_notesPaused = aside;
     m_stuckNotesWatcher->pause(m_notesPaused);
