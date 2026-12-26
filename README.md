@@ -15,8 +15,8 @@ time and your windows go back to the Plasma desktop.
   <a href="https://shuffleplasma.com"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/pill-shuffle-dark.png"><img src="assets/readme/pill-shuffle-light.png" alt="Shuffle for Plasma" width="189"></picture></a>
 </p>
 
-Free and open source, for KDE Plasma 6.7 or newer on Wayland. Tested on Plasma
-6.8.4. Works on its own; part of Shuffle for Plasma.
+Free and open source, for KDE Plasma 6.7 or newer on Wayland. Tested on every
+Plasma release since 6.7. Works on its own; part of Shuffle for Plasma.
 
 ## What you get
 
