@@ -1830,6 +1830,8 @@ QString Effect::tableState() const
 void Effect::loadNamedDesktops()
 {
     KConfigGroup group = KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(QStringLiteral("Table"));
+    // Kadunce has written nothing of its own yet: this is its first start here.
+    const bool firstStart = KConfig(QStringLiteral("kaduncerc"), KConfig::SimpleConfig).groupList().isEmpty();
     m_namedDesktops = group.readEntry(QStringLiteral("NamedDesktops"), QStringList{});
     // A workspace pinned before names kept them stays kept, as named.
     if (group.hasKey("PinnedDesktops")) {
@@ -1847,6 +1849,13 @@ void Effect::loadNamedDesktops()
         const qsizetype before = m_namedDesktops.size();
         m_namedDesktops.removeIf([&present](const QString &id) { return !present.contains(id); });
         if (m_namedDesktops.size() != before) saveNamedDesktops();
+    }
+    // Desktops someone set up before Kadunce are theirs to keep, named or not,
+    // and stay when they are empty like a workspace named here.
+    if (firstStart && present.size() > 1) {
+        m_namedDesktops = present;
+        saveNamedDesktops();
+        qInfo() << "Kadunce" << Revision << "keeps the" << present.size() << "desktops it found";
     }
     // A fresh install's first workspace is Home, not whatever application
     // happened to be open there first, and Home is a name of its own.

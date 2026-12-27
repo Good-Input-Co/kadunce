@@ -36,7 +36,8 @@ window is in `CARD-LIFECYCLE.md`.
   last.
 - A workspace with no cards dissolves once you leave it unless you named it,
   in Table or KDE's settings; the context line says so while you are in it.
-  This holds for desktops made in KDE's settings too, and a window on every
+  This holds for desktops made in KDE's settings too, except the ones there
+  when Kadunce first starts, which stay as if named. A window on every
   desktop does not keep one. A desktop made elsewhere while Kadunce runs stays
   until you have entered and left it. Signing out never dissolves one, nor
   does leaving one that a remembered session may yet bring applications back
