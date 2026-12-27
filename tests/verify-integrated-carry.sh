@@ -173,6 +173,7 @@ scenes=(
     board-day-runtime tablet
     board-workspaces-runtime tablet
     board-reach-runtime tablet
+    board-reach-hidden-runtime tablet
     board-update-runtime tablet
     board-leave-runtime tablet
     board-release-runtime tablet
