@@ -602,6 +602,7 @@ void Effect::watchTypedKeyboards()
 {
     if (!KWin::input() || m_typedKeyboardSpy) return;
     m_typedKeyboardSpy = std::make_shared<TypedKeyboardSpy>(this);
+    watchFloatingKeys();
     KWin::input()->installInputEventSpy(m_typedKeyboardSpy.get());
     connect(KWin::input(), &KWin::InputRedirection::deviceRemoved, this, [this](KWin::InputDevice *device) {
         const bool last = m_typedKeyboards.removed(quintptr(device));
@@ -613,6 +614,7 @@ void Effect::watchTypedKeyboards()
 
 void Effect::dropTypedKeyboardSpy()
 {
+    m_floatingKeys.reset();
     if (!m_typedKeyboardSpy) return;
     if (KWin::input()) KWin::input()->uninstallInputEventSpy(m_typedKeyboardSpy.get());
     m_typedKeyboardSpy.reset();

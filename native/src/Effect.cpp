@@ -586,7 +586,6 @@ Effect::Effect()
                         stage.repaintKeyboardEdge(old, panel->frameGeometry());
                         stage.refreshKeyboardRoom();
                     });
-                    keysPanelMoved();
                 });
         }
         forEachDisplayStage([](CardStageController &stage) { stage.refreshKeyboardRoom(); });
@@ -847,7 +846,6 @@ Effect::Effect()
             m_usesDirectSystemEdges);
         KWin::input()->installInputEventFilter(m_inputRouter.get());
         watchTypedKeyboards();
-        watchFloatingKeys();
         // After the carry filter, so that it sees every contact first.
         m_touchWitness = std::make_unique<TouchWitness>();
         m_touchWitness->inBottomBezel = [this](const QPointF &position) {
@@ -969,7 +967,6 @@ Effect::~Effect()
     m_releasing = true;
     dropSignInGlassSpy();
     dropTypedKeyboardSpy();
-    m_floatingKeys.reset();
     dropEdgeSwipeKeyboard();
     // Windows the session reopened and Kadunce kept out of sight until the
     // sign-in settled are shown again as they stand, so an unload inside

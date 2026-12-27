@@ -14,6 +14,19 @@
 namespace Kadunce
 {
 
+namespace
+{
+// To the Keyboard alone, not to every program in the session: where the person
+// types and when they scroll is nobody else's.
+void tellKeyboard(const QString &what, const QVariantList &values = {})
+{
+    QDBusMessage said = QDBusMessage::createTargetedSignal(QStringLiteral("org.shuffle.Keyboard"),
+        QStringLiteral("/Kadunce"), QStringLiteral("co.goodinput.Kadunce"), what);
+    said.setArguments(values);
+    QDBusConnection::sessionBus().send(said);
+}
+}
+
 struct Effect::FloatingKeys final : KWin::InputEventSpy {
     explicit FloatingKeys(Effect *e) : effect(e)
     {
@@ -54,7 +67,7 @@ struct Effect::FloatingKeys final : KWin::InputEventSpy {
         if (said.isValid() && said.elapsed() < AgainMs) return;
         said.start();
         QMetaObject::invokeMethod(effect, [e = effect] {
-            if (e->keysFloat()) Q_EMIT e->workScrolled();
+            if (e->keysFloat()) tellKeyboard(QStringLiteral("workScrolled"));
         }, Qt::QueuedConnection);
     }
 
@@ -70,6 +83,14 @@ void Effect::watchFloatingKeys()
 {
     if (!KWin::input() || m_floatingKeys) return;
     m_floatingKeys = std::make_shared<FloatingKeys>(this);
+    const auto followPanel = [this] {
+        disconnect(m_floatingKeysPanel);
+        KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
+        if (KWin::Window *panel = method ? method->panel() : nullptr)
+            m_floatingKeysPanel = connect(panel, &KWin::Window::frameGeometryChanged, this, &Effect::keysPanelMoved);
+    };
+    connect(KWin::effects, &KWin::EffectsHandler::inputPanelChanged, this, followPanel);
+    followPanel();
     if (KWin::InputMethod *method = KWin::kwinApp()->inputMethod()) {
         for (const auto signal : {&KWin::InputMethod::cursorRectangleChanged, &KWin::InputMethod::visibleChanged,
                                   &KWin::InputMethod::activeWindowChanged}) {
@@ -120,10 +141,13 @@ void Effect::tellTypingLine()
     const QRectF display(output->geometry());
     QRectF line(cursor.x() - display.x(), std::floor(cursor.y() - display.y()), 0.0, std::ceil(cursor.height()));
     if (typingIsPrivate()) {
-        // Every program in the session can hear this, and how far the cursor
-        // has come tells how long a password is: the whole line, then.
+        // How far the cursor has come tells how long a password is, and a name
+        // on the bus can be taken: the whole line, then.
         line.setX(0.0);
         line.setWidth(display.width());
+        // The lock says a password was wrong just under its field.
+        constexpr double LockAnswer = 40.0;
+        if (KWin::effects->isScreenLocked()) line.setHeight(line.height() + LockAnswer);
     } else {
         // In steps, so typing along a line is told a few times and not at
         // every letter.
@@ -134,7 +158,7 @@ void Effect::tellTypingLine()
     if (line == m_floatingKeys->told && output->name() == m_floatingKeys->toldOn) return;
     m_floatingKeys->told = line;
     m_floatingKeys->toldOn = output->name();
-    Q_EMIT typingLineMoved(output->name(), line.x(), line.y(), line.width(), line.height());
+    tellKeyboard(QStringLiteral("typingLineMoved"), {output->name(), line.x(), line.y(), line.width(), line.height()});
 }
 
 bool Effect::typingIsPrivate() const
