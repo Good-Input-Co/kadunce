@@ -836,6 +836,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
                     const double height = std::max({foot - next.frame.top(), window->window()->minSize().height(), Board::Layout::LeastRow});
                     next.frame = QRectF(next.frame.left(), std::max(area.top(), foot - height), next.frame.width(), std::min(height, next.frame.height()));
                     next.screen = next.frame;
+                    next.shortForKeys = true;
                 }
             }
             live.append(window);

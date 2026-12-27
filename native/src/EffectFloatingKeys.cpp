@@ -114,7 +114,7 @@ struct Effect::FloatingKeys final : KWin::InputEventSpy {
     QElapsedTimer said;
     QString toldOn;
     QRectF told;
-    // Room above docked keys for a window that is no card.
+    // Room above docked keys for a window that fills the screen.
     KeysLift lift;
 };
 
@@ -131,6 +131,7 @@ void Effect::watchFloatingKeys()
     const auto followPanel = [this] {
         if (!m_floatingKeys) return;
         disconnect(m_floatingKeys->panelMoves);
+        m_floatingKeys->lift.lookSoon();
         KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
         if (KWin::Window *panel = method ? method->panel() : nullptr)
             m_floatingKeys->panelMoves = connect(panel, &KWin::Window::frameGeometryChanged, this, [this] {

@@ -85,6 +85,8 @@ struct BoardDrawn {
     std::optional<BoardBar> bar;
     // It fills the screen over the Board, at the frame KWin gave it.
     bool fills = false;
+    // It ends above the keys on screen, not where its place does.
+    bool shortForKeys = false;
 };
 
 // The gap two cards made of one would keep between them.
@@ -453,6 +455,7 @@ private:
         QSizeF asked;
         bool spread = false;
         bool fills = false;
+        bool shortForKeys = false;
         bool behind = false;
         bool peeks = false;
         QPointer<KWin::EffectWindow> front;
@@ -491,6 +494,8 @@ private:
     struct DialogPlace {
         QRectF card;
         QPointF at{0.5, 0.5};
+        // The card as it last stood short for the keys on screen.
+        QRectF shortCard;
     };
     QHash<const KWin::EffectWindow *, DialogPlace> m_dialogPlaces;
     [[nodiscard]] bool drawnElsewhere(const KWin::EffectWindow *lead) const;

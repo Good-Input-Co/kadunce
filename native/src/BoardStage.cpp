@@ -524,6 +524,7 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
         setBar(entry, next.bar);
         entry.spread = next.spread;
         entry.fills = next.fills;
+        entry.shortForKeys = next.shortForKeys;
         entry.behind = next.behind;
         entry.peeks = next.peeks;
         entry.front = next.front;
