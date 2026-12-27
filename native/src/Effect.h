@@ -218,7 +218,7 @@ public Q_SLOTS:
     // The keys' own word on where they are going: they come to rest `height`
     // logical pixels tall above their screen's bottom edge, 0 when leaving,
     // in `durationMs`. Optional: keys that never say are read as they move.
-    Q_SCRIPTABLE void keyboardHeading(double height, int durationMs);
+    Q_SCRIPTABLE void keyboardHeading(double height, int durationMs); Q_SCRIPTABLE bool keysGlass(double wide, double high, double x, double y, double width, double height, double radius, bool shown); // the pane under floating keys (EffectKeysGlass.cpp)
     Q_SCRIPTABLE int launcherGuestProtocolVersion() const;
     Q_SCRIPTABLE QString beginLauncherGuest(const QString &ownerService);
     // Any application may hold Spread's centre while Spread is shown, answered
@@ -1398,9 +1398,9 @@ private:
     void dropTypedKeyboardSpy(); void dropEdgeSwipeKeyboard();
     void keyboardTypedOn(quintptr device, quint32 code); void countInput(); quint64 m_inputs = 0; QHash<QString, quint64> m_inputCounts; // counts only (EffectInputCounts.cpp)
     void typedKeyboardsForgotten(const char *why);
-    struct FloatingKeys; std::shared_ptr<FloatingKeys> m_floatingKeys; void watchFloatingKeys(); // keys over the apps (EffectFloatingKeys.cpp)
-    // Whether raiseKeyboard asked for the keys a moment ago.
-    [[nodiscard]] bool keyboardJustAsked() const;
+    struct FloatingKeys; std::shared_ptr<FloatingKeys> m_floatingKeys; void watchFloatingKeys(); // keys over the apps (EffectFloatingKeys.cpp) and the pane under them (EffectKeysGlass.cpp)
+    struct KeysGlass; std::shared_ptr<KeysGlass> m_keysGlass; void readKeysGlass(); void repaintKeysGlass(); bool followKeysSurface(); void tellKeysGlassTone() const; void drawKeysGlass(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::EffectWindow *panel);
+    [[nodiscard]] bool keyboardJustAsked() const; // whether raiseKeyboard asked for the keys a moment ago
     // How many touch events there had been when keys the person had up last
     // began to go, unless a touch had only just ended. Those keys answered every one of them.
     quint64 m_answeredTouchEvents = 0;

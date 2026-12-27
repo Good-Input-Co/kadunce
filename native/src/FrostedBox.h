@@ -46,7 +46,13 @@ public:
         float grey = VeilGrey;
         float opacity = VeilOpacity;
         float saturation = 1.0F;
+        // The blur's brightness, squeezed about its middle and then scaled:
+        // shapes and colours stay, and what is written on it reads anywhere.
+        float contrast = 1.0F;
+        float gain = 1.0F;
     };
+
+    explicit FrostedBox(int steps = Steps) : m_steps(steps) {}
 
     void create()
     {
@@ -84,7 +90,7 @@ public:
         // A picture of part of the display holds nothing to blur past its own edge.
         const QRectF shown = bounds.intersected(QRectF(viewport.renderRect()));
         const QRect area = box.intersected(shown).toAlignedRect().intersected(shown.toAlignedRect());
-        if (area.width() >> Steps < 1 || area.height() >> Steps < 1) return false;
+        if (area.width() >> m_steps < 1 || area.height() >> m_steps < 1) return false;
         QList<QVector2D> onscreen;
         for (const QRectF &part : parts) {
             if (part.width() <= 0 || part.height() <= 0) continue;
@@ -145,6 +151,8 @@ public:
             shader->setUniform("outlineRadius", float(radius));
             shader->setUniform("veil", QVector4D(veil.grey, veil.grey, veil.grey, veil.opacity));
             shader->setUniform("saturation", veil.saturation);
+            shader->setUniform("contrast", veil.contrast);
+            shader->setUniform("gain", veil.gain);
             shader->setUniform("strength", strength);
             shader->setColorspaceUniforms(KWin::ColorDescription::sRGB,
                 renderTarget.colorDescription(), KWin::RenderingIntent::Perceptual);
@@ -158,6 +166,9 @@ public:
         return true;
     }
 
+    // The smallest picture of what lay under the box last painted, or none.
+    [[nodiscard]] KWin::GLFramebuffer *smallest() const { return m_framebuffers.empty() ? nullptr : m_framebuffers.back().get(); }
+
 private:
     // One texture per step, each half the last, kept while the box keeps
     // its size.
@@ -167,7 +178,7 @@ private:
             && m_textures.front()->internalFormat() == format) return true;
         m_framebuffers.clear();
         m_textures.clear();
-        for (int step = 0; step <= Steps; ++step) {
+        for (int step = 0; step <= m_steps; ++step) {
             auto texture = KWin::GLTexture::allocate(format, size / (1 << step));
             if (!texture) break;
             texture->setFilter(GL_LINEAR);
@@ -177,7 +188,7 @@ private:
             m_textures.push_back(std::move(texture));
             m_framebuffers.push_back(std::move(framebuffer));
         }
-        if (m_textures.size() == size_t(Steps + 1)) return true;
+        if (m_textures.size() == size_t(m_steps + 1)) return true;
         m_framebuffers.clear();
         m_textures.clear();
         return false;
@@ -241,6 +252,8 @@ uniform vec4 destinationBox;
 uniform float outlineRadius;
 uniform vec4 veil;
 uniform float saturation;
+uniform float contrast;
+uniform float gain;
 uniform float strength;
 in vec2 point;
 in vec2 uv;
@@ -258,6 +271,7 @@ void main() {
     vec3 blurred = (sum / 12.0).rgb;
     float luma = dot(blurred, vec3(0.2126, 0.7152, 0.0722));
     blurred = max(mix(vec3(luma), blurred, saturation), vec3(0.0));
+    blurred = max((blurred - 0.5) * contrast + 0.5, vec3(0.0)) * gain;
     vec3 grey = nitsToDestinationEncoding(sourceEncodingToNitsInDestinationColorspace(vec4(veil.rgb, 1.0))).rgb;
     vec2 halfSize = destinationBox.zw * 0.5;
     float radius = min(outlineRadius, min(halfSize.x, halfSize.y));
@@ -269,6 +283,7 @@ void main() {
 }
 )GLSL";
 
+    int m_steps;
     std::unique_ptr<KWin::GLShader> m_down;
     std::unique_ptr<KWin::GLShader> m_up;
     std::unique_ptr<KWin::GLShader> m_onscreen;

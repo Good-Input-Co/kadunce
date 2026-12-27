@@ -50,7 +50,8 @@ still open; the caller opens the application afresh.
 Anything on the session bus may ask what Kadunce shows, claim a top edge or
 the context line for itself, and change the settings. Only the programs the
 suite's surfaces live in may bring anything forward: `activateApplicationWindow`,
-`stepStackTo`, `takeOutOfStack`, `raiseKeyboard`, `keyboardHeading`, `showCardLine`,
+`stepStackTo`, `takeOutOfStack`, `raiseKeyboard`, `keyboardHeading`, `keysGlass`,
+`showCardLine`,
 `showActive`, `toggleTable`,
 `previewDesktop`, `commitDesktopPreview`, the placement calls,
 `toggleBentoOnOutput`, `handoffBentoLeadToOutput` and every call of
