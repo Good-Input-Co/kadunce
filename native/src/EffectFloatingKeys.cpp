@@ -1,0 +1,152 @@
+/*
+    SPDX-FileCopyrightText: 2026 Jared Carlson
+    SPDX-License-Identifier: GPL-2.0-or-later
+*/
+
+// Keys that float over the apps (docs/INPUT.md). They take no room, so no card
+// moves for them; the Keyboard moves its keys instead, and is told here where
+// the line being typed on is and when the work under them is scrolled.
+#include "EffectInternal.h"
+
+#include <input_event.h>
+#include <input_event_spy.h>
+
+namespace Kadunce
+{
+
+struct Effect::FloatingKeys final : KWin::InputEventSpy {
+    explicit FloatingKeys(Effect *e) : effect(e)
+    {
+        KWin::input()->installInputEventSpy(this);
+        // Told once the change that moved the line has finished.
+        tell.setSingleShot(true);
+        tell.setInterval(0);
+        QObject::connect(&tell, &QTimer::timeout, e, &Effect::tellTypingLine);
+    }
+    ~FloatingKeys() override
+    {
+        if (KWin::input()) KWin::input()->uninstallInputEventSpy(this);
+    }
+
+    // It only listens: a finger that lands beside the keys and travels, or a
+    // wheel turned there, is the work beneath being moved.
+    void touchDown(KWin::TouchDownEvent *event) override
+    {
+        fingers.remove(event->id); // one cancelled never lifted
+        if (effect->keysFloat() && !effect->pointOnKeys(event->pos)) fingers.insert(event->id, event->pos);
+    }
+    void touchMotion(KWin::TouchMotionEvent *event) override
+    {
+        const auto from = fingers.constFind(event->id);
+        constexpr double Travelled = 12.0;
+        if (from != fingers.cend() && QLineF(*from, event->pos).length() > Travelled) scrolled();
+    }
+    void touchUp(KWin::TouchUpEvent *event) override { fingers.remove(event->id); }
+    void pointerAxis(KWin::PointerAxisEvent *event) override
+    {
+        if (effect->keysFloat() && !effect->pointOnKeys(event->position)) scrolled();
+    }
+    void scrolled()
+    {
+        // The Keyboard brings its keys back once these stop, so they come
+        // well inside the wait it gives them.
+        constexpr qint64 AgainMs = 120;
+        if (said.isValid() && said.elapsed() < AgainMs) return;
+        said.start();
+        QMetaObject::invokeMethod(effect, [e = effect] {
+            if (e->keysFloat()) Q_EMIT e->workScrolled();
+        }, Qt::QueuedConnection);
+    }
+
+    Effect *effect;
+    QTimer tell;
+    QHash<qint32, QPointF> fingers;
+    QElapsedTimer said;
+    QString toldOn;
+    QRectF told;
+};
+
+void Effect::watchFloatingKeys()
+{
+    if (!KWin::input() || m_floatingKeys) return;
+    m_floatingKeys = std::make_shared<FloatingKeys>(this);
+    if (KWin::InputMethod *method = KWin::kwinApp()->inputMethod()) {
+        for (const auto signal : {&KWin::InputMethod::cursorRectangleChanged, &KWin::InputMethod::visibleChanged,
+                                  &KWin::InputMethod::activeWindowChanged}) {
+            connect(method, signal, this, [this] {
+                if (m_floatingKeys) m_floatingKeys->tell.start();
+            });
+        }
+    }
+}
+
+bool Effect::keysFloat() const
+{
+    // Floating keys are drawn beside a panel that has no size. Keys waiting
+    // below the screen's edge always keep a sliver of one, and a panel not
+    // drawn yet says nothing.
+    const KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
+    const KWin::Window *panel = method && method->isVisible() ? method->panel() : nullptr;
+    return panel && panel->readyForPainting() && (panel->frameGeometry().width() < 1.0 || panel->frameGeometry().height() < 1.0);
+}
+
+bool Effect::pointOnKeys(const QPointF &point) const
+{
+    // Floating keys lie outside their panel's frame, so the panel is asked.
+    const KWin::EffectWindow *panel = KWin::effects->inputPanel();
+    return panel && !panel->isDeleted()
+        && (panel->frameGeometry().contains(point) || (panel->window() && panel->window()->hitTest(point)));
+}
+
+void Effect::keysPanelMoved()
+{
+    followKeysWorkArea();
+    if (m_floatingKeys) m_floatingKeys->tell.start();
+}
+
+void Effect::tellTypingLine()
+{
+    if (!m_floatingKeys) return;
+    const KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
+    if (!keysFloat() || !m_keysForPerson) {
+        m_floatingKeys->told = {};
+        return;
+    }
+    const KWin::RectF cursor = method->cursorRectangle();
+    // A client that never says where its cursor is leaves the keys as they are.
+    if (cursor.height() <= 0.0) return;
+    const KWin::LogicalOutput *output = KWin::effects->screenAt(cursor.center().toPoint());
+    if (!output) return;
+    const QRectF display(output->geometry());
+    QRectF line(cursor.x() - display.x(), std::floor(cursor.y() - display.y()), 0.0, std::ceil(cursor.height()));
+    if (typingIsPrivate()) {
+        // Every program in the session can hear this, and how far the cursor
+        // has come tells how long a password is: the whole line, then.
+        line.setX(0.0);
+        line.setWidth(display.width());
+    } else {
+        // In steps, so typing along a line is told a few times and not at
+        // every letter.
+        constexpr double Step = 64.0;
+        line.moveLeft(std::floor(line.x() / Step) * Step);
+        line.setWidth(Step);
+    }
+    if (line == m_floatingKeys->told && output->name() == m_floatingKeys->toldOn) return;
+    m_floatingKeys->told = line;
+    m_floatingKeys->toldOn = output->name();
+    Q_EMIT typingLineMoved(output->name(), line.x(), line.y(), line.width(), line.height());
+}
+
+bool Effect::typingIsPrivate() const
+{
+    if (KWin::effects->isScreenLocked()) return true;
+    const auto hidden = [](const auto *input) {
+        if (!input || !input->isEnabled()) return false;
+        const auto purpose = input->contentPurpose();
+        return purpose == KWin::TextInputContentPurpose::Password || purpose == KWin::TextInputContentPurpose::Pin
+            || (input->contentHints() & (KWin::TextInputContentHints(KWin::TextInputContentHint::HiddenText) | KWin::TextInputContentHint::SensitiveData));
+    };
+    return hidden(KWin::waylandServer()->seat()->textInputV2()) || hidden(KWin::waylandServer()->seat()->textInputV3());
+}
+
+} // namespace Kadunce

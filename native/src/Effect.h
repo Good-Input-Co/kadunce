@@ -318,6 +318,10 @@ public Q_SLOTS:
 Q_SIGNALS:
     Q_SCRIPTABLE void workspaceContextChanged();
     Q_SCRIPTABLE void bridgeUnavailable(); Q_SCRIPTABLE void keysSentAway(); Q_SCRIPTABLE void carryCancelled(); // the Keyboard puts its keys away; the dock its icon
+    // Only while keys float over the apps, for the Keyboard to move them by:
+    // where the line typed on is, on its display, and the work beneath moving.
+    Q_SCRIPTABLE void typingLineMoved(const QString &output, double x, double y, double width, double height);
+    Q_SCRIPTABLE void workScrolled();
     Q_SCRIPTABLE void placementSettled(const QString &requestToken, const QString &windowId, bool placed);
     Q_SCRIPTABLE void appBroughtBack(const QString &requestToken, const QString &appId,
                                      const QString &windowId, bool placed);
@@ -1398,6 +1402,15 @@ private:
     void dropTypedKeyboardSpy(); void dropEdgeSwipeKeyboard();
     void keyboardTypedOn(quintptr device, quint32 code); void countInput(); quint64 m_inputs = 0; QHash<QString, quint64> m_inputCounts; // counts only (EffectInputCounts.cpp)
     void typedKeyboardsForgotten(const char *why);
+    // Keys that float over the apps (EffectFloatingKeys.cpp).
+    struct FloatingKeys;
+    std::shared_ptr<FloatingKeys> m_floatingKeys; // shared: see m_signInGlassSpy
+    void watchFloatingKeys();
+    [[nodiscard]] bool keysFloat() const;
+    [[nodiscard]] bool pointOnKeys(const QPointF &point) const;
+    void keysPanelMoved();
+    void tellTypingLine();
+    [[nodiscard]] bool typingIsPrivate() const;
     // Whether raiseKeyboard asked for the keys a moment ago.
     [[nodiscard]] bool keyboardJustAsked() const;
     // How many touch events there had been when keys the person had up last

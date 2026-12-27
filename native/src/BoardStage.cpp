@@ -182,6 +182,11 @@ void BoardStage::watchKeys()
     m_keysRest.setSingleShot(true);
     m_keysRest.setInterval(KeysRestMs);
     connect(&m_keysRest, &QTimer::timeout, this, [this] {
+        // Keys lifted off the edge: laid out once, with the dock back.
+        if (m_effect->keysFloat() && m_effect->m_keysWorkAreaRelease.isActive()) {
+            m_keysRest.start();
+            return;
+        }
         for (const QString &name : std::as_const(m_onNow))
             if (m_effect->m_desktopStage) m_effect->m_desktopStage->boardSettle(name);
     });

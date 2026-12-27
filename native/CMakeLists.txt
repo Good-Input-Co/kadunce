@@ -124,6 +124,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/EffectRoom.cpp
         src/EffectInputCounts.cpp
         src/EffectKeys.cpp
+        src/EffectFloatingKeys.cpp
         src/EffectContext.cpp
         src/EffectNotes.cpp
         src/EffectOffers.cpp

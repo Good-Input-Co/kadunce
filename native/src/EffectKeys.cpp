@@ -110,7 +110,9 @@ KWin::RectF Effect::workAreaForCardStage(const KWin::LogicalOutput *output) cons
 void Effect::followKeysWorkArea()
 {
     KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
-    if ((method && method->isVisible()) || m_leavingPanel) {
+    // Keys that float take no room, so what a panel lent them is the cards'
+    // again as soon as it is back, though they stay up.
+    if ((method && method->isVisible() && !keysFloat()) || m_leavingPanel) {
         m_keysWorkAreaRelease.stop();
         // Keys back before a panel returned find the area already held.
         if (m_keysWorkAreas.isEmpty()) {
@@ -319,8 +321,7 @@ const char *Effect::keyboardRefusal(const KWin::InputMethod &method) const
         return "keys put away since answered the last touch";
     const QPointF finger = touch->position();
     // Typing on the keys is asking for them.
-    if (const KWin::EffectWindow *panel = KWin::effects->inputPanel();
-        panel && panel->frameGeometry().contains(finger)) return nullptr;
+    if (pointOnKeys(finger)) return nullptr;
     // A tap on another window, such as the dock icon that brought this one
     // back, asked this one's field for nothing: the application focused it
     // on its own as it was shown.
@@ -404,7 +405,7 @@ void Effect::sendKeysAway(KWin::InputMethod &method)
     const KWin::LogicalOutput *screen = panel ? panel->screen() : nullptr;
     // Keys already out of view have nothing to slide.
     if (!panel || panel->isDeleted() || !screen
-        || KWin::RectF(panel->frameGeometry()).intersected(KWin::RectF(screen->geometry())).height() < KeysOnScreen) {
+        || (!keysFloat() && KWin::RectF(panel->frameGeometry()).intersected(KWin::RectF(screen->geometry())).height() < KeysOnScreen)) {
         method.hide();
         return;
     }
