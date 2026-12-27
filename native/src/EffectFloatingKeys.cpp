@@ -8,6 +8,7 @@
 // the line being typed on is and when the work under them is scrolled.
 #include "EffectInternal.h"
 #include "FloatingKeys.h"
+#include "KeysLift.h"
 
 #include <input_event.h>
 #include <input_event_spy.h>
@@ -113,12 +114,20 @@ struct Effect::FloatingKeys final : KWin::InputEventSpy {
     QElapsedTimer said;
     QString toldOn;
     QRectF told;
+    // Room above docked keys for a window that is no card.
+    KeysLift lift;
 };
 
 void Effect::watchFloatingKeys()
 {
     if (!KWin::input() || m_floatingKeys) return;
     m_floatingKeys = std::make_shared<FloatingKeys>(this);
+    m_floatingKeys->lift.keysTop = [this](KWin::Window *window) {
+        const auto top = inputPanelTopForCardStage(window->output());
+        return top && keyboardTypesIntoForCardStage(window->effectWindow()) ? top : std::nullopt;
+    };
+    m_floatingKeys->lift.workArea = [this](KWin::LogicalOutput *output) { return workAreaForCardStage(output); };
+    m_floatingKeys->lift.sizesItself = [this](KWin::Window *window) { return sizesItselfForCardStage(window->effectWindow()); };
     const auto followPanel = [this] {
         if (!m_floatingKeys) return;
         disconnect(m_floatingKeys->panelMoves);
@@ -126,7 +135,9 @@ void Effect::watchFloatingKeys()
         if (KWin::Window *panel = method ? method->panel() : nullptr)
             m_floatingKeys->panelMoves = connect(panel, &KWin::Window::frameGeometryChanged, this, [this] {
                 followKeysWorkArea();
-                if (m_floatingKeys) m_floatingKeys->tell.start();
+                if (!m_floatingKeys) return;
+                m_floatingKeys->tell.start();
+                m_floatingKeys->lift.lookSoon();
             });
     };
     connect(KWin::effects, &KWin::EffectsHandler::inputPanelChanged, this, followPanel);
@@ -136,6 +147,11 @@ void Effect::watchFloatingKeys()
                                   &KWin::InputMethod::activeWindowChanged}) {
             connect(method, signal, this, [this] {
                 if (m_floatingKeys) m_floatingKeys->tell.start();
+            });
+        }
+        for (const auto signal : {&KWin::InputMethod::visibleChanged, &KWin::InputMethod::activeWindowChanged}) {
+            connect(method, signal, this, [this] {
+                if (m_floatingKeys) m_floatingKeys->lift.lookSoon();
             });
         }
     }
