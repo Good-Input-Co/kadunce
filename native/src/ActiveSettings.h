@@ -35,7 +35,10 @@ public:
             [this](const KConfigGroup &group, const QByteArrayList &keys) {
                 if (group.name() != QStringLiteral("Effect-kadunce")) return;
                 const bool read = keys.isEmpty() || std::any_of(keys.cbegin(), keys.cend(),
-                    [](const QByteArray &key) { return settingsKeys().contains(QString::fromUtf8(key)); });
+                    [](const QByteArray &key) {
+                        // Two are read and not offered (settings-keys).
+                        return settingsKeys().contains(QString::fromUtf8(key)) || key == "StackBehind" || key == "SpreadPeek";
+                    });
                 if (read) reload();
             });
     }

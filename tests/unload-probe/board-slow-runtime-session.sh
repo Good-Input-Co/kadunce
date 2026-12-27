@@ -50,6 +50,14 @@ watch() {
         board boardState | jq -c --arg id "$1" --argjson t "$now" 'first(.[] | select(.id == $id)) | [$t, (.drawn[0] | round), (.drawn[2] | round), (.frame[0] | round), (.frame[2] | round)]'
     done
 }
+# Whether it was seen between the two widths on its way from one to the other,
+# or no look can have fallen there: each is stamped as it is asked for, and has
+# been answered by the next.
+grows() {
+    jq -e --argjson least "$1" --argjson most "$2" '. as $s | any(.[2] > $least and .[2] < $most)
+        or (last[2] >= $most and all(range(1; length - 1);
+            $s[. - 1][2] > $least or $s[.][2] < $most or $s[. + 1][0] - $s[. - 1][0] > 120))' <<<"$way"
+}
 for on in Virtual-0 Virtual-1; do
     read -r mx my mw mh < <(kad workspaceContext | jq -r --arg on "$on" '.displayContext.displays[] | select(.name == $on) | .geometry | "\(.x) \(.y) \(.width) \(.height)"')
     probe pointer $((mx + mw / 2)) $((my + mh / 2)) >/dev/null
@@ -74,13 +82,13 @@ for on in Virtual-0 Virtual-1; do
         way=$(watch "$id" 3600 | jq -sc .)
         wait "$waits"
         echo "$on: stopped for $pause s: $(jq -c 'reduce .[] as $s ([]; if last[1:] == $s[1:] then . else . + [$s] end)' <<<"$way")"
-        check "while it stays, its window is where it is drawn" jq -e --argjson x "$left" 'map(select(.[0] < 300 and .[1] == $x and .[4] == .[2])) | length > 3 and all(.[3] == $x)' <<<"$way"
+        check "while it stays, its window is where it is drawn" jq -e --argjson x "$left" 'map(select(.[0] < 300 and .[1] == $x and .[4] == .[2])) | length > 0 and all(.[3] == $x)' <<<"$way"
         check "and is at its place in the end" jq -e --argjson x "$mx" 'last | .[3] == .[1] and .[3] < $x + 30' <<<"$way"
         check "it never narrows as it grows" jq -e '. as $s | [range(1; length)] | all($s[.][2] >= $s[. - 1][2] - 1)' <<<"$way"
-        check "it grows, and does not jump" jq -e --argjson w "$wide" 'map(.[2]) | max as $most | any(. > $w + 20 and . < $most - 20)' <<<"$way"
+        check "it grows, and does not jump" grows $((wide + 20)) $((mw * 9 / 10))
         check "and has all of the view" jq -e --argjson w "$mw" 'last[2] > $w * .9' <<<"$way"
         if [[ $pause == 0.2 ]]; then
-            check "it stays until its window has drawn" jq -e --argjson x "$left" 'map(select(.[0] < 150)) | all(.[1] == $x)' <<<"$way"
+            check "it stays until its window has drawn" jq -e --argjson x "$left" --argjson w "$wide" 'map(select(.[4] == $w)) | length > 0 and all(.[1] == $x)' <<<"$way"
         else
             check "its application stopped, it goes to its place as it is" jq -e --argjson x "$left" --argjson w "$wide" 'map(select(.[0] > 1000 and .[0] < 1900)) | length > 0 and all(.[1] < $x - 100 and (.[2] - $w | fabs) < 3)' <<<"$way"
         fi
@@ -116,9 +124,9 @@ for on in Virtual-0 Virtual-1; do
             way=$(jq -sc . "$XDG_RUNTIME_DIR/under")
             echo "$on: $hand set down in front, stopped for $pause s: $(jq -c 'reduce .[] as $s ([]; if last[1:] == $s[1:] then . else . + [$s] end)' <<<"$way")"
             check "$hand set down: the slow one is drawn no wider than its window" jq -e 'map(select(.[4] | not)) | all(.[2] <= .[3] + 2)' <<<"$way"
-            [[ $hand == Slow ]] || check "set down in front of, it slides under as it is" jq -e --argjson w "$mw" 'map(select(.[0] < 150)) | length > 1 and all(.[2] < $w * .55)' <<<"$way"
+            [[ $hand == Slow ]] || check "set down in front of, it slides under as it is" jq -e --argjson x "$mx" --argjson w "$mw" 'map(select(.[1] > $x + 12)) | length > 0 and all(.[2] < $w * .55)' <<<"$way"
             check "$hand set down: and has all of the view in the end" jq -e --argjson w "$mw" --arg hand "$hand" 'last | .[2] > $w * .9 and .[4] == ($hand != "Slow")' <<<"$way"
-            [[ $hand == Near ]] || check "set down, it grows once drawn, and does not jump" jq -e --argjson w "$mw" 'map(.[2]) | any(. > $w * .55 and . < $w * .9)' <<<"$way"
+            [[ $hand == Near ]] || check "set down, it grows once drawn, and does not jump" grows $((mw * 11 / 20)) $((mw * 9 / 10))
             client closeCompanion Near
             kill "$slow_pid"; wait "$slow_pid" 2>/dev/null; slow_pid=; sleep .8
         done

@@ -533,7 +533,7 @@ Effect::Effect()
     });
     m_cardBookSettle.setSingleShot(true);
     m_cardBookSettle.setInterval(250);
-    connect(&m_cardBookSettle, &QTimer::timeout, this, &Effect::readCardBook);
+    connect(&m_cardBookSettle, &QTimer::timeout, this, &Effect::readCardBook, Qt::QueuedConnection);
     m_carriedDialogsRelease.setSingleShot(true);
     m_carriedDialogsRelease.setInterval(1000);
     // A notice said only in the workspace context has no frame to end it.

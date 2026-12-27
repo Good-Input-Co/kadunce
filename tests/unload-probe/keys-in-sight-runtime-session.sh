@@ -92,6 +92,21 @@ walk() {
     check 'and has the keys' is "$(hasKeys)" One
     probe sendToDesktop One "$first" >/dev/null; sleep .8
     check 'sent back, it leaves the keys here' is "$(hasKeys)" Here
+    # Minimized there, it has no place there to be called from.
+    for title in One Many; do
+        shows "$first"; byKwin "$title"; probe minimizeWindow "$(idOf "$title")" true >/dev/null; sleep .8
+        shows "$second"; clicks Here
+        if [[ $title == Many ]]; then
+            check 'minimized there, one that opens new windows, by name: refused' is "$(byName Many)" false; sleep .8
+            check 'it stays there' is "$(on Many)" "$first"
+        else
+            check 'minimized there, by name: brought here' is "$(byName One)" true; sleep .8
+            check 'it stands here alone, not on both, and awake' is "$(on One) $(probe windowMinimized "$(idOf One)")" "$second false"
+            check 'and has the keys here' is "$(hasKeys)" One
+            shows "$first"; check 'it is not there any more' test "$(hasKeys)" != One; shows "$second"
+        fi
+        probe sendToDesktop "$title" "$first" >/dev/null; sleep .8
+    done
     # Seen there once, it is no longer a window arriving there.
     shows "$first"; byKwin Many; shows "$second"
 

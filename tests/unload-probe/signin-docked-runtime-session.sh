@@ -16,7 +16,14 @@ sleep 4
 all() { echo "$(on Chat) $(on Terminal) $(on Mail) $(on Browser)"; }
 report "docked"
 check "docked, all are on the monitor" is "$(all)" "Virtual-1 Virtual-1 Virtual-1 Virtual-1"
-kscreen-doctor output.Virtual-0.enable >/dev/null 2>&1; sleep 3.5
+# KWin puts back those that opened on the lid's display, and they are
+# slow to answer: that is no person sending it there.
+# The one in use is the first the Board places again.
+probe activateWindowId "$(probe windowIdByCaption Chat)" >/dev/null; sleep .8
+[[ -z ${fills:-} ]] || { probe maximizeCaption Chat >/dev/null; sleep 1.2; }
+kill -STOP "${pids[@]}"
+kscreen-doctor output.Virtual-0.enable >/dev/null 2>&1; sleep "${silent:-1}"
+kill -CONT "${pids[@]}"; sleep 2.5
 report "lid open"
 check "the lid opened, all stay on the monitor" is "$(all)" "Virtual-1 Virtual-1 Virtual-1 Virtual-1"
 check "none has two owners" one_owner

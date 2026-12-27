@@ -141,6 +141,9 @@ void BoardStage::keysAfterMinimizing(const QString &output)
     QTimer::singleShot(0, this, [this, output] {
         KWin::EffectWindow *active = Effect::nothingInUse() ? nullptr : KWin::effects->activeWindow();
         KWin::EffectWindow *next = inViewOn(output);
+        // Another display's desktop a person went to keeps them.
+        if (m_desktopTaken && m_desktopTaken == KWin::effects->activeWindow() && m_desktopTaken->screen()
+            && m_desktopTaken->screen()->name() != output) return;
         if (!next || active == next || (active && !m_effect->isApplicationWindow(active))) return;
         // One standing there already will do, as will one floating over it.
         if (active && active->screen() && active->screen()->name() == output && !parked(active)) return;

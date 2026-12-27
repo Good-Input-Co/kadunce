@@ -11,6 +11,7 @@ probe() { qdbus6 org.kde.KWin /UnloadProbe "$@"; }
 client() { qdbus6 co.goodinput.UnloadClient /Client "$@"; }
 kad() { qdbus6 org.kde.KWin /Kadunce "$@"; }
 failures=0
+source "$(dirname "${BASH_SOURCE[0]}")/carry-waits.bash"
 check() {
     local name=$1; shift
     if "$@" >/dev/null; then echo "ok: $name"; else echo "FAIL: bento gap: $name" >&2; failures=$((failures + 1)); fi
@@ -24,7 +25,7 @@ between() {
         else ([$a, $b] | sort_by(.y) | .[1].y - (.[0].y + .[0].height)) end end'
 }
 spacing() {
-    [[ -z $1 ]] || kwriteconfig6 --file kwinrc --group Effect-kadunce --key ActiveCardGutter "$1" --notify
+    [[ -z $1 ]] || set_gutter "$1"
     for _ in {1..30}; do [[ $(between) == "$2" ]] && return; sleep .1; done
     echo "gutter ${1:-unset}: panes $(between) apart, expected $2" >&2
     false

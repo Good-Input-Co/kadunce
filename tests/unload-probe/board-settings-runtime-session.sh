@@ -10,6 +10,7 @@ probe() { qdbus6 org.kde.KWin /UnloadProbe "$@"; }
 client() { qdbus6 co.goodinput.UnloadClient /Client "$@"; }
 kad() { qdbus6 org.kde.KWin /Kadunce "$@"; }
 board() { qdbus6 org.kde.KWin /Kadunce/Board co.goodinput.Kadunce.Board."$@"; }
+source "$(dirname "${BASH_SOURCE[0]}")/carry-waits.bash"
 failures=0
 check() {
     local name=$1; shift
@@ -21,9 +22,18 @@ check() {
 is() { test "$1" = "$2"; }
 idOf() { probe windowIdByCaption "$1"; }
 of() { board boardState | jq -c --arg id "$1" "first(.[] | select(.id == \$id)) | $2"; }
+# Waits until the check given holds, fifteen seconds at most: a slow machine
+# takes its time over what a fast one has done at once. What it waited for is
+# checked by the check that follows.
+until_so() { local end=$((SECONDS + 15)); until "$@" >/dev/null 2>&1 || (( SECONDS >= end )); do sleep .1; done; }
+wide() { of "$1" '.frame[2] | round'; }
+narrower() { test "$(wide "$1")" -le "$2"; }
+as_wide() { is "$(wide "$1")" "$2"; }
+there() { test -n "$(idOf "$1")"; }
+stands() { is "$(of "$(idOf "$1")" .output)" "\"$2\""; }
 open() {
-    client titledCompanion "$1" 500 400; sleep .8
-    probe sendCaptionToOutput "$1" "$2" >/dev/null; sleep 1.2
+    client titledCompanion "$1" 500 400; sleep .8; until_so there "$1"
+    probe sendCaptionToOutput "$1" "$2" >/dev/null; sleep 1.2; until_so stands "$1" "$2"
 }
 for attempt in {1..40}; do
     if qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kadunce_unload_probe; then break; fi
@@ -39,17 +49,21 @@ sleep 1
 # Space between.
 open 'Set A' Virtual-1; a=$(idOf 'Set A')
 narrow=$(of "$a" '.frame[2] | round')
-kwriteconfig6 --notify --file kwinrc --group Effect-kadunce --key ActiveCardGutter 30; sleep 1
+set_gutter 30; sleep .5
+until_so narrower "$a" $((narrow - 36))
 check "the space between: 20 px more at each side" test "$(of "$a" '.frame[2] | round')" -le $((narrow - 36))
-kwriteconfig6 --notify --file kwinrc --group Effect-kadunce --key ActiveCardGutter 10; sleep 1
+set_gutter 10; sleep .5
+until_so as_wide "$a" "$narrow"
 
 # New apps open.
 kad setDisplaySizing Virtual-1 solo; sleep .5
 open 'Set B' Virtual-1; b=$(idOf 'Set B')
+until_so as_wide "$b" "$narrow"
 check "Single: the next one has the whole display" is "$(of "$b" '.frame[2] | round')" "$narrow"
 kad setDisplaySizing Virtual-1 connected; sleep .5
 probe activateWindowId "$b" >/dev/null; sleep .8
 open 'Set C' Virtual-1; c=$(idOf 'Set C')
+until_so narrower "$c" $((narrow * 2 / 3 - 1))
 check "Side by side: the next one stands beside it" test "$(of "$c" '.frame[2] | round')" -lt $((narrow * 2 / 3))
 kad setDisplaySizing Virtual-1 ''; sleep .5
 

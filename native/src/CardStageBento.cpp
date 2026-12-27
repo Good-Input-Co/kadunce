@@ -826,7 +826,7 @@ bool CardStageController::releaseCardToLiveBento(KWin::EffectWindow *card)
         || !card->window() || m_presentation != CardPresentation::Bento
         || liveCardIndex(card) < 0) {
         // Named with the line that says the card was kept (DesktopStageArrivals).
-        qInfo() << "Kadunce" << Revision << "keeps" << (card ? card->caption() : QString()) << "as a card: active"
+        qInfo() << "Kadunce" << Revision << "keeps" << logNameOf(card) << "as a card: active"
                 << m_active << "guest" << m_launcherGuestActive << "presentation" << int(m_presentation)
                 << "live index" << liveCardIndex(card);
         return false;
@@ -992,6 +992,14 @@ bool CardStageController::placeAgainAfterLateAnswer(KWin::EffectWindow *window)
     qInfo() << "Kadunce" << Revision << "places" << logNameOf(window)
             << "again on the display it was taken to: a late answer had set it back";
     return true;
+}
+
+bool CardStageController::onItsWayHere(const KWin::EffectWindow *window) const
+{
+    const auto it = m_takenIn.constFind(window);
+    const KWin::Window *client = window ? window->window() : nullptr;
+    return it != m_takenIn.cend() && client && it->from && it->since.elapsed() <= LateAnswerMs
+        && client->moveResizeOutput() == it->from;
 }
 
 bool CardStageController::giveCardToDisplay(KWin::EffectWindow *card,

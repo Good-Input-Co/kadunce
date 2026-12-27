@@ -20,8 +20,8 @@ Stack keeps the two-card view for now.
 
 A dialog is part of the application that opened it,
 not a card or a Bento pane; when that application is not in front, the dialog
-waits hidden and unfocused and the application is marked as wanting attention
-(`CARD-LIFECYCLE.md` §3). Rejected: bringing the application forward on its own,
+waits hidden and unfocused, and until it has been seen the application is
+marked as wanting attention (`CARD-LIFECYCLE.md` §3). Rejected: bringing the application forward on its own,
 which lets any application interrupt whatever you are doing. The cost is a
 dialog that can go unnoticed; hence the mark.
 

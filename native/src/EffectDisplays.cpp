@@ -1046,7 +1046,7 @@ void Effect::openWhereLastUsed(KWin::EffectWindow *window)
     // What the session reopens goes home, whatever is open meanwhile.
     if (window && sendLateSignInHome(window)) return;
     if (!window || !window->window() || !isApplicationWindow(window) || !window->isNormalWindow()
-        || dependentLead(window) || m_placementLaunch || m_bringBack || anySpreadShown()
+        || dependentLead(window) || (m_placementLaunch && m_placementLaunch->matches(applicationIdentity(window))) || m_bringBack || anySpreadShown()
         || m_launcherGuestLaunchPending || !m_launcherGuestOwner.isEmpty()) return;
     // One that comes back as the person signs in goes to the display whose
     // Board kept its place.
@@ -1090,7 +1090,7 @@ void Effect::keepWhereLaunched(KWin::EffectWindow *window)
     // where its own saved place would put it. An X11 app places itself; KWin
     // places a Wayland one where it was asked for. A dock launch names its own
     // place.
-    if (!window || !window->window() || !window->isX11Client() || m_placementLaunch
+    if (!window || !window->window() || !window->isX11Client() || (m_placementLaunch && m_placementLaunch->matches(applicationIdentity(window)))
         || !sizesItselfForCardStage(window)) return;
     const auto answer = m_sizesItself.constFind(window);
     if (answer == m_sizesItself.cend()) return;
@@ -1382,9 +1382,11 @@ void Effect::handleScreenRemoved(KWin::LogicalOutput *output)
     }
     cancelInputForCardStage();
     if (m_table.isOpen() && tableOutput() == output) closeTable();
-    forEachSession([&] { m_desktopStage->handleScreenRemoved(output); });
-    // KWin still lists the display while announcing its removal.
+    // KWin still lists the display while announcing its removal. Giving its
+    // windows back moves them, which is answered next turn: by then, the
+    // display that takes the place of the one chosen is known.
     QTimer::singleShot(0, this, &Effect::refreshCardOutput);
+    forEachSession([&] { m_desktopStage->handleScreenRemoved(output); });
     scheduleCardDisplaySettle();
 }
 
@@ -1932,6 +1934,8 @@ void Effect::readCardBook()
             const QString name = display.first.isEmpty() ? m_cardOutputName : display.first;
             for (const auto &card : cards.liveCards()) {
                 if (!card) continue;
+                // On a slow machine one can still be on its way: read later.
+                if (cards.onItsWayHere(card)) return observeCardBook();
                 add(card.data());
                 stagesOf[reinterpret_cast<quintptr>(card.data())].append(name);
             }

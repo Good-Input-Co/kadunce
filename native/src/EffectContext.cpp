@@ -918,10 +918,7 @@ bool Effect::placeApplication(const QStringList &applicationIds, const QString &
         m_placementLaunch = std::move(*launch);
         m_placementLaunchAim = aim;
         m_placementLaunchPoint = point;
-        const auto generation = ++m_placementGeneration;
-        QTimer::singleShot(PlacementLaunchTimeoutMs, this, [this, generation] {
-            if (generation == m_placementGeneration && m_placementLaunch) cancelPlacement(m_placementLaunch->token);
-        });
+        giveUpLaunch(++m_placementGeneration, PlacementLaunchTimeoutMs);
         return true;
     }
     KWin::EffectWindow *window = nullptr;
@@ -977,6 +974,16 @@ QRectF Effect::takeLaunchOrigin(KWin::EffectWindow *window)
     const QRectF icon = m_launchOrigin->icon;
     m_launchOrigin.reset();
     return icon;
+}
+
+void Effect::giveUpLaunch(quint64 generation, int after)
+{
+    QTimer::singleShot(after, this, [this, generation] {
+        if (generation != m_placementGeneration || !m_placementLaunch) return;
+        // Still starting beside a card that keeps room for it, it is given longer.
+        if (m_board && m_board->stillStarting()) giveUpLaunch(generation, 500);
+        else cancelPlacement(m_placementLaunch->token);
+    });
 }
 
 void Effect::cancelPlacement(const QString &requestToken)

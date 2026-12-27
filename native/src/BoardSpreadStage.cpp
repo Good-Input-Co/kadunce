@@ -72,10 +72,14 @@ bool BoardStage::isPopup(const KWin::EffectWindow *window)
 
 bool BoardStage::handedBack(KWin::EffectWindow *window)
 {
+    // KWin turns to a desktop by itself only as the window in use goes.
+    m_desktopTaken = window && window->isDesktop() && m_lastUsed && !m_lastUsed->isDeleted() && !m_lastUsed->isMinimized() ? window : nullptr;
     // Only the window next after the popup can be KWin's own choice.
     const bool popupHadKeys = std::exchange(m_popupHadKeys, isPopup(window));
     if (m_popupHadKeys) m_popup = window;
-    if (!m_effect->isApplicationWindow(window)) return false;
+    // Coming back to a workspace, KWin gives its window the keys before the
+    // rest here has turned to that workspace.
+    if (!m_effect->isApplicationWindow(window, true) || !window->isOnCurrentDesktop()) return false;
     // A window called from a popup, as from a list of the dock's, comes while
     // that is still there. Once it has gone, KWin gives the keys to a window
     // of its own choosing, and nobody called that one.

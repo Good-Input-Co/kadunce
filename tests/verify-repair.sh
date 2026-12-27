@@ -15,7 +15,7 @@ grep -q '100% tests passed' "$scratch/result"
 grep -q 'TEST: administrator authorization canceled' "$scratch/result"
 # The administrator is asked to run only the system's own install, never a
 # script from the home folder.
-grep -q '^TEST: administrator asked to run: /usr/bin/install -Dm755 .*/kwin4_effect_kadunce\.so /usr/lib/qt6/plugins/kwin/effects/plugins/kwin4_effect_kadunce\.so$' "$scratch/result"
+grep -q '^TEST: administrator asked to run: /usr/bin/install -Dm755 .*/kwin4_effect_kadunce\.so '"${target//./\\.}"'$' "$scratch/result"
 [[ $(sha256sum "$target") == "$before" ]]
 # Snapshot corruption fails before any build or permission request.
 truncate -s 0 "$scratch/snapshot/source.tar"
