@@ -5,6 +5,7 @@
 
 // The on-screen keyboard's room and Kadunce's own keys (docs/INPUT.md).
 #include "EffectInternal.h"
+#include "FloatingKeys.h"
 #include <input_event.h>
 #include <input_event_spy.h>
 
@@ -110,7 +111,9 @@ KWin::RectF Effect::workAreaForCardStage(const KWin::LogicalOutput *output) cons
 void Effect::followKeysWorkArea()
 {
     KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
-    if ((method && method->isVisible()) || m_leavingPanel) {
+    // Keys that float take no room, so what a panel lent them is the cards'
+    // again as soon as it is back, though they stay up.
+    if ((method && method->isVisible() && !keysFloat()) || m_leavingPanel) {
         m_keysWorkAreaRelease.stop();
         // Keys back before a panel returned find the area already held.
         if (m_keysWorkAreas.isEmpty()) {
@@ -319,8 +322,7 @@ const char *Effect::keyboardRefusal(const KWin::InputMethod &method) const
         return "keys put away since answered the last touch";
     const QPointF finger = touch->position();
     // Typing on the keys is asking for them.
-    if (const KWin::EffectWindow *panel = KWin::effects->inputPanel();
-        panel && panel->frameGeometry().contains(finger)) return nullptr;
+    if (pointOnKeys(finger)) return nullptr;
     // A tap on another window, such as the dock icon that brought this one
     // back, asked this one's field for nothing: the application focused it
     // on its own as it was shown.
@@ -404,7 +406,7 @@ void Effect::sendKeysAway(KWin::InputMethod &method)
     const KWin::LogicalOutput *screen = panel ? panel->screen() : nullptr;
     // Keys already out of view have nothing to slide.
     if (!panel || panel->isDeleted() || !screen
-        || KWin::RectF(panel->frameGeometry()).intersected(KWin::RectF(screen->geometry())).height() < KeysOnScreen) {
+        || (!keysFloat() && KWin::RectF(panel->frameGeometry()).intersected(KWin::RectF(screen->geometry())).height() < KeysOnScreen)) {
         method.hide();
         return;
     }
@@ -601,6 +603,7 @@ void Effect::watchTypedKeyboards()
 {
     if (!KWin::input() || m_typedKeyboardSpy) return;
     m_typedKeyboardSpy = std::make_shared<TypedKeyboardSpy>(this);
+    watchFloatingKeys();
     KWin::input()->installInputEventSpy(m_typedKeyboardSpy.get());
     connect(KWin::input(), &KWin::InputRedirection::deviceRemoved, this, [this](KWin::InputDevice *device) {
         const bool last = m_typedKeyboards.removed(quintptr(device));
@@ -612,6 +615,7 @@ void Effect::watchTypedKeyboards()
 
 void Effect::dropTypedKeyboardSpy()
 {
+    m_floatingKeys.reset();
     if (!m_typedKeyboardSpy) return;
     if (KWin::input()) KWin::input()->uninstallInputEventSpy(m_typedKeyboardSpy.get());
     m_typedKeyboardSpy.reset();

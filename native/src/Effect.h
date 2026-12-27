@@ -1398,6 +1398,7 @@ private:
     void dropTypedKeyboardSpy(); void dropEdgeSwipeKeyboard();
     void keyboardTypedOn(quintptr device, quint32 code); void countInput(); quint64 m_inputs = 0; QHash<QString, quint64> m_inputCounts; // counts only (EffectInputCounts.cpp)
     void typedKeyboardsForgotten(const char *why);
+    struct FloatingKeys; std::shared_ptr<FloatingKeys> m_floatingKeys; void watchFloatingKeys(); // keys over the apps (EffectFloatingKeys.cpp)
     // Whether raiseKeyboard asked for the keys a moment ago.
     [[nodiscard]] bool keyboardJustAsked() const;
     // How many touch events there had been when keys the person had up last
