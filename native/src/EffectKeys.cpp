@@ -196,13 +196,18 @@ void Effect::raiseKeyboard()
     if (!KWin::effects->isScreenLocked() && !callerMayDrive()) return;
     KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
     if (!method) return;
+    bringKeys(*method);
+}
+
+void Effect::bringKeys(KWin::InputMethod &method)
+{
     m_keyboardAskedSince.start();
     // Plasma's touch-only setting shows the keys only while a touch or a pen
     // was the last input, so a click on the tray's entry asked for nothing.
     // A request here is the person's own however it was made, so it counts
     // as a touch; KWin's next input of any kind sets it back.
     if (KWin::input()) KWin::input()->setLastInputHandler(KWin::input()->touch());
-    method->forceActivate();
+    method.forceActivate();
 }
 
 void Effect::tapEndedForInput(const KWin::Window *window)
@@ -463,6 +468,8 @@ void Effect::keepUnaskedKeyboardDown()
                 << (method->activeWindow() ? method->activeWindow()->resourceClass() : QString())
                 << "; up for" << (m_keysForPerson && m_keysWindow ? m_keysWindow->resourceClass() : QString());
     if (!method || !method->isVisible()) {
+        // Gone because their field let go, and not by the person's own hand.
+        if (m_keysForPerson) m_keysStand = m_keysAsked && method && !method->isActive();
         m_keysSentAway.invalidate();
         // Hidden with its picture still there, as an application asking for
         // the keys to go does: drawn on while the keyboard takes them out.
@@ -648,6 +655,7 @@ void Effect::keyboardTypedOn(quintptr device, quint32 code)
     // instead. Keys asked for from the tray or Control Center stay: the
     // person wanted both. So do the lock screen's.
     KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
+    if (!method || !method->isVisible()) m_keysStand = false;
     if (!method || !method->isVisible() || !m_keysForPerson || m_keysAsked || m_keysTypedAway
         || KWin::effects->isScreenLocked()) return;
     qInfo() << "Kadunce puts the keyboard away: a real keyboard typed";

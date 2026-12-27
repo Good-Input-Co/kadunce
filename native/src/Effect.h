@@ -1386,7 +1386,7 @@ private:
     bool m_keysForPerson = false; QPointer<KWin::Window> m_keysWindow; void keysChangedHands(); [[nodiscard]] bool keysStillFor(const KWin::Window *target) const; void passKeys(KWin::InputMethod &method, KWin::Window *target); // keys do not pass to the next window
     // Whether the keys on screen came through raiseKeyboard, the person's own
     // request; and whether a real keyboard typing sent them away, until gone.
-    bool m_keysAsked = false;
+    bool m_keysAsked = false; bool m_keysStand = false; void standKeysAgain(); void bringKeys(KWin::InputMethod &method); // asked for with a mouse (EffectFloatingKeys.cpp)
     bool m_keysTypedAway = false;
     // The real keyboards typed on while they stay attached (TypedKeyboards.h).
     // While any is, a tap on a field asks for no keys; the tray, Control

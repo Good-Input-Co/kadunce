@@ -80,6 +80,7 @@ struct Effect::FloatingKeys final : KWin::InputEventSpy {
     void touchDown(KWin::TouchDownEvent *event) override
     {
         fingers.remove(event->id); // one cancelled never lifted
+        effect->m_keysStand = false;
         if (keysFloat() && !pointOnKeys(event->pos)) fingers.insert(event->id, event->pos);
     }
     void touchMotion(KWin::TouchMotionEvent *event) override
@@ -144,6 +145,7 @@ void Effect::watchFloatingKeys()
     connect(KWin::effects, &KWin::EffectsHandler::inputPanelChanged, this, followPanel);
     followPanel();
     if (KWin::InputMethod *method = KWin::kwinApp()->inputMethod()) {
+        connect(method, &KWin::InputMethod::activeChanged, this, &Effect::standKeysAgain, Qt::QueuedConnection);
         for (const auto signal : {&KWin::InputMethod::cursorRectangleChanged, &KWin::InputMethod::visibleChanged,
                                   &KWin::InputMethod::activeWindowChanged}) {
             connect(method, signal, this, [this] {
@@ -156,6 +158,20 @@ void Effect::watchFloatingKeys()
             });
         }
     }
+}
+
+void Effect::standKeysAgain()
+{
+    // A mouse has no tap that asks for keys. So keys the person brought up and
+    // did not put away come back with the next field that takes the text, as a
+    // click moves from one window to another. A finger, which can ask, or a
+    // real keyboard typed on meanwhile, ends it.
+    if (!m_keysStand) return;
+    KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
+    if (KWin::effects->isScreenLocked()) m_keysStand = false;
+    if (!m_keysStand || !method || !method->isActive() || method->isVisible()) return;
+    qInfo() << "Kadunce brings back keys the person left up";
+    bringKeys(*method);
 }
 
 void Effect::FloatingKeys::tellLine()
