@@ -184,6 +184,7 @@ scenes=(
     board-own-size-runtime tablet
     board-asleep-runtime tablet
     board-table-runtime tablet
+    board-left-spread-runtime tablet
     board-home-runtime tablet
     board-unplug-runtime tablet
     board-big-runtime tablet
