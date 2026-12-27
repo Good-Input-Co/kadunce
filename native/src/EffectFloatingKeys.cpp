@@ -7,6 +7,7 @@
 // moves for them; the Keyboard moves its keys instead, and is told here where
 // the line being typed on is and when the work under them is scrolled.
 #include "EffectInternal.h"
+#include "FloatingKeys.h"
 
 #include <input_event.h>
 #include <input_event_spy.h>
@@ -25,6 +26,38 @@ void tellKeyboard(const QString &what, const QVariantList &values = {})
     said.setArguments(values);
     QDBusConnection::sessionBus().send(said);
 }
+
+// A password, a PIN, or anything typed on the lock screen.
+bool typingIsPrivate()
+{
+    if (KWin::effects->isScreenLocked()) return true;
+    const auto hidden = [](const auto *input) {
+        if (!input || !input->isEnabled()) return false;
+        const auto purpose = input->contentPurpose();
+        return purpose == KWin::TextInputContentPurpose::Password || purpose == KWin::TextInputContentPurpose::Pin
+            || (input->contentHints() & (KWin::TextInputContentHints(KWin::TextInputContentHint::HiddenText) | KWin::TextInputContentHint::SensitiveData));
+    };
+    return hidden(KWin::waylandServer()->seat()->textInputV2()) || hidden(KWin::waylandServer()->seat()->textInputV3());
+}
+
+}
+
+bool keysFloat()
+{
+    // Floating keys are drawn beside a panel that has no size. Keys waiting
+    // below the screen's edge always keep a sliver of one, and a panel not
+    // drawn yet says nothing.
+    const KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
+    const KWin::Window *panel = method && method->isVisible() ? method->panel() : nullptr;
+    return panel && panel->readyForPainting() && (panel->frameGeometry().width() < 1.0 || panel->frameGeometry().height() < 1.0);
+}
+
+bool pointOnKeys(const QPointF &point)
+{
+    // Floating keys lie outside their panel's frame, so the panel is asked.
+    const KWin::EffectWindow *panel = KWin::effects->inputPanel();
+    return panel && !panel->isDeleted()
+        && (panel->frameGeometry().contains(point) || (panel->window() && panel->window()->hitTest(point)));
 }
 
 struct Effect::FloatingKeys final : KWin::InputEventSpy {
@@ -34,7 +67,7 @@ struct Effect::FloatingKeys final : KWin::InputEventSpy {
         // Told once the change that moved the line has finished.
         tell.setSingleShot(true);
         tell.setInterval(0);
-        QObject::connect(&tell, &QTimer::timeout, e, &Effect::tellTypingLine);
+        QObject::connect(&tell, &QTimer::timeout, &tell, [this] { tellLine(); });
     }
     ~FloatingKeys() override
     {
@@ -46,7 +79,7 @@ struct Effect::FloatingKeys final : KWin::InputEventSpy {
     void touchDown(KWin::TouchDownEvent *event) override
     {
         fingers.remove(event->id); // one cancelled never lifted
-        if (effect->keysFloat() && !effect->pointOnKeys(event->pos)) fingers.insert(event->id, event->pos);
+        if (keysFloat() && !pointOnKeys(event->pos)) fingers.insert(event->id, event->pos);
     }
     void touchMotion(KWin::TouchMotionEvent *event) override
     {
@@ -57,7 +90,7 @@ struct Effect::FloatingKeys final : KWin::InputEventSpy {
     void touchUp(KWin::TouchUpEvent *event) override { fingers.remove(event->id); }
     void pointerAxis(KWin::PointerAxisEvent *event) override
     {
-        if (effect->keysFloat() && !effect->pointOnKeys(event->position)) scrolled();
+        if (keysFloat() && !pointOnKeys(event->position)) scrolled();
     }
     void scrolled()
     {
@@ -66,13 +99,16 @@ struct Effect::FloatingKeys final : KWin::InputEventSpy {
         constexpr qint64 AgainMs = 120;
         if (said.isValid() && said.elapsed() < AgainMs) return;
         said.start();
-        QMetaObject::invokeMethod(effect, [e = effect] {
-            if (e->keysFloat()) tellKeyboard(QStringLiteral("workScrolled"));
+        QMetaObject::invokeMethod(effect, [] {
+            if (keysFloat()) tellKeyboard(QStringLiteral("workScrolled"));
         }, Qt::QueuedConnection);
     }
 
+    void tellLine();
+
     Effect *effect;
     QTimer tell;
+    QMetaObject::Connection panelMoves;
     QHash<qint32, QPointF> fingers;
     QElapsedTimer said;
     QString toldOn;
@@ -84,10 +120,14 @@ void Effect::watchFloatingKeys()
     if (!KWin::input() || m_floatingKeys) return;
     m_floatingKeys = std::make_shared<FloatingKeys>(this);
     const auto followPanel = [this] {
-        disconnect(m_floatingKeysPanel);
+        if (!m_floatingKeys) return;
+        disconnect(m_floatingKeys->panelMoves);
         KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
         if (KWin::Window *panel = method ? method->panel() : nullptr)
-            m_floatingKeysPanel = connect(panel, &KWin::Window::frameGeometryChanged, this, &Effect::keysPanelMoved);
+            m_floatingKeys->panelMoves = connect(panel, &KWin::Window::frameGeometryChanged, this, [this] {
+                followKeysWorkArea();
+                if (m_floatingKeys) m_floatingKeys->tell.start();
+            });
     };
     connect(KWin::effects, &KWin::EffectsHandler::inputPanelChanged, this, followPanel);
     followPanel();
@@ -101,36 +141,11 @@ void Effect::watchFloatingKeys()
     }
 }
 
-bool Effect::keysFloat() const
+void Effect::FloatingKeys::tellLine()
 {
-    // Floating keys are drawn beside a panel that has no size. Keys waiting
-    // below the screen's edge always keep a sliver of one, and a panel not
-    // drawn yet says nothing.
     const KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
-    const KWin::Window *panel = method && method->isVisible() ? method->panel() : nullptr;
-    return panel && panel->readyForPainting() && (panel->frameGeometry().width() < 1.0 || panel->frameGeometry().height() < 1.0);
-}
-
-bool Effect::pointOnKeys(const QPointF &point) const
-{
-    // Floating keys lie outside their panel's frame, so the panel is asked.
-    const KWin::EffectWindow *panel = KWin::effects->inputPanel();
-    return panel && !panel->isDeleted()
-        && (panel->frameGeometry().contains(point) || (panel->window() && panel->window()->hitTest(point)));
-}
-
-void Effect::keysPanelMoved()
-{
-    followKeysWorkArea();
-    if (m_floatingKeys) m_floatingKeys->tell.start();
-}
-
-void Effect::tellTypingLine()
-{
-    if (!m_floatingKeys) return;
-    const KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
-    if (!keysFloat() || !m_keysForPerson) {
-        m_floatingKeys->told = {};
+    if (!keysFloat() || !effect->m_keysForPerson) {
+        told = {};
         return;
     }
     const KWin::RectF cursor = method->cursorRectangle();
@@ -155,22 +170,10 @@ void Effect::tellTypingLine()
         line.moveLeft(std::floor(line.x() / Step) * Step);
         line.setWidth(Step);
     }
-    if (line == m_floatingKeys->told && output->name() == m_floatingKeys->toldOn) return;
-    m_floatingKeys->told = line;
-    m_floatingKeys->toldOn = output->name();
+    if (line == told && output->name() == toldOn) return;
+    told = line;
+    toldOn = output->name();
     tellKeyboard(QStringLiteral("typingLineMoved"), {output->name(), line.x(), line.y(), line.width(), line.height()});
-}
-
-bool Effect::typingIsPrivate() const
-{
-    if (KWin::effects->isScreenLocked()) return true;
-    const auto hidden = [](const auto *input) {
-        if (!input || !input->isEnabled()) return false;
-        const auto purpose = input->contentPurpose();
-        return purpose == KWin::TextInputContentPurpose::Password || purpose == KWin::TextInputContentPurpose::Pin
-            || (input->contentHints() & (KWin::TextInputContentHints(KWin::TextInputContentHint::HiddenText) | KWin::TextInputContentHint::SensitiveData));
-    };
-    return hidden(KWin::waylandServer()->seat()->textInputV2()) || hidden(KWin::waylandServer()->seat()->textInputV3());
 }
 
 } // namespace Kadunce

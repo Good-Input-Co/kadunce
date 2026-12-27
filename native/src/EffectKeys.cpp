@@ -5,6 +5,7 @@
 
 // The on-screen keyboard's room and Kadunce's own keys (docs/INPUT.md).
 #include "EffectInternal.h"
+#include "FloatingKeys.h"
 #include <input_event.h>
 #include <input_event_spy.h>
 

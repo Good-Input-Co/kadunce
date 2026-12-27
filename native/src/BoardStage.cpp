@@ -2,6 +2,7 @@
 
 // The per-display Board switch, its keys, and how Board windows are drawn.
 #include "BoardStage.h"
+#include "FloatingKeys.h"
 
 #include "BoardCarry.h"
 #include "BoardInput.h"
@@ -183,7 +184,7 @@ void BoardStage::watchKeys()
     m_keysRest.setInterval(KeysRestMs);
     connect(&m_keysRest, &QTimer::timeout, this, [this] {
         // Keys lifted off the edge: laid out once, with the dock back.
-        if (m_effect->keysFloat() && m_effect->m_keysWorkAreaRelease.isActive()) {
+        if (keysFloat() && m_effect->m_keysWorkAreaRelease.isActive()) {
             m_keysRest.start();
             return;
         }
