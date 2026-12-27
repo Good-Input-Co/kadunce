@@ -61,6 +61,13 @@ bool pointOnKeys(const QPointF &point)
         && (panel->frameGeometry().contains(point) || (panel->window() && panel->window()->hitTest(point)));
 }
 
+bool fieldHoldsText()
+{
+    const KWin::TextInputV2Interface *second = KWin::waylandServer()->seat()->textInputV2();
+    const KWin::TextInputV3Interface *third = KWin::waylandServer()->seat()->textInputV3();
+    return (second && second->isEnabled()) || (third && third->isEnabled());
+}
+
 struct Effect::FloatingKeys final : KWin::InputEventSpy {
     explicit FloatingKeys(Effect *e) : effect(e)
     {

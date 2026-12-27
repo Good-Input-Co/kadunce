@@ -468,8 +468,9 @@ void Effect::keepUnaskedKeyboardDown()
                 << (method->activeWindow() ? method->activeWindow()->resourceClass() : QString())
                 << "; up for" << (m_keysForPerson && m_keysWindow ? m_keysWindow->resourceClass() : QString());
     if (!method || !method->isVisible()) {
-        // Gone because their field let go, and not by the person's own hand.
-        if (m_keysForPerson) m_keysStand = m_keysAsked && method && !method->isActive();
+        // Gone because their field let go, and not by the person's own hand:
+        // Hide leaves the field its text, and so do the dock and the tray.
+        if (m_keysForPerson) m_keysStand = m_keysAsked && method && !method->isActive() && !fieldHoldsText();
         m_keysSentAway.invalidate();
         // Hidden with its picture still there, as an application asking for
         // the keys to go does: drawn on while the keyboard takes them out.

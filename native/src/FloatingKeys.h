@@ -16,5 +16,7 @@ namespace Kadunce
 [[nodiscard]] bool keysFloat();
 // Whether this point is on the keys, docked or floating.
 [[nodiscard]] bool pointOnKeys(const QPointF &point);
+// Whether a field still holds the text, though the keys may be down.
+[[nodiscard]] bool fieldHoldsText();
 
 } // namespace Kadunce
