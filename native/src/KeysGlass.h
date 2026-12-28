@@ -45,7 +45,7 @@ inline float share(const QElapsedTimer &since, int ms)
     return !since.isValid() || over <= 0 ? 1.0F : float(std::clamp(double(since.elapsed()) / over, 0.0, 1.0));
 }
 
-// The pane under floating keys: its shape, how far it has come in, and how
+// The pane under the keys: its shape, how far it has come in, and how
 // bright the work beneath it is (EffectKeysGlass.cpp).
 struct KeysGlass {
     KeysGlass()
@@ -90,17 +90,20 @@ struct KeysGlass {
     // on its own, so for a frame one can be ahead of the other as a resize
     // begins or ends: the card itself has not moved then, and neither does
     // the glass.
-    QRectF place(const QRectF &surface)
+    // A docked card runs past its surface, and the screen, at the bottom.
+    QRectF place(const QRectF &surface, bool docked)
     {
         const bool agree = std::abs(surface.width() - shape.whole.width()) < 1.5 && std::abs(surface.height() - shape.whole.height()) < 1.5;
         if (agree) apart.invalidate();
         else if (!apart.isValid()) apart.start();
         if (!agree && !drawn.isEmpty() && apart.elapsed() < AgreeMs) return drawn;
-        return shape.card.translated(surface.topLeft()).intersected(surface);
+        return shape.card.translated(surface.topLeft()).intersected(docked ? surface.adjusted(0, 0, 0, shape.radius) : surface);
     }
 
-    float strength() const
+    float strength(bool docked) const
     {
+        // Docked keys come up from below the edge, glass and all.
+        if (docked) return shown ? 1.0F : 0.0F;
         const float part = share(shownSince, GlassFadeMs);
         return shown ? part : 1.0F - part;
     }

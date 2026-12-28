@@ -230,7 +230,8 @@ ownership from paint state.
 | Spread opening with the keys up | Kadunce puts them away unless Search is beside or joining the row |
 | Keys typing into a window over the Active card | Their room stays until they go; gone unsaid, 250 ms to return |
 | Keys up, their window gone, the next not asking | `keysSentAway`: the Keyboard hides them |
-| Keys floating | `typingLineMoved`, `workScrolled`: they step aside, fade; `keysGlass`, `keysGlassTone`: glass beneath |
+| Keys floating | `typingLineMoved`, `workScrolled`: they step aside, fade |
+| Keys up, docked or floating | `keysGlass`, `keysGlassTone`, `keysGlassHere`: glass beneath |
 
 Touch and pointer state are independent. Canceling one device cannot clear the
 other device's hold, grab, timer, or forwarded ownership. Each timer and delayed

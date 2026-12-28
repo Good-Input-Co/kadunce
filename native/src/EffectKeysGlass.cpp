@@ -3,13 +3,12 @@
     SPDX-License-Identifier: GPL-2.0-or-later
 */
 
-// The pane of glass floating keys lie on (docs/ARCHITECTURE.md). The Keyboard says
+// The pane of glass the keys lie on (docs/ARCHITECTURE.md). The Keyboard says
 // what shape its card has on its own surface; the glass is laid under that
 // surface wherever it is drawn, so it travels with the keys. How bright the
 // work beneath is decides whether the glass is light or dark, and the
 // Keyboard is told, so that its keys can go with it.
 #include "EffectInternal.h"
-#include "FloatingKeys.h"
 #include "KeysGlass.h"
 
 #include <wayland/subcompositor.h>
@@ -24,6 +23,21 @@ struct Effect::KeysGlass : FloatingGlass::KeysGlass {};
 
 namespace
 {
+// Docked keys are drawn on their panel, floating ones on a child of it, which
+// then has no size.
+bool docked(const KWin::Window *panel)
+{
+    return panel->frameGeometry().width() >= 1.0 && panel->frameGeometry().height() >= 1.0;
+}
+
+// The panel once the keys are on screen.
+const KWin::Window *shownPanel()
+{
+    const KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
+    const KWin::Window *panel = method && method->isVisible() ? method->panel() : nullptr;
+    return panel && panel->readyForPainting() ? panel : nullptr;
+}
+
 // Where the surface the keys are drawn on stands. Their panel can have another
 // child, the shade that shows where they would dock, so it is the one nearest
 // the size the Keyboard gave.
@@ -34,6 +48,10 @@ struct KeysSurface {
 std::optional<KeysSurface> keysSurface(const KWin::Window *panel, const QSizeF &told)
 {
     if (!panel || !panel->surface()) return std::nullopt;
+    if (docked(panel)) {
+        if (!panel->surface()->isMapped()) return std::nullopt;
+        return KeysSurface{panel->surface(), QRectF(QPointF(panel->bufferGeometry().topLeft()), QSizeF(panel->surface()->size()))};
+    }
     std::optional<KeysSurface> found;
     double least = 0.0;
     for (const auto &children : {panel->surface()->above(), panel->surface()->below()}) {
@@ -89,13 +107,19 @@ bool Effect::keysGlass(double wide, double high, double x, double y, double widt
 bool Effect::followKeysSurface()
 {
     KeysGlass &glass = *m_keysGlass;
-    const auto keys = keysFloat() ? keysSurface(KWin::kwinApp()->inputMethod()->panel(), glass.shape.whole) : std::nullopt;
+    const auto keys = keysSurface(shownPanel(), glass.shape.whole);
     if (!keys) return false;
     if (glass.surface == keys->surface) return true;
     if (glass.surface) disconnect(glass.surface, nullptr, this, nullptr);
     glass.surface = keys->surface;
     connect(keys->surface, &KWin::SurfaceInterface::committed, this, [this] {
-        if (!m_keysGlass || !m_keysGlass->next) return;
+        if (!m_keysGlass) return;
+        if (!m_keysGlass->next) {
+            // Docked keys on their way tell no new shape: their panel's top moves.
+            const KWin::Window *panel = shownPanel();
+            if (m_keysGlass->shown && panel && docked(panel) && std::abs(panel->frameGeometry().top() - m_keysGlass->drawn.top()) > 1.5) repaintKeysGlass();
+            return;
+        }
         m_keysGlass->redraw.stop();
         repaintKeysGlass();
     });
@@ -106,8 +130,17 @@ void Effect::repaintKeysGlass()
 {
     KeysGlass &glass = *m_keysGlass;
     if (glass.next) glass.shape = *std::exchange(glass.next, std::nullopt);
-    if (const auto keys = keysFloat() ? keysSurface(KWin::kwinApp()->inputMethod()->panel(), glass.shape.whole) : std::nullopt)
+    if (const auto keys = keysSurface(shownPanel(), glass.shape.whole))
         KWin::effects->addRepaint(KWin::RectF(keys->box).toAlignedRect());
+}
+
+// Keys that asked while Kadunce was away, or whose glass goes with it, hear so.
+void Effect::tellKeysGlassHere(bool here) const
+{
+    QDBusMessage said = QDBusMessage::createTargetedSignal(QStringLiteral("org.shuffle.Keyboard"),
+        QStringLiteral("/Kadunce"), QStringLiteral("co.goodinput.Kadunce"), QStringLiteral("keysGlassHere"));
+    said << here;
+    QDBusConnection::sessionBus().send(said);
 }
 
 void Effect::tellKeysGlassTone() const
@@ -133,15 +166,21 @@ void Effect::readKeysGlass()
 }
 
 void Effect::drawKeysGlass(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
-                           const KWin::EffectWindow *panel)
+                           const KWin::EffectWindow *panel, double down)
 {
     KWin::LogicalOutput *screen = m_paintingOutput;
-    if (!m_keysGlass || !screen || !keysFloat()) return;
+    if (!m_keysGlass || !screen || !panel->window()) return;
     KeysGlass &glass = *m_keysGlass;
-    const float strength = glass.strength();
+    const bool onEdge = docked(panel->window());
+    const float strength = glass.strength(onEdge);
     const auto keys = strength > 0.0F && !glass.shape.card.isEmpty() ? keysSurface(panel->window(), glass.shape.whole) : std::nullopt;
     if (!keys) return;
-    const QRectF card = glass.place(keys->box);
+    QRectF card = glass.place(keys->box, onEdge);
+    // The panel is as tall as the keys on screen, and says so with each frame.
+    const double top = panel->window()->frameGeometry().top();
+    const bool travelling = down > 0.0 || (onEdge && top > card.top() + 1.5);
+    if (onEdge && top > card.top() + 1.5) card.setTop(top);
+    card.translate(0.0, down);
     const QRectF bounds(screen->geometryF());
     QList<QRectF> parts;
     for (const auto &dirty : m_paintingRegion.rects()) {
@@ -162,8 +201,9 @@ void Effect::drawKeysGlass(const KWin::RenderTarget &renderTarget, const KWin::R
     m_frostDrawn[screen->name()].append(card.intersected(bounds));
     if (turned < 1.0F || share(glass.shownSince, GlassFadeMs) < 1.0F)
         m_settingsFrostFading.append(card.toAlignedRect());
-    // A picture of part of the display says nothing of the whole card.
-    if (glass.shown && QRectF(viewport.renderRect()).contains(card.intersected(bounds))) glass.askBrightness();
+    // A picture of part of the display says nothing of the whole card, and
+    // neither does the edge that docked keys rise from: they keep the tone they had.
+    if (glass.shown && !travelling && QRectF(viewport.renderRect()).contains(card.intersected(bounds))) glass.askBrightness();
 }
 
 } // namespace Kadunce
