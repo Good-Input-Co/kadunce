@@ -291,8 +291,7 @@ switch Kadunce off (`CARD-LIFECYCLE.md` §12).
 
 ### The top edge does the same for panes and cards
 
-Letting any window go at the top edge makes it a full card (`CARD-LIFECYCLE.md`
-§5).
+Any window let go at the top edge fills the screen (`CARD-LIFECYCLE.md` §5).
 
 **We decided against** separate rules for panes and cards.
 

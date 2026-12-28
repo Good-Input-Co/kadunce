@@ -32,7 +32,7 @@ Kadunce can't do what you asked, the card springs back and a note says why.
 | Tap or click empty space, or `Escape` | You go back to where Spread opened. |
 | Type | Search opens with what you typed. |
 | Flick a card up, by mouse too | Its app closes, or comes forward if it has a question. |
-| Pull down on one of two cards side by side | It becomes a card by itself. |
+| Pull down one of two cards side by side, by finger | It becomes a card by itself. |
 | Hold a card | It lifts so you can carry it. Hold it at a side and the row slides. |
 | Carry a card below the row | The row zooms out. Push the card back up to zoom in. |
 | Let a held card go in a gap, or on another display | It lands there. |
@@ -53,7 +53,7 @@ edge while they're up.
 | Tap or click the top of a card behind the front | That card comes forward. |
 | Hold a card's top, then pull or turn the wheel | It moves within the Stack and goes in where you let go. |
 | Drag a card's top aside | The card comes out. Let it go on the tops of a Stack to put it in there. |
-| Pull a Stack's card down, or `Meta+Shift+U` | It becomes a card just after the Stack. |
+| Pull a Stack's card down by finger, or `Meta+Shift+U` | It becomes a card just after the Stack. |
 | `Meta+Shift+S` | The card in use, or the middle one, joins the card used before it. Again, it goes one deeper. |
 | `Meta+Shift+PgDown`, `PgUp` | The front card moves back or forward. |
 | `Delete` | The chosen card's app closes. |
@@ -64,12 +64,12 @@ edge while they're up.
 | --- | --- |
 | Tap or click a card in Spread | It opens, with the cards that share its view. |
 | `Enter` in Spread | The chosen card opens. |
-| Drag a window by its title bar to the top edge | It becomes a full card. |
+| Drag a window by its title bar to the top edge | It fills the screen. |
 | Drag a window onto a display that holds cards | It becomes a card there. |
 | Pull a tab out by touch or mouse | Its new card follows your hand. `PulledOutTab` sets where it lands. |
 | Swipe in from a touchscreen's side edge | Sends the key set for that edge in Settings › Shortcuts › Edge swipes. With none set, the app gets the swipe. |
-| Tap, click or swipe inward in the gap beside a card | The card before or after slides in. Panels keep their own taps. |
-| Wheel in that gap | Up brings the card before, down the one after. |
+| Tap, click or swipe in from the screen's edge, beside a card | The card before or after slides in. Panels keep their own taps. |
+| Wheel there | Up brings the card before, down the one after. |
 | `Meta+Ctrl+Shift+Left`, `Right` | The card and its Stack go to the next workspace. In Spread, the middle card goes. |
 | `Meta+Ctrl` and the wheel, tilted too, or two fingers | The workspace beside, one a flick, unless KDE's Zoom has them. |
 | Control Center or tray keyboard, a tap on the typing line or a terminal | The keys rise; the Active card makes room. Taps bring none for 10 minutes after keyboard typing. |
@@ -86,7 +86,7 @@ Cards that share one view.
 | Let it go over a card's middle | The two trade places. |
 | Hold it over a card's middle | They become a Stack. |
 | Hold it at the display's left or right edge | The view turns, one stop at a time. |
-| Let it go at the top edge | It becomes a full card. |
+| Let it go at the top edge | It fills the screen. |
 | Let it go at the bottom edge | It goes back to the Plasma desktop. |
 | Turn the wheel while holding it | It gets narrower or wider. |
 | `Escape` or another finger while dragging | The drag is canceled. |

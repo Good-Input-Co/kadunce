@@ -246,7 +246,7 @@ A carried window's place depends on where you let it go:
 | The top or bottom of a card | It stands above or below in the same place, if both fit. Otherwise it goes beside. |
 | The middle of a card | The two trade places. Held there first, it joins that card's Stack. |
 | The display's left or right edge | It stands beside the outermost card in view. Held there, the view turns. |
-| The display's top edge | It becomes a full card, with a view of its own. |
+| The display's top edge | It fills the screen, and keeps its place in the row. |
 | The display's bottom edge | It goes back to the Plasma desktop. |
 
 - An app too large for a display is offered no place there.
@@ -411,7 +411,7 @@ together. A Stack sent to another display or workspace goes whole (§8, §9).
 | It leaves by | It becomes | It comes back by |
 | --- | --- | --- |
 | Minimizing | A sleeping card | Waking it: into its old place |
-| The top edge or `Meta+Shift+Up` | A full card | `Meta+Shift+Down` after the key; `Meta+Shift+B` after either |
+| `Meta+Shift+Up` | A full card | `Meta+Shift+Down` or `Meta+Shift+B` |
 | A pull down in Spread or `Meta+Shift+U` | A card of its own | Carrying it back |
 | `Meta+Shift+Left` or `Right` past the end of the row | A card on the next display | The same keys back |
 | `Meta+Ctrl+Shift+Left` or `Right`, or Table | A card on that workspace | The same keys, or Table |
@@ -453,8 +453,7 @@ back.
 ### Standing whole
 
 A card made full with `Meta+Shift+Up` goes back to the side it left with
-`Meta+Shift+Down`, even if the row has changed, while both cards stand alone. A
-card made full at the top edge has no key back.
+`Meta+Shift+Down`, even if the row has changed, while both cards stand alone.
 
 ### To the desktop
 
