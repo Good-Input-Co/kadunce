@@ -768,6 +768,7 @@ private:
     std::vector<std::unique_ptr<RestoredMinimization>> m_restoredMinimizations;
     QList<QPointer<KWin::LogicalOutput>> m_retiredOutputs;
     QTimer m_settleTimer;
+    bool m_settleDue = false;
     // The placement each output has already been given a second grace for. A
     // client that moves itself inside the grace reads as unsettled, so every
     // placement is asked for once more before the layout answers for it.
@@ -828,6 +829,10 @@ public:
     }
     // An unplugged display gives `window` its place back as it returns, and no
     // other one does. An empty key: none.
+    void boardParkAgain();
+    void boardWaitedFor();
+    // On its way to another display, it is not put back where it waited.
+    [[nodiscard]] bool handsOver(const KWin::EffectWindow *window) const { return window && m_handsOver == window; }
     void boardReturnsTo(const QString &key, KWin::EffectWindow *window);
     // The place kept on `key` for one of a Stack is `front`'s, unless it has
     // one of its own there.
@@ -1021,6 +1026,8 @@ public:
     // Over the rest, with the cards behind it in their order under it.
     void boardRaise(KWin::EffectWindow *front) const;
     [[nodiscard]] KWin::EffectWindow *boardSpreadSelected(const QString &key) const;
+    // The front card of each place in its Spread, in the order of the row.
+    [[nodiscard]] QList<KWin::EffectWindow *> boardSpreadRow(const QString &key) const;
     // The one Delete closes; from then on the chosen card is outlined.
     [[nodiscard]] KWin::EffectWindow *boardSpreadCloses(const QString &key);
     [[nodiscard]] bool boardEmpty(const QString &key) const;
@@ -1053,9 +1060,7 @@ private:
         double rest = 0.0;
         double home = 0.0;
         bool slid = false;
-        // How far down the hand is now, and whether it was well down before:
-        // coming back up from there, a wide space around is its place.
-        double down = 0.0;
+        // It has been well down since, and the row out with it.
         bool pulled = false;
         // It has gone to a side since. Only up and down, over a card it stood
         // above or below, it has chosen neither side of that one.
@@ -1149,14 +1154,16 @@ private:
         // The Stacks of the saved Board, each front to back. Those that have
         // come back stand together again as the rest do.
         struct KeptCard {
-            QString app, title, self;
+            QString app;
+            TitleMark title;
+            QString self;
             Board::WindowId id = Board::NoWindow;
         };
         QList<QList<KeptCard>> stacksKept;
         // Those minimized when it was saved, until the windows they stood
         // between are back: each by its own mark, and its neighbours'.
         QJsonArray asleepKept;
-        QString reclaimed; // the title kept for the place taken last
+        TitleMark reclaimed; // of the place taken last
         // Several windows arrive together: each goes beside the one before it.
         bool gathering = false;
     };
@@ -1217,6 +1224,8 @@ private:
     // again while it stayed open, and whether one of those is still here.
     [[nodiscard]] static QString boardSelfOf(const KWin::EffectWindow *window);
     [[nodiscard]] static bool boardWindowHere(const QString &self);
+    // Boards saved with their windows' titles keep marks instead (TitleMark.h).
+    static void clearSavedTitles();
     [[nodiscard]] QSizeF boardNeed(const BoardOnDisplay &board, const KWin::EffectWindow *front) const;
     // Of a Stack's cards the one that needs the most, its front where none
     // needs more: what keeps the Stack's place from going smaller.
@@ -1241,6 +1250,7 @@ private:
     QList<QPointer<KWin::EffectWindow>> m_boardLeaving;
     QList<QList<BoardStands>> m_boardTogether;
     QHash<QString, QList<QPointer<KWin::EffectWindow>>> m_boardUnplugged;
+    const KWin::EffectWindow *m_handsOver = nullptr;
     void boardUnplug(const QString &key);
     void boardStandTogether(BoardOnDisplay &board, KWin::EffectWindow *window, Board::WindowId id);
     // Those that never went are given back a place.
@@ -1300,8 +1310,9 @@ public:
     struct BoardAim {
         // Whole: the display's top edge, which gives it the whole screen.
         // Home: the place it left on this display. Stand: where one with a
-        // view to itself would stand in it.
-        enum class Kind { None, Beside, Swap, Edge, Stack, Alone, Whole, Home, Desktop, Stand };
+        // view to itself would stand in it. First: where it would stand as the
+        // only card of a display that holds none.
+        enum class Kind { None, Beside, Swap, Edge, Stack, Alone, Whole, Home, Desktop, Stand, First };
         Kind kind = Kind::None;
         Board::WindowId target = Board::NoWindow;
         Board::Side side = Board::Side::Right;
@@ -1334,6 +1345,7 @@ public:
     [[nodiscard]] static std::optional<Board::Spread> boardHandTurned(const BoardOnDisplay &board, int direction);
     // The place a window left on that display, where the view there shows it.
     [[nodiscard]] BoardAim boardAimHome(const QString &key, const KWin::EffectWindow *window) const;
+    [[nodiscard]] BoardAim boardAimFirst(const BoardOnDisplay &board, const Board::Arrival &coming) const;
     // Its own place, as wide as the wheel made it in the hand.
     [[nodiscard]] static BoardAim boardAimSized(const BoardOnDisplay &board, Board::WindowId window, double wide);
     [[nodiscard]] BoardAim boardAim(const QString &key, KWin::EffectWindow *carried, QPointF at,

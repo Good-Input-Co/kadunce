@@ -35,7 +35,7 @@ namespace
 {
 // Whether a saved place or card waits for this window: for it alone while it
 // stayed open, else for one of its application, and with `titled` its title.
-template<typename Kept> bool waitsFor(const Kept &kept, const QString &self, const QString &app, const QString &title, bool titled)
+template<typename Kept> bool waitsFor(const Kept &kept, const QString &self, const QString &app, const TitleMark &title, bool titled)
 {
     if (!kept.self.isEmpty()) return kept.self == self;
     return !app.isEmpty() && kept.app == app && (!titled || kept.title == title);
@@ -341,9 +341,15 @@ void DesktopStageController::boardKeepTogether(const QList<BoardStands> &view)
 
 void DesktopStageController::boardUnplug(const QString &key)
 {
-    m_boardUnplugged.remove(key);
+    // Switched off as it went, it was noted then.
     const auto board = m_boards.constFind(key);
-    if (!boardEverywhere() || board == m_boards.cend() || !board->layout.books()) return;
+    if (board == m_boards.cend()) return;
+    m_boardUnplugged.remove(key);
+    if (!boardEverywhere() || !board->layout.books()) return;
+    // One waiting here for another display waits for that one still.
+    const auto waits = [this](const QPointer<KWin::EffectWindow> &window) {
+        return std::any_of(m_boardUnplugged.cbegin(), m_boardUnplugged.cend(), [&](const auto &waiting) { return waiting.contains(window); });
+    };
     // Its views stay together on the Board that takes its windows in.
     QList<QPointer<KWin::EffectWindow>> all;
     for (const Board::Slot &slot : board->layout.placed()) {
@@ -354,14 +360,45 @@ void DesktopStageController::boardUnplug(const QString &key)
         for (BoardStands &one : view) one.size = {};
         boardKeepTogether(view);
         for (const BoardStands &one : view) {
-            all.append(one.window);
+            if (!waits(one.window)) all.append(one.window);
             const auto behind = boardBehind(one.window);
             if (!behind.isEmpty()) boardFollow(one.window, behind);
-            for (auto *member : behind) all.append(member);
+            for (auto *member : behind) if (!waits(member)) all.append(member);
         }
     }
     qInfo() << "Kadunce" << Revision << "Board on" << key << "is unplugged with" << all.size() << "windows";
     m_boardUnplugged.insert(key, all);
+}
+
+void DesktopStageController::boardWaitedFor()
+{
+    // Nothing waits for a display that is here.
+    m_boardUnplugged.removeIf([this](const auto &waiting) { return outputForKey(waiting.key()) != nullptr; });
+}
+
+void DesktopStageController::boardParkAgain()
+{
+    // A display that joins can be nearer to a window waiting out of sight
+    // than its own, and KWin then counts it there. It waits further out.
+    // One in view now that waited there when KWin last had these displays is
+    // put back out of sight with the rest, and comes into view again.
+    const BoardStage *stage = m_host->boardStage();
+    if (!stage || m_interactionWindow) return;
+    const QStringList keys = m_boards.keys();
+    for (const QString &key : keys) {
+        const auto session = m_sessions.find(key);
+        const KWin::LogicalOutput *output = outputForKey(key);
+        if (!output || session == m_sessions.end() || session->applying || !session->laidArea) continue;
+        const auto snapshots = session->snapshots;
+        if (std::any_of(snapshots.cbegin(), snapshots.cend(), [&](const auto &saved) {
+                const auto *client = saved.window && !saved.window->isDeleted() && !saved.window->isMinimized() ? saved.window->window() : nullptr;
+                if (!client) return false;
+                if (stage->parked(saved.window)) return client->moveResizeOutput() != output;
+                const auto screens = KWin::effects->screens();
+                return std::none_of(screens.cbegin(), screens.cend(), [client](const auto *screen) {
+                    return QRectF(screen->geometry()).intersects(QRectF(client->moveResizeGeometry())); }); }))
+            (void)applySession(session.value(), false);
+    }
 }
 
 void DesktopStageController::boardReturnsTo(const QString &key, KWin::EffectWindow *window)
@@ -555,8 +592,11 @@ QJsonArray DesktopStageController::boardStacksSaved(const BoardOnDisplay &board,
     QSet<Board::WindowId> written;
     const auto write = [&stacks](const QList<BoardOnDisplay::KeptCard> &cards) {
         QJsonArray stack;
-        for (const auto &card : cards)
-            stack.append(QJsonObject{{QStringLiteral("app"), card.app}, {QStringLiteral("title"), card.title}, {QStringLiteral("window"), card.self}});
+        for (const auto &card : cards) {
+            QJsonObject one{{QStringLiteral("app"), card.app}, {QStringLiteral("window"), card.self}};
+            card.title.saveIn(one);
+            stack.append(one);
+        }
         stacks.append(stack);
     };
     // While places wait for their windows, so do the cards of a Stack.
@@ -587,7 +627,7 @@ void DesktopStageController::boardStacksRead(BoardOnDisplay &board, const QJsonA
         for (const auto &one : each.toArray()) {
             const QJsonObject card = one.toObject();
             const QString self = card.value(QStringLiteral("window")).toString();
-            stack.append({card.value(QStringLiteral("app")).toString(), card.value(QStringLiteral("title")).toString(),
+            stack.append({card.value(QStringLiteral("app")).toString(), TitleMark::saved(card),
                           boardWindowHere(self) ? self : QString()});
         }
         if (stack.size() > 1) board.stacksKept.append(stack);

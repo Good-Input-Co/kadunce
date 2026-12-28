@@ -180,6 +180,33 @@ inline bool keyStartsSearch(const QString &text, Qt::KeyboardModifiers modifiers
     return true;
 }
 
+// Whether the action puts the window in use somewhere, sizes it or stacks it,
+// which is the person's own choice of its place.
+inline bool keyActionPlaces(KeyAction action)
+{
+    switch (action) {
+    case KeyAction::Bento:
+    case KeyAction::CarryLeft:
+    case KeyAction::CarryRight:
+    case KeyAction::Deeper:
+    case KeyAction::LetGo:
+    case KeyAction::Unstack:
+    case KeyAction::DividerLeft:
+    case KeyAction::DividerRight:
+    case KeyAction::Fill:
+    case KeyAction::Unfill:
+    case KeyAction::StackToggle:
+    case KeyAction::StackBack:
+    case KeyAction::StackForward:
+    case KeyAction::ToDesktop:
+    case KeyAction::WorkspaceLeft:
+    case KeyAction::WorkspaceRight:
+        return true;
+    default:
+        return false;
+    }
+}
+
 // Held down, moving the focus, along the row or round a Stack, a card deeper
 // and a divider repeat; carrying a window and everything else happen once.
 inline bool keyActionRepeats(KeyAction action)

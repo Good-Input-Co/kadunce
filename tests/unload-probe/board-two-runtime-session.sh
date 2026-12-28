@@ -34,14 +34,26 @@ sleep .5
 "${KADUNCE_UNLOAD_PROBE_BUILD}/bin/unload-client" &
 client_pid=$!
 trap 'kill "$client_pid" 2>/dev/null || true' EXIT
+for attempt in {1..100}; do qdbus6 co.goodinput.UnloadClient /Client >/dev/null 2>&1 && break; sleep .1; done
 sleep 1
 for output in Virtual-1 Virtual-2; do check "$output takes a Board" is "$(board setBoard "$output" true)" on; done
-for title in 'Two A' 'Two B' 'Two C' 'Two D' 'Two E'; do
-    client titledCompanion "$title" 500 400; sleep .5
+# Once it answers what is asked, or as it stands after ten seconds.
+until_so() { local until=$((SECONDS + 10)); until "$@"; do ((SECONDS < until)) || return 1; sleep .05; done; }
+on() { kad workspaceContext | jq -e --arg title "$1" --arg on "$2" "first(.applications[] | select(.title == \$title)) | .output == \$on ${3:-}" >/dev/null; }
+exists() { test -n "$(id_of "$1")"; }
+# The first one opens beside the client's own window, and is sent as the wait
+# for its layout to settle runs out.
+client titledCompanion 'Two A' 500 400
+until_so on 'Two A' Virtual-0 'and .pane'
+probe sendCaptionAsWaitEnds 'Two A' Virtual-1 500 >/dev/null
+sleep .7
+check "sent as its layout settles, it is there" on 'Two A' Virtual-1
+for title in 'Two B' 'Two C' 'Two D' 'Two E'; do
+    client titledCompanion "$title" 500 400
     to=Virtual-1; [[ $title == 'Two E' ]] && to=Virtual-2
-    [[ $(kad workspaceContext | jq -r --arg id "$(id_of "$title")" 'first(.applications[] | select(.windowId == $id)).output') == "$to" ]] \
-        || probe sendCaptionToOutput "$title" "$to" >/dev/null
-    sleep .7
+    until_so exists "$title"; sleep .5
+    on "$title" "$to" || probe sendCaptionToOutput "$title" "$to" >/dev/null
+    until_so on "$title" "$to"; sleep .7
 done
 a=$(id_of 'Two A') b=$(id_of 'Two B') c=$(id_of 'Two C') d=$(id_of 'Two D') e=$(id_of 'Two E')
 check "four windows here, one there" is "$(places Virtual-1) $(places Virtual-2)" "4 1"

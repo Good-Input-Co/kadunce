@@ -41,7 +41,9 @@ check "three cards are taken" test "$(wc -w <<<"$ids")" -eq 3
 
 # The dock arrives and takes its room.
 client dockSurface 64
-sleep 1.2
+# The Active card moves with it at first, as for one that only peeks in, and
+# takes its smaller size once the dock has stayed.
+sleep 7.5
 context=$(kad workspaceContext)
 reaching=0
 for id in $ids; do

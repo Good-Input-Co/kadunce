@@ -47,6 +47,14 @@ auto &placesOf(KWin::PlacementTracker &tracker);
 const QString &keyOf(const KWin::PlacementTracker &tracker);
 template struct ReachTracker<&KWin::PlacementTracker::m_data, &KWin::PlacementTracker::m_currentKey>;
 
+// KWin remembers a display that has gone in whole points, less than one of a
+// fractional scale has, and leaves a window that reaches past them the size it
+// had. The room ends short of that, by more than a size is rounded.
+QRectF roomOf(KWin::clientAreaOption area, const KWin::LogicalOutput *output)
+{
+    return QRectF(KWin::workspace()->clientArea(area, output)).intersected(QRectF(output->geometry()).adjusted(0.0, 0.0, -1.0, -1.0));
+}
+
 // One reaching past the room gets smaller, so its buttons stay on the
 // display; one that can't get so small stands further back instead.
 QRectF within(const QRectF &room, QRectF at, QSizeF least)
@@ -172,7 +180,7 @@ void stepApart()
         }
         const int at = ++same->second;
         const QPointF by((at % StepsInARow + at / StepsInARow) * StepPx, (at % StepsInARow) * StepPx);
-        const QRectF room = KWin::workspace()->clientArea(KWin::PlacementArea, window);
+        const QRectF room = roomOf(KWin::PlacementArea, window->output());
         window->moveResize(KWin::RectF(within(room, frame.translated(by), QSizeF(window->minSize()))));
         ++stepped;
     }
@@ -204,21 +212,30 @@ void LeftPlaces::look()
     if (!KWin::workspace()) return;
     QList<Display> displays;
     for (KWin::LogicalOutput *output : KWin::workspace()->outputs())
-        displays.append({output->uuid(), output->name(), QRectF(KWin::workspace()->clientArea(KWin::MaximizeArea, output))});
+        displays.append({output->uuid(), output->name(), roomOf(KWin::MaximizeArea, output)});
     KWin::PlacementTracker &tracker = *trackerOf(*KWin::workspace());
     const QString now = keyOf(tracker), before = std::exchange(m_seen, now);
     m_sets.insert(now, displays);
     if (before.isEmpty() || before == now) return;
     const QList<Display> had = m_sets.value(before);
+    // With the lid shut a monitor that blinks as it wakes leaves its windows on
+    // the device's own display for that moment. They waited there for the
+    // monitor and do not come back to it when the lid opens.
+    const auto waited = [&](KWin::Window *window) {
+        return std::any_of(displays.cbegin(), displays.cend(), [&](const Display &each) {
+            return std::none_of(had.cbegin(), had.cend(), [&each](const Display &one) { return one.uuid == each.uuid; })
+                && m_cameFrom.value(each.uuid).contains(window); });
+    };
     for (const Display &gone : had) {
         if (std::any_of(displays.cbegin(), displays.cend(), [&gone](const Display &each) { return each.uuid == gone.uuid; })) continue;
+        m_leftWith.insert(gone.uuid, gone.name);
         auto &from = m_cameFrom[gone.uuid];
         from.clear();
         const auto &places = placesOf(tracker);
         const auto set = places.constFind(before);
         if (set == places.cend()) continue;
         for (auto place = set->cbegin(); place != set->cend(); ++place)
-            if (place->outputUuid == gone.uuid && !m_held(place.key())) from.append(place.key());
+            if (place->outputUuid == gone.uuid && !m_held(place.key()) && !waited(place.key())) from.append(place.key());
     }
 }
 

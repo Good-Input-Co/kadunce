@@ -90,7 +90,7 @@ PY
 printf 'hosted-guest %s\n' "$guest"
 QT_IM_MODULE=wayland "$launcher" &
 launcher_pid=$!
-hosted() { kad workspaceContext | jq -e '.. | objects | select(has("launcherGuestActive")) | .launcherGuestActive' >/dev/null; }
+hosted() { kad workspaceContext | jq -e '[.. | objects | select(has("launcherGuestActive")) | .launcherGuestActive] | any' >/dev/null; }
 for attempt in {1..60}; do hosted && break; sleep .1; done
 hosted
 # A launcher that has just taken the text focus can miss the first raise.

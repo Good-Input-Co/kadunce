@@ -46,7 +46,7 @@ tests/verify.sh >LOG 2>&1; echo "EXIT=$?"
 | Workflow | What it does |
 | --- | --- |
 | `Arch current` | Runs `tests/verify.sh` on every pull request, on `main` and daily, with Arch Linux's current KDE and Qt and stock KWin. A change to `.md` files alone runs only `verify-docs.py` and `verify-public.py`. A pull request merges only once it passes. |
-| `Scenes` (`scenes.yml`) | Runs a chosen list of scenes on pull requests, on a fixed Arch Linux image |
+| `Scenes` (`scenes.yml`) | Runs a chosen list of scenes on pull requests, in five parts at once, on a fixed Arch Linux image |
 | `Next Plasma` (`kde-unstable.yml`) | Builds and checks against the next Plasma, daily and when the plugin changes |
 | `Upstream watch` (`upstream-watch.yml`) | Looks twice a day for new KDE releases, and tests them |
 | `Commit credit` (`credit.yml`) | Checks who commits are credited to |
@@ -142,7 +142,8 @@ install rules. Never load it into a real desktop.
 Table's scenes run with KWin's animations forced on, since software rendering
 turns them off; `table-preview-runtime` runs without Kadunce, through the
 test-only effect `table-proof.cpp`. `table-runtime` needs Kadunce's own
-edges on the tablet fixture, `keyboard-table-runtime` a real input method, and
+edges on the tablet fixture, `keyboard-table-runtime` and
+`keyboard-board-runtime` a real input method, and
 `table-pointer-runtime` and `spread-fingers-runtime` run with global shortcuts,
 which the corner and `Meta+W` need. `table-multidisplay-runtime` reads its
 result from one photograph through `capture-shares.py`.
@@ -237,32 +238,25 @@ doesn't mean that Kadunce is broken or the switch is missing.
 
 ### Before you change code
 
-1. Write down the command, the revision or change, the build folder and where
-   the check runs.
+1. Write down the command, the revision, the build folder and where the check
+   runs.
 2. Check that the programs, libraries, scripts and plugin paths exist.
 3. For a private compositor, check that every runtime and socket path is private
-   to the test. Never reuse the real session's bus or display.
+   to the test.
 4. For a live read-only check, use the session you are in. Never make up D-Bus
    or display addresses.
-5. Save the first line that fails and the exit code. Tell setup errors from
-   failed checks.
+5. Save and report the first line that fails, the exit code and where the check
+   ran.
 
 Never make an ordinary test pass by weakening a sandbox, changing owners or
 modes on `/run/user`, opening D-Bus over TCP or using administrator rights.
 
 ### Live D-Bus diagnostics
 
-For a read-only live check, find out which of these you have:
-
-1. The process has no address for the live bus.
-2. Permission to open the bus or socket is denied.
-3. The bus works, but Kadunce's service is missing.
-4. The service is there, but a call or property fails.
-5. The service works, but the installed plugin differs from the source.
-
-Only 3 to 5 can be Kadunce's fault. Treat `EPERM`, `EACCES`, a refused
-connection or a missing display as a setup problem until you prove otherwise.
-Run `tests/verify-live-control.sh` only in the real graphical session.
+Treat a missing bus address, `EPERM`, `EACCES`, a refused connection or a missing
+display as a setup problem. It can be Kadunce's fault only when the bus works and
+its service is missing, a call fails, or the installed plugin differs from the
+source. Run `tests/verify-live-control.sh` only in the real graphical session.
 
 ### Private compositor rules
 
@@ -290,11 +284,8 @@ Then:
 
 ### Trying again
 
-- Save one small failure, fix the setup, then try once more. Don't repeat a
-  refusal unchanged.
-- Rebuild only when the source or a package changes.
-- Report the first error, where the check ran, where its files are and what was
-  missing.
+- Save one small failure, fix the setup, then try once more.
+- Rebuild only after the source or a package changes.
 
 ## Confirming the running build
 

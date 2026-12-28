@@ -126,6 +126,8 @@ public:
     static constexpr qint64 SessionStartsMs = 8000;
     qint64 theirsFrom = steadyMs() + SessionStartsMs;
     bool glassGone = false;
+    // Whether the person has pressed anything since Kadunce started.
+    [[nodiscard]] bool anythingPressed() const { return m_pressedHow; }
     // The latest press, named for the journal.
     [[nodiscard]] QString latestPress() const { return pressedWords(pressedNow(nullptr)); }
     void keepApart(KWin::EffectWindow *window) { m_apart.append(window); }

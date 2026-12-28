@@ -26,6 +26,34 @@ kad_state() { kad nativeCarryState | jq -e "$@"; }
 report() {
     echo "state $1 $(kad outputStageState | tr '\n' ' ') $(kad workspaceContext | jq -c '{p: .cardStage.presentation, active: .cardStage.active, sel: .cardStage.selectedCardId, bento: .desktopStage.active, apps: [.applications[] | {title, windowId, hasCard, stackSize, selected, minimized}]}')"
 }
+# How many times as long every motion takes. KWin reads it again a moment
+# after it is asked to.
+set_speed() {
+    kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor "$1"
+    qdbus6 org.kde.KWin /KWin reconfigure
+    sleep .7
+}
+log="$(dirname "$XDG_RUNTIME_DIR")/session.log"
+# Whether the log lines given hold a pane drawn on its way from a smaller
+# rect to its place, at a size between the two.
+grew() {
+    awk '
+        /layout motion of/ {
+            sizes = $0; n = 0
+            while (match(sizes, /[0-9.]+x[0-9.]+\)/)) {
+                split(substr(sizes, RSTART, RLENGTH - 1), part, "x")
+                area[++n] = part[1] * part[2]
+                sizes = substr(sizes, RSTART + RLENGTH)
+            }
+            from = area[1]; to = area[2]
+        }
+        /layout motion frame/ && match($0, / [0-9]+x[0-9]+ scale/) {
+            split(substr($0, RSTART + 1, RLENGTH - 7), part, "x")
+            drawn = part[1] * part[2]
+            if (from < to && drawn >= from && drawn < to * .98) found = 1
+        }
+        END { exit !found }' "$1"
+}
 for attempt in {1..40}; do
     if qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kadunce_unload_probe; then break; fi
     sleep .1
@@ -107,11 +135,13 @@ for pass in alone sleeper closed; do
             context --arg id "$sleeper" 'first(.applications[] | select(.windowId == $id)) | .hasCard and .minimized'
     fi
     # The pane in use shrinks into its own card in the row, from the screen
-    # it filled, rather than cutting to Spread.
+    # it filled, rather than cutting to Spread. Slowed until the pair
+    # is back, so that a machine drawing slowly still draws it on the way.
+    set_speed 5
     kad showCardLine
     shrink=()
     for sample in {1..6}; do shrink+=("$(kad nativeCarryState | jq '.lineRect.width')"); done
-    sleep .9
+    sleep 2
     rest=$(kad nativeCarryState | jq '.lineRect.width')
     echo "state $pass-shrink card widths ${shrink[*]} at rest $rest"
     check "$pass: the pane in use shrinks into its card" \
@@ -141,23 +171,21 @@ for pass in alone sleeper closed; do
     # A tap on the chosen pane's card opens the layout on it.
     read -r gx gy < <(kad workspaceContext | jq -r 'first(.applications[] | select(.selected and .spreadRect)) | .spreadRect
         | "\(.x + .width / 2 | floor) \(.y + .height / 2 | floor)"')
+    logged=$(stat -c %s "$log")
     probe down "$touch" "$gx" "$gy"
     sleep .08
     probe up "$touch"
+    sleep 2
     # Each pane grows from where its card was drawn, smaller than its place
     # in the layout, rather than appearing there at once. A narrow pane's card
-    # can be wider than the pane, so it is the area that grows.
-    growth=()
-    for sample in {1..12}; do
-        growth+=("$(kad nativeCarryState | jq -c \
-            '.bentoMotion[] | {started, rect, target}')")
-        sleep .02
-    done
-    printf '%s\n' "${growth[@]}" | grep . | sed "s/^/state $pass-growth /"
-    check "$pass: a pane grows from its card into the layout" \
-        jq -se 'map(select(.rect.width * .rect.height < .target.width * .target.height)) | length > 0' \
-        < <(printf '%s\n' "${growth[@]}" | grep .)
-    sleep 1.2
+    # can be wider than the pane, so it is the area that grows. Read from the
+    # session log, frame by frame as Kadunce drew it: asked while the panes
+    # grow, a machine drawing slowly may answer only once they stand.
+    tail -c "+$((logged + 1))" "$log" | grep -aA8 'layout motion of .* ended' \
+        >"$XDG_RUNTIME_DIR/growth" || true
+    sed "s/^/state $pass-growth /" "$XDG_RUNTIME_DIR/growth"
+    check "$pass: a pane grows from its card into the layout" grew "$XDG_RUNTIME_DIR/growth"
+    set_speed 1
     report "$pass-opened"
     check "$pass: the tap opens the layout" context --arg m "$main" --arg n "$neighbour" \
         '.desktopStage.active and ([.applications[] | select((.windowId == $m or .windowId == $n) and .hasCard)] | length == 0)'

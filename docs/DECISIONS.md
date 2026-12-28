@@ -141,8 +141,8 @@ card's ticket (`REQUESTS.md` § Opened from a card).
 ### A dialog waits with its application
 
 A dialog belongs to the app that opened it. It is never a card or a pane. If its
-app isn't in front, the dialog waits, hidden and without focus, and the app is
-marked as wanting attention.
+app isn't in front, the dialog waits, hidden and without focus. The app is marked
+as wanting attention until you've seen the dialog.
 
 The mark is Plasma's standard one, so Kadunce and whatever shows it don't depend
 on each other. In Shuffle it shows as something still going on, not as a
@@ -621,6 +621,7 @@ ask for those places and start the apps, and each app's first window goes back
 - A service that keeps the cards.
 - KDE's session restore alone. It knows nothing of cards, pairs and displays.
 - Starting apps from inside KWin.
+- Keeping window titles.
 
 ### Only its sister programs control Kadunce
 

@@ -8,6 +8,8 @@
 // the spoken line.
 #include <KLocalizedString>
 #include "EffectInternal.h"
+#include "BringHere.h"
+#include "KeysStayInSight.h"
 
 namespace Kadunce
 {
@@ -659,7 +661,7 @@ QString Effect::workspaceContext() const
         } else if (m_desktopStage->hasSessionOnOutput(output->name())) {
             presents = QStringLiteral("layout");
             for (const auto &pane : m_desktopStage->panesOn(output->name()))
-                if (pane && !pane->isMinimized()) shows.append(windowIdentity(pane));
+                if (pane && !pane->isMinimized() && !(m_board && m_board->parked(pane))) shows.append(windowIdentity(pane));
         } else if (holdsCards && own.value(QStringLiteral("active")).toBool()) {
             presents = own.value(QStringLiteral("presentation")).toString();
             if (own.value(QStringLiteral("activeCardId")).isString())
@@ -748,6 +750,12 @@ bool Effect::activateApplicationWindow(const QString &windowId)
             continue;
         }
 
+        // One kept there would have the keys where nobody sees it. Refused with
+        // nothing changed, so whoever asked can open the app afresh here.
+        if (staysOutOfSight(window, applicationIdentity(window))) {
+            qInfo() << "Kadunce" << Revision << logNameOf(window) << "asked for by name stays on its own workspace";
+            return false;
+        }
         // Asked for by name: a pick, even of the window focus would return
         // to as Search goes (handleWindowActivated).
         m_activationAsked = window;
@@ -758,6 +766,12 @@ bool Effect::activateApplicationWindow(const QString &windowId)
         }
         KWin::workspace()->raiseWindow(window->window());
         KWin::workspace()->activateWindow(window->window(), true);
+        // KWin has moved it, or switched, by now.
+        if (!window->isOnCurrentDesktop()) {
+            m_activationAsked.clear();
+            m_keysInSight->look();
+            return false;
+        }
         // Already active, KWin says nothing; Spread still comes to it.
         if (alreadyActive && m_activationAsked == window) handleWindowActivated(window);
         if (m_board) m_board->called(window);
@@ -904,10 +918,7 @@ bool Effect::placeApplication(const QStringList &applicationIds, const QString &
         m_placementLaunch = std::move(*launch);
         m_placementLaunchAim = aim;
         m_placementLaunchPoint = point;
-        const auto generation = ++m_placementGeneration;
-        QTimer::singleShot(PlacementLaunchTimeoutMs, this, [this, generation] {
-            if (generation == m_placementGeneration && m_placementLaunch) cancelPlacement(m_placementLaunch->token);
-        });
+        giveUpLaunch(++m_placementGeneration, PlacementLaunchTimeoutMs);
         return true;
     }
     KWin::EffectWindow *window = nullptr;
@@ -920,7 +931,9 @@ bool Effect::placeApplication(const QStringList &applicationIds, const QString &
         if (m_board) m_board->forgetAsked();
         return false;
     }
+    keepWherePut(window);
     const bool placed = placeWindow(window, aim, point);
+    keepWherePut(window);
     if (m_board) m_board->forgetAsked();
     Q_EMIT placementSettled(requestToken, windowIdentity(window), placed);
     return placed;
@@ -961,6 +974,16 @@ QRectF Effect::takeLaunchOrigin(KWin::EffectWindow *window)
     const QRectF icon = m_launchOrigin->icon;
     m_launchOrigin.reset();
     return icon;
+}
+
+void Effect::giveUpLaunch(quint64 generation, int after)
+{
+    QTimer::singleShot(after, this, [this, generation] {
+        if (generation != m_placementGeneration || !m_placementLaunch) return;
+        // Still starting beside a card that keeps room for it, it is given longer.
+        if (m_board && m_board->stillStarting()) giveUpLaunch(generation, 500);
+        else cancelPlacement(m_placementLaunch->token);
+    });
 }
 
 void Effect::cancelPlacement(const QString &requestToken)
@@ -1260,6 +1283,10 @@ void Effect::syncSpokenLine()
         output = tabletOutput();
         surface = SpokenSurface::Spread;
         line = spreadLine();
+    } else if (m_board && !m_previewDesktop) {
+        output = m_board->spokenDisplay();
+        surface = SpokenSurface::Spread;
+        line = m_board->spokenLine(output);
     }
     if (!output || line.isEmpty()) {
         m_spokenSurface = SpokenSurface::None;

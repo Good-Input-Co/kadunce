@@ -60,6 +60,9 @@ Kadunce places a request only where it was last aimed. Otherwise it returns
 - **`windowId` is empty:** Kadunce returns `true` and waits up to 10 seconds for
   the app's first window. The caller launches the app. If the wait runs out, is
   canceled or is replaced, `placementSettled` reports `placed` as false.
+- **On a Board, while the app starts,** the card that made room keeps to its half,
+  for up to 60 seconds. It ends early if the app answers without a new window,
+  another window arrives, or you open Spread or press in the open half.
 - **A card asked onto another display** goes there as if you had carried it.
 - **An ordinary window asked onto a display with cards** becomes a card, and is
   then placed.
@@ -109,8 +112,8 @@ as the session ends. For each window of an app with a desktop file it keeps:
 - Its side or its place in the row, its size class and its share of the width
 - Whether it was in use, and whether it was minimized
 
-The record of the previous sign-in is the one offered, until it is brought back
-or dismissed.
+It keeps no title, document or workspace name. The record of the previous
+sign-in is the one offered, until it is brought back or dismissed.
 
 ### Coming back
 
@@ -283,9 +286,12 @@ that a layout opens don't count as opened by hand.
 
 ### Brought over
 
-For a minute, windows brought from elsewhere can go back to
-their workspace, display, place and Stack. One closed or taken elsewhere since
-no longer counts. An unplugged display gets its windows on return.
+For a minute, windows brought from another workspace or display can go back to
+their workspace, display, place and Stack. One closed or taken elsewhere since no
+longer counts.
+
+An unplugged display gets its windows on return. If another monitor stood in for
+it alone, windows you used there stay.
 
 One arrangement runs at a time, and never while apps are being brought back. The
 other call returns `busy`.

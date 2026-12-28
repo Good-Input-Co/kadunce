@@ -135,8 +135,10 @@ Shuffle's start page, Settings and wallpaper window are cards like any app's.
 A dialog follows its application's card:
 
 - In front of that card or pane it floats at its own size.
-- When the card is behind, the dialog waits hidden with it and the application
-  is marked as wanting attention. In Spread it shows on the card.
+- When the card is behind, the dialog waits hidden with it. In Spread it shows on
+  the card.
+- A dialog that opens out of sight marks its application as wanting attention. One
+  you've already seen doesn't.
 - Carried with its card, it lands in the same place on it, or in the middle if
   it is wider, and stays fully on the display.
 - A dialog that names its application late, as Electron's do, follows it from
@@ -476,7 +478,7 @@ On a Board, a carried card lands where you drop it, and one sent by key takes a
 place in the row. A card that comes home gets its old side and width back,
 unless you give it another place. The next two paragraphs are **Board off**:
 
-Sent there, it is shown: in a layout there, else as its Active card. Sent
+Sent there, it shows in a layout there, else as its Active card. Sent
 by `Meta+Shift+Left` or `Right`, it also pairs with a lone card there: the
 Active card, or a single half standing beside the desktop. When that card fills
 the display, the arrival takes the side facing the display it came from. A pane
@@ -488,9 +490,13 @@ Stack and all; carrying it off brings back the one before. It stays though its
 application stops short (§5). Sized Connected, it plays cards into its layout.
 
 Unplugged, a display's cards wait in the Spread of the display KWin moves them
-to, else the primary's. Plugged in, a display takes the dock display's cards
-and panes, showing the one in use; back within ten seconds, only those KWin
-returns; waking late at sign-in, only its own.
+to, else the primary's. Plugged in, a display takes the dock display's cards and
+panes, and shows the one in use. It takes only its own, less any you've placed
+since you signed in, when:
+
+- it comes back within ten seconds
+- it comes back as the lid opens
+- it wakes late at sign-in
 
 ## 9. Between workspaces
 

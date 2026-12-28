@@ -87,7 +87,7 @@ file named after the class and a private header their files share:
 `EffectInternal.h`, `CardStageInternal.h` or `DesktopStageInternal.h`. The rest
 is split by subject, and each file starts with the class it belongs to:
 
-- `Effect`: `EffectDisplays`, `EffectTable`, `EffectCarry`, `EffectStacks`,
+- `Effect`: `EffectDisplays`, `EffectTable`, `EffectCarry`, `EffectDialogs`, `EffectStacks`,
   `EffectInput`, `EffectKeys`, `EffectContext`, `EffectNotes`, `EffectOffers`,
   `EffectPaint`, `EffectAreaPaint`, `EffectGuest`, `EffectMemory` and
   `EffectSavedLayouts`.

@@ -137,6 +137,7 @@ bool Effect::carryOpenedUnderFinger(KWin::EffectWindow *window, const std::funct
         const PlacementAim aim = placementAimAt(lifted.last);
         const bool edge = aim.kind == PlacementAimKind::Left || aim.kind == PlacementAimKind::Right
             || aim.kind == PlacementAimKind::Top || aim.kind == PlacementAimKind::Display;
+        keepWherePut(window);
         if (edge) (void)placeWindow(window, aim, lifted.last);
         else (void)settlePulledOut(window, source, lifted.last);
         return true;

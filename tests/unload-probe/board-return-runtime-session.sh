@@ -18,7 +18,9 @@ check() {
 rail() { board rail Virtual-1; }
 is() { rail | jq -e "$1"; }
 order() { board boardState | jq -c --argjson facts "$(kad workspaceContext | jq -c '[.applications[] | {key: .windowId, value: .title}] | from_entries')" '[.[] | select(.output == "Virtual-1")] | sort_by(.drawn[0]) | map($facts[.id])'; }
-saved() { grep -A3 '^\[BoardSaved\]' "${XDG_CONFIG_HOME}/kaduncerc" | grep -o '"title":"[^"]*"' | sort | tr '\n' ' '; }
+saved() { grep -A3 '^\[BoardSaved\]' "${XDG_CONFIG_HOME}/kaduncerc" | grep -o '"mark":"[^"]*"' | sort | tr '\n' ' '; }
+# How a saved place names a window (TitleMark.h).
+mark() { printf '"mark":"%s"' "$(printf %s "$1" | sha256sum | cut -c1-2)"; }
 for attempt in {1..40}; do
     if qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kadunce_unload_probe; then break; fi
     sleep .1
@@ -52,7 +54,7 @@ echo "back: $count windows; $(order)"
 check "the rail has no place without a window" is ".columns | length <= $count"
 check "the places closed up" is '.width < 2.3 * .view'
 check "every window left is on the Board" test "$count" -ge 2
-check "the other places are kept for now" grep -q 'Board Three' <<<"$(saved)"
+check "the other places are kept for now" grep -qF "$(mark 'Board Three')" <<<"$(saved)"
 
 # 2. One comes back in time: it takes its own place between the others.
 probe pointer $((mx + mw / 2)) $((my + mh / 2))
@@ -63,8 +65,8 @@ kept=$(rail)
 # 3. The rest are let go with nothing on the Board changing.
 sleep 21.5
 check "nothing moved as they were let go" test "$(rail)" = "$kept"
-check "they are saved no longer" test -z "$(saved | grep 'Board Four')"
-check "and the ones here still are" grep -q 'Board Three' <<<"$(saved)"
+check "they are saved no longer" test -z "$(saved | grep -F "$(mark 'Board Four')")"
+check "and the ones here still are" grep -qF "$(mark 'Board Three')" <<<"$(saved)"
 
 # 4. Meta+B never takes a Board apart: its windows stay, in their order, and
 # every column has half the screen.
