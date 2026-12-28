@@ -293,7 +293,7 @@ takeOutOfStack(windowId) -> bool
 ```
 
 - `stepStackTo` brings that card to the front in place and gives it the keys, as
-  `Meta+Tab` does (`INPUT.md` § Bento). It returns `true` for a card already in
+  `Meta+Tab` does (`INPUT.md` § Side by side). It returns `true` for a card already in
   front, and `false` for a window in no Stack in view.
 - `takeOutOfStack` takes the front card out, as `Meta+Shift+U` does. It stands
   beside the Stack. It returns `false` for a window that isn't at the front.

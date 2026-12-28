@@ -10,12 +10,12 @@ the same thing.
 | Card | An app window Kadunce holds on a display |
 | Active card | The card in use |
 | Board | The row a display's cards stand in. Its view shows one card or several. |
-| Bento | Two or more windows side by side in one view |
+| Side by side | Two or more windows in one view, a layout in code |
 | Pane, divider | A window in such a layout, and the line you drag between two |
 | Spread | The view of all a display's cards and Stacks in a row |
 | Stack | Cards you put together in one place. You step through them in a ring. |
 | Sleeping card | A minimized card, dimmed in Spread |
-| Saved layout | A named set of apps and where they stand on a workspace, saved by a program such as Shuffle. It isn't a Bento layout. |
+| Saved layout | A named set of apps and where they stand on a workspace, saved by a program such as Shuffle. |
 | Primary display | The display you chose, else the touchscreen, else the largest. It takes an unplugged display's cards, and the keys when no window is in use. |
 | Plasma desktop | The ordinary KDE desktop, without cards |
 | Workspace | One KDE virtual desktop with its cards and windows, on every display |
@@ -33,7 +33,7 @@ the same thing.
 - **What people read,** such as the README, on-screen words and app entries,
   uses these terms exactly.
 - **Names in code** that nobody sees, such as `DesktopStageController`, can
-  stay.
+  stay. `Bento` in one means a layout.
 - **Installed names** are reverse-DNS ids, D-Bus names, plugin and desktop entry
   ids, and D-Bus calls. Change them only in a versioned release together with
   the programs that use them. Any other change breaks installed copies.

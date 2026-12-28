@@ -7,7 +7,7 @@ Kadunce can't do what you asked, the card springs back and a note says why.
 | --- | --- | --- |
 | Spread | Swipe up from the bottom edge | `Meta+S` |
 | Active card | Tap a card in Spread | `Enter` in Spread |
-| Bento | Drag a window to the left or right edge of a card | `Meta+Shift+B` |
+| Side by side | Drag a window to the left or right edge of a card | `Meta+Shift+B` |
 | Table | Pull down from the top edge | `Meta+W` |
 | Plasma desktop | Switch Cards off in the tray | `Meta+Esc` |
 
@@ -75,9 +75,9 @@ edge while they're up.
 | Control Center or tray keyboard, a tap on the typing line or a terminal | The keys rise; the Active card makes room. Taps bring none for 10 minutes after keyboard typing. |
 | Point in any other gutter | An arrow; nothing resizes there. |
 
-## Bento
+## Side by side
 
-Two or more cards side by side in one view.
+Cards that share one view.
 
 | Input | What happens |
 | --- | --- |

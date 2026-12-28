@@ -6,8 +6,8 @@ parts, and what keeps your windows safe. What a card does is in
 
 Kadunce is a plugin inside KWin, Plasma's window manager, and a separate tray
 program that switches it on and off. A **card** is a window Kadunce shows.
-**Spread** is the view of a display's cards, **Bento** its layout of windows
-side by side, and a **Board** its cards in one row, several in view.
+**Spread** is the view of a display's cards, a **layout** its windows side by
+side, and a **Board** its cards in one row, several in view.
 
 ## What KWin does and what Kadunce does
 
@@ -17,7 +17,7 @@ side by side, and a **Board** its cards in one row, several in view.
   window identity, desktop system or lasting store of window positions.
 - Spread is only drawn. It shows live windows as cards and never moves the real
   ones off the screen.
-- Bento and the Board move and resize real windows, and can put them back.
+- A layout and the Board move and resize real windows, and can restore them.
 
 ## Main classes
 
@@ -191,7 +191,7 @@ never sets sizes, and stops at new input, a change of displays or a cancel.
 
 ### Carry session
 
-A carry is one live move between Spread, Bento and the desktop. It holds:
+A carry is one live move between Spread, a layout and the desktop. It holds:
 
 - The window and the controller it came from
 - The record of where the window stood, taken before anything changed
@@ -281,7 +281,7 @@ unloading or competing input cancels the gestures and timers it affects.
 
 ## Displays and the dock
 
-Spread and Bento can run on any display. What an edge means depends on what the
+Spread and layouts can run on any display. What an edge means depends on what the
 display shows and can hold, never on its name or hardware. Each display and
 desktop has its own state. Changing one leaves the others alone.
 

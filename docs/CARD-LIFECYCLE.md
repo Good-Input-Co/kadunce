@@ -19,7 +19,7 @@ Each window Kadunce can hold has exactly one owner:
 | --- | --- |
 | **Native** | Plasma. Kadunce leaves it alone. |
 | **Card** | Kadunce, as a card by itself: in use, in Spread, sleeping, or hidden behind what its display shows. |
-| **Pane** | Kadunce, as part of a display's layout (Bento). |
+| **Pane** | Kadunce, as part of a display's layout. |
 
 - On a Board, every awake window in the row is a pane, also when it is out of
   view or behind the front of a Stack.

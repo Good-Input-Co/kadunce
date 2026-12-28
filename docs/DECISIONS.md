@@ -10,7 +10,7 @@ A few words used on this page:
 - **Board:** a display's cards in one row, several in view at once. Every
   display has one by default. **Board off** marks a decision about the older
   layouts, which `kaduncerc` `[Board] Always=false` brings back.
-- **Pane:** a window that stands in a layout, called Bento. A **card** is any
+- **Pane:** a window that stands in a layout. A **card** is any
   other window Kadunce holds.
 - **Card stage** and **desktop stage:** the two parts of the code that hold
   cards and panes.
@@ -182,7 +182,7 @@ one. You can reach any window in one stroke.
 
 ## Side by side
 
-### A side snap admits one card; Bento needs two named windows
+### A side snap admits one card; a layout needs two named windows
 
 **Board off:** a window becomes a pane only because a gesture named it: the one
 you carry and one partner. If there is no partner, the carried window becomes an
@@ -661,8 +661,8 @@ Choices in Shuffle that Kadunce depends on.
 ### The platform's answer wins where it has one
 
 If Plasma already has a way to do something, Shuffle uses it. New gestures are
-only for cards, Spread, Bento and Table. The Shuffle Dock does everything
-Plasma's Icons-only Task Manager does, with the same right-click menu, also by a
+only for cards, Spread, layouts and Table. The Shuffle Dock does all
+Plasma's Icons-only Task Manager does, with its right-click menu, also by a
 long press. A feature it lacks is a bug. One dock lists every display's windows
 on the current desktop, and a pinned app opens on that desktop.
 
