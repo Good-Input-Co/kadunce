@@ -1399,7 +1399,7 @@ private:
     void keyboardTypedOn(quintptr device, quint32 code); void countInput(); quint64 m_inputs = 0; QHash<QString, quint64> m_inputCounts; // counts only (EffectInputCounts.cpp)
     void typedKeyboardsForgotten(const char *why);
     struct FloatingKeys; std::shared_ptr<FloatingKeys> m_floatingKeys; void watchFloatingKeys(); // keys over the apps (EffectFloatingKeys.cpp) and the pane under them (EffectKeysGlass.cpp)
-    struct KeysGlass; std::shared_ptr<KeysGlass> m_keysGlass; void readKeysGlass(); void repaintKeysGlass(); bool followKeysSurface(); void tellKeysGlassTone() const; void tellKeysGlassHere(bool here) const; void drawKeysGlass(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::EffectWindow *panel, double down);
+    struct KeysGlass; std::shared_ptr<KeysGlass> m_keysGlass; void readKeysGlass(); void repaintKeysGlass(); void easeKeysGlass(); bool followKeysSurface(); void tellKeysGlassTone() const; void tellKeysGlassHere(bool here) const; void drawKeysGlass(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::EffectWindow *panel, double down);
     [[nodiscard]] bool keyboardJustAsked() const; // whether raiseKeyboard asked for the keys a moment ago
     // How many touch events there had been when keys the person had up last
     // began to go, unless a touch had only just ended. Those keys answered every one of them.

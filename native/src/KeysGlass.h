@@ -25,6 +25,11 @@ namespace Kadunce::FloatingGlass
 
 inline constexpr int ToneChangeMs = 220;
 inline constexpr int GlassFadeMs = 160;
+// Docked keys make the window behind them grow or shrink, all at once, and it
+// may do so a moment after they have settled. For this long after either, what
+// is under the glass comes through in a share that halves every EaseHalfMs.
+inline constexpr int EaseMs = 420;
+inline constexpr int EaseHalfMs = 55;
 // The brightness beneath is looked at this often while frames are drawn, and
 // read a moment after it was asked for, so that no frame waits for it.
 inline constexpr int LookAgainMs = 250;
@@ -78,6 +83,8 @@ struct KeysGlass {
     bool light = false;
     QElapsedTimer toneSince;
     QRectF drawn;
+    QElapsedTimer easing;
+    QElapsedTimer blended;
 
     std::unique_ptr<KWin::GLTexture> lookTexture;
     std::unique_ptr<KWin::GLFramebuffer> look;
@@ -106,6 +113,19 @@ struct KeysGlass {
         if (docked) return shown ? 1.0F : 0.0F;
         const float part = share(shownSince, GlassFadeMs);
         return shown ? part : 1.0F - part;
+    }
+
+    [[nodiscard]] bool eases() const { return share(easing, EaseMs) < 1.0F; }
+
+    // How much of what is under docked glass now is let through this frame.
+    float taken()
+    {
+        const int half = motionDuration(EaseHalfMs, KWin::effects->animationTimeFactor());
+        // After a rest the frame before is long ago: this is a first, small step.
+        const double past = blended.isValid() ? double(blended.elapsed()) : 0.0;
+        const double since = past > 250.0 ? 8.0 : past;
+        blended.start();
+        return !eases() || half <= 0 ? 1.0F : float(1.0 - std::exp2(-since / half));
     }
 
     void askBrightness()

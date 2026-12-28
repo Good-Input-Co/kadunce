@@ -97,6 +97,7 @@ bool Effect::keysGlass(double wide, double high, double x, double y, double widt
     if (glass.shown != shown) {
         glass.shown = shown;
         glass.shownSince.start();
+        if (shown) glass.box.forget();
     }
     repaintKeysGlass();
     // Keys that ask for their glass hear which tone it has.
@@ -143,6 +144,12 @@ void Effect::tellKeysGlassHere(bool here) const
     QDBusConnection::sessionBus().send(said);
 }
 
+// A window under docked glass took another size.
+void Effect::easeKeysGlass()
+{
+    if (m_keysGlass && m_keysGlass->shown) m_keysGlass->easing.start();
+}
+
 void Effect::tellKeysGlassTone() const
 {
     QDBusMessage said = QDBusMessage::createTargetedSignal(QStringLiteral("org.shuffle.Keyboard"),
@@ -179,12 +186,17 @@ void Effect::drawKeysGlass(const KWin::RenderTarget &renderTarget, const KWin::R
     // The panel is as tall as the keys on screen, and says so with each frame.
     const double top = panel->window()->frameGeometry().top();
     const bool travelling = down > 0.0 || (onEdge && top > card.top() + 1.5);
+    // Docked, the glass ends where the keys' surface does, which is at the dock
+    // while that stands below them, and is blurred from all it will cover.
+    FrostedBox::Ease ease{card.intersected(keys->box), 1.0F};
     if (onEdge && top > card.top() + 1.5) card.setTop(top);
     card.translate(0.0, down);
+    const QRectF seen = onEdge ? card.intersected(keys->box) : card;
+    if (travelling) glass.easing.start();
     const QRectF bounds(screen->geometryF());
     QList<QRectF> parts;
     for (const auto &dirty : m_paintingRegion.rects()) {
-        const QRectF part = QRectF(viewport.mapFromDeviceCoordinates(KWin::RectF(dirty))).intersected(bounds).intersected(card);
+        const QRectF part = QRectF(viewport.mapFromDeviceCoordinates(KWin::RectF(dirty))).intersected(bounds).intersected(seen);
         if (!part.isEmpty()) parts.append(part);
     }
     // Colours are lifted and brightness squeezed, towards black for light ink
@@ -196,14 +208,18 @@ void Effect::drawKeysGlass(const KWin::RenderTarget &renderTarget, const KWin::R
     FrostedBox::Veil veil = Dark;
     veil.contrast = std::lerp(Dark.contrast, Light.contrast, light);
     veil.gain = std::lerp(Dark.gain, Light.gain, light);
-    if (!glass.box.paint(renderTarget, viewport, parts, card, glass.shape.radius, bounds, strength, veil)) return;
+    if (!onEdge) glass.box.forget();
+    else if (!parts.isEmpty()) ease.taken = glass.taken();
+    if (!glass.box.paint(renderTarget, viewport, parts, card, glass.shape.radius, bounds, strength, veil, onEdge ? &ease : nullptr)) return;
     glass.drawn = card;
-    m_frostDrawn[screen->name()].append(card.intersected(bounds));
-    if (turned < 1.0F || share(glass.shownSince, GlassFadeMs) < 1.0F)
-        m_settingsFrostFading.append(card.toAlignedRect());
+    m_frostDrawn[screen->name()].append(seen.intersected(bounds));
+    const bool easing = onEdge && glass.eases();
+    if (easing || turned < 1.0F || share(glass.shownSince, GlassFadeMs) < 1.0F)
+        m_settingsFrostFading.append(seen.toAlignedRect());
     // A picture of part of the display says nothing of the whole card, and
-    // neither does the edge that docked keys rise from: they keep the tone they had.
-    if (glass.shown && !travelling && QRectF(viewport.renderRect()).contains(card.intersected(bounds))) glass.askBrightness();
+    // neither does the edge that docked keys rise from: they keep the tone they had
+    // until all has settled.
+    if (glass.shown && !travelling && !easing && QRectF(viewport.renderRect()).contains(seen.intersected(bounds))) glass.askBrightness();
 }
 
 } // namespace Kadunce

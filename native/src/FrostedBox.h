@@ -52,6 +52,14 @@ public:
         float gain = 1.0F;
     };
 
+    // Glass that eases: `over` is what it is blurred from, the same from frame
+    // to frame while the box moves within it, and `taken` how much of this
+    // frame's blur is let into the one shown (1 is all of it, at once).
+    struct Ease {
+        QRectF over;
+        float taken = 1.0F;
+    };
+
     explicit FrostedBox(int steps = Steps) : m_steps(steps) {}
 
     void create()
@@ -84,12 +92,12 @@ public:
     }
     bool paint(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                const QList<QRectF> &parts, const QRectF &box, double radius, const QRectF &bounds,
-               float strength, const Veil &veil)
+               float strength, const Veil &veil, const Ease *ease = nullptr)
     {
         if (!ready()) return false;
         // A picture of part of the display holds nothing to blur past its own edge.
         const QRectF shown = bounds.intersected(QRectF(viewport.renderRect()));
-        const QRect area = box.intersected(shown).toAlignedRect().intersected(shown.toAlignedRect());
+        const QRect area = (ease ? ease->over : box).intersected(shown).toAlignedRect().intersected(shown.toAlignedRect());
         if (area.width() >> m_steps < 1 || area.height() >> m_steps < 1) return false;
         QList<QVector2D> onscreen;
         for (const QRectF &part : parts) {
@@ -117,22 +125,35 @@ public:
         QMatrix4x4 offscreen;
         offscreen.ortho(QRectF(0, 0, area.width(), area.height()));
         const QVector4D wholeArea(0, 0, area.width(), area.height());
-        const auto pass = [&](KWin::GLShader *shader, size_t from, size_t to) {
+        const auto pass = [&](KWin::GLShader *shader, size_t from, KWin::GLFramebuffer *to, float reach = Reach) {
             KWin::ShaderBinder binder(shader);
             shader->setUniform(KWin::GLShader::Mat4Uniform::ModelViewProjectionMatrix, offscreen);
             shader->setUniform("frostArea", wholeArea);
-            shader->setUniform("offset", Reach);
+            shader->setUniform("offset", reach);
             const KWin::GLTexture *read = m_textures[from].get();
             shader->setUniform("halfpixel", QVector2D(0.5F / read->width(), 0.5F / read->height()));
             m_textures[from]->bind();
-            KWin::GLFramebuffer::pushFramebuffer(m_framebuffers[to].get());
+            KWin::GLFramebuffer::pushFramebuffer(to);
             auto *buffer = KWin::GLVertexBuffer::streamingBuffer();
             buffer->reset(); buffer->setVertices(whole); buffer->render(GL_TRIANGLES);
             KWin::GLFramebuffer::popFramebuffer();
             m_textures[from]->unbind();
         };
-        for (size_t step = 1; step < m_textures.size(); ++step) pass(m_down.get(), step - 1, step);
-        for (size_t step = m_textures.size() - 1; step > 1; --step) pass(m_up.get(), step, step - 1);
+        for (size_t step = 1; step < m_textures.size(); ++step) pass(m_down.get(), step - 1, m_framebuffers[step].get());
+        for (size_t step = m_textures.size() - 1; step > 1; --step) pass(m_up.get(), step, m_framebuffers[step - 1].get());
+        // A picture of part of the display is no part of what the display shows.
+        KWin::GLTexture *blurred = m_textures[1].get();
+        if (ease && area == ease->over.intersected(bounds).toAlignedRect() && keep(format)) {
+            if (m_keptArea == area) {
+                glEnable(GL_BLEND);
+                glBlendColor(0.0F, 0.0F, 0.0F, ease->taken);
+                glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
+            }
+            m_keptArea = area;
+            // Reaching nowhere, the last pass is a copy.
+            pass(m_up.get(), 1, m_keptBuffer.get(), 0.0F);
+            blurred = m_kept.get();
+        }
 
         if (scissored) glEnable(GL_SCISSOR_TEST);
         glEnable(GL_BLEND);
@@ -145,8 +166,7 @@ public:
             shader->setUniform(KWin::GLShader::Mat4Uniform::ModelViewProjectionMatrix, matrix);
             shader->setUniform("frostArea", QVector4D(area.x(), area.y(), area.width(), area.height()));
             shader->setUniform("offset", Reach);
-            const KWin::GLTexture *read = m_textures[1].get();
-            shader->setUniform("halfpixel", QVector2D(0.5F / read->width(), 0.5F / read->height()));
+            shader->setUniform("halfpixel", QVector2D(0.5F / blurred->width(), 0.5F / blurred->height()));
             shader->setUniform("destinationBox", QVector4D(box.x(), box.y(), box.width(), box.height()));
             shader->setUniform("outlineRadius", float(radius));
             shader->setUniform("veil", QVector4D(veil.grey, veil.grey, veil.grey, veil.opacity));
@@ -156,10 +176,10 @@ public:
             shader->setUniform("strength", strength);
             shader->setColorspaceUniforms(KWin::ColorDescription::sRGB,
                 renderTarget.colorDescription(), KWin::RenderingIntent::Perceptual);
-            m_textures[1]->bind();
+            blurred->bind();
             auto *buffer = KWin::GLVertexBuffer::streamingBuffer();
             buffer->reset(); buffer->setVertices(onscreen); buffer->render(GL_TRIANGLES);
-            m_textures[1]->unbind();
+            blurred->unbind();
         }
         glBlendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
         if (!blended) glDisable(GL_BLEND);
@@ -169,7 +189,27 @@ public:
     // The smallest picture of what lay under the box last painted, or none.
     [[nodiscard]] KWin::GLFramebuffer *smallest() const { return m_framebuffers.empty() ? nullptr : m_framebuffers.back().get(); }
 
+    // The next easing glass starts from what lies under it then.
+    void forget() { m_keptArea = {}; }
+
 private:
+    bool keep(GLenum format)
+    {
+        const QSize size = m_textures[1]->size();
+        if (m_kept && m_kept->size() == size && m_kept->internalFormat() == format) return true;
+        m_keptArea = {};
+        m_keptBuffer.reset();
+        m_kept = KWin::GLTexture::allocate(format, size);
+        if (!m_kept) return false;
+        m_kept->setFilter(GL_LINEAR);
+        m_kept->setWrapMode(GL_CLAMP_TO_EDGE);
+        m_keptBuffer = std::make_unique<KWin::GLFramebuffer>(m_kept.get());
+        if (m_keptBuffer->valid()) return true;
+        m_keptBuffer.reset();
+        m_kept.reset();
+        return false;
+    }
+
     // One texture per step, each half the last, kept while the box keeps
     // its size.
     bool prepare(const QSize &size, GLenum format)
@@ -289,5 +329,9 @@ void main() {
     std::unique_ptr<KWin::GLShader> m_onscreen;
     std::vector<std::unique_ptr<KWin::GLTexture>> m_textures;
     std::vector<std::unique_ptr<KWin::GLFramebuffer>> m_framebuffers;
+    // The blur an easing glass showed last, and where it stood.
+    std::unique_ptr<KWin::GLTexture> m_kept;
+    std::unique_ptr<KWin::GLFramebuffer> m_keptBuffer;
+    QRect m_keptArea;
 };
 } // namespace Kadunce
