@@ -211,14 +211,14 @@ public Q_SLOTS:
     Q_SCRIPTABLE bool activateApplicationWindow(const QString &windowId); Q_SCRIPTABLE bool carryOpenedWindow(const QString &token, uint pid, const QString &appId, double grabX, double grabY); Q_SCRIPTABLE bool carryActiveWindow(const QString &token, uint pid, const QString &appId, double grabX, double grabY); Q_SCRIPTABLE bool carryCardReady(const QString &token); // a tab torn off by the mouse (EffectTouchCarry.cpp)
     // TETTEGOUCHE-CONTEXT.md § Stack requests: a Stack's card comes to its
     // front in place, as Meta+Tab steps it there, the ring's order kept; and
-    // the card in front leaves its Stack, as Meta+Shift+Down takes it out.
+    // the card in front leaves its Stack, as Meta+Shift+U takes it out.
     Q_SCRIPTABLE bool stepStackTo(const QString &windowId);
     Q_SCRIPTABLE bool takeOutOfStack(const QString &windowId);
     Q_SCRIPTABLE void raiseKeyboard();
     // The keys' own word on where they are going: they come to rest `height`
     // logical pixels tall above their screen's bottom edge, 0 when leaving,
     // in `durationMs`. Optional: keys that never say are read as they move.
-    Q_SCRIPTABLE void keyboardHeading(double height, int durationMs);
+    Q_SCRIPTABLE void keyboardHeading(double height, int durationMs); Q_SCRIPTABLE bool keysGlass(double wide, double high, double x, double y, double width, double height, double radius, bool shown); // the pane under the keys (EffectKeysGlass.cpp)
     Q_SCRIPTABLE int launcherGuestProtocolVersion() const;
     Q_SCRIPTABLE QString beginLauncherGuest(const QString &ownerService);
     // Any application may hold Spread's centre while Spread is shown, answered
@@ -498,7 +498,7 @@ private:
             && m_desktopStage->beginRail(p);
     }
     [[nodiscard]] bool inPaneGutterForInput(const QPointF &p) const override {
-        return isTabletPoint(p) && m_cardStage->presentsBento() && m_desktopStage->inPaneGutter(p);
+        return isTabletPoint(p) && m_cardStage->presentsBento() && m_desktopStage->inPaneGutter(p) && !isPanelPoint(p);
     }
     void updateRailFromInput(QPointF p) override { m_desktopStage->updateRail(p); }
     void finishRailFromInput(bool commit) override { m_desktopStage->finishRail(commit); } void clickRailFromInput() override { m_desktopStage->clickRail(); }
@@ -709,7 +709,7 @@ private:
     [[nodiscard]] int tableCardAt(const QPointF &local) const;
     [[nodiscard]] bool tableOpenForInput() const override { return m_table.isOpen(); }
     [[nodiscard]] bool aboveActiveCardForInput(const QPointF &position) const override;
-    [[nodiscard]] bool inCardGapForInput(const QPointF &position) const override { return inCardGap(position); } [[nodiscard]] bool hiddenCardTakesForInput(const QPointF &position) const override; [[nodiscard]] int layoutSideForInput(const QPointF &position) const override; void pageBesideLayoutFromInput(int side) override; [[nodiscard]] bool edgeSwipeSetForInput(int side) const override; void sendEdgeSwipeKeyFromInput(int side) override;
+    [[nodiscard]] bool inCardGapForInput(const QPointF &position) const override { return inCardGap(position); } [[nodiscard]] bool hiddenCardTakesForInput(const QPointF &position) const override; [[nodiscard]] bool boardSpreadForInput(const QPointF &position) const override; [[nodiscard]] int layoutSideForInput(const QPointF &position) const override; void pageBesideLayoutFromInput(int side) override; [[nodiscard]] bool edgeSwipeSetForInput(int side) const override; void sendEdgeSwipeKeyFromInput(int side) override;
     void beginTableFromInput(const QPointF &position) override;
     void pressTableFromInput(const QPointF &position, bool touch) override;
     void contextTableFromInput(const QPointF &position) override;
@@ -838,7 +838,7 @@ private:
     [[nodiscard]] KWin::LogicalOutput *displayRememberedAs(const QString &saved) const;
     QHash<const KWin::EffectWindow *, Memory::RememberedWindow> m_signInPlaces;
     QList<SignInAway> m_signInAway;
-    [[nodiscard]] QList<KWin::EffectWindow *> takeSignInAway(const KWin::LogicalOutput *joined);
+    [[nodiscard]] QList<KWin::EffectWindow *> takeSignInAway(const KWin::LogicalOutput *joined); void keepWherePut(KWin::EffectWindow *window);
     void settleSignIn(); [[nodiscard]] bool signInStillExpected() const; void restoreSignInPair(const QList<SignInHeld> &held); void placeSignInPane(QList<Memory::ReadyPlacement> pair, int index);
     void completeBringBackForWindow(KWin::EffectWindow *window);
     void placeBroughtBack(QList<Memory::ReadyPlacement> ready);
@@ -861,7 +861,7 @@ private:
     bool claimLayoutWindow(KWin::EffectWindow *window);
     void completeLayoutForWindow(KWin::EffectWindow *window);
     void settleLayout();
-    void arrangeLayoutCards(bool order); void bringLayoutWindowsOver(), noteBroughtOver(KWin::EffectWindow *window), noteCalledOver(KWin::EffectWindow *window), standBoardsBack(int tries), checkBroughtOver(), forgetBroughtOver(); [[nodiscard]] QList<SavedLayouts::Stood> boardStood(const QString &display) const; [[nodiscard]] QList<KWin::EffectWindow *> stackHolding(KWin::EffectWindow *window);
+    void arrangeLayoutCards(bool order); void bringLayoutWindowsOver(), noteBroughtOver(KWin::EffectWindow *window, bool toDisplay = false), noteCalledOver(KWin::EffectWindow *window), standBoardsBack(int tries), checkBroughtOver(), forgetBroughtOver(); [[nodiscard]] QList<SavedLayouts::Stood> boardStood(const QString &display) const; [[nodiscard]] QList<KWin::EffectWindow *> stackHolding(KWin::EffectWindow *window);
     void standLayoutOnBoard(const QString &outputName, const QList<SavedLayouts::LayoutRun::Stood> &stood, const QString &desktopId,
                             bool order, int tries, quint64 generation);
     // Forms the layout's Stacks and puts its row in order, tried `tries` more times.
@@ -1141,10 +1141,7 @@ private:
     void touchBeganForInput() override;
     // A terminal's field never asks for the keys again, so a tap in it asks.
     void tapEndedForInput(const KWin::Window *window) override;
-    void raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touchEvents); QElapsedTimer m_textAskedSince; QMetaObject::Connection m_textAskWatch; // a field asking for the text: EffectKeys.cpp
-    // Whether the application has asked for the keys since the latest touch began.
-    void watchKeysAsked();
-    bool m_keysAskedByApp = false, m_keysAskedWatched = false, m_textMovedByTouch = false, m_textMovedLater = false, m_textHeldAtTouch = false; QPointer<KWin::Window> m_activeAtTouch;
+    void raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touchEvents); QElapsedTimer m_textAskedSince; QMetaObject::Connection m_textAskWatch; struct TouchedText; std::shared_ptr<TouchedText> m_touchedText; void watchTouchedText(); // a field asking for the text, and what the latest touch did to it: EffectKeys.cpp
     bool m_gapHeld = false;
     HeldPointer m_heldPointer = HeldPointer::None;
     // A touch hides the pointer where it stands; it holds nothing until it moves.
@@ -1305,14 +1302,15 @@ private:
     bool settleCardsOnThisDisplay();
     // §11: the cards of a stage no display holds any more go to the displays
     // their windows stand on, and empty stages of that kind are let go.
-    void handOverGoneStages();
+    void handOverGoneStages(); void showCardsAgain(const QList<QPointer<KWin::EffectWindow>> &shown); [[nodiscard]] QList<QPointer<KWin::EffectWindow>> cardsShownNow() const;
     // Whether `window`, from a Board just unplugged, was on another display.
     bool sendUnpluggedToPrimary(KWin::EffectWindow *window);
     void forgetGoneStages();
     // §11: a display plugged in takes the cards of the display with the dock.
     // Back from a short absence, it takes only those KWin put back there.
     void noteDisplayJoined(KWin::LogicalOutput *output);
-    void moveCardsToJoinedDisplay();
+    void standInFor(const QString &joined); QHash<KWin::EffectWindow *, QString> lentBackTo(DesktopSession *session, const DisplayJoin &join, const QString &leftWith); void noteLent(const QString &on); [[nodiscard]] bool isLent(const KWin::EffectWindow *window) const;
+    void moveCardsToJoinedDisplay(); void showLastUsedCard(DesktopSession *session, const QString &key, const KWin::EffectWindow *inUse);
     [[nodiscard]] KWin::LogicalOutput *dockDisplayBesides(const KWin::LogicalOutput *joined) const;
     // KWin rearranged windows for a display that came, went or moved, so a
     // window it moved between displays just now was not sent by the person.
@@ -1388,7 +1386,7 @@ private:
     bool m_keysForPerson = false; QPointer<KWin::Window> m_keysWindow; void keysChangedHands(); [[nodiscard]] bool keysStillFor(const KWin::Window *target) const; void passKeys(KWin::InputMethod &method, KWin::Window *target); // keys do not pass to the next window
     // Whether the keys on screen came through raiseKeyboard, the person's own
     // request; and whether a real keyboard typing sent them away, until gone.
-    bool m_keysAsked = false;
+    bool m_keysAsked = false; bool m_keysStand = false; void standKeysAgain(); void bringKeys(KWin::InputMethod &method); // asked for with a mouse (EffectFloatingKeys.cpp)
     bool m_keysTypedAway = false;
     // The real keyboards typed on while they stay attached (TypedKeyboards.h).
     // While any is, a tap on a field asks for no keys; the tray, Control
@@ -1398,10 +1396,11 @@ private:
     std::shared_ptr<TypedKeyboardSpy> m_typedKeyboardSpy; // shared: see m_signInGlassSpy
     void watchTypedKeyboards(); QString typedHold() const;
     void dropTypedKeyboardSpy(); void dropEdgeSwipeKeyboard();
-    void keyboardTypedOn(quintptr device, quint32 code); void countInput(); QHash<QString, quint64> m_inputCounts; // counts only (EffectInputCounts.cpp)
+    void keyboardTypedOn(quintptr device, quint32 code); void countInput(); quint64 m_inputs = 0; QHash<QString, quint64> m_inputCounts; // counts only (EffectInputCounts.cpp)
     void typedKeyboardsForgotten(const char *why);
-    // Whether raiseKeyboard asked for the keys a moment ago.
-    [[nodiscard]] bool keyboardJustAsked() const;
+    struct FloatingKeys; std::shared_ptr<FloatingKeys> m_floatingKeys; void watchFloatingKeys(); // keys over the apps (EffectFloatingKeys.cpp) and the pane under them (EffectKeysGlass.cpp)
+    struct KeysGlass; std::shared_ptr<KeysGlass> m_keysGlass; void readKeysGlass(); void repaintKeysGlass(); void easeKeysGlass(); bool followKeysSurface(); void tellKeysGlassTone() const; void tellKeysGlassHere(bool here) const; void drawKeysGlass(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::EffectWindow *panel, double down);
+    [[nodiscard]] bool keyboardJustAsked() const; // whether raiseKeyboard asked for the keys a moment ago
     // How many touch events there had been when keys the person had up last
     // began to go, unless a touch had only just ended. Those keys answered every one of them.
     quint64 m_answeredTouchEvents = 0;
@@ -1767,7 +1766,7 @@ private:
     static constexpr int SignInFrontGrowMs = 260;
     static constexpr int SignInFromBlackMs = 1000;
     static constexpr double SignInFrontStartScale = 0.96;
-    void beginSignInGlass(bool windowsOpen);
+    void beginSignInGlass(bool windowsOpen); [[nodiscard]] bool signInAppsToCome() const;
     void clearSignInGlass(const char *why);
     void dropSignInGlassSpy();
     void revealSignInFront(KWin::EffectWindow *window);
@@ -1909,21 +1908,26 @@ private:
     QHash<QString, QString> m_sizingChoices;
     QHash<QString, QString> m_sizingIdentities;
     QList<QPointer<KWin::EffectWindow>> m_dependents;
-    QList<QPointer<KWin::EffectWindow>> m_heldDependents;
+    QList<QPointer<KWin::EffectWindow>> m_heldDependents, m_seenDependents; // Seen: once on screen with their application.
     QList<QPointer<KWin::EffectWindow>> m_freshDependents;
     QList<QPointer<KWin::Window>> m_waitingLeads;
+    // The dialog that last had the keys as it was hidden.
+    QPointer<KWin::EffectWindow> m_waitsWithKeys;
     bool m_dependentSyncQueued = false;
     bool m_cardDisplaySettleQueued = false;
     bool m_cardDisplayMoved = false;
+    class KeysStayInSight *m_keysInSight = nullptr; void keepKeysInSight(); // never with a window on a workspace not shown
     QElapsedTimer m_displaysChanged; class LeftPlaces *m_leftPlaces = nullptr; [[nodiscard]] QHash<KWin::Window *, QString> unpluggedHomes() const; [[nodiscard]] bool onABoard(KWin::Window *window) const;
     int m_cardDisplaySettleRounds = 0;
-    std::optional<DisplayJoin> m_displayJoined;
-    QHash<QString, QElapsedTimer> m_displayLeft;
+    std::optional<DisplayJoin> m_displayJoined; QList<LentTo> m_lent; QString m_ownDisplay;
+    QHash<QString, QElapsedTimer> m_displayLeft; QPointer<KWin::EffectWindow> m_inUseAsItLeft, m_inUseSince;
     bool m_holdingDependents = false;
     // Waiting dialogs drawn on their cards in Spread. KWin keeps them hidden,
     // so each is held paintable for as long as it is drawn.
     std::map<KWin::EffectWindow *, std::unique_ptr<KWin::EffectWindowVisibleRef>> m_drawnDialogs;
     void updateDrawnDialogs();
+    // No window has the keys, or only Plasma's desktop, which KWin falls back to.
+    [[nodiscard]] static bool nothingInUse();
     [[nodiscard]] QList<KWin::EffectWindow *> drawnDialogsOf(const KWin::EffectWindow *lead) const;
     // Draws dialogs as their application was just drawn: the same scale and
     // turn about the same point, so each stands where it stands over it.
@@ -1967,6 +1971,7 @@ private:
     // over; admitCardToDesktopStage reads it as it reads a carry's.
     std::optional<DesktopStageController::PreparedDrop> m_placementDrop;
     void completePlacementForWindow(KWin::EffectWindow *window);
+    void giveUpLaunch(quint64 generation, int after);
     // The icon a dock carries (EffectCarriedIcon.cpp).
     [[nodiscard]] static bool isCarriedIcon(const KWin::EffectWindow *window); bool cancelCarriedIcon();
     void layPlaceUnderIcon(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, const KWin::EffectWindow *window);

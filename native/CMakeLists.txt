@@ -51,6 +51,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/KeptPicture.h
         src/PictureProbe.h
         src/FrostedBox.h
+        src/KeysGlass.h
         src/CardStageController.cpp
         src/CardTuning.h
         src/CardStageController.h
@@ -79,6 +80,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/BoardCarry.cpp
         src/BoardMarks.cpp
         src/BoardAsleep.cpp
+        src/BoardDialogs.cpp
         src/BoardNotes.cpp
         src/BoardBars.cpp
         src/BoardLadder.cpp
@@ -111,6 +113,8 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/EffectNames.cpp
         src/WorkspaceNames.h
         src/EffectCarry.cpp
+        src/EffectDisplayReturn.cpp
+        src/EffectDialogs.cpp
         src/EffectStacks.cpp
         src/EffectInput.cpp
         src/EffectEdgeSwipe.cpp
@@ -121,6 +125,8 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/EffectRoom.cpp
         src/EffectInputCounts.cpp
         src/EffectKeys.cpp
+        src/EffectFloatingKeys.cpp
+        src/EffectKeysGlass.cpp
         src/EffectContext.cpp
         src/EffectNotes.cpp
         src/EffectOffers.cpp
@@ -147,6 +153,8 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/PaintResult.h
         src/TableGesture.h
         src/TableLayout.h
+        src/AppStart.cpp
+        src/AppStart.h
         src/TableLayoutSource.cpp
         src/TableLayoutSource.h
         src/TablePresenter.cpp

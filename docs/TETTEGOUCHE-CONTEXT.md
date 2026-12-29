@@ -31,7 +31,7 @@ service:   org.kde.KWin
 path:      /Kadunce
 interface: co.goodinput.Kadunce
 method:    activateApplicationWindow(windowId)
-result:    true only when that live application window was activated
+result:    true only when that live application window was activated and is in sight
 ```
 
 The command accepts only a current application `windowId` from the snapshot.
@@ -39,12 +39,19 @@ Kadunce restores minimized windows and sends card-backed windows through its
 own activation handling, so Kadunce stays in charge of selection, stack
 membership and presentation.
 
+A window on another workspace comes as Settings says apps come: it is brought
+here, or the person is taken to it, and the answer is `true`. One that stays
+where it is, because its application offers New window or Settings says "Don't
+change", is answered `false` with nothing raised, no keys moved and the guest
+still open; the caller opens the application afresh.
+
 ### Who may call
 
 Anything on the session bus may ask what Kadunce shows, claim a top edge or
 the context line for itself, and change the settings. Only the programs the
 suite's surfaces live in may bring anything forward: `activateApplicationWindow`,
-`stepStackTo`, `takeOutOfStack`, `raiseKeyboard`, `keyboardHeading`, `showCardLine`,
+`stepStackTo`, `takeOutOfStack`, `raiseKeyboard`, `keyboardHeading`, `keysGlass`,
+`showCardLine`,
 `showActive`, `toggleTable`,
 `previewDesktop`, `commitDesktopPreview`, the placement calls,
 `toggleBentoOnOutput`, `handoffBentoLeadToOutput` and every call of
@@ -79,7 +86,7 @@ must reject unknown major versions instead of guessing at fields.
   Cards leaves it at its own size; `setSizesItselfForWindow(windowId, sizes)`
   chooses that for its app.
 - `elsewhere`: other workspaces' application windows (`windowId`, `appId`);
-  `activateApplicationWindow` brings one here.
+  `activateApplicationWindow` brings one here, or answers `false`.
 - `cardStage`: the stage of the display in use (the one last touched or
   focused): whether Card Stage is active, its presentation, the selected
   card UUID, and ordered selected-stack member UUIDs. The presentation is one
@@ -334,10 +341,11 @@ in 1.5 seconds, KWin's opens. `over` ends a menu: its window closed, displays
 changed, or KWin's opened.
 
 `window` is JSON: `windowId`, `application`, `title`; `x`, `y` for the menu's
-corner, `opened` (`pointer`, `hold`, `icon`, `keys`) and `sincePress` in
-milliseconds; `output` and `area`; `card`, false for a loose window;
-`displays` and `workspaces` it can go to; what it can do (`canMaximize`) and is
-(`maximized`). `src/WindowMenu.cpp` lists these and `perform`'s actions.
+corner, `opened` (`pointer`, `hold`, `icon`, `keys`), and in milliseconds
+`sincePress` and `pressedAt` (steady clock); `output` and `area`; `card`, false
+for a loose window; `displays` and `workspaces` it can go to; what it can do
+(`canMaximize`) and is (`maximized`). `src/WindowMenu.cpp` lists these and
+`perform`'s actions.
 
 ## Typing in Spread
 

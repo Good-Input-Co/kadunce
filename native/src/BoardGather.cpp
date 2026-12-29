@@ -119,6 +119,9 @@ void BoardStage::gather()
         for (KWin::EffectWindow *window : looseHere())
             if (!all.contains(window)) all.append(window);
         const int taken = layouts.boardGather(output->name(), all, active, release);
+        // One that started behind the Board only to take in what arrived holds
+        // nothing now, and left on would answer for the display's presses.
+        effect.m_cardStage->stopBehindLayoutIfEmpty();
         qInfo() << "Kadunce" << Revision << "Board on" << output->name() << "gathers" << taken << "of" << all.size()
                 << "windows already there," << cards.size() << "of them cards";
         if (taken) {

@@ -337,6 +337,7 @@ void WindowMenu::tell(KWin::Window *window, Opened opened, QPointF at)
     static const char *const names[] = {"pointer", "hold", "icon", "keys"};
     facts.insert(QStringLiteral("opened"), QLatin1String(names[int(opened)]));
     facts.insert(QStringLiteral("sincePress"), m_hands ? double(steadyMs() - m_hands->pressed) : 0.0);
+    if (m_hands) facts.insert(QStringLiteral("pressedAt"), double(m_hands->pressed));
     // What it does next is about this window, whoever had the keys.
     if (KWin::workspace()->activeWindow() != window) KWin::workspace()->activateWindow(window);
     m_told.start();
@@ -457,6 +458,9 @@ bool WindowMenu::perform(const QString &windowId, const QString &action, const Q
     KWin::EffectWindow *window = windowNamed(windowId);
     if (!window) return false;
     qInfo() << "Kadunce" << Revision << "does" << action << argument << "to" << logNameOf(window) << "from its menu";
+    static const QSet<QString> places{QStringLiteral("toDisplay"), QStringLiteral("toWorkspace"), QStringLiteral("maximize"),
+                                      QStringLiteral("fullScreen"), QStringLiteral("move"), QStringLiteral("resize")};
+    if (places.contains(action)) m_effect->keepWherePut(window);
     if (action == QLatin1String("toDisplay")) return toDisplay(window, argument);
     if (action == QLatin1String("toWorkspace")) return toWorkspace(window, argument);
     const auto operation = operations().constFind(action);

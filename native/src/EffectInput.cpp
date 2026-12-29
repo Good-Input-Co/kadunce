@@ -411,7 +411,7 @@ void Effect::showHeldPointer(HeldPointer held, bool wasHeld)
 void Effect::touchBeganForInput()
 {
     m_keysUpAtTouch = m_keysForPerson;
-    watchKeysAsked();
+    watchTouchedText();
     m_pointerResting = true;
     if (m_table.isOpen() || m_heldPointer == HeldPointer::None) return;
     m_heldPointer = HeldPointer::None;
@@ -463,6 +463,11 @@ bool Effect::inCardGap(const QPointF &position) const
 // the gutter and the margins, where nothing of the layout is drawn. A press
 // there would go to the hidden card, which KWin raises and the layout then
 // calls into a pane, swapping a pane out from under the person.
+bool Effect::boardSpreadForInput(const QPointF &position) const
+{
+    return m_board && m_board->spreadOpenOn(KWin::effects->screenAt(position.toPoint()));
+}
+
 bool Effect::hiddenCardTakesForInput(const QPointF &position) const
 {
     if (!m_cardStage->presentsBento()) return false;
@@ -558,6 +563,7 @@ void Effect::beginCardGrab(const QPointF &position)
     ++m_carriesBegun;
     if (!m_carriedWindow) forgetPaneMap();
     m_cardStage->beginCardGrab(position);
+    if (m_cardStage->cardGrabActive()) keepWherePut(m_cardStage->selectedWindow());
     if (m_cardStage->cardGrabActive()) takeCarriedDialogs(m_cardStage->selectedWindow());
 }
 
@@ -762,7 +768,9 @@ void Effect::updateCardGrab(const QPointF &position)
 
 void Effect::finishCardGrab(bool commit)
 {
+    const QPointer<KWin::EffectWindow> held = m_cardStage->cardGrabActive() ? m_cardStage->selectedWindow() : nullptr;
     m_cardStage->finishCardGrab(commit);
+    if (commit) keepWherePut(held); // with the Stack it joined
     m_lineDestination.reset(); m_lineDestinationWindow.clear();
     m_lineCardEntryOutput.clear(); m_pairLookedFor = {};
     if (!m_carriedWindow) forgetPaneMap();

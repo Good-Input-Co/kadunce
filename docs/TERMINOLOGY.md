@@ -9,6 +9,7 @@ code comments say the same thing.
 | --- | --- |
 | Card | An application window Kadunce holds on a display |
 | Active card | The card in use: alone on a display sized Solo, the pane in use on one sized Connected (§ Naming rules) |
+| Board | The one row a display's cards stand in; its view shows one card or several |
 | Spread | The ordered row of cards and Stacks you browse; each Bento pane is a card in it |
 | Stack | Cards you grouped by hand into one Spread entry; stepping through it goes round it as a ring |
 | Saved layout | A named desk a driving program keeps: groups of applications on one workspace, each alone or one Stack; not a Bento layout |

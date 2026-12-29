@@ -80,6 +80,7 @@ scenes=(
     keyboard-offscreen-runtime tablet
     keyboard-first-runtime tablet
     keyboard-spread-runtime tablet
+    keyboard-board-runtime tablet
     keyboard-click-runtime tablet
     start-cards-runtime tablet
     minimized-start-runtime tablet
@@ -138,6 +139,15 @@ scenes=(
     board-lift-runtime tablet
     board-whole-runtime tablet
     board-empty-runtime tablet
+    board-dialogs-runtime tablet
+    board-told-runtime tablet
+    board-over-runtime tablet
+    board-room-runtime tablet
+    card-side-over-runtime tablet
+    carry-interrupted-runtime tablet
+    carry-interrupted-cards-runtime tablet
+    card-turn-back-runtime tablet
+    keys-in-sight-runtime tablet
     board-hand-runtime tablet
     board-bars-runtime tablet
     board-wheel-runtime tablet
@@ -167,6 +177,10 @@ scenes=(
     board-leave-runtime tablet
     board-release-runtime tablet
     board-settings-runtime tablet
+    board-chosen-gone-runtime tablet
+    board-edge-runtime tablet
+    board-sent-slow-runtime tablet
+    board-sent-quick-runtime tablet
     board-own-size-runtime tablet
     board-asleep-runtime tablet
     board-table-runtime tablet
@@ -181,6 +195,7 @@ scenes=(
     board-books-switch-runtime tablet
     board-books-deal-runtime tablet
     board-books-hand-runtime tablet
+    dock-hears-runtime tablet
     board-panel-runtime tablet
     board-return-runtime tablet
     board-stack-return-runtime tablet
@@ -215,9 +230,12 @@ scenes=(
     signin-displays-late-runtime tablet
     signin-displays-late-cards-runtime tablet
     signin-again-runtime tablet
+    signin-quiet-runtime tablet
+    signin-quiet-bring-runtime tablet
     signin-workspaces-runtime tablet
     signin-workspaces-cards-runtime tablet
     signin-books-runtime tablet
+    titles-off-drive-runtime tablet
     signin-elsewhere-runtime tablet
     signin-touched-runtime tablet
     signin-touched-cards-runtime tablet
@@ -225,8 +243,29 @@ scenes=(
     signin-removed-runtime tablet
     signin-restores-runtime tablet
     signin-restores-never-runtime tablet
+    signin-restores-none-runtime tablet
     lid-runtime tablet
     lid-monitor-runtime tablet
+    lid-blink-runtime tablet
+    lid-socket-runtime tablet
+    lid-other-monitor-runtime tablet
+    signin-docked-runtime tablet
+    signin-docked-silent-runtime tablet
+    signin-docked-fills-runtime tablet
+    signin-placed-runtime tablet
+    signin-placed-cards-runtime tablet
+    lid-cards-runtime tablet
+    lid-socket-cards-runtime tablet
+    signin-placed-by-dock-runtime tablet
+    signin-placed-by-keys-cards-runtime tablet
+    signin-placed-by-keys-runtime tablet
+    signin-placed-by-layout-runtime tablet
+    signin-placed-by-line-runtime tablet
+    signin-placed-by-menu-runtime tablet
+    signin-placed-by-nobody-runtime tablet
+    signin-placed-by-put-back-runtime tablet
+    signin-placed-by-size-runtime tablet
+    signin-placed-by-stack-runtime tablet
     late-maximize-runtime tablet
     late-maximize-active-runtime tablet
     late-maximize-signin-runtime tablet

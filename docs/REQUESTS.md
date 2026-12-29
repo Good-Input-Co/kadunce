@@ -54,6 +54,9 @@ A running application's window is placed at once. With an empty `windowId`,
 Kadunce returns `true` and waits up to 10 seconds for the application's first
 window, which the requester launches, then places it. A wait that times out, is
 cancelled or replaced settles with `placed` false.
+On a Board the card that made room keeps to its half meanwhile, up to 60 seconds
+while the service manager shows the application starting. A press where it seems
+not to be, another arrival, Spread, or an answer without a new window ends that.
 
 A card asked onto another display goes there as the Active card carried there
 would. An ordinary window asked onto the card display becomes a card, then is
@@ -249,9 +252,10 @@ is tried again for six seconds. Applications a layout opens are not counted as o
 
 ### Brought over
 
-For a minute, windows brought from elsewhere can go back to
+For a minute, windows brought from another workspace or display can go back to
 their workspace, display, place and Stack. One closed or taken elsewhere since
-no longer counts. An unplugged display gets its windows on return.
+no longer counts. An unplugged display gets its windows on return, less those
+used on another monitor that got them, alone, meanwhile.
 
 One arrangement runs at a time, never with a bring-back: either answers
 `busy` while the other runs.

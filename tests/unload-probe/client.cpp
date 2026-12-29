@@ -35,6 +35,17 @@
 #include <KWindowSystem>
 #include <QFutureWatcher>
 #include <QProcess>
+// Counts the presses that reach it, a finger's and the pointer's.
+class PressCounter : public QWidget {
+public:
+ PressCounter() { setAttribute(Qt::WA_AcceptTouchEvents); }
+ int presses = 0;
+protected:
+ bool event(QEvent *e) override {
+  if (e->type() == QEvent::MouseButtonPress || e->type() == QEvent::MouseButtonDblClick || e->type() == QEvent::TouchBegin) { ++presses; e->accept(); return true; }
+  return QWidget::event(e);
+ }
+};
 // Accepts text but never says where its cursor is, the way a terminal or a
 // canvas-drawn editor can: the rectangle it reports is empty.
 class BlindText : public QWidget {
@@ -621,7 +632,8 @@ void linesTextCompanion() {
  static void tint(QWidget *w, QColor c) { QPalette p = w->palette(); p.setColor(QPalette::Window, c); w->setPalette(p); w->setAutoFillBackground(true); }
  // Plasma's desktop view on Wayland: a layer surface with the desktop scope,
  // under everything on the first output, where the tablet fixture holds cards.
- void desktopSurface() {
+ // Plasma's takes the keys when nothing else has them; this one if asked.
+ void desktopSurface(bool takesKeys = false) {
   if (qGuiApp->platformName() != "wayland") return;
   auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); tint(w, QColor(0x33, 0x44, 0x55));
   w->winId();
@@ -632,14 +644,15 @@ void linesTextCompanion() {
    layer->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop | LayerShellQt::Window::AnchorBottom
     | LayerShellQt::Window::AnchorLeft | LayerShellQt::Window::AnchorRight));
    layer->setExclusiveZone(-1);
-   layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+   layer->setKeyboardInteractivity(takesKeys ? LayerShellQt::Window::KeyboardInteractivityOnDemand : LayerShellQt::Window::KeyboardInteractivityNone);
    layer->setScreenConfiguration(LayerShellQt::Window::ScreenFromQWindow);
   }
   w->show();
  }
  // A dock along the tablet's bottom edge that reserves its height, and gives
  // the reservation up and takes it back as a bottom surface does for the keys.
- void dockSurface(int height) {
+ // Raised off the edge, it leaves the desktop bare beneath it.
+ void dockSurface(int height, int raised = 0) {
   if (qGuiApp->platformName() != "wayland") return;
   auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setObjectName("dock"); tint(w, QColor(0x10, 0x10, 0x10));
   w->winId();
@@ -650,6 +663,7 @@ void linesTextCompanion() {
    layer->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorBottom
     | LayerShellQt::Window::AnchorLeft | LayerShellQt::Window::AnchorRight));
    layer->setExclusiveZone(height);
+   layer->setMargins(QMargins(0, 0, 0, raised));
    layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
    layer->setScreenConfiguration(LayerShellQt::Window::ScreenFromQWindow);
   }
@@ -674,6 +688,34 @@ void linesTextCompanion() {
    layer->setScreenConfiguration(LayerShellQt::Window::ScreenFromQWindow);
   }
   w->resize(width, height); w->show();
+ }
+// A panel along one edge of a named display that counts its presses, by
+// pointer or finger, so a scene can say whether they reach it.
+ void panelSurface(const QString &output, const QString &edge, int size) {
+  if (qGuiApp->platformName() != "wayland") return;
+  auto *w = new PressCounter; w->setAttribute(Qt::WA_DeleteOnClose); w->setObjectName("panel " + output + " " + edge); w->setWindowTitle("Panel probe"); tint(w, QColor(0x10, 0x10, 0x10));
+  w->winId();
+  QRect area(0, 0, 1280, 800);
+  for (QScreen *screen : qGuiApp->screens())
+   if (screen->name() == output) { w->windowHandle()->setScreen(screen); area = screen->geometry(); }
+  const bool across = edge == "top" || edge == "bottom";
+  if (auto *layer = LayerShellQt::Window::get(w->windowHandle())) {
+   using L = LayerShellQt::Window;
+   layer->setScope(QStringLiteral("dock"));
+   layer->setLayer(L::LayerTop);
+   layer->setAnchors(across ? L::Anchors((edge == "top" ? L::AnchorTop : L::AnchorBottom) | L::AnchorLeft | L::AnchorRight)
+    : L::Anchors((edge == "left" ? L::AnchorLeft : L::AnchorRight) | L::AnchorTop | L::AnchorBottom));
+   layer->setExclusiveZone(size);
+   layer->setKeyboardInteractivity(L::KeyboardInteractivityNone);
+   layer->setScreenConfiguration(L::ScreenFromQWindow);
+  }
+  if (across) w->resize(area.width(), size); else w->resize(size, area.height());
+  w->show();
+ }
+ int panelPresses(const QString &output, const QString &edge) {
+  for (auto *w : QApplication::topLevelWidgets())
+   if (auto *panel = dynamic_cast<PressCounter *>(w); panel && w->objectName() == "panel " + output + " " + edge) return panel->presses;
+  return -1;
  }
  // A panel applet's popup, such as Status opens: a surface KWin keeps above
  // application windows, standing over the middle of the tablet.

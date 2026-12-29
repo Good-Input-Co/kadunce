@@ -24,6 +24,8 @@ check() {
 }
 is() { test "$1" = "$2"; }
 idOf() { probe windowIdByCaption "$1"; }
+# It stands where it was shown to land.
+landed() { jq -e --argjson at "$place" '. as $w | $at != null and ([$w.x, $w.y, $w.width, $w.height] | [., $at] | transpose | all((.[0] - .[1]) | fabs < 24))' <<<"$(probe windowGeometry "$(idOf "$1")")"; }
 on() { kad workspaceContext | jq -r --arg id "$(idOf "$1")" 'first(.applications[] | select(.windowId == $id)) | .output'; }
 # Takes the window named to the middle of a display, by its title bar or,
 # where it has none, by a press its application answers by moving.
@@ -42,6 +44,9 @@ carry() {
     go "$hand" $((x + 40)) $((y + 20)); sleep .2
     go "$hand" $(((x + ex) / 2)) $(((y + ey) / 2)); sleep .1
     go "$hand" "$ex" "$ey"; sleep .5
+    # Where it is shown to land, while it is still held.
+    place=$(board boardState | jq -c --arg id "$(idOf "$title")" 'first(.[] | select(.id == $id)) | .place')
+    if [[ -n ${KADUNCE_EMPTY_PICTURES:-} ]]; then python3 /root/ppm.py 0 0 2560 1600 "$KADUNCE_EMPTY_PICTURES-$title-$to.ppm"; fi
     if [[ $hand == pointer ]]; then probe contactButton false; else probe up 61; fi >/dev/null
     sleep 1.6
 }
@@ -75,8 +80,10 @@ check "all on the monitor" is "$(on Stays) $(on Wide) $(on Own)" "Virtual-1 Virt
 client companionMinimumSize Wide 1500 480 >/dev/null; sleep .8
 carry Wide Virtual-0
 check "too wide for the other display, it goes back" is "$(on Wide)" Virtual-1
+check "and no place is shown for it there" is "$place" null
 carry Own Virtual-0 own
 check "one with its own top bar goes to a display with no cards yet" is "$(on Own)" Virtual-0
+check "where it was shown to land" landed Own
 carry Own Virtual-1 own
 check "and back" is "$(on Own)" Virtual-1
 carry Stays Virtual-0
@@ -87,12 +94,18 @@ check "and to a display with a card" is "$(on Own)" Virtual-0
 fresh 1 Finger 1900
 carry Finger Virtual-0 title finger
 check "a finger takes one to a display not used on this workspace" is "$(on Finger)" Virtual-0
+check "which showed where it lands" landed Finger
 fresh 2 Back 600
 carry Back Virtual-1
 check "and the other way, to a monitor not used on it" is "$(on Back)" Virtual-1
+check "which showed it too" landed Back
+fresh 3 Broad 1900
+client companionMinimumSize Broad 1500 480 >/dev/null; sleep .8
+carry Broad Virtual-0
+check "too wide for one not used yet, it goes back" is "$(on Broad) $place" "Virtual-1 null"
 
 # Scaled while it holds nothing, the display has half the room it had.
-fresh 3 Room 1900
+fresh 4 Room 1900
 client companionMinimumSize Room 900 480 >/dev/null; sleep .6
 kscreen-doctor output.Virtual-0.scale.2 >/dev/null 2>&1; sleep 2
 carry Room Virtual-0
@@ -102,7 +115,7 @@ carry Room Virtual-0
 check "and as large as before, it takes it" is "$(on Room)" Virtual-0
 
 kscreen-doctor output.Virtual-1.disable >/dev/null 2>&1; sleep 2
-fresh 4 Plugged 600
+fresh 5 Plugged 600
 kscreen-doctor output.Virtual-1.enable >/dev/null 2>&1; sleep 3
 carry Plugged Virtual-1
 check "one plugged in since takes it" is "$(on Plugged)" Virtual-1

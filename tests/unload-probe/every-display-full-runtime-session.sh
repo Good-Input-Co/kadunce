@@ -16,6 +16,7 @@ set -uo pipefail
 probe() { qdbus6 org.kde.KWin /UnloadProbe "$@"; }
 client() { qdbus6 co.goodinput.UnloadClient /Client "$@"; }
 kad() { qdbus6 org.kde.KWin /Kadunce "$@"; }
+source "$(dirname "${BASH_SOURCE[0]}")/carry-waits.bash"
 failures=0
 check() {
     local name=$1; shift
@@ -93,8 +94,8 @@ carry_to() {
     probe contactMotion "$(((x + tx) / 2))" "$(((y + ty) / 2))" >/dev/null
     sleep .1
     probe contactMotion "$tx" "$ty" >/dev/null
-    sleep .2
-    echo "state carry-$id $(kad nativeCarryState | jq -c '{carrying, destination, destinationRect, stackOnto}')"
+    # Let go at once: rested there, it would join a Stack.
+    sleep .1
     probe contactButton false >/dev/null
     sleep 1.6
 }
@@ -140,6 +141,9 @@ probe activateWindowId "$tab" >/dev/null
 sleep .5
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kwin4_effect_kadunce
 sleep 1.8
+# A card let go at once never passes for one that rested on a window to join
+# it, however slowly the hand is driven.
+rest_to_join 2000
 lay_out_monitor "$(idOf 'Mon C')" "$tab"
 report start
 check 'start: the monitor shows a layout of two' monitor_panes 2

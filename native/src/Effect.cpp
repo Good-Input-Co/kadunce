@@ -233,14 +233,13 @@ void main(void)
 }
 )GLSL";
 
-// KWin's Scripting is not an installed class. It is a child of the
-// workspace, reached through its invokable methods.
+// KWin's Scripting is not an installed class, and no child of the workspace
+// from 6.8 on. It is found where KWin offers it, and reached through its
+// invokable methods.
 QObject *kwinScripting()
 {
-    for (QObject *child : KWin::workspace()->children()) {
-        if (child->inherits("KWin::Scripting")) return child;
-    }
-    return nullptr;
+    QObject *scripting = QDBusConnection::sessionBus().objectRegisteredAt(QStringLiteral("/Scripting"));
+    return scripting && scripting->inherits("KWin::Scripting") ? scripting : nullptr;
 }
 
 const QString DesktopPopupScript = QStringLiteral("desktopchangeosd");
@@ -335,6 +334,7 @@ Effect::Effect()
         if (m_showsKeyboardOutline) KWin::effects->addRepaintFull();
     });
     connectTableTimers();
+    keepKeysInSight();
     refreshCardOutput();
     // Assertion-only §14 observation. Both stage controllers exist now, so this
     // is the first point that can see all three owners at once. It reports and
@@ -533,7 +533,7 @@ Effect::Effect()
     });
     m_cardBookSettle.setSingleShot(true);
     m_cardBookSettle.setInterval(250);
-    connect(&m_cardBookSettle, &QTimer::timeout, this, &Effect::readCardBook);
+    connect(&m_cardBookSettle, &QTimer::timeout, this, &Effect::readCardBook, Qt::QueuedConnection);
     m_carriedDialogsRelease.setSingleShot(true);
     m_carriedDialogsRelease.setInterval(1000);
     // A notice said only in the workspace context has no frame to end it.
@@ -820,7 +820,7 @@ Effect::Effect()
         qWarning() << "Kadunce" << Revision
                    << "could not publish the workspace context interface";
     }
-    m_board = std::make_unique<BoardStage>(this); m_windowMenu = std::make_unique<WindowMenu>(this);
+    m_board = std::make_unique<BoardStage>(this); tellKeysGlassHere(true); m_windowMenu = std::make_unique<WindowMenu>(this);
     // Before any window of this sign-in arrives, so the first one opened by
     // hand starts the gathering of apps opened together.
     startWorkspaceMemory();
@@ -1004,7 +1004,7 @@ Effect::~Effect()
     }
     QDBusConnection::sessionBus().unregisterObject(
         QStringLiteral("/Kadunce"));
-    m_windowMenu.reset(), m_board.reset();
+    tellKeysGlassHere(false), m_windowMenu.reset(), m_board.reset();
     if (m_overviewHeld) {
         // Overview comes back as Kadunce stops, unless the person turned it
         // off. It loads after this effect has gone.
@@ -1507,7 +1507,7 @@ void Effect::handleWindowClosed(KWin::EffectWindow *window)
         window->setData(KWin::WindowClosedGrabRole, QVariant::fromValue(static_cast<void *>(this)));
     if (m_dependents.contains(window)) {
         m_dependents.removeAll(window);
-        m_heldDependents.removeAll(window);
+        m_heldDependents.removeAll(window); if (m_board) m_board->forgetDialog(window);
         m_freshDependents.removeAll(window);
         scheduleDependentSync();
     }
@@ -1554,7 +1554,7 @@ void Effect::handleWindowClosed(KWin::EffectWindow *window)
                 // used before, often a card behind another pane, and taking
                 // that would change the other pane under the person.
                 const bool inUse = window == m_lastActiveApplication.data()
-                    || KWin::effects->activeWindow() == window || !KWin::effects->activeWindow();
+                    || KWin::effects->activeWindow() == window || nothingInUse();
                 if (inUse) {
                     m_closeFocusTo = next;
                     activateShownPane(next);
@@ -1595,6 +1595,7 @@ void Effect::handleWindowClosed(KWin::EffectWindow *window)
 
 void Effect::handleWindowActivated(KWin::EffectWindow *window)
 {
+    if (window && !window->isOnCurrentDesktop()) return; // KeysStayInSight.h takes the keys back
     // §11: the stage holding the window answers, else its display's, and
     // its display is the one in use.
     SessionScope scope(this, m_scopedSession, stageKeyOf(window));
@@ -1621,10 +1622,11 @@ void Effect::handleWindowActivated(KWin::EffectWindow *window)
             const bool opening = m_freshDependents.contains(window) || !m_dependents.contains(window);
             // The person asked for it through the dock, the task switcher or
             // a waiting row, so its application comes forward with it on top.
-            if (!opening && !admitActivatedCardToLiveBento(lead)) m_cardStage->handleWindowActivated(lead);
+            if (!opening && m_board && m_board->leadStands(lead)) m_desktopStage->boardReveal(lead, false);
+            else if (!opening && !admitActivatedCardToLiveBento(lead)) m_cardStage->handleWindowActivated(lead);
         }
-        scheduleDependentSync();
-        return;
+        if (m_board && !m_freshDependents.contains(window)) m_board->usedByDialog(lead);
+        scheduleDependentSync(); return;
     }
     keysLeftOpening(window);
     if (m_closeFocusTo && window != m_closeFocusTo && isApplicationWindow(window)

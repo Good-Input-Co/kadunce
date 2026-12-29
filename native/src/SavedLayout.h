@@ -241,6 +241,8 @@ struct Slot {
     QString elsewhere;
     // A further window of an application that has a place before it.
     bool further = false;
+    // Its window was open on this workspace as the layout began.
+    bool here = false;
 
     bool operator==(const Slot &) const = default;
 };
@@ -281,6 +283,7 @@ inline Plan planArrangement(const QList<Group> &groups, const QList<OpenWindow> 
                 slot.elsewhere.clear();
                 slot.windowId = window.windowId;
                 slot.state = Slot::State::Ready;
+                slot.here = true;
                 taken.insert(window.windowId);
                 break;
             }
@@ -438,7 +441,7 @@ struct BroughtOver {
     // The layout's own workspace, where they stand now.
     QString desktop;
     QList<Each> windows;
-    // Every Board they came from, whole, as it stood before the first left,
+    // Every Board they came from, on another workspace or display, whole, as it stood before the first left,
     // what the arrangement left there, whether its workspace was shown since,
     // and whether another was shown as its windows went back.
     struct Board { QString desktop; QString display; QList<Stood> places; std::optional<QList<Stood>> left; bool shown = false; bool away = false; };

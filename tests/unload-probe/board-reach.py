@@ -31,6 +31,11 @@ def displays(): return json.loads(probe("displays"))
 
 
 loaded, count, seen = True, 0, set()
+# By the set of displays: those KWin itself brings back there at the size they
+# had. With Kadunce not loaded, one on a workspace not shown as a display comes
+# or goes is asked for the size it has with those left, its application answers
+# without drawing, and KWin keeps the old size from then on.
+kept = {}
 
 
 def key(): return json.dumps(displays(), sort_keys=True)
@@ -56,15 +61,22 @@ def open_one(on=None):
 def off():
     global loaded
     if not loaded: return None
-    seen.add(key()); effects("unloadEffect"); loaded = False; time.sleep(1); return "cards off"
+    seen.add(key()); kept.pop(key(), None); effects("unloadEffect"); loaded = False; time.sleep(1); return "cards off"
 def on():
     global loaded
     if loaded: return None
-    effects("loadEffect"); loaded = True; time.sleep(1.5); return "cards on"
+    effects("loadEffect"); loaded = True; kept.pop(key(), None); time.sleep(1.5); return "cards on"
 def plug():
     there = "Virtual-1" in displays()
+    away = {} if loaded else {n: (w["width"], w["height"]) for n, w in facts().items() if not w["onCurrentDesktop"]}
     subprocess.run(["kscreen-doctor", f"output.Virtual-1.{'disable' if there else 'enable'}"], capture_output=True, timeout=20)
-    time.sleep(2 if there else 3); return "unplug" if there else "replug"
+    time.sleep(2 if there else 3)
+    if loaded: kept.pop(key(), None)
+    # Only those that did come back so: a pixel is the other display's scale.
+    now = facts()
+    kept.setdefault(key(), set()).update(n for n, size in away.items() if n in now
+        and all(abs(a - b) <= 1 for a, b in zip(size, now[n]["asked"][2:])))
+    return "unplug" if there else "replug"
 def use():
     w = rng.choice(list(facts().values())); probe("activateWindowId", w["id"]); time.sleep(.5); return f"call {w['caption']}"
 def minimize():
@@ -84,7 +96,10 @@ def faults(did):
         whole = any(fits(x, wide, a, c) and fits(y, tall, b, d) for a, b, c, d in screens.values())
         bar = any(y >= b - 2 and y + 30 <= b + d and min(x + wide, a + c) - max(x, a) >= min(100, wide) for a, b, c, d in screens.values())
         where = f"{name} at {x:.0f},{y:.0f} {wide:.0f}x{tall:.0f}"
-        if now in seen and not whole: out.append(f"{where} does not stand whole on a display")
+        # Its old size is excused only where the display it is on has no room for it.
+        on_ = screens.get(w["output"], [0, 0, 0, 0])
+        excused = name in kept.get(now, ()) and (wide > on_[2] + 2 or tall > on_[3] + 2)
+        if now in seen and not whole and not excused: out.append(f"{where} does not stand whole on a display")
         elif not bar: out.append(f"{where} has its title bar out of reach")
     if loaded:
         state = {w["id"] for w in json.loads(board("boardState"))}

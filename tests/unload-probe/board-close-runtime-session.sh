@@ -40,7 +40,7 @@ throw() {
     local x y step
     read -r x y < <(of "$1" '.drawn | "\(.[0] + .[2] / 2 | floor) \(.[1] + .[3] / 2 | floor)"')
     probe down 3 "$x" "$y" >/dev/null; sleep .04
-    for step in 1 2 3 4 5; do probe motion 3 "$x" $((y - 40 * step)) >/dev/null; sleep .015; done
+    for step in 1 2 3; do probe motion 3 "$x" $((y - 80 * step)) >/dev/null; done
     probe up 3 >/dev/null
 }
 # The film of card `$1`, its colour in column `$2`: how many pictures show it,

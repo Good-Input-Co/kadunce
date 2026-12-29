@@ -32,6 +32,8 @@ class BoardSpreadInput
 public:
     // Whether Spread takes what lands at `at`: not a panel, nor a surface over it.
     std::function<bool(QPointF)> takes;
+    // Whether a finger down there may be pulling Table from the top edge.
+    std::function<bool(QPointF)> pullsTable;
     std::function<void(QPointF)> tap;
     std::function<void(QPointF, double)> slide;
     // To the next book on that side.
@@ -178,6 +180,8 @@ public:
         }
         if (!takes || !takes(event->position)) return false;
         m_held.setFlag(event->button, true);
+        m_thrown = false;
+        m_throwing.stop();
         if (event->button == Qt::LeftButton && takeNote(-1, event->position)) return true;
         m_pad.stop();
         if (event->button == Qt::LeftButton) {
@@ -284,6 +288,7 @@ public:
         m_pad.stop();
         if (m_note) return true;
         if (m_touch || !takes || !takes(at)) return m_touch.has_value();
+        if (pullsTable && pullsTable(at)) return false;
         if (takeNote(id, at)) return true;
         m_touch = Finger{id, at, at};
         m_travelled = halt();

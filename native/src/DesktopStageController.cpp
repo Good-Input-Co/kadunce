@@ -11,10 +11,16 @@ namespace Kadunce
 DesktopStageController::DesktopStageController(DesktopStageHost *host)
     : m_host(host)
 {
+    clearSavedTitles();
     m_settleTimer.setSingleShot(true);
     m_settleTimer.setInterval(450);
+    // The turn after, so a pane just sent to another display has left by then
+    // and is not asked back.
     QObject::connect(&m_settleTimer, &QTimer::timeout, [this]() {
-        settleSessions();
+        m_settleDue = true;
+        QTimer::singleShot(0, &m_settleTimer, [this] {
+            if (std::exchange(m_settleDue, false)) settleSessions();
+        });
     });
 }
 
@@ -22,6 +28,7 @@ void DesktopStageController::stopPendingSettle()
 {
     m_applicationGuard.invalidate();
     m_settleTimer.stop();
+    m_settleDue = false;
 }
 
 std::optional<PreparedCarrySource> DesktopStageController::prepareNativeCarrySource(KWin::EffectWindow *window) const
@@ -239,6 +246,7 @@ bool DesktopStageController::handoffPaneToOutput(KWin::EffectWindow *window,
     // On a Board its Stack goes with it, so none of it takes the place meanwhile.
     const QList<KWin::EffectWindow *> behind = boardBehind(window);
     boardLeaves(behind);
+    const auto over = qScopeGuard([this, before = std::exchange(m_handsOver, window)] { m_handsOver = before; });
     if (!handoffWindowToOutput(window, destination, window->frameGeometry())) {
         // A refused transfer keeps the layout it had, the pane back in it.
         qInfo() << "Kadunce" << Revision << "kept" << logNameOf(window) << "in the layout on"
@@ -271,6 +279,8 @@ bool DesktopStageController::inPaneGutter(QPointF position) const
         for (const auto &window : session.windows) {
             if (!window || window->isDeleted()) continue;
             const QRectF frame(window->frameGeometry());
+            // One a Board has parked off its display bounds no gap on it.
+            if (!window->screen() || !QRectF(window->screen()->geometry()).intersects(frame)) continue;
             panes = panes.united(frame);
             onPane = onPane || frame.contains(position);
         }

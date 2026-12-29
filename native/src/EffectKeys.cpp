@@ -5,6 +5,7 @@
 
 // The on-screen keyboard's room and Kadunce's own keys (docs/INPUT.md).
 #include "EffectInternal.h"
+#include "FloatingKeys.h"
 #include <input_event.h>
 #include <input_event_spy.h>
 
@@ -14,6 +15,47 @@ namespace Kadunce
 KWin::LogicalOutput *Effect::tabletOutputForCardStage() const
 {
     return tabletOutput();
+}
+
+bool Effect::isTabletOutputForDesktopStage(
+    const KWin::LogicalOutput *output) const
+{
+    // Asked for its own display (SessionHost), every display holding cards is
+    // its layouts' card display: its own stage presents them, and takes the
+    // windows they shed.
+    return isTabletOutput(output);
+}
+
+bool Effect::sendUnpluggedToPrimary(KWin::EffectWindow *window)
+{
+    // KWin puts them where it last had them with these displays, or on
+    // whichever comes first. Only as their display goes: one a person moves
+    // to another display afterwards stays there, whatever changes next.
+    constexpr qint64 LeavingMs = 1500;
+    KWin::Window *client = window && !window->isDeleted() ? window->window() : nullptr;
+    KWin::LogicalOutput *primary = primaryOutput();
+    if (!client || !primary || m_releasing || client->moveResizeOutput() == primary) return false;
+    const bool leaves = std::any_of(m_sessions.cbegin(), m_sessions.cend(), [&](const auto &entry) {
+        const auto &unplugged = entry.second->layouts->boardUnplugged();
+        return std::any_of(unplugged.keyValueBegin(), unplugged.keyValueEnd(), [&](const auto &display) {
+            const auto left = m_displayLeft.constFind(display.first);
+            return left != m_displayLeft.cend() && !left->hasExpired(LeavingMs) && !screenNamed(display.first) && display.second.contains(window);
+        });
+    });
+    if (!leaves) return false;
+    client->sendToOutput(primary);
+    // From a parked place off the screen it is only sent as far off this one.
+    if (client->moveResizeOutput() != primary)
+        client->move(KWin::effects->clientArea(KWin::MaximizeArea, primary).topLeft());
+    return true;
+}
+
+bool Effect::onABoard(KWin::Window *window) const
+{
+    // Held by one now, or waiting for the display it had one on.
+    return unpluggedHomes().contains(window)
+        || std::any_of(m_sessions.cbegin(), m_sessions.cend(), [window](const auto &entry) {
+               return !entry.second->layouts->boardHolding(window->effectWindow()).isEmpty(); });
 }
 
 bool Effect::isTabletOutputForCardStage(
@@ -69,7 +111,9 @@ KWin::RectF Effect::workAreaForCardStage(const KWin::LogicalOutput *output) cons
 void Effect::followKeysWorkArea()
 {
     KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
-    if ((method && method->isVisible()) || m_leavingPanel) {
+    // Keys that float take no room, so what a panel lent them is the cards'
+    // again as soon as it is back, though they stay up.
+    if ((method && method->isVisible() && !keysFloat()) || m_leavingPanel) {
         m_keysWorkAreaRelease.stop();
         // Keys back before a panel returned find the area already held.
         if (m_keysWorkAreas.isEmpty()) {
@@ -152,13 +196,18 @@ void Effect::raiseKeyboard()
     if (!KWin::effects->isScreenLocked() && !callerMayDrive()) return;
     KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
     if (!method) return;
+    bringKeys(*method);
+}
+
+void Effect::bringKeys(KWin::InputMethod &method)
+{
     m_keyboardAskedSince.start();
     // Plasma's touch-only setting shows the keys only while a touch or a pen
     // was the last input, so a click on the tray's entry asked for nothing.
     // A request here is the person's own however it was made, so it counts
     // as a touch; KWin's next input of any kind sets it back.
     if (KWin::input()) KWin::input()->setLastInputHandler(KWin::input()->touch());
-    method->forceActivate();
+    method.forceActivate();
 }
 
 void Effect::tapEndedForInput(const KWin::Window *window)
@@ -179,23 +228,35 @@ void Effect::tapEndedForInput(const KWin::Window *window)
                         events = m_inputRouter->touchEvents()] { raiseKeysForTerminalTap(tapped, events); });
 }
 
-void Effect::watchKeysAsked()
+// What an application did about its text since the latest touch began.
+struct Effect::TouchedText {
+    bool asked = false;      // it asked for the keys
+    bool moved = false;      // a field took the text with the finger still down
+    bool movedLater = false; // or once it had lifted
+    bool heldBefore = false; // a field held the text as the touch began
+    QPointer<KWin::Window> active; // the window in use as the touch began
+};
+
+void Effect::watchTouchedText()
 {
     // Called before the application has the touch, so its answer comes after.
-    m_keysAskedByApp = m_textMovedByTouch = m_textMovedLater = false;
-    m_activeAtTouch = KWin::workspace()->activeWindow();
     KWin::TextInputV2Interface *text = KWin::waylandServer()->seat()->textInputV2();
-    m_textHeldAtTouch = text && text->isEnabled();
-    if (!text || m_keysAskedWatched) return;
-    m_keysAskedWatched = true;
-    connect(text, &KWin::TextInputV2Interface::requestShowInputPanel, this, [this] { m_keysAskedByApp = true; });
+    if (!text) return;
+    const bool watched = m_touchedText != nullptr;
+    if (!watched) m_touchedText = std::make_shared<TouchedText>();
+    *m_touchedText = {};
+    m_touchedText->active = KWin::workspace()->activeWindow();
+    m_touchedText->heldBefore = text->isEnabled();
+    if (watched) return;
+    connect(text, &KWin::TextInputV2Interface::requestShowInputPanel, this, [this] { m_touchedText->asked = true; });
     connect(text, &KWin::TextInputV2Interface::stateUpdated, this,
             [this](uint32_t, KWin::TextInputV2Interface::UpdateReason reason) {
                 if (reason != KWin::TextInputV2Interface::UpdateReason::StateEnter) return;
                 const KWin::TouchInputRedirection *touch = KWin::input() ? KWin::input()->touch() : nullptr;
-                (touch && touch->touchPointCount() > 0 ? m_textMovedByTouch : m_textMovedLater) = true;
+                (touch && touch->touchPointCount() > 0 ? m_touchedText->moved : m_touchedText->movedLater) = true;
             });
 }
+
 void Effect::raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touchEvents)
 {
     // Another touch since belongs to whatever that touch does.
@@ -247,15 +308,15 @@ void Effect::raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touc
     // Qt puts one it was never told of, its window's very corner.
     const auto belowItsText = [&] {
         const KWin::TouchInputRedirection *touch = KWin::input() ? KWin::input()->touch() : nullptr;
-        return m_textHeldAtTouch && m_keysAskedByApp && touch
+        return m_touchedText->heldBefore && m_touchedText->asked && touch
             && second->contentHints().testFlag(KWin::TextInputContentHint::MultiLine)
             && target->frameGeometry().contains(touch->position())
             && method->cursorRectangle().bottom() <= touch->position().y();
     };
-    const bool textTapped = !inThird && second
-        && ((target == m_activeAtTouch
-             && (m_textMovedLater ? belowItsText() : m_keysAskedByApp || m_textMovedByTouch))
-            || (m_keysAskedByApp && second->cursorRectangle().topLeft().isNull()));
+    const bool textTapped = !inThird && second && m_touchedText
+        && ((target == m_touchedText->active
+             && (m_touchedText->movedLater ? belowItsText() : m_touchedText->asked || m_touchedText->moved))
+            || (m_touchedText->asked && second->cursorRectangle().topLeft().isNull()));
     if (!askedNow && !terminal && !textTapped) {
         const KWin::RectF cursor = method->cursorRectangle();
         KWin::TouchInputRedirection *touch = KWin::input() ? KWin::input()->touch() : nullptr;
@@ -316,8 +377,7 @@ const char *Effect::keyboardRefusal(const KWin::InputMethod &method) const
         return "keys put away since answered the last touch";
     const QPointF finger = touch->position();
     // Typing on the keys is asking for them.
-    if (const KWin::EffectWindow *panel = KWin::effects->inputPanel();
-        panel && panel->frameGeometry().contains(finger)) return nullptr;
+    if (pointOnKeys(finger)) return nullptr;
     // A tap on another window, such as the dock icon that brought this one
     // back, asked this one's field for nothing: the application focused it
     // on its own as it was shown.
@@ -401,7 +461,7 @@ void Effect::sendKeysAway(KWin::InputMethod &method)
     const KWin::LogicalOutput *screen = panel ? panel->screen() : nullptr;
     // Keys already out of view have nothing to slide.
     if (!panel || panel->isDeleted() || !screen
-        || KWin::RectF(panel->frameGeometry()).intersected(KWin::RectF(screen->geometry())).height() < KeysOnScreen) {
+        || (!keysFloat() && KWin::RectF(panel->frameGeometry()).intersected(KWin::RectF(screen->geometry())).height() < KeysOnScreen)) {
         method.hide();
         return;
     }
@@ -458,6 +518,9 @@ void Effect::keepUnaskedKeyboardDown()
                 << (method->activeWindow() ? method->activeWindow()->resourceClass() : QString())
                 << "; up for" << (m_keysForPerson && m_keysWindow ? m_keysWindow->resourceClass() : QString());
     if (!method || !method->isVisible()) {
+        // Gone because their field let go, and not by the person's own hand:
+        // Hide leaves the field its text, and so do the dock and the tray.
+        if (m_keysForPerson) m_keysStand = m_keysAsked && method && !method->isActive() && !fieldHoldsText();
         m_keysSentAway.invalidate();
         // Hidden with its picture still there, as an application asking for
         // the keys to go does: drawn on while the keyboard takes them out.
@@ -598,6 +661,7 @@ void Effect::watchTypedKeyboards()
 {
     if (!KWin::input() || m_typedKeyboardSpy) return;
     m_typedKeyboardSpy = std::make_shared<TypedKeyboardSpy>(this);
+    watchFloatingKeys();
     KWin::input()->installInputEventSpy(m_typedKeyboardSpy.get());
     connect(KWin::input(), &KWin::InputRedirection::deviceRemoved, this, [this](KWin::InputDevice *device) {
         const bool last = m_typedKeyboards.removed(quintptr(device));
@@ -609,6 +673,7 @@ void Effect::watchTypedKeyboards()
 
 void Effect::dropTypedKeyboardSpy()
 {
+    m_floatingKeys.reset();
     if (!m_typedKeyboardSpy) return;
     if (KWin::input()) KWin::input()->uninstallInputEventSpy(m_typedKeyboardSpy.get());
     m_typedKeyboardSpy.reset();
@@ -641,6 +706,7 @@ void Effect::keyboardTypedOn(quintptr device, quint32 code)
     // instead. Keys asked for from the tray or Control Center stay: the
     // person wanted both. So do the lock screen's.
     KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
+    if (!method || !method->isVisible()) m_keysStand = false;
     if (!method || !method->isVisible() || !m_keysForPerson || m_keysAsked || m_keysTypedAway
         || KWin::effects->isScreenLocked()) return;
     qInfo() << "Kadunce puts the keyboard away: a real keyboard typed";
@@ -660,7 +726,7 @@ void Effect::putKeysAwayForSpread()
     // floating over the work about to be asked in.
     KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
     if (!method || !method->isVisible() || m_cardStage->launcherGuestActive()
-        || !m_cardStage->isActive() || m_cardStage->presentation() != CardPresentation::Spread) return;
+        || (!(m_board && m_board->spreadFormed()) && (!m_cardStage->isActive() || m_cardStage->presentation() != CardPresentation::Spread))) return;
     const KWin::Window *target = method->activeWindow();
     qInfo() << "Kadunce puts the keyboard away for Spread from"
             << (target ? logNameOf(target) : QStringLiteral("no window"));
@@ -808,6 +874,16 @@ bool Effect::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat, co
 
 void Effect::runKeyAction(KeyAction action)
 {
+    // What the keys place stays there, before the action and with what it is
+    // stacked with after.
+    QPointer<KWin::EffectWindow> placed;
+    if (keyActionPlaces(action)) {
+        placed = windowForStackKeys();
+        if (m_cardStage->isActive() && !(placed && m_desktopStage->managesWindow(placed)))
+            placed = m_cardStage->presentation() == CardPresentation::Spread ? m_cardStage->selectedWindow() : m_cardStage->activeCardIdentity();
+        keepWherePut(placed);
+    }
+    const auto after = qScopeGuard([this, &placed] { keepWherePut(placed); });
     switch (action) {
     case KeyAction::Spread: toggle(); break;
     case KeyAction::Previous: pageLeft(); break;

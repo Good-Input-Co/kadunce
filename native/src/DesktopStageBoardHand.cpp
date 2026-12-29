@@ -22,10 +22,9 @@ namespace
 constexpr double HomeReach = 28.0;
 // Moved this far to a side, it is meant for a side.
 constexpr double AsideReach = 56.0;
-// Pulled well down, so far, and pushed back up, it does this share of its
-// width around there; nobody finds the very spot again.
+// Pulled well down, so far, the row goes out and comes back up around the hand
+// wherever that is by then: from there on only its place as shown is home.
 constexpr double PulledBeyond = 0.35;
-constexpr double PulledHomeShare = 0.4;
 // The outer part of a card where one run of books ends: a card let go there
 // stands between the two, and one let go nearer the middle joins it.
 constexpr double SeamShare = 0.15;
@@ -252,7 +251,6 @@ double DesktopStageController::boardPull(const QString &key, double out, QPointF
     // As far out as shows the whole row, card and all, and no further.
     const double far = std::min(hand.scale, std::max(Board::Spread::whole(layout), Board::Spread::Farthest));
     const double scale = hand.scale * std::pow(far / hand.scale, std::clamp(out, 0.0, 1.0));
-    hand.down = out;
     hand.pulled = hand.pulled || out > PulledBeyond;
     hand.aside = hand.aside || std::abs(about.x() - hand.from.x()) > AsideReach;
     if (std::abs(scale - board->spread->scale()) > 1e-6) {
@@ -304,9 +302,7 @@ DesktopStageController::BoardAim DesktopStageController::boardAimInHand(const Bo
         found.lands = found.named = there.cardAt(after, after.rectOf(after.placeOf(coming.window)));
     };
     // Near where it was picked up it goes back to its place, until the row
-    // goes out with it.
-    const double wide = hand.guest ? 0.0 : board.layout.rectOf(board.layout.placeOf(coming.window)).width() * hand.scale;
-    const double reach = hand.pulled ? std::max(HomeReach, wide * PulledHomeShare) : HomeReach;
+    // has gone out with it.
     const QPointF gone = at - hand.from;
     // Its place stands open where the row now has it, else where it was.
     const auto home = [&] {
@@ -319,7 +315,7 @@ DesktopStageController::BoardAim DesktopStageController::boardAimInHand(const Bo
         shows(back, board.row(), seam, board.row().rectOf(board.row().placeOf(coming.window)).center().x());
         return back;
     };
-    if (!hand.guest && !hand.slid && hand.down <= PulledBeyond && std::hypot(gone.x(), gone.y()) <= reach) return home();
+    if (!hand.guest && !hand.slid && !hand.pulled && std::hypot(gone.x(), gone.y()) <= HomeReach) return home();
     struct Found { Board::Slot slot; QRectF card; double away; };
     std::optional<Found> found;
     for (const Board::Slot &slot : row.layout.placed()) {
