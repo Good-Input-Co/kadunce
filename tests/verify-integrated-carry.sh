@@ -173,6 +173,7 @@ scenes=(
     board-day-runtime tablet
     board-workspaces-runtime tablet
     board-reach-runtime tablet
+    board-reach-hidden-runtime tablet
     board-update-runtime tablet
     board-leave-runtime tablet
     board-release-runtime tablet
@@ -184,6 +185,7 @@ scenes=(
     board-own-size-runtime tablet
     board-asleep-runtime tablet
     board-table-runtime tablet
+    board-left-spread-runtime tablet
     board-home-runtime tablet
     board-unplug-runtime tablet
     board-big-runtime tablet

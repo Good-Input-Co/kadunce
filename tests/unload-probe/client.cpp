@@ -17,6 +17,7 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QVBoxLayout>
+#include <QInputMethod>
 #include <QPalette>
 #include <QPainter>
 #include <QPixmap>
@@ -64,6 +65,45 @@ public:
   if (query == Qt::ImEnabled) return true;
   return QWidget::inputMethodQuery(query);
  }
+};
+// An editor holding a blank document, its cursor never told of: a tap on its
+// text asks for the keys and moves nothing. The top of it is a toolbar, where
+// a tap asks for nothing, or at its right end puts the text in a find field
+// at the foot as the finger lifts and asks for the keys itself.
+class BlankText : public QWidget {
+public:
+ BlankText() { find_ = new QLineEdit(this); }
+ QVariant inputMethodQuery(Qt::InputMethodQuery query) const override {
+  if (query == Qt::ImCursorRectangle || query == Qt::ImAnchorRectangle) return QRect(0, 0, 1, 16);
+  if (query == Qt::ImEnabled) return true;
+  return QWidget::inputMethodQuery(query);
+ }
+ void resizeEvent(QResizeEvent *) override { find_->setGeometry(10, height() - 40, width() - 20, 30); }
+ void mousePressEvent(QMouseEvent *event) override {
+  if (event->position().y() < 100) return;
+  setFocus();
+  QGuiApplication::inputMethod()->show();
+ }
+ void mouseReleaseEvent(QMouseEvent *event) override {
+  if (event->position().y() >= 100 || event->position().x() < width() / 2) return;
+  find_->setFocus();
+  QGuiApplication::inputMethod()->show();
+ }
+private:
+ QLineEdit *find_;
+};
+// A page that scrolls: only as the finger lifts is a tap no scroll, so then it
+// takes the text and asks for the keys, its cursor on its first line.
+class PageText : public QWidget {
+public:
+ PageText() { setAttribute(Qt::WA_InputMethodEnabled); setInputMethodHints(Qt::ImhMultiLine); }
+ QVariant inputMethodQuery(Qt::InputMethodQuery query) const override {
+  if (query == Qt::ImCursorRectangle || query == Qt::ImAnchorRectangle) return QRect(4, 4, 1, 16);
+  if (query == Qt::ImEnabled) return true;
+  return QWidget::inputMethodQuery(query);
+ }
+ void mousePressEvent(QMouseEvent *) override {}
+ void mouseReleaseEvent(QMouseEvent *) override { setFocus(); QGuiApplication::inputMethod()->show(); }
 };
 // A stand-in for the Shuffle Bottom Surface on this private bus, speaking the
 // interface the Keyboard asks it by: a dock band along the tablet's bottom edge
@@ -475,6 +515,19 @@ void linesTextCompanion() {
   auto *w = new QPlainTextEdit; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Keyboard lines probe");
   w->setPlainText(QString("a line of text\n").repeated(60)); w->resize(560,420); w->show(); w->activateWindow(); w->setFocus();
  }
+ // An editor holding two lines, empty below them.
+ void shortTextCompanion() {
+  auto *w = new QPlainTextEdit; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle("Keyboard short probe");
+  w->setPlainText("a line of text\nand another"); w->resize(560,420); w->show(); w->activateWindow(); w->setFocus();
+ }
+ // A message: its address line holds the text, its body is empty below its
+ // two lines, or a page that scrolls.
+ void messageCompanion(bool scrolls) {
+  auto *w = new QWidget; w->setAttribute(Qt::WA_DeleteOnClose); w->setWindowTitle(scrolls ? "Keyboard page probe" : "Keyboard message probe");
+  auto *address = new QLineEdit; QWidget *body = scrolls ? static_cast<QWidget *>(new PageText) : new QPlainTextEdit("a line of text\nand another");
+  auto *rows = new QVBoxLayout(w); rows->addWidget(address); rows->addWidget(body, 1);
+  w->resize(560,420); w->show(); w->activateWindow(); address->setFocus();
+ }
  // The window takes a size of its own accord, as a client answering a
  // configure the compositor has since superseded does.
  void resizeCompanion(const QString &title, int width, int height) {
@@ -809,9 +862,16 @@ static int openedOnly(const QString &app, const QString &title, const QString &t
  if (!ticket.isEmpty()) QTimer::singleShot(500, w, [w, ticket] { KWindowSystem::setCurrentXdgActivationToken(ticket); KWindowSystem::activateWindow(w->windowHandle()); });
  return qApp->exec();
 }
+// The blank document as an application just started shows it. Qt places a cursor
+// it was never told of by the field that last held the text in the process.
+int blankOnly() {
+ BlankText w; w.setWindowTitle("Keyboard blank probe");
+ w.setAttribute(Qt::WA_InputMethodEnabled); w.setFocusPolicy(Qt::StrongFocus); w.resize(560,420); w.show(); w.activateWindow(); w.setFocus();
+ return QApplication::exec();
+}
 int main(int argc,char**argv) {
  // Kept from Qt, which would show it as the window opens.
  QString late;
  if (argc > 3 && QByteArray(argv[2]).endsWith(".late")) { late = qEnvironmentVariable("XDG_ACTIVATION_TOKEN"); qunsetenv("XDG_ACTIVATION_TOKEN"); }
- QApplication a(argc,argv); if (argc > 3 && QByteArray(argv[1]) == "--opened") return openedOnly(QString::fromUtf8(argv[2]), QString::fromUtf8(argv[3]), late); if (argc > 1 && QByteArray(argv[1]) == "--fade") return fadeOnly(); if (argc > 2 && QByteArray(argv[1]) == "--surface") return surfaceOnly(QString::fromUtf8(argv[2]), argc > 3 && QByteArray(argv[3]) == "--frost"); Client w; w.showMaximized(); QDBusConnection::sessionBus().registerService("co.goodinput.UnloadClient"); QDBusConnection::sessionBus().registerObject("/Client",&w,QDBusConnection::ExportAllSlots); return a.exec(); }
+ QApplication a(argc,argv); if (argc > 3 && QByteArray(argv[1]) == "--opened") return openedOnly(QString::fromUtf8(argv[2]), QString::fromUtf8(argv[3]), late); if (argc > 1 && QByteArray(argv[1]) == "--fade") return fadeOnly(); if (argc > 1 && QByteArray(argv[1]) == "--blank") return blankOnly(); if (argc > 2 && QByteArray(argv[1]) == "--surface") return surfaceOnly(QString::fromUtf8(argv[2]), argc > 3 && QByteArray(argv[3]) == "--frost"); Client w; w.showMaximized(); QDBusConnection::sessionBus().registerService("co.goodinput.UnloadClient"); QDBusConnection::sessionBus().registerObject("/Client",&w,QDBusConnection::ExportAllSlots); return a.exec(); }
 #include "client.moc"

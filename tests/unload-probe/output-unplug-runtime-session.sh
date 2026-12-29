@@ -87,8 +87,18 @@ report picked
 check 'unplugged: a picked arrival becomes the Active card on the tablet' \
     context --arg id "$(idOf 'Ordinary neighbor probe')" '.cardStage.presentation == "active" and .cardStage.selectedCardId == $id'
 
+# KWin asks the card to where it stood on the monitor before Kadunce answers,
+# and its application's answer to that is not to show it there, however short.
+filmed=$(mktemp -p "$XDG_RUNTIME_DIR")
+python3 "$(dirname "$0")/film-colours.py" 1280 0 1280 800 2 2e8b57 >"$filmed" &
+film=$!
+sleep .3
 replug
+wait "$film"
 report replugged
+echo "filmed $(wc -l <"$filmed") pictures; the card on the monitor in: $(grep -v -- ' -$' "$filmed" | tr '\n' ';')"
+check 'replugged: the monitor was filmed' test "$(wc -l <"$filmed")" -ge 10
+check 'replugged: the card is not seen on the monitor on its way' test "$(grep -vc -- ' -$' "$filmed")" -eq 0
 check 'replugged: every card is still owned and on the tablet' whole
 check 'replugged: KWin did not keep a card on the monitor' \
     facts 'Cross ownership probe' '.output == "Virtual-0"'
