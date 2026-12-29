@@ -72,7 +72,7 @@ edge while they're up.
 | Wheel there | Up brings the card before, down the one after. |
 | `Meta+Ctrl+Shift+Left`, `Right` | The card and its Stack go to the next workspace. In Spread, the middle card goes. |
 | `Meta+Ctrl` and the wheel, tilted too, or two fingers | The workspace beside, one a flick, unless KDE's Zoom has them. |
-| Control Center or tray keyboard, a tap on the typing line or a terminal | The keys rise; the Active card makes room. Taps bring none for 10 minutes after keyboard typing. |
+| Control Center or tray keyboard, a tap on the typing line or a terminal | The keys rise. The window makes room unless they float. Taps bring none for 10 minutes after keyboard typing. Opened by mouse, they stay. |
 | Point in any other gutter | An arrow; nothing resizes there. |
 
 ## Side by side

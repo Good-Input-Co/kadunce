@@ -218,7 +218,6 @@ Rules:
 
 Every stroke or press has one owner until it is released or canceled. A panel,
 an app, Search, Kadunce and KWin's own moves never take each other's releases.
-What is drawn never decides who the owner is.
 
 | Input | Owner until it ends |
 | --- | --- |
@@ -231,18 +230,19 @@ What is drawn never decides who the owner is.
 | A release that matches nothing | Where it began. It never opens a card. |
 | Open Table | Kadunce, with all keys and touches. A name being typed has the text focus. |
 | Spread opening with the on-screen keys up | Kadunce puts the keys away, unless Search is there |
-| On-screen keys typing into a window over the Active card | The keys' room stays until they go. If they vanish without a word, they have 250 ms to return. |
+| On-screen keys typing into a window over the Active card | The keys' room stays until they go. Gone unannounced, they have 250 ms to return. |
 | On-screen keys whose window is gone | Kadunce sends `keysSentAway`, and the keyboard hides |
+| Floating keys | The keyboard, told by `typingLineMoved`, `workScrolled` |
+| Glass under keys | Kadunce: `keysGlass`, `keysGlassTone`, `keysGlassHere` |
 
-- Touch and pointer are separate. Canceling one never clears the other's hold,
-  timer or window.
+- Canceling touch or pointer never clears the other's hold, timer or window.
 - Every timer names its device and stroke, and checks both before it acts.
 - A canceled touch is followed until the finger lifts, so its release goes where
   it began.
 - A pointer keeps its owner until the last button is released.
 
-Where a touchscreen drives a display, `WorkspaceInputRouter` reads its top and
-bottom edges, also if the touchscreen appears after KWin starts. Elsewhere
+`WorkspaceInputRouter` reads a touchscreen's top and bottom edges, even one
+added later. Elsewhere
 Plasma's touch edges call Kadunce (`INPUT.md` § Spread).
 
 ### Taking over a window drag

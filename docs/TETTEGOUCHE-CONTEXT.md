@@ -63,7 +63,7 @@ Only the desktop's own programs may make these calls:
 | Windows and Spread | `activateApplicationWindow`, `showCardLine`, `showActive`, `showCardLineOn`, `showActiveOn` |
 | Stacks and layouts | `stepStackTo`, `takeOutOfStack`, `toggleBentoOnOutput`, `handoffBentoLeadToOutput` |
 | Table | `toggleTable`, `previewDesktop`, `commitDesktopPreview` |
-| On-screen keys | `raiseKeyboard`, `keyboardHeading` |
+| On-screen keys | `raiseKeyboard`, `keyboardHeading`, `keysGlass` |
 | Input | `inputCounts` |
 | Placement | Every call of `REQUESTS.md`, except the version numbers and the settings in § Opened from a card |
 | Window menu | `claim` |
