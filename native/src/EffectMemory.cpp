@@ -88,6 +88,7 @@ void Effect::watchCardDraws(KWin::EffectWindow *window)
         if (stamps == m_drawStamps.end() || stamps->size == size) return;
         stamps->size = size;
         stamps->resized = steadyMs();
+        easeKeysGlass();
         // A card waiting behind the one shown: whether its app draws the size
         // it was given before it is seen.
         if (liveCardIndex(moved) < 0 || moved == KWin::effects->activeWindow()) return;

@@ -768,6 +768,7 @@ private:
     std::vector<std::unique_ptr<RestoredMinimization>> m_restoredMinimizations;
     QList<QPointer<KWin::LogicalOutput>> m_retiredOutputs;
     QTimer m_settleTimer;
+    bool m_settleDue = false;
     // The placement each output has already been given a second grace for. A
     // client that moves itself inside the grace reads as unsettled, so every
     // placement is asked for once more before the layout answers for it.
@@ -1059,9 +1060,7 @@ private:
         double rest = 0.0;
         double home = 0.0;
         bool slid = false;
-        // How far down the hand is now, and whether it was well down before:
-        // coming back up from there, a wide space around is its place.
-        double down = 0.0;
+        // It has been well down since, and the row out with it.
         bool pulled = false;
         // It has gone to a side since. Only up and down, over a card it stood
         // above or below, it has chosen neither side of that one.
@@ -1155,14 +1154,16 @@ private:
         // The Stacks of the saved Board, each front to back. Those that have
         // come back stand together again as the rest do.
         struct KeptCard {
-            QString app, title, self;
+            QString app;
+            TitleMark title;
+            QString self;
             Board::WindowId id = Board::NoWindow;
         };
         QList<QList<KeptCard>> stacksKept;
         // Those minimized when it was saved, until the windows they stood
         // between are back: each by its own mark, and its neighbours'.
         QJsonArray asleepKept;
-        QString reclaimed; // the title kept for the place taken last
+        TitleMark reclaimed; // of the place taken last
         // Several windows arrive together: each goes beside the one before it.
         bool gathering = false;
     };
@@ -1223,6 +1224,8 @@ private:
     // again while it stayed open, and whether one of those is still here.
     [[nodiscard]] static QString boardSelfOf(const KWin::EffectWindow *window);
     [[nodiscard]] static bool boardWindowHere(const QString &self);
+    // Boards saved with their windows' titles keep marks instead (TitleMark.h).
+    static void clearSavedTitles();
     [[nodiscard]] QSizeF boardNeed(const BoardOnDisplay &board, const KWin::EffectWindow *front) const;
     // Of a Stack's cards the one that needs the most, its front where none
     // needs more: what keeps the Stack's place from going smaller.

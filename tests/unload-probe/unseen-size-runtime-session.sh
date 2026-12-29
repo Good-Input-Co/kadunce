@@ -152,10 +152,11 @@ check "there, a pair is a pair" grep -q "C,D" <<<"$(views)"
 check "none has two owners" test -z "$(kad ownershipViolations)"
 
 # Switched off, every window has its own size back, seen or not. Those that
-# would hide one another stand in steps, none smaller than 320 by 240.
+# would hide one another stand in steps, none smaller than 320 by 240. A step
+# can be part of a point, which leaves a size a hair off a whole one.
 own() {
     probe windowFacts | jq -e '[.[] | select(.class == "unload-client" and (.minimized | not))]
-        | length == 11 and all(.[]; .width >= 240 and .width <= 320 and .height >= 160 and .height <= 240)'
+        | length == 11 and all(.[]; .width > 239.9 and .width < 320.1 and .height > 159.9 and .height < 240.1)'
 }
 go "$one"
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kwin4_effect_kadunce; sleep 2.5

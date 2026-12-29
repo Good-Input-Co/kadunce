@@ -98,6 +98,14 @@ check "closed as it was, the card has the keys again" is "$(opened) $(active)" "
 swipe
 probe key 28 0 >/dev/null; sleep 1.2
 check "Enter opens the card that was in use" is "$(opened) $(active) $(stands Virtual-0)" "false Two Two"
+# Taken there on purpose, the keys stay with one display's desktop as a card on
+# another is minimized.
+use Far
+probe down 7 640 799 >/dev/null; sleep .05; probe up 7 >/dev/null; sleep .6
+check "a tap on the desktop leaves no window in use" test -z "$(active)"
+minimize Far
+check "minimized on the other display, still none is" test -z "$(active)"
+use Far
 use Three
 client closeTitled Three; sleep 1.4
 check "the one in use closed, one now in view has the keys" is "$(active)" "$(stands Virtual-0)"
@@ -128,6 +136,23 @@ probe key 31 125 >/dev/null; sleep 1.2
 heard=$(probe spoken)
 check "Spread on the other display says so too" grep -Eq '^Spread, unload-client, Far, [0-9] of [0-9]$' <<<"$heard"
 probe key 1 0 >/dev/null; sleep 1
+# Another workspace used meanwhile, the card come back to is the one in use.
+desks() { qdbus6 --literal org.kde.KWin /VirtualDesktopManager org.kde.KWin.VirtualDesktopManager.desktops | grep -o '[0-9a-f-]\{36\}'; }
+goto_() { qdbus6 org.kde.KWin /VirtualDesktopManager org.kde.KWin.VirtualDesktopManager.current "$1" >/dev/null; sleep 1; }
+first=$(desks | head -1)
+kscreen-doctor output.Virtual-1.disable >/dev/null 2>&1; sleep 2.5
+for title in Far Away; do client closeTitled "$title"; sleep .6; done
+qdbus6 org.kde.KWin /VirtualDesktopManager createDesktop 1 Second >/dev/null; sleep .4
+second=$(desks | grep -v "$first" | head -1)
+probe pointer 600 400 >/dev/null
+use One; use Two
+goto_ "$second"
+client titledCompanion There 400 300; sleep 1
+check "a window opened on the other workspace has the keys" is "$(active)" There
+goto_ "$first"; sleep 1
+check "back on the first, the card has them" is "$(active)" Two
+minimize Two
+check "and minimized there, the next has them" is "$(active)" Three
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board told: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: a Board says which window is in use, in view and chosen'

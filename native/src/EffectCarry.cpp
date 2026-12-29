@@ -91,10 +91,9 @@ void Effect::syncDependentWindows()
                     window->window()->setHidden(true);
                 }
                 if (!held) m_heldDependents.append(window);
-                // An application minimized with its dialog open was put away
-                // knowingly: only one the person has not seen asks for them.
-                const bool putAway = lead->isMinimized() && m_seenDependents.contains(window);
-                if (!putAway && !lead->window()->isActive() && !lead->window()->isDemandingAttention()) {
+                // The person left one already seen knowingly, for another
+                // application or minimized: only one not seen yet asks for them.
+                if (!m_seenDependents.contains(window) && !lead->window()->isActive() && !lead->window()->isDemandingAttention()) {
                     lead->window()->demandAttention(true);
                     if (!m_waitingLeads.contains(lead->window())) m_waitingLeads.append(lead->window());
                 }

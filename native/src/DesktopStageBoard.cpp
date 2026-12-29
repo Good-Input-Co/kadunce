@@ -193,13 +193,13 @@ bool DesktopStageController::boardPlace(BoardOnDisplay &board, const Board::Arri
     kept.setGap(board.layout.gap());
     if (board.layout.books()) kept.setBooks(board.layout.books()->most());
     kept.setArea(board.layout.area());
-    QHash<Board::NodeId, QString> waited;
+    QHash<Board::NodeId, TitleMark> waited;
     for (const Board::NodeId id : kept.waitingPlaces()) waited.insert(id, kept.node(id)->title);
     (void)kept.add(arrival, inUse);
     const QList<Board::NodeId> waiting = kept.waitingPlaces();
     const bool reclaimed = waiting.size() < waited.size();
     for (const Board::NodeId id : waiting) waited.remove(id);
-    board.reclaimed = waited.isEmpty() ? QString() : waited.constBegin().value();
+    board.reclaimed = waited.isEmpty() ? TitleMark() : waited.constBegin().value();
     board.layout = kept.withoutWaiting();
     for (const Board::WindowId id : board.layout.windows()) board.layout.makeRoomFor(id);
     board.keptAt = board.layout.changesByHand();
@@ -836,6 +836,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
                     const double height = std::max({foot - next.frame.top(), window->window()->minSize().height(), Board::Layout::LeastRow});
                     next.frame = QRectF(next.frame.left(), std::max(area.top(), foot - height), next.frame.width(), std::min(height, next.frame.height()));
                     next.screen = next.frame;
+                    next.shortForKeys = true;
                 }
             }
             live.append(window);

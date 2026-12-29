@@ -142,6 +142,7 @@ scenes=(
     board-dialogs-runtime tablet
     board-told-runtime tablet
     board-over-runtime tablet
+    board-room-runtime tablet
     card-side-over-runtime tablet
     carry-interrupted-runtime tablet
     carry-interrupted-cards-runtime tablet
@@ -176,6 +177,10 @@ scenes=(
     board-leave-runtime tablet
     board-release-runtime tablet
     board-settings-runtime tablet
+    board-chosen-gone-runtime tablet
+    board-edge-runtime tablet
+    board-sent-slow-runtime tablet
+    board-sent-quick-runtime tablet
     board-own-size-runtime tablet
     board-asleep-runtime tablet
     board-table-runtime tablet
@@ -230,6 +235,7 @@ scenes=(
     signin-workspaces-runtime tablet
     signin-workspaces-cards-runtime tablet
     signin-books-runtime tablet
+    titles-off-drive-runtime tablet
     signin-elsewhere-runtime tablet
     signin-touched-runtime tablet
     signin-touched-cards-runtime tablet
@@ -244,6 +250,8 @@ scenes=(
     lid-socket-runtime tablet
     lid-other-monitor-runtime tablet
     signin-docked-runtime tablet
+    signin-docked-silent-runtime tablet
+    signin-docked-fills-runtime tablet
     signin-placed-runtime tablet
     signin-placed-cards-runtime tablet
     lid-cards-runtime tablet

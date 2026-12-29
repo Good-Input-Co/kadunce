@@ -72,8 +72,13 @@ bool BoardStage::dialogStrays(KWin::EffectWindow *dialog, const KWin::EffectWind
     auto known = m_dialogPlaces.find(dialog);
     // One that opened out of view was never seen on its card.
     if (known == m_dialogPlaces.end()) known = m_dialogPlaces.insert(dialog, waits ? DialogPlace{} : DialogPlace{card, {}});
+    // KWin puts a dialog back where it stood before the keys as they go. A card
+    // still short for them then would have it lower than the person left it.
+    const Drawn &drawn = *m_drawn.constFind(lead);
+    if (drawn.fills ? card.height() < m_effect->workAreaForCardStage(lead->screen()).height() - 1.0 : drawn.shortForKeys)
+        known->shortCard = card;
     if (known->card != card) return true;
-    if (!waits) known->at = placeOn(card, QRectF(dialog->frameGeometry()));
+    if (!waits && known->shortCard != card) known->at = placeOn(card, QRectF(dialog->frameGeometry()));
     return false;
 }
 
@@ -141,6 +146,9 @@ void BoardStage::keysAfterMinimizing(const QString &output)
     QTimer::singleShot(0, this, [this, output] {
         KWin::EffectWindow *active = Effect::nothingInUse() ? nullptr : KWin::effects->activeWindow();
         KWin::EffectWindow *next = inViewOn(output);
+        // Another display's desktop a person went to keeps them.
+        if (m_desktopTaken && m_desktopTaken == KWin::effects->activeWindow() && m_desktopTaken->screen()
+            && m_desktopTaken->screen()->name() != output) return;
         if (!next || active == next || (active && !m_effect->isApplicationWindow(active))) return;
         // One standing there already will do, as will one floating over it.
         if (active && active->screen() && active->screen()->name() == output && !parked(active)) return;

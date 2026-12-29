@@ -174,6 +174,20 @@ for on in Virtual-0 Virtual-1; do
         check "pulled down and back up to $by off, it is home" is "$(others '')" "$was"
     done
 
+    # Pulled out, the row comes back up around the hand: over what stands there
+    # by then it goes there, however near that is to where it was picked up.
+    use "$one"; [ "$(spread)" = true ] || { probe key 31 125 >/dev/null; sleep 1; }
+    read -r x y < <(at "$one"); x=$((x + $(jq -n "$(widthOf "$one") * $([[ $on == Virtual-0 ]] && echo .3 || echo .46) | floor")))
+    press "$x" "$y"; move "$x" $((y - 24)); sleep .1
+    move "$x" $((low + 45)); sleep .1; move "$x" $((my + mh - 4)); sleep .4
+    seam=$(others "$one" | jq '(.[0][1] + .[1][0]) / 2 | floor')
+    for step in 0 1 2 3 4 5 6; do move "$seam" $((my + mh - 4 - (my + mh - 4 - y) * step / 6)); sleep .03; done
+    echo "$on: picked up at $x, let go at $seam: $(others "$one")"
+    lift
+    check "pulled down and pushed up between two others, it goes there" is "$(row)" "${names[2]}${names[0]}${names[3]}${names[1]}"
+    probe key 1 0 >/dev/null; sleep .6; use "$one"
+    for _ in 1 2 3; do [ "$(row)" = "${names[0]}${names[2]}${names[3]}${names[1]}" ] && break; probe keyHeld 105 1 125 42 >/dev/null; sleep 1; done
+
     # A notch of the wheel is one book, whichever way, and stops on one.
     probe key 1 0 >/dev/null; sleep .8; use "$one"; probe key 31 125 >/dev/null; sleep 1
     probe pointer "$cx" "$cy" >/dev/null; sleep .1

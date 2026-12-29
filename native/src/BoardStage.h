@@ -2,6 +2,7 @@
 #pragma once
 
 #include <array>
+#include "AppStart.h"
 #include <QElapsedTimer>
 #include "BoardCamera.h"
 #include "CardStageController.h"
@@ -85,6 +86,8 @@ struct BoardDrawn {
     std::optional<BoardBar> bar;
     // It fills the screen over the Board, at the frame KWin gave it.
     bool fills = false;
+    // It ends above the keys on screen, not where its place does.
+    bool shortForKeys = false;
 };
 
 // The gap two cards made of one would keep between them.
@@ -260,7 +263,9 @@ public:
     // window opens, and one no longer waited for loses it.
     void forgetAsked();
     void keepAsked() { m_placed = std::exchange(m_letGo, std::nullopt); }
-    void forgetLaunch() { m_placed.reset(); }
+    void forgetLaunch();
+    // Kept waiting for past the usual, with its room still open.
+    [[nodiscard]] bool stillStarting() const;
     // Puts the window it was for in that place, from wherever it stands.
     bool landAsked(KWin::EffectWindow *window, KWin::LogicalOutput *output);
     // Escape ends it; whether there was one.
@@ -290,8 +295,11 @@ public:
     [[nodiscard]] std::optional<QRectF> desktopAimOn(const KWin::LogicalOutput *output) const;
     // A Board window goes to another display, which holds it its own way.
     void sendAway(KWin::EffectWindow *window, KWin::LogicalOutput *there);
-    // Sent, and its client has yet to draw the size that takes it there.
-    [[nodiscard]] bool leaving(const KWin::EffectWindow *window) const;
+    // Sent, by its Board or by KWin's own key or menu, and its client has yet
+    // to draw the size that takes it there.
+    [[nodiscard]] bool leaving(KWin::EffectWindow *window);
+    void noteSent(KWin::EffectWindow *window, KWin::LogicalOutput *there);
+    [[nodiscard]] bool displaysJustChanged() const;
 
     // Spread on Board displays (BoardSpreadStage.cpp). The display meant is
     // the one the effect's calls are scoped to; nothing, where its Board is off.
@@ -418,6 +426,17 @@ private:
     std::optional<Placed> m_letGo;
     const KWin::EffectWindow *m_landed = nullptr; // compared, never followed
     std::optional<Placed> m_placed;
+    // The card beside keeps its room open for one just started, until its
+    // window comes, is waited for no longer, or a person needs what is behind.
+    bool m_roomHeld = false;
+    // While it is held: whether the application is still starting, and what
+    // hears one of its windows, open all along, answer in its stead.
+    AppStart m_start;
+    std::unique_ptr<QObject> m_answers;
+    void closeHeldRoom(bool commit);
+    void tendHeldRoom();
+    // A press where the card seems not to be closes the room, and reaches nothing.
+    bool pressInHeldRoom(QPointF at);
     QHash<QString, QSizeF> m_needs;
     [[nodiscard]] static Asked askedFor(const QStringList &applicationIds, const QString &windowId);
     void endAsked(bool commit);
@@ -445,6 +464,8 @@ private:
         // Sent to another display, and when.
         std::optional<QElapsedTimer> sent;
         QPointer<KWin::LogicalOutput> sentTo;
+        // Sent, it never went.
+        bool stayed = false;
         QSizeF before;
         // How often it was asked again for that frame, having kept a size of
         // its own.
@@ -453,6 +474,7 @@ private:
         QSizeF asked;
         bool spread = false;
         bool fills = false;
+        bool shortForKeys = false;
         bool behind = false;
         bool peeks = false;
         QPointer<KWin::EffectWindow> front;
@@ -491,6 +513,8 @@ private:
     struct DialogPlace {
         QRectF card;
         QPointF at{0.5, 0.5};
+        // The card as it last stood short for the keys on screen.
+        QRectF shortCard;
     };
     QHash<const KWin::EffectWindow *, DialogPlace> m_dialogPlaces;
     [[nodiscard]] bool drawnElsewhere(const KWin::EffectWindow *lead) const;
@@ -581,6 +605,8 @@ private:
     // The application window last in use, whatever has the keys now, and the
     // popup that has had them since.
     QPointer<KWin::EffectWindow> m_lastUsed;
+    // The desktop in use because a person went to it.
+    QPointer<KWin::EffectWindow> m_desktopTaken;
     QPointer<KWin::EffectWindow> m_usedBefore;
     QPointer<KWin::EffectWindow> m_popup;
     // A display's row of cards as its rail shows it.

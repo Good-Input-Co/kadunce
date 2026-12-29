@@ -51,6 +51,7 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/KeptPicture.h
         src/PictureProbe.h
         src/FrostedBox.h
+        src/KeysGlass.h
         src/CardStageController.cpp
         src/CardTuning.h
         src/CardStageController.h
@@ -124,6 +125,8 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/EffectRoom.cpp
         src/EffectInputCounts.cpp
         src/EffectKeys.cpp
+        src/EffectFloatingKeys.cpp
+        src/EffectKeysGlass.cpp
         src/EffectContext.cpp
         src/EffectNotes.cpp
         src/EffectOffers.cpp
@@ -150,6 +153,8 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/PaintResult.h
         src/TableGesture.h
         src/TableLayout.h
+        src/AppStart.cpp
+        src/AppStart.h
         src/TableLayoutSource.cpp
         src/TableLayoutSource.h
         src/TablePresenter.cpp

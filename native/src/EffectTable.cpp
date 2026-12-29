@@ -154,7 +154,9 @@ void Effect::handleWindowDesktopsChanged(KWin::EffectWindow *window)
     if (!window || window->isDeleted()) return;
     m_keysInSight->moved(window);
     noteCalledOver(window); DesktopSession *holder = sessionHolding(window);
-    KWin::VirtualDesktop *from = holder ? holder->desktop.data()
+    // One minimized there gave its place up, and is taken here as it wakes,
+    // before this is heard: it too was asked for from there.
+    KWin::VirtualDesktop *from = holder && holder->desktop != KWin::effects->currentDesktop() ? holder->desktop.data()
         : isApplicationWindow(window, true) ? askedForFrom(window) : nullptr;
     if (from
         && bringHereInstead(window, from, applicationIdentity(window),

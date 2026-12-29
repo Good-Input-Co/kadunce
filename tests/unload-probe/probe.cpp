@@ -33,6 +33,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QThread>
+#include <QTimer>
 #include <functional>
 #include <memory>
 #include <core/inputdevice.h>
@@ -669,6 +671,12 @@ public Q_SLOTS:
         }
         return false;
     }
+    // The same, in the turn a wait of this long ends and just before whatever
+    // else came due meanwhile.
+    void sendCaptionAsWaitEnds(const QString &caption, const QString &outputName, int ms) {
+        QTimer::singleShot(1, Qt::PreciseTimer, this, [this, caption, outputName] { (void)sendCaptionToOutput(caption, outputName); });
+        QThread::msleep(ms);
+    }
     // Takes one window to a workspace, as its title bar's menu does.
     bool sendCaptionToDesktop(const QString &caption, const QString &id) {
         KWin::VirtualDesktop *desktop = KWin::VirtualDesktopManager::self()->desktopForId(id);
@@ -681,7 +689,7 @@ public Q_SLOTS:
     }
     // Moves one window's frame to x, y, keeping its size, as a person
     // dragging it there would leave it.
-    bool placeCaption(const QString &caption, int x, int y) {
+    bool placeCaption(const QString &caption, double x, double y) {
         for (auto *w : KWin::effects->stackingOrder()) {
             if (w->isDeleted() || !w->window() || w->caption() != caption) continue;
             const auto g = w->window()->moveResizeGeometry();

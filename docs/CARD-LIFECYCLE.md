@@ -102,9 +102,10 @@ workspace. It does not make cards of:
   Settings and wallpaper window are cards like any app's
 
 A dependent dialog follows its application's card. Over that card, or its pane,
-it floats at its own size. Behind, it waits hidden with that card and the
-application wants attention; brought forward, it shows on top. In Spread a
-waiting dialog shows on its application's card. A carried card takes its
+it floats at its own size. Behind, it waits hidden with that card; brought
+forward, it shows on top. One that opens there, not seen yet, marks the
+application as wanting attention; one left behind knowingly does not. In Spread
+a waiting dialog shows on its application's card. A carried card takes its
 dialogs, each landing in the same place on it, or its middle when wider, wholly
 on the display. Switching Cards off gives waiting dialogs back. A dialog
 that names its application late, as Electron's do, follows it from then on.
@@ -463,13 +464,12 @@ the Active card; a display holding nothing yet starts its cards with it.
 ## 10. Closing
 
 Closing a window removes its card. A closed card leaves Spread. A closed pane's
-slot goes to the next card of its Stack; with none, the layout reflows, ending
-at one pane as §7 says. `Delete` in Spread closes the centred card's
+slot goes to its Stack's next card; with none, the layout reflows, ending at
+one pane (§7). `Delete` in Spread closes the centred card's
 application, as a flick up does.
 
 Closing the Active card returns Spread while cards remain. With none left, the
-display's session ends, and the next window opening there starts its cards
-again (§3).
+display's session ends; its next window starts cards again (§3).
 
 ## 11. Giving everything back
 

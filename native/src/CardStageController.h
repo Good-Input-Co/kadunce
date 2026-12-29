@@ -664,6 +664,9 @@ public:
     // place set back on the display it left is placed here again. False when
     // nothing was set back, or the person moved it there.
     bool placeAgainAfterLateAnswer(KWin::EffectWindow *window);
+    // Whether a card taken in here still stands on the display it comes from:
+    // its picture is kept before it is sent, or its application has set it back.
+    [[nodiscard]] bool onItsWayHere(const KWin::EffectWindow *window) const;
     // §11, Every display: this card gives up individual ownership to the
     // layout of the display it shows on, in one step, whatever this display
     // presents. A card held aside is shown again for it.

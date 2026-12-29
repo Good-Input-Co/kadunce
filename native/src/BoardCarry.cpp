@@ -676,13 +676,16 @@ std::optional<DesktopStageController::BoardAim> BoardStage::takeLanding(const KW
     // An application just started for a place lands in it as it opens there.
     if (m_placed && !m_placed->landed && !m_placed->what.running && window && window->screen()
         && window->screen()->name() == m_placed->output && m_placed->what.application
-        && m_placed->since.elapsed() <= Effect::PlacementLaunchTimeoutMs
+        && (m_roomHeld || m_placed->since.elapsed() <= Effect::PlacementLaunchTimeoutMs)
         && m_placed->what.application->matches(applicationIdentity(window))) {
         m_placed->landed = true;
+        closeHeldRoom(true);
         qInfo() << "Kadunce" << Revision << "Board on" << m_placed->output << "opens" << applicationIdentity(window)
                 << "where it was let go:" << kindName(m_placed->aim.kind) << int(m_placed->aim.side);
         return m_placed->aim;
     }
+    // Another arriving there first needs the view as it is.
+    if (m_roomHeld && m_placed && window && window->screen() && window->screen()->name() == m_placed->output) closeHeldRoom(false);
     // Opened from a card it is to stand in front of.
     if (const auto from = takeOpenedFrom(window, true)) {
         DesktopStageController::BoardAim aim;
@@ -729,27 +732,55 @@ void BoardStage::sendAway(KWin::EffectWindow *window, KWin::LogicalOutput *there
     // parked one would land off the other too: it starts from its own display.
     if (const auto *own = window->screen(); own && !own->geometry().intersects(window->frameGeometry().toRect()))
         window->window()->move(QPointF(own->geometry().topLeft()));
-    if (auto held = m_drawn.find(window); held != m_drawn.end() && window->screen() != there) {
-        QElapsedTimer since;
-        since.start();
-        held->sent = since;
-        held->sentTo = there;
-        // One that never answers is the Board's to place again.
-        QTimer::singleShot(AnswersWithinMs + 1, this, [this, sent = QPointer<KWin::EffectWindow>(window)] {
-            const auto still = sent ? m_drawn.find(sent.data()) : m_drawn.end();
-            if (still == m_drawn.end() || !still->sent || still->sent->elapsed() <= AnswersWithinMs) return;
-            still->sent.reset();
-            if (m_effect->m_desktopStage) m_effect->m_desktopStage->boardSettle(QString(still->output));
-        });
-    }
+    if (window->screen() != there) noteSent(window, there);
     window->window()->sendToOutput(there);
 }
 
-bool BoardStage::leaving(const KWin::EffectWindow *window) const
+void BoardStage::noteSent(KWin::EffectWindow *window, KWin::LogicalOutput *there)
 {
-    const auto found = m_drawn.constFind(window);
+    const auto held = m_drawn.find(window);
+    if (held == m_drawn.end()) return;
+    QElapsedTimer since;
+    since.start();
+    held->sent = since;
+    held->sentTo = there;
+    held->stayed = false;
+    // One that never answers is the Board's to place again.
+    QTimer::singleShot(AnswersWithinMs + 1, this, [this, sent = QPointer<KWin::EffectWindow>(window)] {
+        const auto still = sent ? m_drawn.find(sent.data()) : m_drawn.end();
+        if (still == m_drawn.end() || !still->sent || still->sent->elapsed() <= AnswersWithinMs) return;
+        still->sent.reset();
+        still->stayed = true;
+        if (m_effect->m_desktopStage) m_effect->m_desktopStage->boardSettle(QString(still->output));
+    });
+}
+
+bool BoardStage::displaysJustChanged() const
+{
+    const auto &changed = m_effect->m_displaysChanged;
+    return changed.isValid() && changed.elapsed() <= AnswersWithinMs;
+}
+
+bool BoardStage::leaving(KWin::EffectWindow *window)
+{
+    const auto found = m_drawn.find(window);
+    if (found == m_drawn.end() || !window->window()) return false;
+    // KWin's own key and menu tell nobody: it stands here still, and is asked
+    // for a place on another display.
+    const auto *here = window->screen();
+    auto *there = window->window()->moveResizeOutput();
+    const auto within = [](const KWin::LogicalOutput *output, const KWin::RectF &frame) {
+        return QRectF(output->geometry()).contains(QRectF(frame).center());
+    };
+    const bool away = here && there && there != here && here->name() == found->output
+        && within(here, window->window()->frameGeometry()) && within(there, window->window()->moveResizeGeometry());
+    // Asked there as a display came or went, it is the Board's to place again,
+    // however long it takes to answer.
+    if (!away) found->stayed = false;
+    else if (!found->sent && displaysJustChanged()) found->stayed = true;
+    else if (!found->sent && !found->stayed) noteSent(window, there);
     // There already, it is still on its way until the display it left lets go.
-    return found != m_drawn.cend() && found->sent && found->sentTo && found->output != found->sentTo->name()
+    return found->sent && found->sentTo && found->output != found->sentTo->name()
         && found->sent->elapsed() <= AnswersWithinMs;
 }
 
@@ -908,7 +939,7 @@ void BoardStage::drawCarry(const KWin::RenderTarget &renderTarget, const KWin::R
     const auto &named = hosts ? m_guestAim : m_carry ? m_carry->aim : DesktopStageController::BoardAim{};
     if (parts && named.after && !named.lands.isEmpty() && !m_effect->m_desktopStage->boardParted(screen->name())) return;
     // A window from another display gone from the hand asks for no room.
-    if (!m_carry && (!m_visitor || !m_visitor->window || m_visitor->window != m_effect->m_carriedWindow)
+    if (!m_carry && !m_roomHeld && (!m_visitor || !m_visitor->window || m_visitor->window != m_effect->m_carriedWindow)
         && std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.wanted; })) aimRooms(QString(), {});
     // Put back with Escape, it asks for none in Spread either.
     if (!m_carry && hosts && m_visitor && !m_visitor->since.isValid() && m_visitor->window != m_effect->m_carriedWindow)

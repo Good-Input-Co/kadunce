@@ -2,6 +2,7 @@
 
 // The per-display Board switch, its keys, and how Board windows are drawn.
 #include "BoardStage.h"
+#include "FloatingKeys.h"
 
 #include "BoardCarry.h"
 #include "BoardInput.h"
@@ -145,6 +146,7 @@ BoardStage::BoardStage(Effect *effect)
         const int side = m_effect->m_desktopStage ? m_effect->m_desktopStage->boardGutterSide(at) : 0;
         return side != 0 && boardUnder(at) ? side : 0;
     };
+    m_input->closesRoom = [this](QPointF at) { return pressInHeldRoom(at); };
     m_input->edge = [this](QPointF at) { return m_effect->m_desktopStage && m_effect->m_desktopStage->boardLineAt(at, true) != 0 && boardUnder(at); };
     m_input->follows = [this] { return everywhere(); };
     m_input->follow = [this](QPointF from, double by) { turnFollows(from, by); };
@@ -182,6 +184,11 @@ void BoardStage::watchKeys()
     m_keysRest.setSingleShot(true);
     m_keysRest.setInterval(KeysRestMs);
     connect(&m_keysRest, &QTimer::timeout, this, [this] {
+        // Keys lifted off the edge: laid out once, with the dock back.
+        if (keysFloat() && m_effect->m_keysWorkAreaRelease.isActive()) {
+            m_keysRest.start();
+            return;
+        }
         for (const QString &name : std::as_const(m_onNow))
             if (m_effect->m_desktopStage) m_effect->m_desktopStage->boardSettle(name);
     });
@@ -518,6 +525,7 @@ void BoardStage::show(const QString &output, const QList<BoardDrawn> &drawn, boo
         setBar(entry, next.bar);
         entry.spread = next.spread;
         entry.fills = next.fills;
+        entry.shortForKeys = next.shortForKeys;
         entry.behind = next.behind;
         entry.peeks = next.peeks;
         entry.front = next.front;
@@ -659,7 +667,11 @@ void BoardStage::frameChanged(KWin::EffectWindow *window)
     if (found == m_drawn.end() || !window->window()) return;
     const QRectF frame(window->frameGeometry());
     if (found->sent && found->sentTo && found->output == found->sentTo->name()) found->sent.reset();
-    if (found->tier == Board::Tier::Parked && onAnyDisplay(frame) && !onAnyDisplay(found->frame)
+    // KWin's key or menu took it to another display and it is there, before
+    // the display it left has let go of it.
+    if (auto *there = window->screen(); there && !found->sent && !found->stayed && there->name() != found->output && window->window()->moveResizeOutput() == there
+        && !displaysJustChanged() && !carries(window) && !window->isUserMove() && !window->isUserResize() && QRectF(there->geometry()).contains(frame.center())) noteSent(window, there);
+    if (found->tier == Board::Tier::Parked && onAnyDisplay(frame) && !onAnyDisplay(found->frame) && !leaving(window)
         && !(m_effect->m_desktopStage && m_effect->m_desktopStage->handsOver(window))) {
         // Something other than the Board moved a parked window onto a
         // display, as KWin does with one that has drawn a new size: it goes
@@ -727,6 +739,7 @@ void BoardStage::askAgain()
 
 void BoardStage::tick()
 {
+    tendHeldRoom();
     m_rooms.removeIf([](const Room &room) { return !room.card || (!room.wanted && room.given() <= 0.0); });
     const bool leaves = leavingStirs();
     const bool notes = notesStir();
@@ -739,9 +752,10 @@ void BoardStage::tick()
         left.append({drawn.window, drawn.frame.topLeft()});
         goOn(drawn, false);
     }
-    // Moved once the list is read: a move can change it.
+    // Moved once the list is read: a move can change it. Not one on its way to
+    // another display, which would then draw its new size here and stay.
     for (const auto &[window, to] : std::as_const(left))
-        if (window && !window->isDeleted() && window->window()) window->window()->move(to);
+        if (window && !window->isDeleted() && window->window() && !leaving(window)) window->window()->move(to);
     const bool moving = asleepComesIn() || carryStirs() || leans || stirs || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.given() != (room.wanted ? 1.0 : 0.0) || room.resizes(); })
         || std::any_of(m_drawn.cbegin(), m_drawn.cend(), [this](const Drawn &d) { return travelling(d); });
     repaint(Repaint::Tick);

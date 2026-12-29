@@ -50,7 +50,8 @@ still open; the caller opens the application afresh.
 Anything on the session bus may ask what Kadunce shows, claim a top edge or
 the context line for itself, and change the settings. Only the programs the
 suite's surfaces live in may bring anything forward: `activateApplicationWindow`,
-`stepStackTo`, `takeOutOfStack`, `raiseKeyboard`, `keyboardHeading`, `showCardLine`,
+`stepStackTo`, `takeOutOfStack`, `raiseKeyboard`, `keyboardHeading`, `keysGlass`,
+`showCardLine`,
 `showActive`, `toggleTable`,
 `previewDesktop`, `commitDesktopPreview`, the placement calls,
 `toggleBentoOnOutput`, `handoffBentoLeadToOutput` and every call of
@@ -340,10 +341,11 @@ in 1.5 seconds, KWin's opens. `over` ends a menu: its window closed, displays
 changed, or KWin's opened.
 
 `window` is JSON: `windowId`, `application`, `title`; `x`, `y` for the menu's
-corner, `opened` (`pointer`, `hold`, `icon`, `keys`) and `sincePress` in
-milliseconds; `output` and `area`; `card`, false for a loose window;
-`displays` and `workspaces` it can go to; what it can do (`canMaximize`) and is
-(`maximized`). `src/WindowMenu.cpp` lists these and `perform`'s actions.
+corner, `opened` (`pointer`, `hold`, `icon`, `keys`), and in milliseconds
+`sincePress` and `pressedAt` (steady clock); `output` and `area`; `card`, false
+for a loose window; `displays` and `workspaces` it can go to; what it can do
+(`canMaximize`) and is (`maximized`). `src/WindowMenu.cpp` lists these and
+`perform`'s actions.
 
 ## Typing in Spread
 
