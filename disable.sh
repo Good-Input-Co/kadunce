@@ -26,4 +26,4 @@ touch "${state_dir}/disabled"
 qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure \
     >/dev/null 2>&1 || true
 
-echo "Kadunce released and disabled; Active and Bento geometry were restored."
+echo "Kadunce is off. Your windows are back at their own sizes and places."
