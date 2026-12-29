@@ -85,6 +85,8 @@ void Effect::handleDesktopChanged(KWin::VirtualDesktop *previous, KWin::VirtualD
         // cannot close on the way out: its cards are not on the desktop being shown.
         if (m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread)
             toggleOwnedPresentation();
+        // A Board's too, which is not its card stage's.
+        (void)m_desktopStage->boardCloseSpread(output->name());
         if (m_cardStage->isActive()) holding = true;
     }
     // Windows that opened or arrived here while it was not shown become this

@@ -1209,6 +1209,10 @@ int CardStageController::returnCardsToDisplay(bool every)
         // is drawn there; the rest are drawn in Spread's slots or not at all.
         const KWin::Rect target = window == presented
             ? activePlacement(tablet) : activeTarget(tablet);
+        // KWin places a window as its application answers the size it asked of
+        // it, where that was asked. Moved first, an answer still to come
+        // places it here, and it is never seen on the other display.
+        client->move(KWin::RectF(target).topLeft());
         client->moveResize(KWin::RectF(target));
         ++returned;
         qInfo() << "Kadunce" << Revision << "returned card" << logNameOf(window)
