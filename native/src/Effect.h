@@ -1141,7 +1141,7 @@ private:
     void touchBeganForInput() override;
     // A terminal's field never asks for the keys again, so a tap in it asks.
     void tapEndedForInput(const KWin::Window *window) override;
-    void raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touchEvents); QElapsedTimer m_textAskedSince; QMetaObject::Connection m_textAskWatch; // a field asking for the text: EffectKeys.cpp
+    void raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touchEvents); QElapsedTimer m_textAskedSince; QMetaObject::Connection m_textAskWatch; struct TouchedText; std::shared_ptr<TouchedText> m_touchedText; void watchTouchedText(); // a field asking for the text, and what the latest touch did to it: EffectKeys.cpp
     bool m_gapHeld = false;
     HeldPointer m_heldPointer = HeldPointer::None;
     // A touch hides the pointer where it stands; it holds nothing until it moves.
