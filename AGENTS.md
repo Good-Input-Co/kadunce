@@ -30,8 +30,9 @@ Don't invent an order.
 ## Rules for every Good Input repository
 
 - Get the maintainer's agreement on behavior and looks before you build. Open an
-  issue with your evidence, limits and alternatives. Don't build a proposal that
-  hasn't been agreed.
+  issue with your evidence, limits and alternatives, and a picture of anything
+  people see.
+- Change only what was asked for. Report anything else you find.
 - One person or assistant changes the code in a repository at a time. Anyone
   else only reviews, or works on different files.
 - Reproduce a bug before you fix it, and measure what causes it. If you can't
@@ -48,9 +49,9 @@ Don't invent an order.
   unchanged, and the next build fixes only what failed.
 - Keep a study, a small prototype and the full work apart. Unfinished structural
   work stays on a named WIP branch.
-- Behavior that tests prove fully goes to `main` when its checks pass. How a
-  gesture feels, and anything that needs real hardware, goes there only after a
-  check by hand.
+- Nothing merges until the maintainer has accepted it on their own PC, even when
+  every test passes. If it can't be seen there, say so, say how you tried it, and
+  wait for a yes.
 
 ## Safety
 
