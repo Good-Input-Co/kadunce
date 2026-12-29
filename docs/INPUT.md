@@ -63,16 +63,16 @@ bottom edge is theirs.
 | Tap or click a card in Spread | It grows into the Active card; a pane's card opens its layout there. |
 | `Enter` in Spread | The centred card opens. |
 | Let a held card go at the top edge | It becomes the Active card. |
-| Drag a window by its title bar to the top edge | It becomes the Active card, a pane leaving its layout; first, every window there becomes a card. |
-| Drag a window onto a card display | It becomes its card. |
+| Drag a window by its title bar to the top edge | It becomes the Active card, a pane leaving its layout; first, every window there becomes one. |
+| Drag a window onto a card display | It becomes a card. |
 | Pull a tab out by touch or mouse | Its card follows like a title bar drag; let go, it settles as `PulledOutTab` says. |
 | Swipe in from a touchscreen's side edge | Sends that edge's key from Settings › Shortcuts › Edge swipes; with none, the window keeps it. |
 | Tap, click or swipe inward in the gap beside the Active card, or another display's lone card | The card before (left) or after (right) slides in, round a Stack; panels keep theirs. |
-| Wheel in the gap beside the Active card | Up: the card before; down: after. |
+| Wheel in that gap | Up: before; down: after. |
 | `Meta+Ctrl+Shift+Left`, `Right` | It and its Stack go to the workspace beside; in Spread, the centred card's. |
 | `Meta+Ctrl` and the wheel, tilted too, or two fingers | The workspace beside, one a flick, unless KDE's Zoom has them. |
-| Control Center or tray keyboard, a tap on the typing line or a terminal | The keys rise; the Active card makes room. Taps bring none for 10 minutes after keyboard typing. |
-| Point in any other gutter | An arrow; nothing resizes there. |
+| Control Center or tray keyboard, a tap on the typing line or a terminal | The keys rise; the window makes room, unless they float. Taps bring none for 10 minutes after keyboard typing. By mouse, they stay until put away. |
+| Point in any other gutter | An arrow; nothing resizes. |
 
 ## Bento
 
