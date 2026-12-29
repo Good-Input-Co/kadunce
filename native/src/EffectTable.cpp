@@ -1852,6 +1852,7 @@ void Effect::loadNamedDesktops()
         m_namedDesktops.removeIf([&present](const QString &id) { return !present.contains(id); });
         if (m_namedDesktops.size() != before) saveNamedDesktops();
     }
+    keepDesktopsMadeWithoutKadunce();
     // A fresh install's first workspace is Home, not whatever application
     // happened to be open there first, and Home is a name of its own.
     auto *manager = KWin::VirtualDesktopManager::self();
