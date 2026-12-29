@@ -141,7 +141,10 @@ tap 13 "$bx" "$by"
 sleep 1.2
 check 'and again, once they are put away' up
 lower
-tap 15 $((left + width * 3 / 4)) $((top + 70))
+# Qt first places a field's cursor as if the field stood at its window's top,
+# so a tap at that very height reads as on its line and does bring the keys.
+# This one is clear of it.
+tap 15 $((left + width * 3 / 4)) $((top + 80))
 sleep 1.2
 report 'a tool that opens its own field'
 check 'a tool that puts the text in a field elsewhere leaves them down' down
