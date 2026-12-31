@@ -4,6 +4,7 @@
 // pulling, as a tab pulled out of its strip, follows that finger as a window
 // carried by its title bar does, and settles where the finger lets go.
 #include "EffectInternal.h"
+#include "LogPlace.h"
 #include "PictureProbe.h"
 #include <options.h>
 #include <wayland/seat.h>
@@ -206,7 +207,7 @@ bool Effect::carryActiveWindow(const QString &token, uint pid, const QString &ap
     // The held button proves a move begun here, so its edges show at once.
     const bool proven = moving && m_carryRuntime && m_carryRuntime->adoptUnderHeldButton(window->window());
     qInfo().noquote() << "Kadunce" << Revision << (moving ? "carries" : "could not carry") << logNameOf(window)
-                      << "whole for" << token << "grabbed at" << QPointF(grabX, grabY)
+                      << "whole for" << token << "grabbed at" << logPlace(QPointF(grabX, grabY))
                       << (proven ? "with its edges" : "without its edges");
     return moving;
 }
@@ -351,7 +352,7 @@ bool Effect::carryUnder(KWin::EffectWindow *window, KWin::EffectWindow *source, 
     }
     qInfo().noquote() << "Kadunce" << Revision << "carries" << logNameOf(window) << "under" << under
                       << (proven ? "with its edges" : "without its edges")
-                      << "at" << point << "size" << size
+                      << "at" << logPlace(point) << "size" << size
                       << (proven && card ? QStringLiteral("drawn as a card %1x%2").arg(qRound(card->width())).arg(qRound(card->height())) : QString());
     return true;
 }

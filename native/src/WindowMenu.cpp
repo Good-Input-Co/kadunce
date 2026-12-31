@@ -2,6 +2,7 @@
 #include "WindowMenu.h"
 #include "BoardStage.h"
 #include "EffectInternal.h"
+#include "LogPlace.h"
 #include "StackScrub.h"
 
 #include <KDecoration3/Decoration>
@@ -348,7 +349,7 @@ void WindowMenu::tell(KWin::Window *window, Opened opened, QPointF at)
     if (opened == Opened::Icon) m_patience.stop();
     else m_patience.start();
     qInfo() << "Kadunce asks for the menu of" << logNameOf(window) << "opened by"
-            << names[int(opened)] << "at" << point;
+            << names[int(opened)] << "at" << logPlace(point);
     Q_EMIT wanted(QString::fromUtf8(QJsonDocument(facts).toJson(QJsonDocument::Compact)));
 }
 

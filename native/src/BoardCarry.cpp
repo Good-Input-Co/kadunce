@@ -10,6 +10,7 @@
 #include "BoardInput.h"
 #include "BoardStage.h"
 #include "EffectInternal.h"
+#include "LogPlace.h"
 #include "PanePlaces.h"
 #include "PaneStackAim.h"
 #include "StackScrub.h"
@@ -293,7 +294,7 @@ void BoardStage::carryAim()
     if (aim.kind != m_carry->aim.kind || aim.target != m_carry->aim.target || aim.side != m_carry->aim.side
         || aim.stand != m_carry->aim.stand || aim.rung != m_carry->aim.rung)
         qInfo() << "Kadunce" << Revision << "Board carry of" << (m_carry->asked ? m_carry->name : applicationIdentity(m_carry->window))
-                << "names" << kindName(aim.kind) << (aim.rung ? *aim.rung + 1 : int(aim.side)) << "at" << m_carry->now;
+                << "names" << kindName(aim.kind) << (aim.rung ? *aim.rung + 1 : int(aim.side)) << "at" << logPlace(m_carry->now);
     // Held at the edge while view after view goes by, nothing lights up or
     // makes way in one that is about to go; it does in the last.
     const bool passes = carryPasses();
@@ -703,7 +704,7 @@ bool BoardStage::visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, 
             next.aim = home;
     if (!m_visitor || next.aim.kind != m_visitor->aim.kind || next.aim.target != m_visitor->aim.target || next.aim.side != m_visitor->aim.side)
         qInfo() << "Kadunce" << Revision << "Board on" << next.output << "names" << kindName(next.aim.kind) << int(next.aim.side)
-                << "for" << applicationIdentity(window) << "carried there, at" << at;
+                << "for" << applicationIdentity(window) << "carried there, at" << logPlace(at);
     if (!here) m_marks = {};
     if (!m_visitorLight || !here) m_visitorLight = std::make_unique<NamedLight>();
     m_visitorLight->named(m_visitor ? m_visitor->aim : DesktopStageController::BoardAim{}, next.aim, at);
