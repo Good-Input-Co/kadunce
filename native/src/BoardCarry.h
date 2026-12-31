@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #pragma once
 
+#include "BoardHandTravel.h"
 #include "CarryRow.h"
 #include "DesktopStageController.h"
 #include "WheelWidth.h"
@@ -141,6 +142,16 @@ struct BoardCarry {
     int turns = 0; // since it came there
     // It has turned since the hand came to that edge.
     bool pages = false;
+    // In Spread, the side in whose strip the hand is, how long the row has
+    // slid that way, and when it last moved (BoardHandTravel.h).
+    int side = 0;
+    double strip = 0.0;
+    QElapsedTimer slides, slid;
+    // Pulled down, the row stands out; it glides there and back.
+    bool out = false;
+    double outFrom = 0.0;
+    QElapsedTimer outSince;
+    [[nodiscard]] double outNow() const;
     // Rested over the middle of a card, it goes in front of that one's Stack
     // instead of trading places with it, and leans in to say so.
     QTimer rest;

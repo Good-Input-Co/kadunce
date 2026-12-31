@@ -746,6 +746,8 @@ void BoardStage::tick()
     const bool stirs = spreadStirs() || barsStir() || leaves || notes;
     notePointed();
     const bool leans = carryTuck();
+    // The row under the hand: on its way out or in, and sliding.
+    const bool zooms = carryZooms(), slides = carrySlides();
     QList<QPair<QPointer<KWin::EffectWindow>, QPointF>> left;
     for (Drawn &drawn : m_drawn) {
         if (!drawn.waits || !drawn.stays || (drawn.resizing && drawn.resizing->elapsed() < StaysWithinMs)) continue;
@@ -756,7 +758,7 @@ void BoardStage::tick()
     // another display, which would then draw its new size here and stay.
     for (const auto &[window, to] : std::as_const(left))
         if (window && !window->isDeleted() && window->window() && !leaving(window)) window->window()->move(to);
-    const bool moving = asleepComesIn() || carryStirs() || leans || stirs || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.given() != (room.wanted ? 1.0 : 0.0) || room.resizes(); })
+    const bool moving = asleepComesIn() || carryStirs() || leans || zooms || slides || stirs || std::any_of(m_rooms.cbegin(), m_rooms.cend(), [](const Room &room) { return room.given() != (room.wanted ? 1.0 : 0.0) || room.resizes(); })
         || std::any_of(m_drawn.cbegin(), m_drawn.cend(), [this](const Drawn &d) { return travelling(d); });
     repaint(Repaint::Tick);
     if (!moving) m_frames.stop();

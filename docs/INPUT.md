@@ -33,8 +33,8 @@ Kadunce can't do what you asked, the card springs back and a note says why.
 | Type | Search opens with what you typed. |
 | Flick a card up, by mouse too | Its app closes, or comes forward if it has a question. |
 | Pull down one of two cards side by side, by finger | It becomes a card by itself. |
-| Hold a card | It lifts so you can carry it. Hold it at a side and the row slides. |
-| Carry a card below the row | The row zooms out. Push the card back up to zoom in. |
+| Hold a card | It lifts so you can carry it. Hold it near a side and the row slides, faster the further out you go. |
+| Carry a card below the row | The row zooms out, and stays out while you pick a place. Push the card above the small row to zoom in. |
 | Let a held card go in a gap, or on another display | It lands there. |
 | Let a held card go on another card, once it has risen | They become a Stack. |
 | Tap or click a Gooseberry note on a card | The card opens with the note ready to type in. |

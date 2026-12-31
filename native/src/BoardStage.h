@@ -160,7 +160,7 @@ public:
     [[nodiscard]] std::optional<Press> pressAt(QPointF at) const;
     // The width the wheel gave the card in the hand, a share of the view.
     [[nodiscard]] double carryWide() const;
-    // Whether a card in the hand is held where the row in Spread turns.
+    // Whether a card in the hand is held where the row in Spread slides.
     [[nodiscard]] bool turnsRow() const;
 
     // A display's Board windows now stand as `drawn`. Each travels from where
@@ -658,9 +658,14 @@ private:
     // Over the rest of a Board pulled back (DesktopStageBoardHand.cpp).
     void carryUp();
     void carryRises();
-    // The side the row in Spread turns to under the hand, while there is more
-    // there, and how long until it turns on.
+    // The side the row in Spread slides to under the hand, while there is more
+    // there; waited for, and then a frame at a time.
+    [[nodiscard]] double carryLean() const;
     [[nodiscard]] int carryTurns() const;
+    void carrySides();
+    bool carrySlides();
+    // The row on its way out under a card pulled down, or back in.
+    bool carryZooms();
     [[nodiscard]] int carryAgainMs() const;
     // Where the place it left is drawn.
     void homeStands(bool travel);

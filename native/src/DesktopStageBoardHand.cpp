@@ -169,6 +169,20 @@ bool DesktopStageController::boardParted(const QString &key) const
     return board != m_boards.cend() && board->hand && board->hand->parted;
 }
 
+double DesktopStageController::boardFarthest(const BoardOnDisplay &board)
+{
+    // As far out as shows the whole row, card and all, and no further.
+    return std::min(board.hand->scale, std::max(Board::Spread::whole(board.row()), Board::Spread::Farthest));
+}
+
+double DesktopStageController::boardSmallTop(const QString &key) const
+{
+    const auto board = m_boards.constFind(key);
+    if (board == m_boards.cend() || !board->hand) return 0.0;
+    const QRectF area = board->layout.area();
+    return area.center().y() - area.height() / 2.0 * boardFarthest(*board);
+}
+
 double DesktopStageController::boardFoot(const QString &key) const
 {
     const auto board = m_boards.constFind(key);
@@ -198,38 +212,38 @@ Board::Layout DesktopStageController::BoardInHand::resting(const BoardOnDisplay 
     return rests;
 }
 
-std::optional<Board::Spread> DesktopStageController::boardHandTurned(const BoardOnDisplay &board, int direction)
-{
-    if (!board.hand || !board.spread) return std::nullopt;
-    // From where the row stood before a place opened in it, to the next stop.
-    Board::Spread there = board.spread->shifted(board.hand->rest - board.spread->centre());
-    if (!there.turn(board.hand->resting(board), direction)) return std::nullopt;
-    there.selected = board.spread->selected;
-    return there;
-}
-
-bool DesktopStageController::boardCanTurnHand(const QString &key, int direction) const
+bool DesktopStageController::boardCanSlideHand(const QString &key, int direction) const
 {
     const auto board = m_boards.constFind(key);
-    return board != m_boards.cend() && boardHandTurned(*board, direction);
+    if (board == m_boards.cend() || !board->hand || !board->spread) return false;
+    // From where the row stands with no place opened in it.
+    return board->spread->shifted(board->hand->rest - board->spread->centre()).room(board->hand->resting(*board), direction)
+        * board->spread->scale() > 0.5;
 }
 
-bool DesktopStageController::boardTurnHand(const QString &key, int direction)
+bool DesktopStageController::boardSlideHand(const QString &key, double distance)
 {
     auto board = m_boards.find(key);
-    const auto there = board == m_boards.end() ? std::nullopt : boardHandTurned(*board, direction);
-    if (!there) return false;
+    if (board == m_boards.end() || !board->hand || !board->spread || distance == 0.0) return false;
     BoardInHand &hand = *board->hand;
-    hand.row = hand.resting(*board);
+    const int direction = distance > 0.0 ? 1 : -1;
+    const Board::Layout rests = hand.resting(*board);
+    const Board::Spread stood = board->spread->shifted(hand.rest - board->spread->centre());
+    const double by = std::min(std::abs(distance) / stood.scale(), stood.room(rests, direction));
+    if (by <= 0.0) return false;
+    // A place that had opened closes up, gliding; the row slides on under it.
+    const bool closes = !standsSo(hand.row, rests);
+    const double was = board->spread->centre();
+    hand.row = rests;
     hand.open.reset();
     hand.parted = false;
     hand.closes = 0.0;
-    hand.along += there->centre() - board->spread->centre();
-    hand.rest = there->centre();
+    hand.rest = stood.centre() + direction * by;
+    hand.along += hand.rest - was;
     hand.slid = true;
-    board->spread = there;
+    *board->spread = board->spread->shifted(hand.rest - was);
     board->rungs.reset();
-    boardPlaceAll(key, true);
+    boardPlaceAll(key, closes);
     return true;
 }
 
@@ -248,14 +262,16 @@ double DesktopStageController::boardPull(const QString &key, double out, QPointF
     if (board == m_boards.end() || !board->hand || !board->spread) return 1.0;
     BoardInHand &hand = *board->hand;
     const Board::Layout &layout = board->row();
-    // As far out as shows the whole row, card and all, and no further.
-    const double far = std::min(hand.scale, std::max(Board::Spread::whole(layout), Board::Spread::Farthest));
+    const double far = boardFarthest(*board);
     const double scale = hand.scale * std::pow(far / hand.scale, std::clamp(out, 0.0, 1.0));
     hand.pulled = hand.pulled || out > PulledBeyond;
     hand.aside = hand.aside || std::abs(about.x() - hand.from.x()) > AsideReach;
     if (std::abs(scale - board->spread->scale()) > 1e-6) {
-        const double was = board->spread->centre();
+        const double was = board->spread->centre(), before = board->spread->scale();
         board->spread->zoomTo(layout, scale, about);
+        // On its way out it comes to stand as a row that far out does, all of
+        // it in sight where it fits.
+        if (scale < before) board->spread->towardsSettled(layout, std::clamp(out, 0.0, 1.0));
         hand.rest += board->spread->centre() - was;
         boardPlaceAll(key, false);
     }
