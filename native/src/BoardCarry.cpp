@@ -343,6 +343,9 @@ void BoardStage::carryUp()
         m_carry->outSince.start();
         qInfo() << "Kadunce" << Revision << "Board carry takes the row in Spread" << (out ? "out" : "back in");
     }
+    // Standing still, the row is told where the hand is all the same: carried
+    // well aside, a card names sides, also of the one it shared a book with.
+    if (!m_carry->outSince.isValid()) m_carry->drawn = stage->boardPull(m_carry->output, m_carry->outNow(), m_carry->now);
     if (!m_frames.isActive()) m_frames.start();
 }
 
