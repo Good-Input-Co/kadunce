@@ -125,7 +125,10 @@ for on in Virtual-0 Virtual-1; do
     whole=$(row) stood=$(others '')
     press "$x" "$y"; move "$x" $((y - 30)); sleep .1
     move $((mx + mw - 6)) "$cy"; sleep .8; away=$(others "$two" | jq '.[0][0]')
-    move $((mx + 6)) "$cy"; sleep 2; home=$(hole "$two"); move "$home" "$y"; sleep .1; home=$(hole "$two"); move "$home" "$y"; sleep .6
+    move $((mx + 6)) "$cy"
+    # Only until it comes by: further on it leaves the display again.
+    for _ in {1..80}; do home=$(hole "$two"); ((home > mx + mw / 4)) && break; sleep .02; done
+    move "$home" "$y"; sleep .1; home=$(hole "$two"); move "$home" "$y"; sleep .6
     check "there and back, its place is under the hand again" holds "$two" "$home"
     lift
     check "and let go there it is home, the row as it was" test_ "$away < $(jq '.[0][0]' <<<"$stood") - 100 and \"$(row)\" == \"$whole\" and ([$(others ''), $stood] | transpose | all((.[0][0] - .[1][0] | fabs) < 2))"
