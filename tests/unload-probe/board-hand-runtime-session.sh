@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # A card lifted in a Board's Spread, on both displays, by finger and by
 # pointer: the rest part under the hand where it would
-# land, its own place staying open, turn while it is held at a side, and shrink as it is pulled down. Let go
+# land, its own place staying open, slide while it is held near a side, and go
+# out when it is pulled below them, to stay so until it is pushed up past them. Let go
 # where it was picked up nothing changes. A wheel's notch turns one book, and a
 # slow stroke on a Stack brings its next card forward.
 #
@@ -33,6 +34,8 @@ others() { board boardState | jq -c --arg on "$on" --arg but "$1" '[.[] | select
 # The widest space between two of them, and whether `x` is in it.
 widest() { others "$1" | jq '[.[1:], .[:-1]] | transpose | map(.[0][0] - .[1][1]) | max'; }
 holds() { others "$1" | jq -e --argjson x "$2" '[.[1:], .[:-1]] | transpose | any((.[0][0] - .[1][1]) > 100 and .[1][1] < $x and .[0][0] > $x)'; }
+# The middle of that widest space, where the card in the hand was lifted from.
+hole() { others "$1" | jq '[.[1:], .[:-1]] | transpose | max_by(.[0][0] - .[1][1]) | (.[0][0] + .[1][1]) / 2 | floor'; }
 runs() { board rail "$on" | jq -c .runs; }
 at() { board boardState | jq -r --arg id "$1" 'first(.[] | select(.id == $id)) | .drawn | "\(.[0] + .[2] / 2 | floor) \(.[1] + .[3] / 2 | floor)"'; }
 middle() { board boardState | jq --arg id "$1" 'first(.[] | select(.id == $id)) | .drawn | .[0] + .[2] / 2'; }
@@ -122,19 +125,31 @@ for on in Virtual-0 Virtual-1; do
     whole=$(row) stood=$(others '')
     press "$x" "$y"; move "$x" $((y - 30)); sleep .1
     move $((mx + mw - 6)) "$cy"; sleep .8; away=$(others "$two" | jq '.[0][0]')
-    move $((mx + 6)) "$cy"; sleep .8; move "$x" "$y"; sleep .6
-    check "there and back, its place is under the hand again" holds "$two" "$x"
+    move $((mx + 6)) "$cy"
+    # Only until it comes by: further on it leaves the display again.
+    for _ in {1..80}; do home=$(hole "$two"); ((home > mx + mw / 4)) && break; sleep .02; done
+    move "$home" "$y"; sleep .1; home=$(hole "$two"); move "$home" "$y"; sleep .6
+    check "there and back, its place is under the hand again" holds "$two" "$home"
     lift
     check "and let go there it is home, the row as it was" test_ "$away < $(jq '.[0][0]' <<<"$stood") - 100 and \"$(row)\" == \"$whole\" and ([$(others ''), $stood] | transpose | all((.[0][0] - .[1][0] | fabs) < 2))"
 
-    # At the very side, held there, the row turns one stop at a time, resting
-    # at each, and nothing opens until its end shows.
+    # Near a side, as near as a fingertip comes, the row slides under the card,
+    # soon and without a stop, and sooner further out.
+    press "$x" "$y"; move "$x" $((y - 30)); sleep .1; move $((mx + mw - 60)) "$cy"; sleep .1
+    check "only just near the side, the row stands" is "$(others "$two")" "$lifted"
+    sleep .8; near=$(others "$two" | jq '.[0][0]')
+    check "a fingertip from the edge, it slides" test_ "$near < $(jq '.[0][0]' <<<"$lifted") - 300"
+    move "$cx" "$cy"; sleep .1; stood=$(others "$two" | jq '.[0][0]'); sleep .1
+    check "back in the middle, it stands at once" test_ "($(others "$two" | jq '.[0][0]') - $stood) | fabs < 2"
+    probe key 1 0 >/dev/null; sleep .8; lift
+    check "Escape puts the row back from there" is "$(spread) $(others '')" "true $was"
+    # At the very side as well, and nothing opens until its end shows.
     press "$x" "$y"; move "$x" $((y - 30)); sleep .1; move $((mx + mw - 6)) "$cy"; sleep .1
     check "only just there, the row stands" is "$(others "$two")" "$lifted"
     for _ in {1..60}; do others "$two" | jq '.[0][0] | round'; sleep .02; done > "$XDG_RUNTIME_DIR/turns"
-    rests=$(jq -s '[foreach .[] as $x ({was: null, same: 0}; if $x == .was then .same += 1 else {was: $x, same: 0} end; select(.same == 2) | .was)] | length' "$XDG_RUNTIME_DIR/turns")
+    rests=$(jq -s '[foreach .[] as $x ({was: null, same: 0}; if $x == .was then .same += 1 else {was: $x, same: 0} end; select(.same == 5) | .was)] | length' "$XDG_RUNTIME_DIR/turns")
     echo "$on: turning, it rests $rests times: $(jq -sc 'unique | reverse' "$XDG_RUNTIME_DIR/turns")"
-    check "it turns a stop at a time" test "$rests" -ge 2
+    check "it slides on without a stop on the way" test_ "$(jq -s 'unique | length' "$XDG_RUNTIME_DIR/turns") > 8 and $rests <= 2"
     hand=$(board boardState | jq -c --arg id "$two" 'first(.[] | select(.id == $id)) | .hand')
     # Another display goes on from the first one's right side.
     check "the card in the hand is smaller there, and stays on the screen" test_ "$hand | .[2] < $scale * .55 and (\"$on\" == \"Virtual-0\" or .[0] + .[2] <= $((mx + mw)))"
@@ -148,43 +163,50 @@ for on in Virtual-0 Virtual-1; do
     check "in Spread still, at the size it was" is "$(spread) $(jq -n "($(widthOf "$three") - $scale) | fabs < 2")" "true true"
 
     # Anywhere over the row it stands as it is. Pulled down past its foot, the
-    # row goes out with the hand, and comes back with it.
+    # row goes out, and stays so while the hand is over the small row.
     foot() { board boardState | jq --arg on "$on" '[.[] | select(.output == $on) | .drawn | .[1] + .[3]] | max | floor'; }
+    top() { board boardState | jq --arg on "$on" --arg but "$1" '[.[] | select(.output == $on and .id != $but) | .drawn[1]] | min | floor'; }
     read -r x y < <(at "$one"); use "$one" ; probe key 31 125 >/dev/null; sleep 1; read -r x y < <(at "$one"); low=$(foot)
     press "$x" "$y"; move "$x" $((y - 24)); sleep .4
     near=$(widthOf "$three")
-    move "$x" $((low - 6)); sleep .3
+    move "$x" $((low - 6)); sleep .5
     check "down to its foot, the row is no smaller" test_ "($(widthOf "$three") - $near) | fabs < 2"
-    move "$x" $((low + 45)); sleep .3; half=$(widthOf "$three")
-    move "$x" $((my + mh - 4)); sleep .3; far=$(widthOf "$three")
-    echo "$on: pulled $near $half $far"
-    check "pulled down, the row shrinks with the hand" test_ "$half < $near - 10 and $far < $half - 10"
-    move "$x" $((y + 30)); sleep .3
-    check "pushed back up, it is as it was" test_ "($(widthOf "$three") - $near) | fabs < 2"
+    move "$x" $((low + 30)); sleep .7; far=$(widthOf "$three")
+    move "$x" $((my + mh - 4)); sleep .4
+    echo "$on: pulled down $near $far, $(others "$one")"
+    check "pulled below it, the row goes out" test_ "$far < $near * .8"
+    check "at once as far as it goes" test_ "($(widthOf "$three") - $far) | fabs < 2"
+    # The place that opens under the hand may push the outer ones to the sides.
+    check "every other one in sight" test_ "$(others "$one" | jq --argjson l "$mx" --argjson r $((mx + mw)) 'all(([.[1], $r] | min) - ([.[0], $l] | max) > (.[1] - .[0]) / 2)')"
+    move "$cx" "$cy"; sleep .6
+    check "over the small row, it stays out" test_ "($(widthOf "$three") - $far) | fabs < 2"
+    move "$cx" $(($(top "$one") - 20)); sleep .7
+    check "pushed up past it, it is as it was" test_ "($(widthOf "$three") - $near) | fabs < 2"
     probe key 1 0 >/dev/null; sleep .8
     lift
     check "Escape puts it back" is "$(row)" "${names[0]}${names[2]}${names[3]}${names[1]}"
-    # Nobody finds the very spot again: near where it was picked up is home.
-    for by in "40 30" "-60 -40" "0 60"; do
+    # Let go about the place it was lifted from, it is home.
+    home() { board boardState | jq --arg on "$on" --argjson l "$mx" --argjson w "$(widthOf "$three")" '[.[] | select(.output == $on and .id != "'"$one"'") | .drawn[0]] | min - $w * .5 | floor'; }
+    for by in "12 10" "-12 -10" "0 30"; do
         read -r x y < <(at "$one"); was=$(others '')
         press "$x" "$y"; move "$x" $((y - 24)); sleep .1
-        move "$x" $((low + 45)); sleep .2; move "$x" $((my + mh - 4)); sleep .3
-        move $((x + ${by% *})) $((y + ${by#* })); sleep .9
+        move "$x" $((low + 30)); sleep .7; tx=$(home)
+        move $((tx + ${by% *})) $((cy + ${by#* })); sleep .9
         lift
-        check "pulled down and back up to $by off, it is home" is "$(others '')" "$was"
+        check "pulled down and let go on its own place, $by off, it is home" is "$(others '')" "$was"
     done
 
-    # Pulled out, the row comes back up around the hand: over what stands there
-    # by then it goes there, however near that is to where it was picked up.
+    # Out, it goes between two others in one stroke.
     use "$one"; [ "$(spread)" = true ] || { probe key 31 125 >/dev/null; sleep 1; }
-    read -r x y < <(at "$one"); x=$((x + $(jq -n "$(widthOf "$one") * $([[ $on == Virtual-0 ]] && echo .3 || echo .46) | floor")))
+    read -r x y < <(at "$one")
     press "$x" "$y"; move "$x" $((y - 24)); sleep .1
-    move "$x" $((low + 45)); sleep .1; move "$x" $((my + mh - 4)); sleep .4
+    move "$x" $((low + 30)); sleep .7
     seam=$(others "$one" | jq '(.[0][1] + .[1][0]) / 2 | floor')
-    for step in 0 1 2 3 4 5 6; do move "$seam" $((my + mh - 4 - (my + mh - 4 - y) * step / 6)); sleep .03; done
+    for step in 0 1 2 3 4 5 6; do move $((x + (seam - x) * step / 6)) $((low + 30 - (low + 30 - cy) * step / 6)); sleep .03; done
     echo "$on: picked up at $x, let go at $seam: $(others "$one")"
     lift
-    check "pulled down and pushed up between two others, it goes there" is "$(row)" "${names[2]}${names[0]}${names[3]}${names[1]}"
+    check "pulled down and let go between two others, it goes there" is "$(row)" "${names[2]}${names[0]}${names[3]}${names[1]}"
+    check "and the row is back at its size" test_ "($(widthOf "$three") - $near) | fabs < 2"
     probe key 1 0 >/dev/null; sleep .6; use "$one"
     for _ in 1 2 3; do [ "$(row)" = "${names[0]}${names[2]}${names[3]}${names[1]}" ] && break; probe keyHeld 105 1 125 42 >/dev/null; sleep 1; done
 
@@ -239,4 +261,4 @@ for held in .1 2; do
 done
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board hand: $failures checks failed" >&2; exit 1; fi
-echo 'PASS: a card in the hand in a Board'"'"'s Spread has the row part, turn and shrink under it, its own place kept open'
+echo 'PASS: a card in the hand in a Board'"'"'s Spread has the row part, slide and go out under it, its own place kept open'

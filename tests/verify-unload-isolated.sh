@@ -247,6 +247,8 @@ if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == @(connected-sizes|unseen-size)-run
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == stacks-stress-runtime-session.sh ]]; then session_timeout=480s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-*-runtime-session.sh ]]; then session_timeout=90s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-hand-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-close-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-turn-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-bars-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-arrive-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-release-runtime-session.sh || ${KADUNCE_PROBE_SESSION:-session.sh} == board-leave-runtime-session.sh ]]; then session_timeout=150s; fi
+# A card carried by hand takes both its displays and a Stack: some 160 s on GitHub.
+if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-hand-runtime-session.sh ]]; then session_timeout=210s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-@(wheel|slow|sent-quick|settings|own-size)-runtime-session.sh ]]; then session_timeout=180s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == dock-hears-runtime-session.sh ]]; then session_timeout=240s; fi
 if [[ ${KADUNCE_PROBE_SESSION:-session.sh} == board-put-back-runtime-session.sh ]]; then session_timeout=600s; fi

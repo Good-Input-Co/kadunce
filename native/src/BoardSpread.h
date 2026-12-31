@@ -177,6 +177,22 @@ public:
         return other;
     }
     [[nodiscard]] double centre() const { return m_centre; }
+    // How far a hand at a side may slide the row that way: to where its last
+    // view stands in the middle, or its end shows.
+    [[nodiscard]] double room(const Layout &layout, int direction) const
+    {
+        Spread there = *this;
+        (void)there.along(layout, direction * -1e7);
+        return std::max(0.0, (there.m_centre - m_centre) * direction);
+    }
+    // Slid within what the row allows, or as near as `share` of the way there.
+    void towardsSettled(const Layout &layout, double share)
+    {
+        Spread there = *this;
+        there.settle(layout);
+        m_centre += (there.m_centre - m_centre) * share;
+    }
+
     // To that scale, what lies under `about` staying under it.
     void zoomTo(const Layout &layout, double scale, QPointF about)
     {

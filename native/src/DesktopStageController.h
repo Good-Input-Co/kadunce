@@ -983,11 +983,14 @@ public:
     [[nodiscard]] bool boardParted(const QString &key) const;
     // Where the row ends at the bottom, drawn as it was when a card was lifted.
     [[nodiscard]] double boardFoot(const QString &key) const;
+    // The top of the row once it is as far out as a card pulled down takes it.
+    [[nodiscard]] double boardSmallTop(const QString &key) const;
     // Whether that is the place the row has already opened.
     [[nodiscard]] bool boardOpenAt(const QString &key, const BoardAim &aim) const;
-    // Turns the row in Spread under a card in the hand by one stop.
-    bool boardTurnHand(const QString &key, int direction);
-    [[nodiscard]] bool boardCanTurnHand(const QString &key, int direction) const;
+    // Slides the row in Spread under a card in the hand, so far on screen, to
+    // what stands on that side; false once its end shows.
+    bool boardSlideHand(const QString &key, double distance);
+    [[nodiscard]] bool boardCanSlideHand(const QString &key, int direction) const;
     // Where on screen the place it was lifted from is, while it is open.
     [[nodiscard]] QRectF boardHomePlace(const QString &key) const;
     double boardPull(const QString &key, double out, QPointF about);
@@ -1342,7 +1345,7 @@ public:
     // Whether that display could show the window at all. Asked before a window
     // goes there, so one with no cards is measured now.
     [[nodiscard]] bool boardCanHold(const QString &key, const KWin::EffectWindow *window);
-    [[nodiscard]] static std::optional<Board::Spread> boardHandTurned(const BoardOnDisplay &board, int direction);
+    [[nodiscard]] static double boardFarthest(const BoardOnDisplay &board);
     // The place a window left on that display, where the view there shows it.
     [[nodiscard]] BoardAim boardAimHome(const QString &key, const KWin::EffectWindow *window) const;
     [[nodiscard]] BoardAim boardAimFirst(const BoardOnDisplay &board, const Board::Arrival &coming) const;
