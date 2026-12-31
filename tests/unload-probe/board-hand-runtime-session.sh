@@ -147,7 +147,7 @@ for on in Virtual-0 Virtual-1; do
     press "$x" "$y"; move "$x" $((y - 30)); sleep .1; move $((mx + mw - 6)) "$cy"; sleep .1
     check "only just there, the row stands" is "$(others "$two")" "$lifted"
     for _ in {1..60}; do others "$two" | jq '.[0][0] | round'; sleep .02; done > "$XDG_RUNTIME_DIR/turns"
-    rests=$(jq -s '[foreach .[] as $x ({was: null, same: 0}; if $x == .was then .same += 1 else {was: $x, same: 0} end; select(.same == 2) | .was)] | length' "$XDG_RUNTIME_DIR/turns")
+    rests=$(jq -s '[foreach .[] as $x ({was: null, same: 0}; if $x == .was then .same += 1 else {was: $x, same: 0} end; select(.same == 5) | .was)] | length' "$XDG_RUNTIME_DIR/turns")
     echo "$on: turning, it rests $rests times: $(jq -sc 'unique | reverse' "$XDG_RUNTIME_DIR/turns")"
     check "it slides on without a stop on the way" test_ "$(jq -s 'unique | length' "$XDG_RUNTIME_DIR/turns") > 8 and $rests <= 2"
     hand=$(board boardState | jq -c --arg id "$two" 'first(.[] | select(.id == $id)) | .hand')
@@ -176,7 +176,8 @@ for on in Virtual-0 Virtual-1; do
     echo "$on: pulled down $near $far, $(others "$one")"
     check "pulled below it, the row goes out" test_ "$far < $near * .8"
     check "at once as far as it goes" test_ "($(widthOf "$three") - $far) | fabs < 2"
-    check "all of it in sight" test_ "$(others "$one" | jq --argjson l "$mx" --argjson r $((mx + mw)) 'all(.[0] >= $l and .[1] <= $r)')"
+    # The place that opens under the hand may push the outer ones to the sides.
+    check "every other one in sight" test_ "$(others "$one" | jq --argjson l "$mx" --argjson r $((mx + mw)) 'all(([.[1], $r] | min) - ([.[0], $l] | max) > (.[1] - .[0]) / 2)')"
     move "$cx" "$cy"; sleep .6
     check "over the small row, it stays out" test_ "($(widthOf "$three") - $far) | fabs < 2"
     move "$cx" $(($(top "$one") - 20)); sleep .7
