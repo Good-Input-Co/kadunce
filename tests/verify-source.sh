@@ -58,12 +58,13 @@ if rg -nP '<<\s*(code|nativeScanCode|event->(nativeScanCode|key))\b(?!->)' "${na
     echo "FAIL: a log line names a typed key" >&2
     exit 1
 fi
-# Nor where a finger landed: on the on-screen keys a place is a key. LogPlace.h
-# keeps it out. EffectTable.cpp logs the pointer alone, at the top edge.
-if rg -nP '<<\s*(event->pos(ition)?|position|point|(contact|title)->(start|last)|\*unseen|m_(top|bottom)Candidate(Start|Last))\b' \
-    "${native_dir}/src" -g 'Effect*.cpp' -g 'WorkspaceInputRouter.cpp' -g 'TouchWitness.h' \
-    -g '!EffectTable.cpp' | grep -v 'places nothing for\|"at" << point << "size"'; then
-    echo "FAIL: a log line says where a finger or the pointer is" >&2
+# Nor where a finger landed: on the on-screen keys a place is a key, and the text
+# cursor's place in a password field is its length. LogPlace.h keeps places out.
+# KaduncePointer writes only when asked for by name.
+if rg -nP '<<\s*(event->pos(ition)?|position|point|finger|cursor|\*unseen|m_carry->now|(KWin::effects->)?cursorPos\(\)|(contact|title)->(start|last)|m_(top|bottom)Candidate(Start|Last)|QPointF\(.*)(?!\w|->|\.)' \
+    "${native_dir}/src" -g '*.cpp' -g '*.h' | grep -v 'qCInfo(KaduncePointer)' \
+    || rg -nP '<<\s*at\b(?!->)' "${native_dir}/src" -g 'Board*.cpp' -g 'EffectKeys.cpp'; then
+    echo "FAIL: a log line says where a finger, the pointer or the text cursor is" >&2
     exit 1
 fi
 card_cpp="${card_whole}"

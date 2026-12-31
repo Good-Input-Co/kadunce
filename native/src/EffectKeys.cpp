@@ -6,6 +6,7 @@
 // The on-screen keyboard's room and Kadunce's own keys (docs/INPUT.md).
 #include "EffectInternal.h"
 #include "FloatingKeys.h"
+#include "LogPlace.h"
 #include <input_event.h>
 #include <input_event_spy.h>
 
@@ -262,6 +263,8 @@ void Effect::raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touc
     // Another touch since belongs to whatever that touch does.
     // Nor does it ask for keys while a real keyboard typed on is attached.
     if (!window || !m_inputRouter || m_inputRouter->touchEvents() != touchEvents) return;
+    // On the lock screen a line a tap would count what is typed there.
+    const bool says = !KWin::effects->isScreenLocked();
     KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
     if (!method || method->isVisible()) return;
     // Two versions of the protocol carry fields: Qt's applications, Konsole
@@ -271,12 +274,12 @@ void Effect::raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touc
     const bool inThird = third && third->isEnabled();
     const KWin::Window *target = method->activeWindow();
     // Each tap on a window the keys could type into says why it brought none.
-    const auto none = [&window](const char *why) {
-        qInfo() << "Kadunce tap on" << logNameOf(window.data()) << "brings no keys:" << why;
+    const auto none = [&window, says](const char *why) {
+        if (says) qInfo() << "Kadunce tap on" << logNameOf(window.data()) << "brings no keys:" << why;
     };
     if (m_inputRouter->latestTouchKept()) return none("Kadunce kept the touch");
     if (m_typedKeyboards.any()) {
-        qInfo() << "Kadunce tap on" << logNameOf(window.data())
+        if (says) qInfo() << "Kadunce tap on" << logNameOf(window.data())
                 << "brings no keys: a keyboard attached has been typed on:" << typedHold();
         return;
     }
@@ -325,12 +328,12 @@ void Effect::raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touc
         const double reach = cursor.height() / 2.0;
         if (!target->frameGeometry().contains(finger)
             || finger.y() < cursor.top() - reach || finger.y() > cursor.bottom() + reach) {
-            qInfo() << "Kadunce tap on" << logNameOf(window.data()) << "brings no keys: off the cursor's line"
-                    << finger << cursor;
+            if (says) qInfo() << "Kadunce tap on" << logNameOf(window.data()) << "brings no keys: off the cursor's line"
+                    << logPlace(finger);
             return;
         }
     }
-    qInfo() << "Kadunce raises the keys for a tap on the field holding the text in" << logNameOf(target);
+    if (says) qInfo() << "Kadunce raises the keys for a tap on the field holding the text in" << logNameOf(target);
     raiseKeyboard();
 }
 

@@ -317,6 +317,8 @@ private:
     [[nodiscard]] static QString pressedWords(const Press &press)
     {
         if (!press.how) return QStringLiteral("nothing pressed yet");
+        // On the lock screen the press may be a key of the password.
+        if (KWin::effects->isScreenLocked()) return QStringLiteral("pressed: not kept on the lock screen");
         return QStringLiteral("pressed: %1 on %2 (%3), %4 ms before")
             .arg(QLatin1String(press.how), press.name, QLatin1String(OpenedFrom::words(press.on)))
             .arg(steadyMs() - press.at);

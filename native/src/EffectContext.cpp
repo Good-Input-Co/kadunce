@@ -899,7 +899,7 @@ bool Effect::placeApplication(const QStringList &applicationIds, const QString &
     // happens to land.
     if (requestToken.isEmpty() || aim.kind == PlacementAimKind::None || !aimed || *aimed != aim) {
         // Said, so a drop that opened an app alone shows which of these it met.
-        qInfo() << "Kadunce" << Revision << "places nothing for" << applicationIds << windowId << "at" << point
+        qInfo() << "Kadunce" << Revision << "places nothing for" << applicationIds << windowId << "at" << logPlace(point)
                 << (requestToken.isEmpty() ? "with no request" : aim.kind == PlacementAimKind::None ? "aimed at no place"
                     : !aimed ? "never aimed there" : "aimed elsewhere last");
         if (m_board) m_board->forgetAsked();
