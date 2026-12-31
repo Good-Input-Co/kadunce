@@ -695,11 +695,13 @@ void Effect::keyboardTypedOn(quintptr device, quint32 code)
         for (const KWin::InputDevice *each : KWin::input()->devices())
             if (quintptr(each) == device) typedOn = each;
     if (!typedOn) return;
-    // A key after a quiet spell says which keyboard holds the keys from taps.
+    // Typing after a quiet spell says which keyboard holds the keys from taps.
+    // Never which key: the log outlives the session, and the first key after a
+    // quiet spell is often a password's. On the lock screen it says nothing.
     constexpr qint64 QuietMs = 2000;
-    if (const qint64 quiet = m_typedKeyboards.quietMs(); quiet < 0 || quiet >= QuietMs)
-        qInfo() << "Kadunce hears" << typedOn->name() << typedOn->sysPath() << "type key" << code << "after"
-                << quiet << "ms quiet";
+    if (const qint64 quiet = m_typedKeyboards.quietMs();
+        (quiet < 0 || quiet >= QuietMs) && !KWin::effects->isScreenLocked())
+        qInfo() << "Kadunce hears typing on" << typedOn->name() << typedOn->sysPath() << "after" << quiet << "ms quiet";
     if (m_typedKeyboards.keyPressed(device, code))
         qInfo() << "Kadunce keeps taps from bringing the keys while" << typedOn->name() << "stays attached";
     // Keys a tap brought go once the person types on a real keyboard

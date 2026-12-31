@@ -52,6 +52,12 @@ effect_cpp="${effect_whole}"
 # Spread's guest service, split out of Effect.cpp.
 effect_guest_cpp="${native_dir}/src/EffectGuest.cpp"
 effect_header="${native_dir}/src/Effect.h"
+# The log never says which key was typed: it outlives the session, and support
+# is sent it.
+if rg -nP '<<\s*(code|nativeScanCode|event->(nativeScanCode|key))\b(?!->)' "${native_dir}/src" -g '*.cpp' -g '*.h'; then
+    echo "FAIL: a log line names a typed key" >&2
+    exit 1
+fi
 card_cpp="${card_whole}"
 card_header="${native_dir}/src/CardStageController.h"
 # Ordering of ownership publication, native placement and projection retirement
