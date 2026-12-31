@@ -6,6 +6,7 @@
 // The on-screen keyboard's room and Kadunce's own keys (docs/INPUT.md).
 #include "EffectInternal.h"
 #include "FloatingKeys.h"
+#include "LogPlace.h"
 #include <input_event.h>
 #include <input_event_spy.h>
 
@@ -262,6 +263,8 @@ void Effect::raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touc
     // Another touch since belongs to whatever that touch does.
     // Nor does it ask for keys while a real keyboard typed on is attached.
     if (!window || !m_inputRouter || m_inputRouter->touchEvents() != touchEvents) return;
+    // On the lock screen a line a tap would count what is typed there.
+    const bool says = !KWin::effects->isScreenLocked();
     KWin::InputMethod *method = KWin::kwinApp()->inputMethod();
     if (!method || method->isVisible()) return;
     // Two versions of the protocol carry fields: Qt's applications, Konsole
@@ -271,12 +274,12 @@ void Effect::raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touc
     const bool inThird = third && third->isEnabled();
     const KWin::Window *target = method->activeWindow();
     // Each tap on a window the keys could type into says why it brought none.
-    const auto none = [&window](const char *why) {
-        qInfo() << "Kadunce tap on" << logNameOf(window.data()) << "brings no keys:" << why;
+    const auto none = [&window, says](const char *why) {
+        if (says) qInfo() << "Kadunce tap on" << logNameOf(window.data()) << "brings no keys:" << why;
     };
     if (m_inputRouter->latestTouchKept()) return none("Kadunce kept the touch");
     if (m_typedKeyboards.any()) {
-        qInfo() << "Kadunce tap on" << logNameOf(window.data())
+        if (says) qInfo() << "Kadunce tap on" << logNameOf(window.data())
                 << "brings no keys: a keyboard attached has been typed on:" << typedHold();
         return;
     }
@@ -325,12 +328,12 @@ void Effect::raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touc
         const double reach = cursor.height() / 2.0;
         if (!target->frameGeometry().contains(finger)
             || finger.y() < cursor.top() - reach || finger.y() > cursor.bottom() + reach) {
-            qInfo() << "Kadunce tap on" << logNameOf(window.data()) << "brings no keys: off the cursor's line"
-                    << finger << cursor;
+            if (says) qInfo() << "Kadunce tap on" << logNameOf(window.data()) << "brings no keys: off the cursor's line"
+                    << logPlace(finger);
             return;
         }
     }
-    qInfo() << "Kadunce raises the keys for a tap on the field holding the text in" << logNameOf(target);
+    if (says) qInfo() << "Kadunce raises the keys for a tap on the field holding the text in" << logNameOf(target);
     raiseKeyboard();
 }
 
@@ -695,12 +698,14 @@ void Effect::keyboardTypedOn(quintptr device, quint32 code)
         for (const KWin::InputDevice *each : KWin::input()->devices())
             if (quintptr(each) == device) typedOn = each;
     if (!typedOn) return;
-    // A key after a quiet spell says which keyboard holds the keys from taps.
+    // Typing after a quiet spell says which keyboard holds the keys from taps.
+    // Never which key: the log outlives the session, and the first key after a
+    // quiet spell is often a password's. On the lock screen it says nothing.
     constexpr qint64 QuietMs = 2000;
-    if (const qint64 quiet = m_typedKeyboards.quietMs(); quiet < 0 || quiet >= QuietMs)
-        qInfo() << "Kadunce hears" << typedOn->name() << typedOn->sysPath() << "type key" << code << "after"
-                << quiet << "ms quiet";
-    if (m_typedKeyboards.keyPressed(device, code))
+    if (const qint64 quiet = m_typedKeyboards.quietMs();
+        (quiet < 0 || quiet >= QuietMs) && !KWin::effects->isScreenLocked())
+        qInfo() << "Kadunce hears typing on" << typedOn->name() << typedOn->sysPath() << "after" << quiet << "ms quiet";
+    if (m_typedKeyboards.keyPressed(device, code) && !KWin::effects->isScreenLocked())
         qInfo() << "Kadunce keeps taps from bringing the keys while" << typedOn->name() << "stays attached";
     // Keys a tap brought go once the person types on a real keyboard
     // instead. Keys asked for from the tray or Control Center stay: the

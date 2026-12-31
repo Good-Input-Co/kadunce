@@ -8,6 +8,7 @@
 #include "BoardInput.h"
 #include "BoardStage.h"
 #include "EffectInternal.h"
+#include "LogPlace.h"
 
 #include <core/output.h>
 #include <effect/effecthandler.h>
@@ -211,7 +212,7 @@ void BoardStage::letGoAsked(const QStringList &applicationIds, const QString &wi
     if (!m_carry || !m_carry->asked || m_carry->aim.kind == DesktopStageController::BoardAim::Kind::None) return;
     Placed placed{askedFor(applicationIds, windowId), m_carry->output, m_carry->aim, {}};
     placed.since.start();
-    qInfo() << "Kadunce" << Revision << "Board on" << placed.output << "lets go of" << applicationIds << "at" << m_carry->now;
+    qInfo() << "Kadunce" << Revision << "Board on" << placed.output << "lets go of" << applicationIds << "at" << logPlace(m_carry->now);
     m_letGo = placed;
     if (placed.what.running) {
         endAsked(bool(placed.what.window));

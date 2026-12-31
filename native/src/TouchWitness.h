@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #pragma once
+#include "LogPlace.h"
 #include "StaleTouchRelease.h"
 #include <input.h>
 #include <input_event.h>
@@ -21,7 +22,8 @@ namespace Kadunce {
 // counting a finger that lifted. A contact in the bottom swipe's band that
 // never reaches the router says so when it lifts. A contact on a window's
 // title while Cards is up says what lay under it and where it went. Every
-// contact says where it came down, on what, and how far it travelled.
+// contact says on what it came down and how far it travelled; its place is
+// kept out of the log (LogPlace.h).
 class TouchWitness final : public KWin::InputEventFilter {
 public:
     std::function<bool(const QPointF &)> inBottomBezel;
@@ -58,6 +60,8 @@ public:
         return std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count();
     }
+    // On the on-screen keys: how often and when they are tapped is not logged.
+    [[nodiscard]] static bool onKeys(const Contact &contact) { return contact.window && contact.window->isInputMethod(); }
     // Installed after the other filters of its order, so KWin runs it first.
     TouchWitness() : InputEventFilter(KWin::InputFilterOrder::ScreenEdge) {
         KWin::input()->installInputEventFilter(this);
@@ -70,13 +74,14 @@ public:
         m_contacts.insert(event->id, {event->id, event->pos, event->pos, on,
             applicationAt ? applicationAt(event->pos) : QString(),
             KWin::input()->findToplevel(event->pos), 0.0, now()});
-        qInfo().noquote() << "Kadunce touch" << event->id << "down at" << event->pos << "on" << on;
+        if (!onKeys(m_contacts[event->id]))
+            qInfo().noquote() << "Kadunce touch" << event->id << "down at" << logPlace(event->pos) << "on" << on;
         if (inBottomBezel && inBottomBezel(event->pos)) m_unseenBottom.insert(event->id, event->pos);
         else m_unseenBottom.remove(event->id);
         m_titles.remove(event->id);
         const QString title = describeTitleTouch ? describeTitleTouch(event->pos) : QString();
         if (!title.isEmpty()) {
-            qInfo().noquote() << "Kadunce title touch" << event->id << "down at" << event->pos << title;
+            qInfo().noquote() << "Kadunce title touch" << event->id << "down at" << logPlace(event->pos) << title;
             m_titles.insert(event->id, {event->pos, event->pos});
         }
         return false;
@@ -107,7 +112,7 @@ public:
         if (const auto contact = m_contacts.constFind(event->id); contact != m_contacts.cend()) {
             m_lifted = *contact;
             m_liftedAt = now();
-            qInfo().noquote().nospace() << "Kadunce touch " << event->id << " lifted at " << contact->last
+            if (!onKeys(*contact)) qInfo().noquote().nospace() << "Kadunce touch " << event->id << " lifted at " << logPlace(contact->last)
                                         << " after travelling " << qRound(contact->travelled) << " px, last moved "
                                         << m_liftedAt - contact->lastMoved << " ms before, from "
                                         << contact->under << "; now on "
@@ -118,13 +123,13 @@ public:
         if (onTouchUp) onTouchUp(event->id);
         const auto unseen = m_unseenBottom.constFind(event->id);
         if (unseen != m_unseenBottom.cend()) {
-            qInfo() << "Kadunce bottom-edge contact" << *unseen
+            qInfo() << "Kadunce bottom-edge contact" << logPlace(*unseen)
                     << "never reached workspace input: KWin handled it first";
             m_unseenBottom.erase(unseen);
         }
         const auto title = m_titles.constFind(event->id);
         if (title != m_titles.cend()) {
-            qInfo().nospace() << "Kadunce title touch " << event->id << " lifted at " << title->last
+            qInfo().nospace() << "Kadunce title touch " << event->id << " lifted at " << logPlace(title->last)
                               << " after travelling " << QLineF(title->start, title->last).length()
                               << "; reached workspace input " << title->reached
                               << ", kept by Kadunce " << title->kept
@@ -140,7 +145,7 @@ public:
         m_contacts.clear();
         m_unseenBottom.clear();
         for (auto title = m_titles.cbegin(); title != m_titles.cend(); ++title)
-            qInfo().nospace() << "Kadunce title touch " << title.key() << " was cancelled at " << title->last
+            qInfo().nospace() << "Kadunce title touch " << title.key() << " was cancelled at " << logPlace(title->last)
                               << "; reached workspace input " << title->reached
                               << ", kept by Kadunce " << title->kept
                               << ", KWin began a move or resize " << title->moved;

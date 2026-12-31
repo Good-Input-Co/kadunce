@@ -10,6 +10,7 @@
 #include "EffectInternal.h"
 #include "BringHere.h"
 #include "KeysStayInSight.h"
+#include "LogPlace.h"
 
 namespace Kadunce
 {
@@ -402,7 +403,7 @@ bool Effect::clientReceivesTouchAt(const QPointF &position) const
     if (const CardStageController *cards = under ? stageHolding(under) : nullptr;
         cards && cards->isActive() && cards->presentation() == CardPresentation::Active
         && cards->selectedWindow() && cards->selectedWindow() != under) {
-        qInfo() << "Kadunce bottom-edge contact" << position << "lands on" << logNameOf(under)
+        qInfo() << "Kadunce bottom-edge contact" << logPlace(position) << "lands on" << logNameOf(under)
                 << "waiting behind the Active card" << logNameOf(cards->selectedWindow());
         return false;
     }
@@ -898,7 +899,7 @@ bool Effect::placeApplication(const QStringList &applicationIds, const QString &
     // happens to land.
     if (requestToken.isEmpty() || aim.kind == PlacementAimKind::None || !aimed || *aimed != aim) {
         // Said, so a drop that opened an app alone shows which of these it met.
-        qInfo() << "Kadunce" << Revision << "places nothing for" << applicationIds << windowId << "at" << point
+        qInfo() << "Kadunce" << Revision << "places nothing for" << applicationIds << windowId << "at" << logPlace(point)
                 << (requestToken.isEmpty() ? "with no request" : aim.kind == PlacementAimKind::None ? "aimed at no place"
                     : !aimed ? "never aimed there" : "aimed elsewhere last");
         if (m_board) m_board->forgetAsked();
