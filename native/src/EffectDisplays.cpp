@@ -7,6 +7,7 @@
 // the card book, cards moving between displays, and displays coming and going.
 #include "BoardStage.h"
 #include "EffectInternal.h"
+#include "LogPlace.h"
 #include "OpenedFromWatch.h"
 #include "SizesItself.h"
 #include <QFile>
@@ -197,7 +198,7 @@ void Effect::noteEdgeContact(const QPointF &position) const
     const bool nearBottom = position.y() >= area.bottom() - 24.0;
     if (!nearBottom && position.y() >= area.top() + 24.0) return;
     const WorkspaceInputGeometry edges = geometryForInput();
-    qInfo() << "Kadunce edge contact" << position << "on" << at->name() << area
+    qInfo() << "Kadunce edge contact" << logPlace(position) << "on" << at->name() << area
             << (nearBottom ? "at the bottom;" : "at the top;")
             << "edges owned" << m_inputRouter->ownsSystemEdges()
             << "backend" << (m_usesDirectSystemEdges ? "z13-direct" : "plasma-native")

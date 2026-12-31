@@ -702,7 +702,7 @@ void Effect::keyboardTypedOn(quintptr device, quint32 code)
     if (const qint64 quiet = m_typedKeyboards.quietMs();
         (quiet < 0 || quiet >= QuietMs) && !KWin::effects->isScreenLocked())
         qInfo() << "Kadunce hears typing on" << typedOn->name() << typedOn->sysPath() << "after" << quiet << "ms quiet";
-    if (m_typedKeyboards.keyPressed(device, code))
+    if (m_typedKeyboards.keyPressed(device, code) && !KWin::effects->isScreenLocked())
         qInfo() << "Kadunce keeps taps from bringing the keys while" << typedOn->name() << "stays attached";
     // Keys a tap brought go once the person types on a real keyboard
     // instead. Keys asked for from the tray or Control Center stay: the

@@ -10,6 +10,7 @@
 #include "EffectInternal.h"
 #include "BringHere.h"
 #include "KeysStayInSight.h"
+#include "LogPlace.h"
 
 namespace Kadunce
 {
@@ -402,7 +403,7 @@ bool Effect::clientReceivesTouchAt(const QPointF &position) const
     if (const CardStageController *cards = under ? stageHolding(under) : nullptr;
         cards && cards->isActive() && cards->presentation() == CardPresentation::Active
         && cards->selectedWindow() && cards->selectedWindow() != under) {
-        qInfo() << "Kadunce bottom-edge contact" << position << "lands on" << logNameOf(under)
+        qInfo() << "Kadunce bottom-edge contact" << logPlace(position) << "lands on" << logNameOf(under)
                 << "waiting behind the Active card" << logNameOf(cards->selectedWindow());
         return false;
     }
