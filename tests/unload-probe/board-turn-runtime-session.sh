@@ -19,6 +19,7 @@ check() {
         echo "row $(row) drawn $(others '') rail $(board rail "$on" | jq -c '{offset, view, columns, runs}')"
     fi
 }
+test_() { jq -en "$1"; }
 is() { test "$1" = "$2"; }
 idOf() { probe windowIdByCaption "$1"; }
 use() { probe activateWindowId "$1" >/dev/null; sleep .8; }
@@ -70,7 +71,8 @@ for on in Virtual-0 Virtual-1; do
         done
         lift; jq -e 'any(. > .3 and . < .7)' <<<"$under" >/dev/null && middles=$((middles + 1))
         echo "$on: let go ($lets) as it slides at $under of a card: $order to $(row)"
-        check "let go as the row turns, the others stay in their order" is "$(row | tr -d "$first")" "${order:1}"
+        check "let go as the row slides, the others stay in their order" is "$(row | tr -d "$first")" "${order:1}"
+        [[ $on == Virtual-1 ]] || check "and it has a view of its own" test_ "($(board boardState | jq --arg id "$gone" 'first(.[] | select(.id == $id)) | .drawn[2]') - $(board boardState | jq --arg on "$on" '[.[] | select(.output == $on) | .drawn[2]] | max')) | fabs < 2"
         probe key 1 0 >/dev/null; sleep .8
     done
     check "let go over the middle of one, too" test "$middles" -gt 0

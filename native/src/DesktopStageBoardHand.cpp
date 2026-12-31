@@ -432,7 +432,12 @@ DesktopStageController::BoardAim DesktopStageController::boardAimInHand(const Bo
     const bool last = ends && (leads ? stands->view == 0 : stands->view == books.views().size() - 1);
     const double from = leads ? x - card.left() : card.right() - x;
     const bool held = previous.kind == Kind::Alone && previous.target == aim.target && previous.side == near;
-    if (ends && from <= SeamShare * card.width() + (held ? PanePlaceSettle : 0.0)) {
+    // While the row slides under a hand near the side, whatever part of a card
+    // is there was not chosen: it goes next to that one, and shares no view
+    // with it where it can have its own.
+    const BoardStage *stage = m_host->boardStage();
+    const bool slides = stage && !hand.guest && stage->turnsRow();
+    if (ends && (slides || from <= SeamShare * card.width() + (held ? PanePlaceSettle : 0.0))) {
         const bool alone = !last || run.size() == 1 || books.opens() == Board::Books::Opens::Alone;
         return beside(alone ? Kind::Alone : Kind::Edge, near);
     }
@@ -442,9 +447,8 @@ DesktopStageController::BoardAim DesktopStageController::boardAimInHand(const Bo
     aim.place = panePlaceAt(BentoRect{card.x(), card.y(), card.width(), card.height()}, x, y,
                             previous.target == aim.target ? previous.place : std::nullopt);
     if (!aim.place) return {};
-    // While the row turns under a hand at the side, whatever part of a card is
-    // there was not chosen: it goes beside that one, and no other moves out.
-    if (const BoardStage *stage = m_host->boardStage(); stage && !hand.guest && stage->turnsRow())
+    // Between two that share theirs it goes beside one, and no other moves out.
+    if (slides)
         aim.place = near == Board::Side::Left ? PanePlace::Left : PanePlace::Right;
     // One taken out of a Stack has no place to trade: it goes in front.
     if (*aim.place == PanePlace::Middle && hand.taken) {
