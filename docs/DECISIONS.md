@@ -5,16 +5,14 @@ before you propose a different approach. What Kadunce does is in
 [CARD-LIFECYCLE.md](CARD-LIFECYCLE.md), its gestures and keys in
 [INPUT.md](INPUT.md) and its code in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-A few words used on this page:
+[TERMINOLOGY.md](TERMINOLOGY.md) says what the words mean. Three more are used
+here:
 
-- **Board:** a display's cards in one row, several in view at once. Every
-  display has one by default. **Board off** marks a decision about the older
-  layouts, which `kaduncerc` `[Board] Always=false` brings back.
-- **Pane:** a window that stands in a layout. A **card** is any
-  other window Kadunce holds.
-- **Card stage** and **desktop stage:** the two parts of the code that hold
+- **Board off** marks a decision about the older layouts, which `kaduncerc`
+  `[Board] Always=false` brings back.
+- **Card stage** and **desktop stage** are the two parts of the code that hold
   cards and panes.
-- **Shuffle for Plasma:** the desktop that bundles Kadunce with other parts.
+- **Shuffle for Plasma** is the desktop that bundles Kadunce with other parts.
   Tettegouche is its search, Temperance its status bar and Gooseberry its
   notes app.
 
@@ -22,13 +20,9 @@ A few words used on this page:
 
 ### Switching Kadunce on puts the tablet in cards
 
-When you switch Kadunce on, every window becomes a card and the one you were
-using stays in use. A display with no card left starts again with the next
-window that opens there.
-
-Every card stands in the Active card's place from the start, also one that was
-maximized or that its app maximizes at sign-in. The maximized state goes in the
-record of where the window came from.
+`CARD-LIFECYCLE.md` § Switching on has the rule. A window that was maximized, or
+that its app maximizes at sign-in, stands in a card's place from the start. The
+maximized state goes in the record of where the window came from.
 
 **Why:** a window that still reaches the bottom of the screen keeps panels
 opaque if they watch for windows touching them, as Shuffle's do.
@@ -40,14 +34,12 @@ opaque if they watch for windows touching them, as Shuffle's do.
 
 ### A Spread on every display
 
-Every window is a card on every display, and each display has its own Spread,
-Active card and Stacks. A card belongs to the display its window stands on.
+Every window is a card, and each display has its own Spread
+(`CARD-LIFECYCLE.md` §2).
 
-- A card you move to another display takes its Stack along in one step.
-- A display you plug in takes the dock display's cards, so docking moves
-  everything.
-- The primary display is the one you chose, else the touchscreen, else the
-  largest. It takes the cards of a display that goes away.
+- A display you plug in again gets its own cards back, and the other display
+  keeps its own. **Board off:** it takes the dock display's cards, so docking
+  moves everything.
 - Kadunce finds the touchscreen's display by where KWin puts touches, never by
   name. If there are two, the built-in one counts.
 
@@ -102,10 +94,8 @@ On a Board, Spread is the row itself, so two cards that share a view stay beside
 each other.
 
 **Board off:** a pair on a Solo display is one entry, drawn as the display shows
-it. Any other layout shows each pane as a card, side by side in the layout's
-order until you move one. A card's name also lists the panes beside it, or the
-cards behind it in its Stack. Choosing one brings the layout back as it was, and
-a pane its app moved meanwhile goes back to its place.
+it. Any other layout shows each pane as a card (`CARD-LIFECYCLE.md` § Spread).
+A card's name also lists the panes beside it, or the cards behind it.
 
 **Why:** as two cards, a pair looked like two windows and took two steps to
 pass.
@@ -193,9 +183,7 @@ not you, chose the windows, and the ones that didn't fit had no proper place.
 
 ### Your last card is the partner, and you choose the side
 
-**Board off:** the partner is the card you used just before. The carried window
-takes the side you let it go on, and the partner the other. If there is no such
-card, Kadunce looks along Spread's row, and goes round at its ends.
+**Board off:** `CARD-LIFECYCLE.md` § Pairing at a side edge has the rule.
 
 One function decides who can be a partner. A pair or a Stack is broken up only
 by a partner you named, never by one Kadunce found.
@@ -220,9 +208,7 @@ A window never shows on top of the panes in view (`CARD-LIFECYCLE.md` §5). It
 stays unseen until it has drawn at its new size, for 150 ms at most.
 
 **Board off:** on a Solo display a new window never takes half of a full pair.
-It becomes the Active card, and the pair stays one entry in Spread. On other
-displays it can take a pane, and the window it replaces waits in Spread. The
-layout always steps back into Spread before a new card shows.
+The layout always steps back into Spread before a new card shows.
 
 **We decided against:**
 
@@ -326,7 +312,8 @@ tablet would then move windows on the monitors.
 ### A display coming or going keeps Spread's cards on its display
 
 KWin moves windows when a display is plugged in, unplugged or moved. Kadunce
-waits until KWin has finished:
+waits until KWin has finished. Where the cards then go is in
+`CARD-LIFECYCLE.md` § Unplugging a display.
 
 - A card KWin moved away from its display goes back.
 - A window KWin moved onto a display with cards becomes a card. The one you used
@@ -360,7 +347,11 @@ down takes a card out, holding picks it up and tapping opens it.
 
 **We decided against:**
 
-- A long sweep to change the order, and turning pages by waiting at the edge.
+- A long sweep to change the order.
+- Turning pages by waiting at the very edge while you carry a card. A fingertip
+  hardly gets there. The row slides while the card is near a side instead.
+- A row that grows back as you raise the card to a place in it. Once zoomed out,
+  it stays out until you push the card past it.
 - A shorter sweep. Two moves told apart by distance need a gap your hand can
   feel. This passed every automated test and failed by hand.
 
@@ -407,8 +398,8 @@ part of KWin and still works.
 
 ### One gutter on every edge
 
-The Active card and a layout keep the same gap on all four sides. The on-screen
-keys never change it.
+The Active card and a layout keep the same gap on all four sides, and the same
+gap above the on-screen keys.
 
 **We decided against** a double gap at the bottom. The dock already reserves its
 room.
@@ -428,15 +419,18 @@ to KWin's input.
 
 **We decided against** a separate helper program that fakes input.
 
-### The Active card makes room for the keys
+### The window you type into makes room for the keys
 
-The on-screen keys reserve no room for other windows. The Active card you type
-into gets shorter and ends one gap above them.
+Docked keys reserve no room for other windows. The card you type into gets
+shorter and ends one gap above them. A window that fills the screen ends at the
+keys.
 
 - While the keys move, the card is drawn above them in every frame. Its app is
   asked to resize once.
-- Only visible keys that type into the card or one of its dialogs make room.
+- Only visible keys that type into the window or one of its dialogs make room.
 - Cards keep the room they had when the keys came, until the dock is back.
+- Floating keys take no room. The keyboard hears where the line you type on is,
+  and stays clear of it.
 - Kadunce switches off KWin's `OverlayVirtualKeyboardOnWindows` while it runs.
   KWin's way of lifting the window would fight with this one.
 - KWin moves only windows that touch an edge that moved, so Kadunce places the
@@ -608,19 +602,23 @@ leave the screen with the dock while the keys are up.
 **Why:** you need it most when the effect won't load. The effect can't rescue
 itself, and no test of the effect can replace a test of the switch.
 
-### Kadunce remembers where apps stood, not its cards
+### Kadunce remembers places, never windows or titles
 
-Kadunce forgets its cards, Stacks and layouts when it stops. Across a sign-out
-it keeps only where each app stood. Core, Split Rock's background program, can
-ask for those places and start the apps, and each app's first window goes back
-(`REQUESTS.md` § Bringing apps back).
+Kadunce saves each Board's row and Stacks, and windows that come back soon take
+their places again (`CARD-LIFECYCLE.md` § What is kept). It also keeps where
+each app stood. Core, Split Rock's background program, can ask for those places
+and start the apps (`REQUESTS.md` § Bringing apps back).
+
+**Why:** a restart, or switching Cards off and on, shouldn't cost you a row you
+arranged. A place whose window doesn't come back takes no room.
 
 **We decided against:**
 
 - A service that keeps the cards.
 - KDE's session restore alone. It knows nothing of cards, pairs and displays.
 - Starting apps from inside KWin.
-- Keeping window titles.
+- Keeping window titles. A two-character mark tells two windows of one app apart
+  and says nothing else.
 
 ### Only its sister programs control Kadunce
 

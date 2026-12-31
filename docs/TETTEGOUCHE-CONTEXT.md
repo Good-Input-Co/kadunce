@@ -25,21 +25,10 @@ result:    compact UTF-8 JSON string
 It reads and never changes anything. Tettegouche calls it when it opens, on each
 `workspaceContextChanged` signal, and before it acts on a choice.
 
-After resolving an existing result from that snapshot, Tettegouche may ask
-Kadunce to activate its exact window:
-
-```text
-service:   org.kde.KWin
-path:      /Kadunce
-interface: co.goodinput.Kadunce
-method:    activateApplicationWindow(windowId)
-result:    true only when that live application window was activated and is in sight
-```
-
-The command accepts only a current application `windowId` from the snapshot.
-Kadunce restores minimized windows and sends card-backed windows through its own
-activation handling, so Kadunce stays in charge of selection, stack membership
-and presentation.
+To bring forward a window from that answer, call
+`activateApplicationWindow(windowId)` on the same object. It takes only an
+application's current `windowId`, wakes the window if it is minimized, and
+returns `true` only when the window is active and in sight.
 
 A window on another workspace follows the choice in Settings:
 
@@ -54,7 +43,8 @@ Any program on the session bus may:
 
 - Read what Kadunce shows
 - Claim a top edge or the context line for itself
-- Change settings, such as `setDisplaySizing` or the Board's `setBoard`
+- Change settings (§ Settings)
+- Have its own window carried (§ A tab pulled out)
 
 Only the desktop's own programs may make these calls:
 
@@ -192,6 +182,32 @@ the top-level one. `showCardLine` and `showActive` act on the display in use.
 qdbus6 org.kde.KWin /Kadunce co.goodinput.Kadunce.workspaceContext
 ```
 
+## Settings
+
+Each call is followed at once and saved in `kaduncerc`:
+
+| Read | Change | What it sets |
+| --- | --- | --- |
+| `spreadDisplay()` | `setSpreadDisplay(output)` | The primary display. Empty lets Kadunce choose. |
+| `displaySizing(output)` | `setDisplaySizing(output, choice)` | `solo` or `connected` (`CARD-LIFECYCLE.md` §2). Empty lets Kadunce choose. |
+| `sizingChoices()` | `setSizingChoice(key, choice)` | Whether an app sizes itself: `1`, `0`, or `-1` to forget. `key` is its id, or `launcher:` and a name. |
+| `showsKeyboardOutline()` | `setShowsKeyboardOutline(shows)` | The keyboard outline |
+| `keyboardOutlineStyle()` | `setKeyboardOutlineStyle(style)` | `Soft` or `Accent` |
+
+The Board's `setBoard` is in § The Board, and what opened windows do is in
+`REQUESTS.md` § Opened from a card.
+
+## A tab pulled out
+
+An app asks for these while the left button is down on one of its tabs. `pid` is
+its process, `grabX` and `grabY` where the tab is held.
+
+- `carryOpenedWindow(token, pid, appId, grabX, grabY)` carries the window that
+  process opens for the tab, within moments.
+- `carryActiveWindow(token, pid, appId, grabX, grabY)` carries a window with one
+  tab whole.
+- `carryCardReady(token)` says the page in the carried window is drawn.
+
 ## Launcher guest protocol 4
 
 A **guest** is a launcher that holds the middle of Spread while you search. It
@@ -202,6 +218,7 @@ launcherGuestProtocolVersion() -> integer
 beginLauncherGuest(uniqueOwner) -> compact JSON reply
 updateLauncherGuest(horizontalDelta)
 resizeLauncherGuest(width, height)      // protocol 4
+setLauncherGuestExpanded(expanded)      // fades the cards beside it
 finishLauncherGuest(horizontalDelta) -> committed boolean
 prepareLauncherGuestLaunch(applicationIds, requestToken) -> accepted boolean
 cancelLauncherGuestLaunch()
@@ -254,10 +271,7 @@ leaves the bus, Tettegouche goes back to its own window. Neither side restarts
 KWin or begins again by itself. Tettegouche ignores context replies that come
 out of order.
 
-Protocol 3 also had `completeGuestNavigation(slot)`, with `-1` for the left
-neighbor and `1` for the right. Kadunce doesn't call it: a tap on a neighbor
-closes the launcher. The guest's motion is in `ITASCA-VISUAL-LANGUAGE.md` §
-Kadunce geometry.
+The guest's motion is in `ITASCA-VISUAL-LANGUAGE.md` § Kadunce geometry.
 
 ## Companion guests
 

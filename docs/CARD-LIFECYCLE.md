@@ -60,8 +60,9 @@ on that display (`DECISIONS.md` § A display without cards organizes everything
 it shows). This page calls it the windows setting.
 
 The primary display is the one you chose, while it is attached. Otherwise it is
-the touchscreen, or else the largest. The choice is `kaduncerc` `[Spread]
-Display`, and it follows the display when its name changes.
+the touchscreen, or else the largest (never with `WithoutTouchscreen=false`).
+The choice is `kaduncerc` `[Spread] Display`, and it follows a display whose
+name changes.
 
 ### Solo and Connected
 
@@ -72,8 +73,7 @@ Display`, and it follows the display when its name changes.
   already there.
 
 A display is Connected when it has room for more than two panes, unless you
-choose (`kaduncerc` `[Sizing]`). On a Board the same choice decides only whether
-a new window opens beside others.
+choose (`kaduncerc` `[Sizing]`).
 
 ### Workspaces
 
@@ -139,6 +139,9 @@ A dialog follows its application's card:
   the card.
 - A dialog that opens out of sight marks its application as wanting attention. One
   you've already seen doesn't.
+- While you use a dialog, its application is the one in use. The keys that move a
+  card move it from its dialog too.
+- Minimizing the application hides its dialog. Both come back together.
 - Carried with its card, it lands in the same place on it, or in the middle if
   it is wider, and stays fully on the display.
 - A dialog that names its application late, as Electron's do, follows it from
@@ -160,18 +163,16 @@ The Active card is the card in use.
 
 When a panel takes room or gives it back, a Board or a layout is laid out again.
 
-**Board off:** the Active card moves with the panel, as one picture:
+**Board off:** the Active card moves with the panel, as one picture, and its app
+is asked for the new size once. When a hidden panel peeks in, the card moves at
+its own size, and gives it room after six seconds. When the panel goes, the card
+waits a moment before it grows.
 
-- When a hidden panel peeks in at one edge, the card moves at its own size. If
-  the panel stays six seconds, the card gives it room.
-- When a panel slides in or out, the card follows the slide's length and curve,
-  never ahead of the panel. Its app is asked for the new size once: just before
-  the end when making way, at the start when growing.
-- When the panel is gone, the card waits before it grows, because the panel may
-  come back.
-- The old picture stays until the app has drawn at its new size, then fades out.
-  Until then the old frame still reaches the panel, so the panel doesn't turn
-  black.
+### On-screen keys
+
+The window you type into, or whose dialog you type into, ends above docked keys,
+also when it fills the screen. It has its height back once they have gone. Other
+cards don't change, and floating keys move nothing.
 
 ### Layout
 
@@ -209,6 +210,9 @@ A minimized window sleeps. It isn't shown on the display, and its place in the
 row closes up. Spread draws it dimmed in that place, or at full strength while a
 context line says it sleeps (`TETTEGOUCHE-CONTEXT.md` § Context-line claims).
 `SleepingDimmed` overrides both. Selecting it wakes it (§7).
+
+When you minimize the window in use on a Board, a card in view is in use next,
+unless you had gone to another display's desktop.
 
 ### Desktop
 
@@ -249,6 +253,8 @@ A carried window's place depends on where you let it go:
 | The display's top edge | It fills the screen, and keeps its place in the row. |
 | The display's bottom edge | It goes back to the Plasma desktop. |
 
+- In Spread a held card can go to the same places, except the display's edges. In
+  a gap, or let go while the row slides, it gets a view of its own.
 - An app too large for a display is offered no place there.
 - On a monitor, a card alone in its view can have any size. Let go at a side it
   takes that half, and near a corner that quarter. The next app takes the half
@@ -256,19 +262,10 @@ A carried window's place depends on where you let it go:
 - On a display that holds three or more, a card alone stands in the middle, two
   places wide, until you size it.
 
-**By key:**
-
-- `Meta+Shift+B` stands the card in use beside a neighbor, or parts it from the
-  one it shares its view with.
-- `Meta+B` evens out the cards in view. It never takes a layout apart, and does
-  nothing in Spread.
-- `Meta+Shift+Up` makes a card that shares its view a full card, and
-  `Meta+Shift+Down` puts it back. For a card alone in its view, they step
-  through half, quarter and full view on a monitor. On a built-in display they
-  fill the screen and go back.
-- `Meta+Shift+Left` and `Right` trade places with the card on that side. A lone
-  card on a monitor first steps through its places. At the end of the row, the
-  card goes to the display beyond (§8).
+The keys do the same (`INPUT.md` § Side by side). `Meta+B` never takes a layout
+apart. With `Meta+Shift+Left` or `Right`, a lone card on a monitor first steps
+through its places. At the end of the row, a card goes to the display beyond
+(§8).
 
 ### Pairing at a side edge
 
@@ -282,9 +279,9 @@ left or right edge pairs exactly two windows, the one you carry and a partner:
   the two pair there. Dropped on its middle, they stack.
 
 The carried window takes the side you let it go on, and its partner the other.
-The pair is made whole or not at all, and the partner doesn't change while you
-hold the window at the edge. With no partner, the carried window becomes or
-stays the Active card. A pane carried across its own pair keeps the split.
+The partner doesn't change while you hold the window at the edge. With no
+partner, the carried window becomes or stays the Active card. A pane carried
+across its own pair keeps the split.
 
 ### Who can be a partner
 
@@ -295,8 +292,8 @@ Active card that leads a Stack brings the Stack (§6).
 ### Standing alone
 
 **Board off:** the top edge, or `Meta+Shift+Up` on a pane, makes a window the
-one card that fills its display. A pane takes its Stack with it. On Connected,
-the layout it left waits in Spread (§7).
+one card that fills its display, with its Stack. On Connected, the layout it
+left waits in Spread.
 
 ### Meta+B
 
@@ -310,7 +307,6 @@ the largest display without cards, else the primary.
 
 ### Layout rules
 
-- A display has at most one layout.
 - A layout holds only windows it can show. On a Board, the whole row is the
   layout, and the view shows part of it.
 - Each app's minimum size counts. A shape that can't satisfy them is skipped.
@@ -383,8 +379,8 @@ make a Stack or add to one:
 
 ### Ordering
 
-Drag a card within its Stack to give it another place there. `Meta+Shift+PgDown`
-and `PgUp` move the front card back and forward, and keep moving that same card.
+Drag a card within its Stack, or use `Meta+Shift+PgDown` and `PgUp`, which keep
+moving the same card.
 
 ### In a pane
 
@@ -403,8 +399,7 @@ front.
 Spread. On Connected, the two are laid out side by side. A pane's card gets a
 pane of its own if there is room, or waits in Spread.
 
-A card given back to the desktop (§7) leaves its Stack, and the rest stay
-together. A Stack sent to another display or workspace goes whole (§8, §9).
+A Stack sent to another display or workspace goes whole (§8, §9).
 
 ## 7. Leaving and coming back
 
@@ -416,7 +411,7 @@ together. A Stack sent to another display or workspace goes whole (§8, §9).
 | `Meta+Shift+Left` or `Right` past the end of the row | A card on the next display | The same keys back |
 | `Meta+Ctrl+Shift+Left` or `Right`, or Table | A card on that workspace | The same keys, or Table |
 | The bottom edge or `Meta+Shift+Backspace` | A window on the Plasma desktop | Dragging its title bar anywhere else |
-| **Board off:** an arrival taking its place | A card in Spread | Itself, when the arrival leaves, or when you call it |
+| **Board off:** an arrival taking its place | A card in Spread | Itself, when the arrival leaves and you haven't used it, or when you call it outside Spread |
 | Closing | Nothing | It doesn't (§10) |
 
 ### A pane leaving its layout
@@ -444,12 +439,6 @@ on the same side. If that pane is gone, §5 decides. A Solo pair ends when one
 pane sleeps, so that pane wakes as the Active card. Picked in Spread, a sleeping
 card wakes as Active, or joins the layout shown.
 
-### Pushed out
-
-**Board off:** a displaced pane comes back when the arrival leaves, if you
-haven't used it meanwhile. Called from anywhere but Spread, it takes its place
-back.
-
 ### Standing whole
 
 A card made full with `Meta+Shift+Up` goes back to the side it left with
@@ -457,11 +446,9 @@ A card made full with `Meta+Shift+Up` goes back to the side it left with
 
 ### To the desktop
 
-The bottom edge, for a carried window, or `Meta+Shift+Backspace`, for the card
-in use outside Spread, gives the window back to the Plasma desktop and takes it
-out of its Stack or layout. On a Board it becomes a card again when you drag its
-title bar and let go anywhere but the bottom edge, or minimize it and wake it.
-**Board off:** drag it to the top or a side edge.
+A window given back to the Plasma desktop leaves its Stack or layout. The key
+does nothing in Spread. On a Board, minimizing the window and waking it also
+makes it a card again. **Board off:** drag it to the top or a side edge.
 
 ### Cancel
 
@@ -488,14 +475,28 @@ Sized Solo, a display shows one card: one carried or sent there is that card,
 Stack and all; carrying it off brings back the one before. It stays though its
 application stops short (§5). Sized Connected, it plays cards into its layout.
 
-Unplugged, a display's cards wait in the Spread of the display KWin moves them
-to, else the primary's. Plugged in, a display takes the dock display's cards and
-panes, and shows the one in use. It takes only its own, less any you've placed
-since you signed in, when:
+### Unplugging a display
 
-- it comes back within ten seconds
-- it comes back as the lid opens
-- it wakes late at sign-in
+When you unplug a display, its cards join the row of a display that is left.
+Cards that shared a view still share one, and Stacks stay whole. An app too
+large for that display keeps its own size, from the top left corner.
+
+When you plug the display in again, its cards go back to it, in the views they
+had. These stay where they are:
+
+- The other display's own cards
+- A card you have moved to another display since
+- A card you put into one of the returning Stacks
+
+A new monitor starts empty. If another is missing, and at most one other display
+is on, the new one takes the missing one's cards. When that one returns, it gets
+back those you haven't used.
+
+**Board off:** an unplugged display's cards wait in the Spread of the display
+KWin moves them to, else the primary's. A display you plug in takes the cards
+and panes of the display with the dock, and shows the one in use. It takes only
+its own when it comes back within ten seconds, as the lid opens, or late at
+sign-in.
 
 ## 9. Between workspaces
 
@@ -513,8 +514,7 @@ it as it would a new window.
 ## 10. Closing
 
 Closing a window removes its card. The next card of its Stack takes the place.
-Without a Stack, the row closes up or the layout fills the room. `Delete` in
-Spread closes the middle card's app, as flicking the card up does.
+Without a Stack, the row closes up or the layout fills the room.
 
 **Board off:** closing the Active card opens Spread while cards remain.
 
@@ -537,8 +537,16 @@ another display, that display takes it if it holds cards (§8). Otherwise only
 that card is let go. **Board off:** a card is also let go when its app fills the
 screen by itself.
 
-Kadunce doesn't keep cards, Stacks or layouts after it is switched off or the
-computer restarts.
+### What is kept
+
+Kadunce saves each Board for its display and workspace: the row, its widths, its
+Stacks and which cards sleep. When Cards comes on again, or after a sign-in,
+each window that comes back takes its old place. Places still empty are
+forgotten 20 seconds after the last one was taken, or once you rearrange the
+row. No window title is saved, only a two-character mark made from it.
+
+**Board off:** cards, Stacks and layouts end when Cards is switched off. After a
+sign-in, windows go back as in `REQUESTS.md` § Bringing apps back.
 
 ## 12. Rules that always hold
 
@@ -555,9 +563,3 @@ computer restarts.
 - A window returns to the Plasma desktop only when you give it back, when KWin
   lets it go (§11), or when Cards is switched off.
 - Every way out of a place has a way back (§7).
-
-**Board off:**
-
-- A window outside the visible layout is a card.
-- A window dropped at a side edge pairs exactly two named windows, with the
-  partner it was prepared for, or not at all.

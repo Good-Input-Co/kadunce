@@ -141,14 +141,23 @@ install rules. Never load it into a real desktop.
 
 Table's scenes run with KWin's animations forced on, since software rendering
 turns them off; `table-preview-runtime` runs without Kadunce, through the
-test-only effect `table-proof.cpp`. `table-runtime` needs Kadunce's own
-edges on the tablet fixture, `keyboard-table-runtime` and
-`keyboard-board-runtime` a real input method, and
-`table-pointer-runtime` and `spread-fingers-runtime` run with global shortcuts,
-which the corner and `Meta+W` need. `table-multidisplay-runtime` reads its
-result from one photograph through `capture-shares.py`.
+test-only effect `table-proof.cpp`. `table-runtime` needs Kadunce's own edges on
+the tablet fixture, `keyboard-table-runtime` and `keyboard-board-runtime` a real
+input method, and `table-pointer-runtime`, `spread-fingers-runtime` and
+`board-gutter-runtime` run with global shortcuts, which the corner and `Meta+W`
+need. `table-multidisplay-runtime` reads its result from one photograph through
+`capture-shares.py`.
 
-`board-gutter-runtime` runs with global shortcuts too.
+## Keeping the pages true
+
+`tests/verify-docs.py` fails when a page falls behind the code:
+
+- Every D-Bus call and settings key in the source, and every key in
+  `KadunceKeys.h`, must be named on its page. The script lists the few that are
+  Kadunce's own records or belong to KWin.
+- A branch that changes `native/src` or `control` must also change a page, in the
+  same commit as its last such change or later. If no page needs one, a commit
+  message there says why, with a line such as `Docs: none, a crash fix`.
 
 ## Before a release
 
@@ -215,8 +224,8 @@ only reads. You may rename and move code freely within the limits in
 - **Qt logs to the journal.** A Qt program prints to stderr only with
   `QT_FORCE_STDERR_LOGGING=1`. The effect's log lines never reach `session.log`.
   Read state with `qdbus6 org.kde.KWin /Kadunce workspaceContext`,
-  `nativeCarryState` or `tableState`, and check that `ownershipViolations` is
-  empty.
+  `nativeCarryState`, `nativeMoveTrace`, `outputStageState` or `tableState`, and
+  check that `ownershipViolations` and `cardBookMismatches` are empty.
 - **Wait for a state, not a time.** Poll with a limit, and never use a fixed
   sleep. Scenes run slower side by side.
 
@@ -299,6 +308,10 @@ running.
 - Kadunce writes to your journal. Give a full date, because a relative one fails
   and looks empty: `journalctl --user -b --since "YYYY-MM-DD HH:MM" | grep
   Kadunce`. It names windows by app and the start of their id, never by title.
+- The log never says which key was typed or where a finger, the pointer or the
+  text cursor was, and nothing of typing on the lock screen. On the on-screen
+  keys a run of places is what was typed. To log places in a test, set
+  `QT_LOGGING_RULES=kadunce.places.info=true`.
 - Set `QT_LOGGING_RULES=kadunce.pointer.info=true` for KWin to log what the
   pointer is over near a display's top edge.
 - With a detachable keyboard attached, KWin is in laptop mode and the on-screen
