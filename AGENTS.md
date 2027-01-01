@@ -79,6 +79,9 @@ raises the minor number.
 
 - Say a rule once, on the page for its subject, and link to it elsewhere.
   Replace old text. Never add a correction beside it.
+- A change to what Kadunce does changes its page in the same pull request.
+  `tests/verify-docs.py` refuses one that doesn't (`docs/TESTING.md` § Keeping
+  the pages true).
 - Every gesture and key is defined in `docs/INPUT.md`, which opens with the
   controls map. README rows repeat the map's. `tests/verify-public.py` checks
   the map.

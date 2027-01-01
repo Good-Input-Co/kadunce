@@ -216,8 +216,97 @@ def check_word_budgets() -> None:
 
 
 
+# What other programs, settings and hands reach must be on a page. These are
+# not: Kadunce's own records, choices only an older layout read, and names of
+# KWin's.
+NOT_ON_A_PAGE = {
+    "DisplayIdentity", "SizingDisplays", "NaturalWidths", "NamedDesktops",
+    "PinnedDesktops", "AnyDisplay", "WholeViews", "JoinOpener",
+    "BorderActivate", "TopLeft", "ElectricBorders", "Effect-overview",
+    "overviewEnabled", "Plugins",
+}
+KEY_NAMES = {
+    "BracketLeft": "Meta+[", "BracketRight": "Meta+]", "PageUp": "PgUp",
+    "PageDown": "PgDown", "Backtab": "Shift+Tab",
+    "Return": "Enter",
+}
+
+
+def check_named_interface() -> None:
+    """Every call, settings key and shortcut in the source is on a page."""
+    source = ROOT / "native" / "src"
+    code = "\n".join(
+        path.read_text() for path in sorted(source.glob("*")) if path.suffix in {".cpp", ".h"}
+    )
+    pages = "\n".join(
+        (ROOT / path).read_text() for path in tracked_documents() if (ROOT / path).exists()
+    )
+
+    def named(name: str, text: str) -> bool:
+        return re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text) is not None
+
+    calls = set(re.findall(r"Q_SCRIPTABLE[^;(]*?(\w+)\(", code))
+    settings = set(re.findall(
+        r'(?:readEntry|writeEntry|hasKey|hold|group)\(\s*(?:QStringLiteral\(\s*)?"([\w-]+)"', code
+    ))
+    for kind, names in (("D-Bus call", calls), ("settings key", settings)):
+        if len(names) < 10:
+            errors.append(f"found too few {kind}s in native/src to check the pages by")
+        for name in sorted(names - NOT_ON_A_PAGE):
+            if not named(name, pages):
+                errors.append(f"no page names the {kind} {name}")
+    controls = (ROOT / "docs" / "INPUT.md").read_text()
+    keys = set(re.findall(r"Qt::Key_(\w+)", (source / "KadunceKeys.h").read_text()))
+    if len(keys) < 10:
+        errors.append("found too few keys in KadunceKeys.h to check docs/INPUT.md by")
+    for key in sorted(keys):
+        name = KEY_NAMES.get(key, key)
+        found = name in controls if "+" in name else named(name, controls)
+        if not found:
+            errors.append(f"docs/INPUT.md does not name the key {name}")
+
+
+def git(*args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=ROOT, text=True, capture_output=True
+    ).stdout.strip()
+
+
+def check_pages_follow_code() -> None:
+    """A branch that changes the program changes a page, or says why not.
+
+    A page, or a line "Docs: <reason>" in a commit message, answers for its own
+    commit and those before it, so code added afterwards needs its own.
+    """
+    if not git("rev-parse", "--verify", "--quiet", "origin/main"):
+        return
+    code: list[str] = []
+    answers: list[str] = []
+    for commit in git("rev-list", "--no-merges", "origin/main..HEAD").split():
+        files = git("diff-tree", "--root", "--no-commit-id", "--name-only", "-r", commit).splitlines()
+        # A translation changes no behavior.
+        if any(f.startswith(("native/src/", "control/")) and not f.startswith("control/po/") for f in files):
+            code.append(commit)
+        if any(f == "README.md" or (f.startswith("docs/") and f.endswith(".md")) for f in files) or re.search(
+            r"^Docs: \S", git("log", "-1", "--format=%B", commit), re.MULTILINE
+        ):
+            answers.append(commit)
+    for commit in code:
+        if any(
+            subprocess.run(["git", "merge-base", "--is-ancestor", commit, answer], cwd=ROOT).returncode == 0
+            for answer in answers
+        ):
+            continue
+        errors.append(
+            f"{git('log', '-1', '--format=%h %s', commit)}: changes the program and no page. "
+            'Change its page, or say why none needs it with a line "Docs: <reason>"'
+        )
+
+
 check_required_documents()
 check_index_coverage()
+check_named_interface()
+check_pages_follow_code()
 check_archive_authority()
 check_word_budgets()
 check_retired_vocabulary()
