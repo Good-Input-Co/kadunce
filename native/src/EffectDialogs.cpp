@@ -3,7 +3,8 @@
     SPDX-License-Identifier: GPL-2.0-or-later
 */
 
-// Waiting dialogs drawn on their applications' cards.
+// Waiting dialogs drawn on their applications' cards, and the windows that
+// float at their own size.
 #include "EffectInternal.h"
 
 namespace Kadunce
@@ -72,4 +73,30 @@ bool Effect::paintDialogsOn(const KWin::RenderTarget &renderTarget,
     }
     return true;
 }
+
+bool Effect::isMessageWindow(const KWin::EffectWindow *window) const
+{
+    // A script or the system itself tells and asks through KDialog, whose
+    // window then belongs to no application. As a card, the next window that
+    // opened stood in front of it, and a warning went unseen.
+    if (!window || window->isDeleted() || !window->window() || dependentLead(window)) return false;
+    const QString identity = applicationIdentity(window);
+    return identity.compare(QStringLiteral("org.kde.kdialog"), Qt::CaseInsensitive) == 0
+        || identity.compare(QStringLiteral("kdialog"), Qt::CaseInsensitive) == 0;
+}
+
+bool Effect::floatsAtItsOwnSize(const KWin::EffectWindow *window) const
+{
+    if (!window || window->isDeleted() || !window->window() || !window->isNormalWindow()) return false;
+    // Shuffle's own surfaces, Settings and Welcome, are drawn frameless at
+    // one size on every display, as Search is.
+    if (isShuffleSurface(window) && !window->hasDecoration()) return true;
+    if (isMessageWindow(window)) return true;
+    if (m_board && m_board->floatsOver(window, applicationIdentity(window))) return true;
+    // A window that cannot be resized fills no pane and no Active card; a game a launcher starts is a card all the same (§4).
+    const QSizeF least = window->window()->minSize();
+    const QSizeF most = window->window()->maxSize();
+    return least.width() > 0.0 && least.height() > 0.0 && least == most && (sizesItselfForCardStage(window), !m_sizesItself.value(window).launched);
+}
+
 }

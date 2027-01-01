@@ -581,8 +581,7 @@ private:
     // Both answer for the desktop of the session being worked on.
     [[nodiscard]] bool isCardWindow(const KWin::EffectWindow *window) const;
     [[nodiscard]] bool isApplicationWindow(const KWin::EffectWindow *window, bool anyDesktop = false) const;
-    // CARD-LIFECYCLE.md §4: a window that keeps its own size floats, centred,
-    // over cards and layouts, and is never a card or a pane.
+    // CARD-LIFECYCLE.md §3: a window that keeps its own size floats, centred, and is never a card or a pane.
     [[nodiscard]] bool isMessageWindow(const KWin::EffectWindow *window) const;
     [[nodiscard]] bool floatsAtItsOwnSize(const KWin::EffectWindow *window) const;
     void centreFloatingWindow(KWin::EffectWindow *window, KWin::LogicalOutput *on = nullptr);
