@@ -290,8 +290,5 @@ For a minute, windows brought from another workspace or display can go back to
 their workspace, display, place and Stack. One closed or taken elsewhere since no
 longer counts.
 
-An unplugged display gets its windows on return. If another monitor stood in for
-it alone, windows you used there stay.
-
 One arrangement runs at a time, and never while apps are being brought back. The
 other call returns `busy`.

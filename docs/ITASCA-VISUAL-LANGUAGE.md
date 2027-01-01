@@ -316,6 +316,10 @@ changes, and the installed `kadunce/settings-keys` lists them:
 | `EdgeSwipeLeft`, `EdgeSwipeRight` | A key combination, or `none` | What a swipe in from that side of a touchscreen presses |
 | `PulledOutTab` | `pane` (unset), `stack`, `none` | A pulled-out tab stands beside its window, joins it in a Stack, or opens as usual |
 
+With the Board off it also reads two that Settings doesn't offer. `StackBehind`
+set to `none` hides the cards behind a Stack's front card in Spread.
+`SpreadPeek`, from 0 to 1, is how far the cards beside the middle one show.
+
 In `kaduncerc` `[Windows]`, `KeyboardOutline` shows the keyboard outline below.
 It is `true` unless set. `KeyboardOutlineStyle` is `Soft` or `Accent`.
 

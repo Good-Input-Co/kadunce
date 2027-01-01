@@ -14,7 +14,7 @@ side, and a **Board** its cards in one row, several in view.
 - KWin owns the real windows: opening and closing them, focus, moving and
   resizing, displays, virtual desktops and recovery.
 - Kadunce decides how windows stand and how they are shown. It adds no second
-  window identity, desktop system or lasting store of window positions.
+  window identity or desktop system.
 - Spread is only drawn. It shows live windows as cards and never moves the real
   ones off the screen.
 - A layout and the Board move and resize real windows, and can restore them.
@@ -87,10 +87,11 @@ file named after the class and a private header their files share:
 `EffectInternal.h`, `CardStageInternal.h` or `DesktopStageInternal.h`. The rest
 is split by subject, and each file starts with the class it belongs to:
 
-- `Effect`: `EffectDisplays`, `EffectTable`, `EffectCarry`, `EffectDialogs`, `EffectStacks`,
-  `EffectInput`, `EffectKeys`, `EffectContext`, `EffectNotes`, `EffectOffers`,
-  `EffectPaint`, `EffectAreaPaint`, `EffectGuest`, `EffectMemory` and
-  `EffectSavedLayouts`.
+- `Effect`: the files that start with its name. The largest are `EffectDisplays`,
+  `EffectTable`, `EffectCarry`, `EffectStacks`, `EffectPaint` and
+  `EffectSavedLayouts`. The on-screen keys have `EffectKeys`,
+  `EffectFloatingKeys` and `EffectKeysGlass`, and a display that comes back has
+  `EffectDisplayReturn`.
 - `CardStageController`: `CardStagePoses`, `CardStageKeyboard`,
   `CardStageCarry`, `CardStageBento`, `CardStageRow` and `CardStagePairs`.
 - `DesktopStageController`: `DesktopStageArrivals`, `DesktopStageLayouts`,
@@ -99,11 +100,10 @@ is split by subject, and each file starts with the class it belongs to:
 - `BoardStage`: the other files that start with `Board`, such as `BoardCarry`,
   `BoardSpreadStage` and `BoardPlacement`.
 
-New files follow the same naming, also where this list leaves one out. New code
-goes in the file for its subject, and a new subject gets a new file. No file in
-`native/src` is longer than 2,000 lines. `tests/verify-source.sh` checks that,
-and reads each class's files as one, so moving code between them breaks no
-check.
+New code goes in the file for its subject, and a new subject gets a new file,
+named the same way. No file in `native/src` is longer than 2,000 lines.
+`tests/verify-source.sh` checks that, and reads each class's files as one, so
+moving code between them breaks no check.
 
 ## Drawing
 
@@ -134,8 +134,10 @@ window to another part uses it up. A change in how windows are shown never does.
   adds to it and hands it on whole.
 - A window's identity is its handle or UUID while the effect is loaded. Never
   use an array index as one.
-- Nothing persists across unload (`CARD-LIFECYCLE.md` §11) but where
-  applications stood, which `REQUESTS.md` § Bringing apps back reads.
+- These records end as Kadunce unloads. What outlives it is each Board's row
+  (`kaduncerc` `[BoardSaved]`, `CARD-LIFECYCLE.md` § What is kept) and where
+  applications stood (`REQUESTS.md` § What is remembered). Neither holds a
+  window's title or a way back to its Plasma place.
 
 A card's state is kept in several places: its card stage, its row, the Stack
 behind a pane and its layout. After every change, the card book (`CardBook.h`)
@@ -242,8 +244,7 @@ an app, Search, Kadunce and KWin's own moves never take each other's releases.
 - A pointer keeps its owner until the last button is released.
 
 `WorkspaceInputRouter` reads a touchscreen's top and bottom edges, even one
-added later. Elsewhere
-Plasma's touch edges call Kadunce (`INPUT.md` § Spread).
+added later. Elsewhere Plasma's touch edges call Kadunce (`INPUT.md` § Spread).
 
 ### Taking over a window drag
 
