@@ -40,6 +40,18 @@ trap 'kill "$client_pid" 2>/dev/null || true' EXIT
 sleep 1
 kad setDisplaySizing Virtual-0 solo; sleep .5
 
+geometry() { probe windowGeometry "$1" | jq -r '[.x, .y, .width] | map(round) | join(" ")'; }
+front() { probe drawOrder | jq -r 'last(.[] | select(.caption == "Warning" or .caption == "Later")).caption'; }
+
+# A warning from KDialog at sign-in, with no application behind it, before
+# the first app.
+client appCompanion org.kde.kdialog Warning 518 200; sleep 1.2; warning=$(idOf Warning)
+client appCompanion later.app Later 300 200; sleep 1.6; later=$(idOf Later)
+check "before the first app, a warning is no card" is "$(of "$warning" .tier)" ""
+check "the first app opened, the warning stands in the middle still" is "$(geometry "$warning")" "381 $(((800 - 200 - bar) / 2)) 518"
+check "and in front of the first app" is "$(front)" Warning
+client closeTitled Warning; client closeTitled Later; sleep 1
+
 # Smaller than its place, which is 1260 by 780 at 10, 10.
 client rememberingCompanion Game 600 400 0; sleep 1.2; game=$(idOf Game); use "$game"
 check "an ordinary app fills its place" is "$(frame "$game")" "10 10 1260 780"
@@ -108,8 +120,6 @@ check "it fills its place again" is "$(frame "$game")" "10 10 1260 780"
 client appCompanion org.kde.kdialog Warning 518 200; sleep 1.2; warning=$(idOf Warning)
 check "a warning is no card" is "$(of "$warning" .tier)" ""
 client appCompanion later.app Later 300 200; sleep 1.6; later=$(idOf Later)
-geometry() { probe windowGeometry "$1" | jq -r '[.x, .y, .width] | map(round) | join(" ")'; }
-front() { probe drawOrder | jq -r 'last(.[] | select(.caption == "Warning" or .caption == "Later")).caption'; }
 echo "warning: $(probe windowGeometry "$warning" | tr '\n' ' ')"
 check "a window opened after it, the warning stands in the middle still" is "$(geometry "$warning")" "381 $(((800 - 200 - bar) / 2)) 518"
 check "and in front of it" is "$(front)" Warning
