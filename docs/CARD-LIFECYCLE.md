@@ -129,6 +129,8 @@ These don't become cards:
 - Screenshot captures, desktop portal dialogs and, on a Board, a finished
   screenshot
 - Windows that keep their own size and float in the center
+- Messages and questions shown with KDialog that belong to no window: they stay in
+  the center, in front of windows that open later, until they're answered
 
 Shuffle's start page, Settings and wallpaper window are cards like any app's.
 

@@ -1149,12 +1149,24 @@ bool Effect::isCardWindow(const KWin::EffectWindow *window) const
         && (!window->isHidden() || window->data(CardAsideRole).toBool());
 }
 
+bool Effect::isMessageWindow(const KWin::EffectWindow *window) const
+{
+    // A script or the system itself tells and asks through KDialog, whose
+    // window then belongs to no application. As a card, the next window that
+    // opened stood in front of it, and a warning went unseen.
+    if (!window || window->isDeleted() || !window->window() || dependentLead(window)) return false;
+    const QString identity = applicationIdentity(window);
+    return identity.compare(QStringLiteral("org.kde.kdialog"), Qt::CaseInsensitive) == 0
+        || identity.compare(QStringLiteral("kdialog"), Qt::CaseInsensitive) == 0;
+}
+
 bool Effect::floatsAtItsOwnSize(const KWin::EffectWindow *window) const
 {
     if (!window || window->isDeleted() || !window->window() || !window->isNormalWindow()) return false;
     // Shuffle's own surfaces, Settings and Welcome, are drawn frameless at
     // one size on every display, as Search is.
     if (isShuffleSurface(window) && !window->hasDecoration()) return true;
+    if (isMessageWindow(window)) return true;
     if (m_board && m_board->floatsOver(window, applicationIdentity(window))) return true;
     // A window that cannot be resized fills no pane and no Active card; a game a launcher starts is a card all the same (§4).
     const QSizeF least = window->window()->minSize();
@@ -1393,6 +1405,8 @@ void Effect::handleWindowAdded(KWin::EffectWindow *window)
         return;
     }
     if (floatsAtItsOwnSize(window)) {
+        // It waits for its answer over whatever opens after it.
+        if (isMessageWindow(window)) window->window()->setKeepAbove(true);
         centreFloatingWindow(window);
         return;
     }
