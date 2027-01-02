@@ -68,18 +68,16 @@ stacks() {
 # Takes the card of that title out of the workspace shown, the second given, to
 # the third.
 take() {
-    local at tray lift x from=${2:-0} to=${3:-1}
+    local at tray lift from=${2:-0} to=${3:-1}
     # Away from the line between two that share the view, which a finger takes.
     pull $((mx + mw / 4))
     slide "$(point ".layout.tabs[$from][0]")" "$(row)"
     tray=$(kad tableState | jq -r '.layout.trayTop + 30 | floor') lift=$(kad tableState | jq -r '.layout.lift + 30 | floor')
-    at=$(kad tableState | jq --arg t "$1" --argjson w "$from" '.workspaces[$w].titles | index($t)')
-    x=$(point ".layout.cards[$from][$at][0]")
-    # A short stop on it, as a hand makes: longer, and a Stack's cards hang,
-    # and the pull takes one of those.
     slide "$(point ".layout.tabs[$from][0]")" "$tray"
-    slide "$x" "$tray"; sleep .2
-    slide "$x" "$lift"
+    at=$(kad tableState | jq --arg t "$1" --argjson w "$from" '.workspaces[$w].titles | index($t)')
+    # Read where it stands once the hand is among the cards.
+    slide "$(point ".layout.tray[$at][0]")" "$tray"; sleep .3
+    slide "$(point ".layout.tray[$at][0]")" "$lift"
     slide "$(point ".layout.tabs[$to][0]")" 140
     slide "$(point ".layout.tabs[$to][0]")" "$(row)"
     probe up 90 >/dev/null; sleep 1
