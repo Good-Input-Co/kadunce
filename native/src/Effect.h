@@ -763,7 +763,7 @@ private:
     // shown. Leaving is what dissolves a workspace, so one never entered
     // waits: a script or another tool that makes a desktop and then sends a window to it finds it still there.
     QSet<QString> m_unenteredDesktops;
-    void loadNamedDesktops(); void saveNamedDesktops(); void watchDesktopNames(); // names given outside Table too (EffectNames.cpp)
+    void loadNamedDesktops(); void saveNamedDesktops(); void watchDesktopNames(); void keepDesktopsMadeWithoutKadunce(); // names given outside Table too (EffectNames.cpp)
     QHash<QString, QString> m_applicationNamedDesktops; void adoptGivenName(KWin::VirtualDesktop *desktop, bool starting); void nameAfterApplication(KWin::VirtualDesktop *desktop, const QString &name);
     // The tab being renamed, what has been typed into it, and whether a press landed while it was.
     int m_tableRenaming = -1;
@@ -1141,7 +1141,7 @@ private:
     void touchBeganForInput() override;
     // A terminal's field never asks for the keys again, so a tap in it asks.
     void tapEndedForInput(const KWin::Window *window) override;
-    void raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touchEvents); QElapsedTimer m_textAskedSince; QMetaObject::Connection m_textAskWatch; // a field asking for the text: EffectKeys.cpp
+    void raiseKeysForTerminalTap(QPointer<KWin::Window> window, quint64 touchEvents); QElapsedTimer m_textAskedSince; QMetaObject::Connection m_textAskWatch; struct TouchedText; std::shared_ptr<TouchedText> m_touchedText; void watchTouchedText(); // a field asking for the text, and what the latest touch did to it: EffectKeys.cpp
     bool m_gapHeld = false;
     HeldPointer m_heldPointer = HeldPointer::None;
     // A touch hides the pointer where it stands; it holds nothing until it moves.

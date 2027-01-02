@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "BoardHandTravel.h"
 #include "BoardSpread.h"
 #include "StackBars.h"
 
@@ -7,6 +8,7 @@
 
 namespace
 {
+using namespace Kadunce;
 using namespace Kadunce::Board;
 
 void require(bool condition, const char *message)
@@ -301,6 +303,40 @@ int main()
         require(!spread.step(board, Side::Right), "nothing to step to");
         (void)spread.zoom(board, 0.5, Monitor.center());
         (void)spread.slide(board, 40);
+    }
+    // A card in the hand (BoardHandTravel.h): a finger that can't reach the very
+    // edge still slides the row, faster further out, at every width in use.
+    for (const double width : {1280.0, 1440.0, 2194.0, 3840.0}) {
+        const double strip = handStrip(width), left = 100.0;
+        require(near(handLean(left + width / 2.0, strip, left, width), 0.0), "the middle holds the row");
+        require(near(handLean(left + strip + 1.0, strip, left, width), 0.0), "and so does all but the strip");
+        require(near(handLean(left + 40.0, strip, left, width), -1.0) && near(handLean(left + width - 40.0, strip, left, width), 1.0),
+                "a fingertip's breadth from the edge is all the way out");
+        double was = 0.0;
+        for (double off = strip - 1.0; off > 40.0; off -= 5.0) {
+            const double speed = handSlideSpeed(handLean(left + width - off, strip, left, width), 600.0);
+            require(speed > was && speed <= HandSlideFast + 0.01, "further out is faster");
+            was = speed;
+        }
+        require(handSlideSpeed(1.0, 5000.0) > handSlideSpeed(1.0, 1000.0), "held there, a long row goes by sooner");
+        // Picked up at the side it slides nothing until carried further out.
+        const double narrow = handStripFrom(0.0, left + width - 60.0, left, width);
+        require(near(handLean(left + width - 60.0, narrow, left, width), 0.0) && handLean(left + width - 40.0, narrow, left, width) > 0.0,
+                "picked up in the strip, it stands");
+        require(near(handStripFrom(narrow, left + width / 2.0, left, width), strip), "carried in, the strip is whole again");
+    }
+    // Pulled below the row it goes out, and stays out over all of the small one.
+    require(!handTakesOut(false, 640.0, 640.0, 306.0, 800.0) && handTakesOut(false, 660.0, 640.0, 306.0, 800.0), "past the foot it goes out");
+    require(handTakesOut(true, 400.0, 640.0, 306.0, 800.0) && !handTakesOut(true, 300.0, 640.0, 306.0, 800.0), "and back in above the small row");
+    require(handTakesOut(false, 799.0, 790.0, 306.0, 800.0), "a tall row leaves room enough to pull below it");
+    {
+        const Layout board = boardOf(9);
+        Spread spread;
+        spread.open(board, board.bounds().center().x());
+        const double left = spread.room(board, -1), right = spread.room(board, 1);
+        require(left > 1.0 && right > 1.0, "there is more on both sides");
+        require(near(spread.shifted(right).room(board, 1), 0.0) && near(spread.shifted(-left).room(board, -1), 0.0), "and nothing past the ends");
+        require(near(spread.shifted(right + 500.0).room(board, 1), 0.0), "nor from beyond one");
     }
     return EXIT_SUCCESS;
 }

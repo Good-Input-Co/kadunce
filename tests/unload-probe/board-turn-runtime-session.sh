@@ -19,6 +19,7 @@ check() {
         echo "row $(row) drawn $(others '') rail $(board rail "$on" | jq -c '{offset, view, columns, runs}')"
     fi
 }
+test_() { jq -en "$1"; }
 is() { test "$1" = "$2"; }
 idOf() { probe windowIdByCaption "$1"; }
 use() { probe activateWindowId "$1" >/dev/null; sleep .8; }
@@ -58,16 +59,20 @@ for on in Virtual-0 Virtual-1; do
     read -r x y < <(at "$two"); press "$x" "$y"; move "$x" $((y - 30)); sleep .1; move $((mx + mw - 6)) "$cy"; sleep 4
     lift; probe key 1 0 >/dev/null; sleep .8
     middles=0
-    for lets in .35 .45; do
+    for lets in 0 middle; do
         order=$(row) first=${order:0:1} gone=$(idOf "${order:0:1}")
         use "$gone"; probe key 31 125 >/dev/null; sleep 1
         read -r x y < <(at "$gone"); stood=$(others "$gone" | jq '.[0][0]')
         press "$x" "$y"; move "$x" $((y - 30)); sleep .1; move $((mx + mw - 6)) "$cy"
         for _ in {1..60}; do [[ $(others "$gone" | jq ".[0][0] < $stood - 60") == true ]] && break; sleep .02; done
-        sleep "$lets"; under=$(others "$gone" | jq -c --argjson x $((mx + mw - 6)) 'map(($x - .[0]) / (.[1] - .[0]) | . * 100 | round / 100) | map(select(. > 0 and . < 1))')
+        for _ in {1..80}; do
+            under=$(others "$gone" | jq -c --argjson x $((mx + mw - 6)) 'map(($x - .[0]) / (.[1] - .[0]) | . * 100 | round / 100) | map(select(. > 0 and . < 1))')
+            [[ $lets == 0 ]] || jq -e 'any(. > .35 and . < .6)' <<<"$under" >/dev/null && break
+        done
         lift; jq -e 'any(. > .3 and . < .7)' <<<"$under" >/dev/null && middles=$((middles + 1))
-        echo "$on: let go $lets s into a turn at $under of a card: $order to $(row)"
-        check "let go as the row turns, the others stay in their order" is "$(row | tr -d "$first")" "${order:1}"
+        echo "$on: let go ($lets) as it slides at $under of a card: $order to $(row)"
+        check "let go as the row slides, the others stay in their order" is "$(row | tr -d "$first")" "${order:1}"
+        [[ $on == Virtual-1 ]] || check "and it has a view of its own" test_ "($(board boardState | jq --arg id "$gone" 'first(.[] | select(.id == $id)) | .drawn[2]') - $(board boardState | jq --arg on "$on" '[.[] | select(.output == $on) | .drawn[2]] | max')) | fabs < 2"
         probe key 1 0 >/dev/null; sleep .8
     done
     check "let go over the middle of one, too" test "$middles" -gt 0

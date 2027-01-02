@@ -25,6 +25,26 @@ bool unnamedDesktop(const QString &name)
 namespace
 {
 const QString ApplicationNamed = QStringLiteral("ApplicationNamedDesktops");
+const QString Seen = QStringLiteral("SeenDesktops");
+
+QStringList presentDesktops()
+{
+    QStringList ids;
+    for (const KWin::VirtualDesktop *desktop : KWin::VirtualDesktopManager::self()->desktops())
+        if (desktop) ids.append(desktop->id());
+    return ids;
+}
+
+// Every desktop there while Kadunce runs, so that its next start can tell
+// which were made without it.
+void recordSeenDesktops()
+{
+    KConfigGroup group = KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(QStringLiteral("Table"));
+    const QStringList present = presentDesktops();
+    if (present == group.readEntry(Seen, QStringList{})) return;
+    group.writeEntry(Seen, present);
+    group.sync();
+}
 
 bool installedApplicationName(const QString &name)
 {
@@ -33,6 +53,31 @@ bool installedApplicationName(const QString &name)
     });
     return !found.isEmpty();
 }
+}
+
+// Desktops someone set up without Kadunce, before it first came or while it
+// was off, are theirs to keep, named or not, and stay when they are empty
+// like a workspace named here. A PC from before the record was kept, which
+// its other settings show, starts the record and keeps nothing more.
+void Effect::keepDesktopsMadeWithoutKadunce()
+{
+    const KConfigGroup group = KSharedConfig::openConfig(QStringLiteral("kaduncerc"))->group(QStringLiteral("Table"));
+    const bool firstStart = KConfig(QStringLiteral("kaduncerc"), KConfig::SimpleConfig).groupList().isEmpty();
+    const QStringList present = presentDesktops();
+    if (present.size() > 1 && (firstStart || group.hasKey(Seen))) {
+        const QStringList seen = group.readEntry(Seen, QStringList{});
+        qsizetype kept = 0;
+        for (const QString &id : present) {
+            if (seen.contains(id) || m_namedDesktops.contains(id)) continue;
+            m_namedDesktops.append(id);
+            ++kept;
+        }
+        if (kept > 0) {
+            saveNamedDesktops();
+            qInfo() << "Kadunce" << Revision << "keeps" << kept << "desktops made without it";
+        }
+    }
+    recordSeenDesktops();
 }
 
 void Effect::watchDesktopNames()
@@ -56,7 +101,9 @@ void Effect::watchDesktopNames()
     connect(manager, &KWin::VirtualDesktopManager::desktopAdded, this, [this, watch](KWin::VirtualDesktop *desktop) {
         watch(desktop);
         adoptGivenName(desktop, false);
+        recordSeenDesktops();
     });
+    connect(manager, &KWin::VirtualDesktopManager::desktopRemoved, this, &recordSeenDesktops);
 }
 
 void Effect::adoptGivenName(KWin::VirtualDesktop *desktop, bool starting)

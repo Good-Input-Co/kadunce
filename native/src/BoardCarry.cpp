@@ -10,6 +10,7 @@
 #include "BoardInput.h"
 #include "BoardStage.h"
 #include "EffectInternal.h"
+#include "LogPlace.h"
 #include "PanePlaces.h"
 #include "PaneStackAim.h"
 #include "StackScrub.h"
@@ -125,20 +126,18 @@ void BoardStage::carryMove(QPointF at)
     drawOut();
     if (m_carry->fromSpread) {
         carryUp();
+        carrySides();
         carryAim();
     } else {
         carryAim();
     }
     if (carryTucks() && !m_frames.isActive()) m_frames.start();
-    // Rested near the display's left or right edge, the view pages that way.
-    // In Spread that is while there is more there: else the hand is over the
-    // row, and a Stack's title bars may want the same wait (rungsRest).
-    const int direction = m_carry->up ? carryTurns() : carryEdge();
-    if (m_carry->up && !direction) {
-        m_carry->turns = 0;
+    if (m_carry->up) {
         repaint(Repaint::Tick);
         return;
     }
+    // Rested near the display's left or right edge, the view pages that way.
+    const int direction = carryEdge();
     if (direction != m_carry->edgeDirection) m_carry->turns = 0;
     // Along that edge, on its way to a corner, it is not at rest.
     if (direction != m_carry->edgeDirection || (direction && !stillAt(at, m_carry->edgeAt))) {
@@ -168,10 +167,64 @@ int BoardStage::carryEdge() const
     return m_carry->now.x() < area.left() + EdgeReach ? -1 : m_carry->now.x() > area.right() - EdgeReach ? 1 : 0;
 }
 
+double BoardCarry::outNow() const
+{
+    const double to = out ? 1.0 : 0.0;
+    const int duration = motion(CarryZoomDuration);
+    if (duration <= 1 || !outSince.isValid() || outSince.elapsed() >= duration) return to;
+    return outFrom + (to - outFrom) * QEasingCurve(QEasingCurve::InOutCubic).valueForProgress(double(outSince.elapsed()) / duration);
+}
+
+double BoardStage::carryLean() const
+{
+    if (!m_carry || !m_carry->up || m_carry->asked) return 0.0;
+    const KWin::LogicalOutput *output = KWin::effects->screenAt(m_carry->now.toPoint());
+    if (!output || output->name() != m_carry->output) return 0.0;
+    const QRectF area(output->geometry());
+    return handLean(m_carry->now.x(), m_carry->strip, area.left(), area.width());
+}
+
 int BoardStage::carryTurns() const
 {
-    const int edge = m_carry && m_carry->up && m_effect->m_desktopStage ? carryEdge() : 0;
-    return edge && m_effect->m_desktopStage->boardCanTurnHand(m_carry->output, edge) ? edge : 0;
+    const double lean = m_effect->m_desktopStage ? carryLean() : 0.0;
+    const int side = lean > 0.0 ? 1 : lean < 0.0 ? -1 : 0;
+    return side && m_effect->m_desktopStage->boardCanSlideHand(m_carry->output, side) ? side : 0;
+}
+
+void BoardStage::carrySides()
+{
+    const int side = carryTurns();
+    if (side == m_carry->side) return;
+    // In the middle a Stack's title bars may want the same wait (rungsRest).
+    m_carry->edge.stop();
+    m_carry->edgeDirection = 0;
+    m_carry->side = side;
+    m_carry->slides.invalidate();
+    if (side) m_carry->edge.start(edgeRestMs() / 2);
+}
+
+bool BoardStage::carrySlides()
+{
+    if (!m_carry || !m_carry->slides.isValid() || !m_effect->m_desktopStage) return false;
+    const double seconds = std::clamp(double(m_carry->slid.restart()) / 1000.0, 0.0, 0.05);
+    if (carryTurns() == m_carry->side)
+        (void)m_effect->m_desktopStage->boardSlideHand(m_carry->output, handSlideSpeed(carryLean(), double(m_carry->slides.elapsed())) * seconds);
+    // At the row's end what is there can open.
+    carrySides();
+    carryAim();
+    return m_carry->slides.isValid();
+}
+
+bool BoardStage::carryZooms()
+{
+    if (!m_carry || !m_carry->outSince.isValid() || !m_carry->up || !m_effect->m_desktopStage) return false;
+    m_carry->drawn = m_effect->m_desktopStage->boardPull(m_carry->output, m_carry->outNow(), m_carry->now);
+    const bool more = m_carry->outSince.elapsed() < motion(CarryZoomDuration);
+    if (!more) m_carry->outSince.invalidate();
+    // What is under the hand has changed.
+    carrySides();
+    carryAim();
+    return more;
 }
 
 bool BoardStage::carryPasses() const
@@ -193,8 +246,7 @@ void BoardStage::carryAim()
         m_carry->restsOn = Board::NoWindow;
         m_carry->rest.stop();
         if (m_carry->up) {
-            m_carry->edge.stop();
-            m_carry->edgeDirection = 0;
+            carrySides();
             carryParts();
         }
         (void)visit(m_carry->window, there, m_carry->now);
@@ -242,7 +294,7 @@ void BoardStage::carryAim()
     if (aim.kind != m_carry->aim.kind || aim.target != m_carry->aim.target || aim.side != m_carry->aim.side
         || aim.stand != m_carry->aim.stand || aim.rung != m_carry->aim.rung)
         qInfo() << "Kadunce" << Revision << "Board carry of" << (m_carry->asked ? m_carry->name : applicationIdentity(m_carry->window))
-                << "names" << kindName(aim.kind) << (aim.rung ? *aim.rung + 1 : int(aim.side)) << "at" << m_carry->now;
+                << "names" << kindName(aim.kind) << (aim.rung ? *aim.rung + 1 : int(aim.side)) << "at" << logPlace(m_carry->now);
     // Held at the edge while view after view goes by, nothing lights up or
     // makes way in one that is about to go; it does in the last.
     const bool passes = carryPasses();
@@ -264,10 +316,8 @@ void BoardStage::carryUp()
 {
     // Carried on, not only picked up, a card lifted in Spread leaves the row.
     // Anywhere over the row that stands as it is. Pulled down past the row's
-    // foot it takes the row further out with it, as far as the hand goes;
-    // pushed back up it brings it back.
-    constexpr double Whole = 200.0;
-    constexpr double Shortest = 70.0;
+    // foot it takes the row out, which stays so while the hand picks a place
+    // in it; pushed up past the top of the small row it brings it back.
     auto *stage = m_effect->m_desktopStage;
     const KWin::LogicalOutput *output = KWin::effects->findScreen(m_carry->output);
     if (!stage || !output) return;
@@ -283,13 +333,19 @@ void BoardStage::carryUp()
             || !stage->boardTakeUp(m_carry->output, m_carry->window, m_carry->contact)) return;
         carryRises();
     }
+    if (m_carry->strip <= 0.0) m_carry->strip = handStripFrom(0.0, m_carry->contact.x(), area.left(), area.width());
     if (!area.contains(m_carry->now)) return;
-    // Under a tall row the hand has less way to go, and the row all of its.
-    const double foot = stage->boardFoot(m_carry->output);
-    const double room = std::max(area.bottom() - foot, 1.0);
-    const double way = std::clamp(room - Shortest, std::min(Shortest, room * 0.7), Whole);
-    const double t = std::clamp((m_carry->now.y() - foot) / way, 0.0, 1.0);
-    m_carry->drawn = stage->boardPull(m_carry->output, t * t * (3.0 - 2.0 * t), m_carry->now);
+    m_carry->strip = handStripFrom(m_carry->strip, m_carry->now.x(), area.left(), area.width());
+    const bool out = handTakesOut(m_carry->out, m_carry->now.y(), stage->boardFoot(m_carry->output), stage->boardSmallTop(m_carry->output), area.bottom());
+    if (out != m_carry->out) {
+        m_carry->outFrom = m_carry->outNow();
+        m_carry->out = out;
+        m_carry->outSince.start();
+        qInfo() << "Kadunce" << Revision << "Board carry takes the row in Spread" << (out ? "out" : "back in");
+    }
+    // Standing still, the row is told where the hand is all the same: carried
+    // well aside, a card names sides, also of the one it shared a book with.
+    if (!m_carry->outSince.isValid()) m_carry->drawn = stage->boardPull(m_carry->output, m_carry->outNow(), m_carry->now);
     if (!m_frames.isActive()) m_frames.start();
 }
 
@@ -592,16 +648,16 @@ bool BoardStage::carryStirs() const
 
 void BoardStage::carryPage()
 {
-    if (!m_carry || !m_carry->edgeDirection || !m_effect->m_desktopStage) return;
-    if (m_carry->up && carryTurns()) {
-        if (!m_effect->m_desktopStage->boardTurnHand(m_carry->output, m_carry->edgeDirection)) return;
-        ++m_carry->turns;
-        qInfo() << "Kadunce" << Revision << "Board carry rests at the" << (m_carry->edgeDirection > 0 ? "right" : "left")
-                << "edge, so the row in Spread turns to its next stop";
-        carryAim();
-        if (carryTurns()) m_carry->edge.start(carryAgainMs());
+    if (!m_carry || !m_effect->m_desktopStage) return;
+    if (m_carry->up && m_carry->side) {
+        m_carry->slides.start();
+        m_carry->slid.start();
+        m_frames.start();
+        qInfo() << "Kadunce" << Revision << "Board carry is held at the" << (m_carry->side > 0 ? "right" : "left")
+                << "side, so the row in Spread slides";
         return;
     }
+    if (!m_carry->edgeDirection) return;
     if (m_carry->up) {
         // Rested on the last title bar in sight, those behind it come up.
         if (m_effect->m_desktopStage->boardRungsOn(m_carry->output, m_carry->edgeDirection)) carryAim();
@@ -651,7 +707,7 @@ bool BoardStage::visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, 
             next.aim = home;
     if (!m_visitor || next.aim.kind != m_visitor->aim.kind || next.aim.target != m_visitor->aim.target || next.aim.side != m_visitor->aim.side)
         qInfo() << "Kadunce" << Revision << "Board on" << next.output << "names" << kindName(next.aim.kind) << int(next.aim.side)
-                << "for" << applicationIdentity(window) << "carried there, at" << at;
+                << "for" << applicationIdentity(window) << "carried there, at" << logPlace(at);
     if (!here) m_marks = {};
     if (!m_visitorLight || !here) m_visitorLight = std::make_unique<NamedLight>();
     m_visitorLight->named(m_visitor ? m_visitor->aim : DesktopStageController::BoardAim{}, next.aim, at);

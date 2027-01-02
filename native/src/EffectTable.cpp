@@ -8,6 +8,7 @@
 #include "EffectInternal.h"
 #include "BringHere.h"
 #include "KeysStayInSight.h"
+#include "LogPlace.h"
 #include "OpenedFromWatch.h"
 
 namespace Kadunce
@@ -85,6 +86,8 @@ void Effect::handleDesktopChanged(KWin::VirtualDesktop *previous, KWin::VirtualD
         // cannot close on the way out: its cards are not on the desktop being shown.
         if (m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread)
             toggleOwnedPresentation();
+        // A Board's too, which is not its card stage's.
+        (void)m_desktopStage->boardCloseSpread(output->name());
         if (m_cardStage->isActive()) holding = true;
     }
     // Windows that opened or arrived here while it was not shown become this
@@ -1063,11 +1066,11 @@ void Effect::pointerMovedForInput(const QPointF &position)
     if (corner == m_pointerCorner) return;
     m_pointerCorner = corner;
     if (!corner) return;
-    qInfo() << "Kadunce pointer reached the top-left corner of" << corner->name() << "at" << position
+    qInfo() << "Kadunce pointer reached the top-left corner of" << corner->name() << "at" << logPlace(position)
             << (m_table.isOpen() ? "with Table open" : "");
     QTimer::singleShot(600, this, [this] {
         qInfo() << "Kadunce Table" << (m_table.isOpen() ? "is open" : "did not open")
-                << "0.6 s after the pointer reached a corner; it is at" << KWin::effects->cursorPos();
+                << "0.6 s after the pointer reached a corner; it is at" << logPlace(KWin::effects->cursorPos());
     });
 }
 
@@ -1134,7 +1137,7 @@ void Effect::toggleTable()
 bool Effect::borderActivated(KWin::ElectricBorder border)
 {
     if (border != KWin::ElectricTopLeft) return false;
-    qInfo() << "Kadunce Table's corner fired at" << KWin::effects->cursorPos();
+    qInfo() << "Kadunce Table's corner fired at" << logPlace(KWin::effects->cursorPos());
     if (!m_table.isOpen())
         openTable(true, KWin::effects->screenAt(KWin::effects->cursorPos().toPoint()));
     return true;
@@ -1850,6 +1853,7 @@ void Effect::loadNamedDesktops()
         m_namedDesktops.removeIf([&present](const QString &id) { return !present.contains(id); });
         if (m_namedDesktops.size() != before) saveNamedDesktops();
     }
+    keepDesktopsMadeWithoutKadunce();
     // A fresh install's first workspace is Home, not whatever application
     // happened to be open there first, and Home is a name of its own.
     auto *manager = KWin::VirtualDesktopManager::self();

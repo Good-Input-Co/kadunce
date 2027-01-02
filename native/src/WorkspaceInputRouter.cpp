@@ -4,6 +4,7 @@
 */
 
 #include "WorkspaceInputRouter.h"
+#include "LogPlace.h"
 
 #include "SpreadLayout.h"
 #include "StaleTouchRelease.h"
@@ -230,7 +231,7 @@ bool WorkspaceInputRouter::routePointerButton(KWin::PointerButtonEvent *event)
     if (event->state == KWin::PointerButtonState::Pressed && !pointerTransactionHeld()
         && m_drainingPointerButtons.isEmpty() && m_forwardedPointerButtons.isEmpty()
         && m_target->hiddenCardTakesForInput(event->position)) {
-        qInfo() << "Kadunce press" << event->position << "is the layout's: a card it hides lies under it";
+        qInfo() << "Kadunce press" << logPlace(event->position) << "is the layout's: a card it hides lies under it";
         m_drainingPointerButtons.insert(event->button);
         return true;
     }
@@ -577,7 +578,7 @@ bool WorkspaceInputRouter::routeTouchDown(KWin::TouchDownEvent *event)
     if (m_target->systemSheetAtForInput(event->pos)) {
         // The sheet's own, before anything here can act or take the focus.
         // The contact is still counted, so a second finger is seen as one.
-        qInfo() << "Kadunce touch" << event->pos << "goes to the system sheet over it";
+        qInfo() << "Kadunce touch" << logPlace(event->pos) << "goes to the system sheet over it";
         m_observedTouchIds.insert(event->id);
         return false;
     }
@@ -587,7 +588,7 @@ bool WorkspaceInputRouter::routeTouchDown(KWin::TouchDownEvent *event)
     // that did not open Spread can be read back.
     const bool bottomBand = touchModeAt(event->pos) == TouchMode::BottomEdge;
     const auto bottomNote = [&](const char *why) {
-        if (bottomBand) qInfo() << "Kadunce bottom-edge contact" << event->pos << why;
+        if (bottomBand) qInfo() << "Kadunce bottom-edge contact" << logPlace(event->pos) << why;
     };
     if (m_railTouch >= 0) {
         m_drainingTouchIds.insert(m_railTouch);
@@ -691,7 +692,7 @@ bool WorkspaceInputRouter::routeTouchDown(KWin::TouchDownEvent *event)
     // of status say, keeps its taps wherever it lies, above the Active card
     // too: its contact is Table's only once it pulls down.
     if (topStrip && m_target->topEdgeClaimedForInput(event->pos)) {
-        qInfo() << "Kadunce top-edge contact" << event->pos << "is not Table's: a surface claims it";
+        qInfo() << "Kadunce top-edge contact" << logPlace(event->pos) << "is not Table's: a surface claims it";
         return false;
     }
     const WorkspacePresentation topPresentation = m_target->presentationForInput();
@@ -713,7 +714,7 @@ bool WorkspaceInputRouter::routeTouchDown(KWin::TouchDownEvent *event)
     // Each top-edge contact that cannot become Table's pull says why, so a
     // pull that did not open it on the tablet can be read back.
     if (topStrip) {
-        qInfo() << "Kadunce top-edge contact" << event->pos << "is not Table's:"
+        qInfo() << "Kadunce top-edge contact" << logPlace(event->pos) << "is not Table's:"
                 << (m_touchId >= 0 || m_observedTouchIds.size() != 1 ? "another finger is down"
                     : topPresentation == WorkspacePresentation::Spread ? "Spread is open"
                                                                       : "it landed on the Active card");
@@ -734,7 +735,7 @@ bool WorkspaceInputRouter::routeTouchDown(KWin::TouchDownEvent *event)
         // does. KWin would keep the contact from every client, so there would
         // be no delivery to cancel once it became a swipe: claim it now. A
         // lift that never rose does nothing.
-        qInfo() << "Kadunce bottom-edge contact" << event->pos
+        qInfo() << "Kadunce bottom-edge contact" << logPlace(event->pos)
                 << "claimed at once: no application or panel would receive it";
         m_touchId = event->id;
         m_touchStart = event->pos;
@@ -786,7 +787,7 @@ bool WorkspaceInputRouter::routeTouchDown(KWin::TouchDownEvent *event)
             }
         }
         if (m_sideCandidateId != event->id && m_target->hiddenCardTakesForInput(event->pos)) {
-            qInfo() << "Kadunce touch" << event->pos << "is the layout's: a card it hides lies under it";
+            qInfo() << "Kadunce touch" << logPlace(event->pos) << "is the layout's: a card it hides lies under it";
             m_drainingTouchIds.insert(event->id);
             return true;
         }
@@ -860,7 +861,7 @@ bool WorkspaceInputRouter::routeTouchMotion(KWin::TouchMotionEvent *event)
         const QPointF delta = event->pos - m_topCandidateStart;
         if (delta.y() < -TablePull || (std::abs(delta.x()) > 40.0
             && std::abs(delta.x()) > std::abs(delta.y()) * 1.2)) {
-            qInfo() << "Kadunce top-edge contact" << m_topCandidateStart << "left to the window: it moved"
+            qInfo() << "Kadunce top-edge contact" << logPlace(m_topCandidateStart) << "left to the window: it moved"
                     << (delta.y() < -TablePull ? "up" : "sideways") << delta;
             m_topCandidateId = -1;
             return false;
@@ -915,7 +916,7 @@ bool WorkspaceInputRouter::routeTouchMotion(KWin::TouchMotionEvent *event)
             // With no application holding the contact there is nothing to
             // cancel, and the rise is still the swipe.
             if (!m_target->cancelForwardedTouchForInput()) {
-                qInfo() << "Kadunce bottom-edge contact" << m_bottomCandidateStart
+                qInfo() << "Kadunce bottom-edge contact" << logPlace(m_bottomCandidateStart)
                         << "rose with no application holding it";
             }
             m_touchId = event->id;
@@ -1056,7 +1057,7 @@ bool WorkspaceInputRouter::routeTouchUp(KWin::TouchUpEvent *event)
     if (m_bottomCandidateId == event->id) m_bottomCandidateId = -1;
     if (m_sideCandidateId == event->id) m_sideCandidateId = -1;
     if (m_topCandidateId == event->id) {
-        qInfo() << "Kadunce top-edge contact" << m_topCandidateStart << "lifted before it pulled"
+        qInfo() << "Kadunce top-edge contact" << logPlace(m_topCandidateStart) << "lifted before it pulled"
                 << TablePull << "down; it moved" << (m_topCandidateLast - m_topCandidateStart);
         m_topCandidateId = -1;
         m_topCandidateOwned = false;
