@@ -922,6 +922,7 @@ void BoardStage::carryEnd(bool commit)
             m_effect->m_desktopStage->boardPutBack(carry->output, carry->window, carry->offset, false);
             qInfo() << "Kadunce" << Revision << "Board puts" << applicationIdentity(carry->window) << "back where it was:"
                     << there->name() << "is too small for it";
+            m_effect->showGestureNote(there, carry->now, GestureRefusal::NoRoom);
             repaint(Repaint::Tick);
             return;
         }
@@ -953,6 +954,7 @@ void BoardStage::carryEnd(bool commit)
                 m_effect->m_desktopStage->boardPutBack(carry->output, carry->window, carry->offset, !commit);
                 qInfo() << "Kadunce" << Revision << "Board carry of" << applicationIdentity(carry->window)
                         << "changed nothing";
+                if (aim.kind != Kind::Home) m_effect->showGestureNote(there, carry->now, GestureRefusal::Unplaced);
             }
             // With the Stack it joined.
             placedByHand(carry->window);

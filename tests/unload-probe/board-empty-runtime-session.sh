@@ -49,7 +49,9 @@ carry() {
     if [[ -n ${KADUNCE_EMPTY_PICTURES:-} ]]; then python3 /root/ppm.py 0 0 2560 1600 "$KADUNCE_EMPTY_PICTURES-$title-$to.ppm"; fi
     if [[ ${5:-} == another ]]; then probe down 62 "$ex" $((ey + 200)); sleep .1; probe motion 62 "$ex" $((ey + 210)); probe up 62; sleep .1; fi >/dev/null
     if [[ $hand == pointer ]]; then probe contactButton false; else probe up 61; fi >/dev/null
-    sleep 1.6
+    sleep .3
+    said=$(kad workspaceContext | jq -r '.notice.kind // ""')
+    sleep 1.3
 }
 go() { if [[ $1 == pointer ]]; then probe contactMotion "$2" "$3"; else probe motion 61 "$2" "$3"; fi >/dev/null; }
 # A workspace nothing has been opened on, and a window on one display there.
@@ -82,6 +84,7 @@ client companionMinimumSize Wide 1500 480 >/dev/null; sleep .8
 carry Wide Virtual-0
 check "too wide for the other display, it goes back" is "$(on Wide)" Virtual-1
 check "and no place is shown for it there" is "$place" null
+check "and a note says why" is "$said" refused
 carry Own Virtual-0 own
 check "one with its own top bar goes to a display with no cards yet" is "$(on Own)" Virtual-0
 check "where it was shown to land" landed Own
