@@ -40,7 +40,8 @@ public:
     static constexpr char Laid[] = "kadunce-held";
     // Its corners and its edge, those of a popup.
     static constexpr double Corner = 12.0;
-    static constexpr float Edge = 0.24F;
+    // Mixed in linear light, where this is a quarter of the way on a dark window.
+    static constexpr float Edge = 0.07F;
 
     explicit HeldWindows(Effect *effect);
     ~HeldWindows() override;

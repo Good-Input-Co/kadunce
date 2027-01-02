@@ -1241,7 +1241,7 @@ PaintResult Effect::drawTrimmedWindow(const KWin::RenderTarget &renderTarget,
     const QColor ink = keyboardOutlineInk();
     const float rim = m_heldPictures.contains(window) ? 0.0F : beside ? HeldWindows::Edge * float(data.opacity()) : keyboardOutlineOpacity(window, data) * float(ink.alphaF());
     m_fanApertureShader->setUniform("outline", QVector4D(ink.redF(), ink.greenF(), ink.blueF(), rim));
-    m_fanApertureShader->setUniform("outlineWidth", float((beside ? 1.0 : keyboardOutlineWidth()) * scale));
+    m_fanApertureShader->setUniform("outlineWidth", float(beside ? scale - 0.5 : keyboardOutlineWidth() * scale));
     glActiveTexture(GL_TEXTURE0);
     const bool drawn = painted([&] { return KWin::OffscreenEffect::drawWindow(
         renderTarget, viewport, window, mask, deviceRegion, data); });
