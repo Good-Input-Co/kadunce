@@ -334,7 +334,10 @@ void Effect::quietCardGap(const QPointF &position)
     if (m_table.isOpen()) {
         place.tableOpen = true;
         place.tableCarrying = m_table.carrying();
-        if (!(m_tableRenaming >= 0 && m_tableRenameByTouch)) held = heldPointer(place);
+        // A system sheet over Table, the tour's bar among them, hears its own
+        // clicks, unless a card is in the hand.
+        const bool sheet = !m_table.down() && systemSheetAtForInput(position);
+        if (!sheet && !(m_tableRenaming >= 0 && m_tableRenameByTouch)) held = heldPointer(place);
     } else {
         // A press, a drag and a move or resize under way keep what they have.
         if (KWin::input()->pointer()->areButtonsPressed() || KWin::waylandServer()->seat()->isDragPointer()
@@ -407,19 +410,20 @@ void Effect::showHeldPointer(HeldPointer held, bool wasHeld)
 }
 
 // A touch puts the pointer to rest, hidden where it was, until it moves
-// again; an open Table keeps its own hold.
+// again; an open Table keeps its own hold, but for a touch on a sheet over it.
 void Effect::touchBeganForInput()
 {
     m_keysUpAtTouch = m_keysForPerson;
     watchTouchedText();
     m_pointerResting = true;
-    if (m_table.isOpen() || m_heldPointer == HeldPointer::None) return;
+    KWin::TouchInputRedirection *touch = KWin::input() ? KWin::input()->touch() : nullptr;
+    if (m_heldPointer == HeldPointer::None
+        || (m_table.isOpen() && !(touch && systemSheetAtForInput(touch->position())))) return;
     m_heldPointer = HeldPointer::None;
     m_gapHeld = false;
     KWin::effects->stopMouseInterception(this);
     // KWin aimed this touch at nothing while the hold stood, and aims once a
     // touch: its title bar or window is given to it here, as KWin does.
-    KWin::TouchInputRedirection *touch = KWin::input() ? KWin::input()->touch() : nullptr;
     if (!touch || touch->touchPointCount() != 1 || KWin::effects->isMouseInterception()) return;
     touch->update();
     KWin::Window *under = touch->hover();

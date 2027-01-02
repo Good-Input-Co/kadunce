@@ -1416,6 +1416,7 @@ void Effect::handleWindowAdded(KWin::EffectWindow *window)
         }
         // The apps the session reopens wait out of sight until they settle.
         if (const auto again = self.lock(); again && holdForSignIn(candidate, *again)) return;
+        const auto startPage = qScopeGuard([this, candidate] { keepStartPageInFront(candidate); });
         // Under a finger still pulling, it follows the finger (EffectTouchCarry.cpp).
         if (const auto again = self.lock(); again && m_touchCarry.passed != candidate
             && carryOpenedUnderFinger(candidate, *again, openedAt)) return;

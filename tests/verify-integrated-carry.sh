@@ -244,6 +244,11 @@ scenes=(
     signin-touched-cards-runtime tablet
     signin-opened-runtime tablet
     signin-removed-runtime tablet
+    signin-start-runtime tablet
+    signin-start-cards-runtime tablet
+    signin-start-first-runtime tablet
+    signin-start-new-runtime tablet
+    table-sheet-runtime tablet
     signin-restores-runtime tablet
     signin-restores-never-runtime tablet
     signin-restores-none-runtime tablet

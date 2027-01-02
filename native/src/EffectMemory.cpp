@@ -126,6 +126,16 @@ void Effect::reportShownDraw(KWin::EffectWindow *window)
     });
 }
 
+// Shuffle's start page opens by itself at the first sign-in after Set up. Not
+// among the windows left open, it is in front of them until the person presses
+// anything else. There is one of these once a session has started here, none
+// where Kadunce was switched on later.
+struct Effect::StartPageFirst {
+    inline static const QString App = QStringLiteral("co.goodinput.Shuffle.Start");
+    QStringList reopens; // what Plasma said it opens again
+    qint64 at = -1; // when the page came
+};
+
 void Effect::startWorkspaceMemory()
 {
     m_sessionStartedMs = steadyMs();
@@ -143,6 +153,7 @@ void Effect::startWorkspaceMemory()
     m_memory.begin(signInId(), !windowsOpen && compositorJustBegun());
     m_signInGathering.begin(windowsOpen);
     beginSignInGlass(windowsOpen);
+    if (m_signInGlass.on) m_startPage = std::make_shared<StartPageFirst>(StartPageFirst{m_signInGlass.restores});
     writeMemoryFile();
     m_memorySave.setInterval(MemorySaveMs);
     connect(&m_memorySave, &QTimer::timeout, this, [this] {
@@ -536,6 +547,35 @@ void Effect::traceSignInDraws(KWin::EffectWindow *window)
     });
 }
 
+KWin::EffectWindow *Effect::startPageAtSignIn() const
+{
+    // The first minute, as for the apps that come back late.
+    if (!m_startPage || m_startPage->at < 0 || !compositorJustBegun(60000)) return nullptr;
+    for (KWin::EffectWindow *window : KWin::effects->stackingOrder())
+        if (isCardWindow(window) && window->isOnCurrentDesktop()
+            && applicationIdentity(window).compare(StartPageFirst::App, Qt::CaseInsensitive) == 0)
+            // Left open at sign-out, it comes back as any app does. A press
+            // before it was there, such as one on the splash, chose nothing.
+            return rememberedAtSignOut(window) || m_openedFrom->pressedAwayFrom(window, m_startPage->at) ? nullptr : window;
+    return nullptr;
+}
+
+void Effect::keepStartPageInFront(KWin::EffectWindow *arrived)
+{
+    // An app the session reopens comes up over whatever is shown, and the
+    // start page would be gone before it was seen. Only for those: a password
+    // question, or an app the person asked for, stays in front.
+    if (!m_startPage || !arrived || arrived->isDeleted()) return;
+    const QString app = applicationIdentity(arrived);
+    if (m_startPage->at < 0 && app.compare(StartPageFirst::App, Qt::CaseInsensitive) == 0) m_startPage->at = steadyMs();
+    KWin::EffectWindow *start = startPageAtSignIn();
+    if (!start || arrived == start) return;
+    if (!rememberedAtSignOut(arrived)
+        && std::none_of(m_startPage->reopens.cbegin(), m_startPage->reopens.cend(), [&app](const QString &id) { return LaunchIdentity::matches(id, app); })) return;
+    qInfo() << "Kadunce" << Revision << "keeps the start page in front of" << logNameOf(arrived) << "as the session reopens it";
+    KWin::effects->activateWindow(start);
+}
+
 void Effect::settleSignIn()
 {
     // An app remembered at sign-out that has not come yet is still on its
@@ -566,6 +606,7 @@ void Effect::settleSignIn()
         const auto *remembered = rememberedAtSignOut(entry.window);
         if (!shown && remembered && remembered->active) shown = entry.window;
     }
+    if (KWin::EffectWindow *start = startPageAtSignIn()) shown = start;
     // The workspace it is on is the one shown, before anything is admitted.
     if (shown && !shown->isOnCurrentDesktop() && !shown->desktops().isEmpty())
         KWin::effects->setCurrentDesktop(shown->desktops().front());

@@ -839,7 +839,7 @@ private:
     QHash<const KWin::EffectWindow *, Memory::RememberedWindow> m_signInPlaces;
     QList<SignInAway> m_signInAway;
     [[nodiscard]] QList<KWin::EffectWindow *> takeSignInAway(const KWin::LogicalOutput *joined); void keepWherePut(KWin::EffectWindow *window);
-    void settleSignIn(); [[nodiscard]] bool signInStillExpected() const; void restoreSignInPair(const QList<SignInHeld> &held); void placeSignInPane(QList<Memory::ReadyPlacement> pair, int index);
+    struct StartPageFirst; std::shared_ptr<StartPageFirst> m_startPage; [[nodiscard]] KWin::EffectWindow *startPageAtSignIn() const; void keepStartPageInFront(KWin::EffectWindow *arrived); void settleSignIn(); [[nodiscard]] bool signInStillExpected() const; void restoreSignInPair(const QList<SignInHeld> &held); void placeSignInPane(QList<Memory::ReadyPlacement> pair, int index);
     void completeBringBackForWindow(KWin::EffectWindow *window);
     void placeBroughtBack(QList<Memory::ReadyPlacement> ready);
     void finishBringBackIfDone();

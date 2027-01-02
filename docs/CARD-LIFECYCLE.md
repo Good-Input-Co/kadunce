@@ -47,9 +47,9 @@ logical pixels, not on the room its panels leave:
 - The rest of the row waits out of view. The view turns by one card at a time.
 - A place can also hold two cards, one above the other.
 - A new window opens in a view of its own, or beside what is in view. You choose
-  this for each display in Settings. If you don't, a display with room for more
-  than two panes opens them beside, and so does one taller than wide. Changing
-  it moves nothing already in place.
+  this for each display in Settings. If you don't, a display taller than wide, or
+  with room for more than two, opens them beside. Changing it moves nothing
+  already in place.
 
 ### Displays without cards
 
@@ -60,7 +60,7 @@ on that display (`DECISIONS.md` § A display without cards organizes everything
 it shows). This page calls it the windows setting.
 
 The primary display is the one you chose, while it is attached. Otherwise it is
-the touchscreen, or else the largest (never with `WithoutTouchscreen=false`).
+the touchscreen, else the largest (never with `WithoutTouchscreen=false`).
 The choice is `kaduncerc` `[Spread] Display`, and it follows a display whose
 name changes.
 
@@ -141,10 +141,9 @@ A dialog follows its application's card:
 - While you use a dialog, its application is the one in use. The keys that move a
   card move it from its dialog too.
 - Minimizing the application hides its dialog. Both come back together.
-- Carried with its card, it lands in the same place on it, or in the middle if
-  it is wider, and stays fully on the display.
-- A dialog that names its application late, as Electron's do, follows it from
-  then on.
+- Carried with its card, it keeps its place on it, or the middle if wider, and
+  stays fully on the display.
+- A dialog that names its application late, as Electron's do, then follows it.
 - Switching Cards off gives waiting dialogs back.
 
 ## 4. What you see
@@ -158,7 +157,8 @@ The Active card is the card in use.
   hidden. A new window, once it has drawn, becomes Active over the previous
   card.
 - Apps reopened at sign-in wait unseen until each is on its workspace and
-  display. The one used last then shows.
+  display. The one used last then shows, or Shuffle's start page if it opened
+  by itself.
 
 When a panel takes room or gives it back, a Board or a layout is laid out again.
 

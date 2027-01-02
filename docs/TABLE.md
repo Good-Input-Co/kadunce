@@ -5,7 +5,7 @@ the screen. A **workspace** is one of those desktops, with its cards. Table's
 gestures and keys are in `INPUT.md` § Table.
 
 KWin adds, removes, switches and saves the desktops. Table draws them and
-handles your input on them.
+handles your input.
 
 ## Workspaces
 
@@ -39,9 +39,8 @@ cards a display has by default, cards that share a view move together.
   workspace, or from the last one to the one before.
 
 If you have saved Layouts, `+` offers an empty workspace and each Layout as a
-card, with a picture of it. A Layout opens through Split Rock, which looks after
-the computer, in a new workspace with its name. If it can't open, the new
-workspace is removed.
+card, with a picture of it. A Layout opens through Split Rock, in a new
+workspace with its name. If it can't open, the new workspace is removed.
 
 ### When a workspace goes away
 
@@ -59,7 +58,7 @@ removes one.
 ## Presentation
 
 - **Preview.** You see the workspace at full size on every display, before you
-  switch to it. If Spread is open, it stays in view until you pull down to a
+  switch. If Spread is open, it stays in view until you pull down to a
   tab's cards or tap a tab in the menu bar.
 - **Where it opens.** On the touchscreen for a finger, otherwise under the
   pointer. Only one Table is open at a time.
@@ -75,6 +74,7 @@ removes one.
   repeating the name. A Stack is one card with edges behind it, and its cards
   hang below when you rest on it. When there isn't room, titles get shorter,
   then only icons show, then the row slides to the chosen card.
+- **Over it.** The tour's bar and system questions keep their own presses.
 - **Under your finger,** a tab or card is larger and lighter, without a shadow.
   Cards rise toward a finger that comes near. The card in your hand is the card
   itself. Held on another card, it shows a ring that fills.
