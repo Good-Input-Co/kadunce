@@ -311,6 +311,7 @@ QJsonObject HeldWindows::describe(const Held &held) const
         {QStringLiteral("folded"), held.folded},
         {QStringLiteral("along"), held.along},
         {QStringLiteral("here"), window && window->isOnCurrentDesktop()},
+        {QStringLiteral("workspace"), window && !window->desktops().isEmpty() ? window->desktops().constFirst()->name() : QString()},
     };
 }
 
