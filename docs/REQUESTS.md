@@ -313,4 +313,4 @@ Call `hold` with your own id, then start the app within 20 seconds with
 `KADUNCE_HOLD=id` in its environment. Folded, it is hidden and goes on running.
 `show` brings it to this workspace; `follow` takes it to every one. Docked keys
 typing into it give it the room above them. Released, it becomes a card, as all
-do when Kadunce stops.
+do when Kadunce stops. In Spread it steps aside.
