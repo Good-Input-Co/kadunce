@@ -295,29 +295,21 @@ other call returns `busy`.
 
 ## A window held beside the cards
 
-A shell can keep an app's own live window as a popup of its own, such as a
-terminal behind a button. Folded, the window is only out of sight, and what runs
-in it goes on.
+A shell can keep an app's live window as a popup of its own. Folded, it is out
+of sight and goes on running.
 
 ```text
 path:      /Kadunce/Held
 interface: co.goodinput.Kadunce.Held
+hold(process, x, y, width, height) -> id
+place(id, x, y, width, height)
+show(id), fold(id), follow(id, along), close(id), release(id)
+windows() -> JSON array
+signal changed(window)
+signal gone(id)
 ```
 
-| Call | Result |
-| --- | --- |
-| `hold(process, x, y, width, height)` | An id. Takes the next window of that process, or of one it starts, within 20 seconds. Call it before the window opens. |
-| `show(id)` | Brings it up in use, on the workspace shown |
-| `place(id, x, y, width, height)` | Moves and sizes it |
-| `fold(id)` | Puts it out of sight |
-| `follow(id, along)` | `true`: it goes along to every workspace. `false`: it stays on this one. |
-| `close(id)` | Asks its app to close it |
-| `release(id)` | Makes it an ordinary window, which becomes a card |
-| `windows()` | Every held window, as a JSON array, for a shell that restarts |
-| signal `changed(window)` | One of them as a JSON object: `id`, `process`, `open`, `windowId`, `title`, `folded`, `along`, `here` |
-| signal `gone(id)` | It closed, was released, or never came |
-
-While held, it stands over the cards without a title bar. It is no card or pane,
-and isn't in the task list or `Alt+Tab`. Docked keys that type into it give it
-all the room above them until they go. Turning Kadunce off releases every held
-window and closes none.
+`hold` takes the next window of that process, or of one it starts, within 20
+seconds. `show` brings it to the workspace shown. `follow` takes it along to
+every workspace. Docked keys that type into it give it the room above them.
+A released window becomes a card, and turning Kadunce off releases every one.
