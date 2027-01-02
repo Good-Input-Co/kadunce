@@ -475,6 +475,8 @@ bool BoardStage::carrySizes(double turned)
     if (!m_carry || m_carry->asked || m_carry->fromSpread || m_carry->up || !m_carry->window || !m_effect->m_desktopStage) return false;
     // Over another display it is sized for the place that one offers.
     const bool visits = m_visitor && m_visitor->window == m_carry->window && !m_visitor->since.isValid();
+    const auto *under = KWin::effects->screenAt(m_carry->now.toPoint());
+    if (!visits && under && under->name() != m_carry->output) return false;
     const auto has = visits ? m_effect->m_desktopStage->boardGuestWidth(m_visitor->output, m_carry->window, m_visitor->aim)
                             : m_effect->m_desktopStage->boardWidthOf(m_carry->output, m_carry->window);
     if (!has) return false;

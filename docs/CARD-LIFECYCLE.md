@@ -455,7 +455,8 @@ A canceled drag returns the window as it was.
 
 ## 8. Between displays
 
-A card moved to another display takes its Stack along in one step
+A card sent to another display takes its Stack along in one step; its title bar
+takes it alone
 (`ARCHITECTURE.md` § Transfer transaction). If the move fails, or the other
 display can't take one of the Stack's cards, neither display changes. A Stack on
 its way still arrives if you remove the workspace it left.
