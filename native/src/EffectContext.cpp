@@ -539,6 +539,10 @@ QString Effect::workspaceContext() const
         return nullptr;
     };
 
+    QSet<const KWin::EffectWindow *> chosenInSpread;
+    for (KWin::LogicalOutput *output : KWin::effects->screens())
+        if (m_board && m_board->spreadOpenOn(output)) chosenInSpread.insert(m_desktopStage->boardSpreadSelected(output->name()));
+
     QJsonArray applications;
     for (KWin::EffectWindow *window : KWin::effects->stackingOrder()) {
         if (!isApplicationWindow(window)) {
@@ -611,6 +615,11 @@ QString Effect::workspaceContext() const
                 if (const double room = cards->roomGiven(window); room != 0.0)
                     application.insert(QStringLiteral("spreadRoom"), room);
             }
+        }
+        // The same of a Board's Spread, for what points at a card there.
+        if (const auto place = m_board ? m_board->spreadPlace(window) : std::nullopt) {
+            application.insert(QStringLiteral("selected"), chosenInSpread.contains(window));
+            application.insert(QStringLiteral("spreadRect"), geometryContext(place->toAlignedRect()));
         }
         applications.append(application);
     }

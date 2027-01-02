@@ -183,8 +183,10 @@ scenes=(
     board-sent-slow-runtime tablet
     board-sent-quick-runtime tablet
     board-own-size-runtime tablet
+    board-shadow-runtime tablet
     board-asleep-runtime tablet
     board-table-runtime tablet
+    board-table-stack-runtime tablet
     board-left-spread-runtime tablet
     board-home-runtime tablet
     board-unplug-runtime tablet
@@ -206,6 +208,7 @@ scenes=(
     board-safety-runtime tablet
     board-stack-runtime tablet
     board-two-runtime tablet
+    board-two-gone-runtime tablet
     first-entry-runtime tablet
     bottom-release-runtime tablet
     divider-tablet-runtime tablet
@@ -243,6 +246,11 @@ scenes=(
     signin-touched-cards-runtime tablet
     signin-opened-runtime tablet
     signin-removed-runtime tablet
+    signin-start-runtime tablet
+    signin-start-cards-runtime tablet
+    signin-start-first-runtime tablet
+    signin-start-new-runtime tablet
+    table-sheet-runtime tablet
     signin-restores-runtime tablet
     signin-restores-never-runtime tablet
     signin-restores-none-runtime tablet

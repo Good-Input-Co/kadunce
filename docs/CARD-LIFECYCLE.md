@@ -47,9 +47,9 @@ logical pixels, not on the room its panels leave:
 - The rest of the row waits out of view. The view turns by one card at a time.
 - A place can also hold two cards, one above the other.
 - A new window opens in a view of its own, or beside what is in view. You choose
-  this for each display in Settings. If you don't, a display with room for more
-  than two panes opens them beside, and so does one taller than wide. Changing
-  it moves nothing already in place.
+  this for each display in Settings. If you don't, a display taller than wide, or
+  with room for more than two, opens them beside. Changing it moves nothing
+  already in place.
 
 ### Displays without cards
 
@@ -60,7 +60,7 @@ on that display (`DECISIONS.md` § A display without cards organizes everything
 it shows). This page calls it the windows setting.
 
 The primary display is the one you chose, while it is attached. Otherwise it is
-the touchscreen, or else the largest (never with `WithoutTouchscreen=false`).
+the touchscreen, else the largest (never with `WithoutTouchscreen=false`).
 The choice is `kaduncerc` `[Spread] Display`, and it follows a display whose
 name changes.
 
@@ -77,9 +77,8 @@ choose (`kaduncerc` `[Sizing]`).
 
 ### Workspaces
 
-Every virtual desktop has its own cards on every display. They start the first
-time you visit it. Nothing you do on one workspace changes another, except
-sending a window there (§9).
+Every virtual desktop has its own cards on every display, from your first visit.
+Nothing you do on one changes another, except sending a window there (§9).
 
 ### Which display acts
 
@@ -142,10 +141,9 @@ A dialog follows its application's card:
 - While you use a dialog, its application is the one in use. The keys that move a
   card move it from its dialog too.
 - Minimizing the application hides its dialog. Both come back together.
-- Carried with its card, it lands in the same place on it, or in the middle if
-  it is wider, and stays fully on the display.
-- A dialog that names its application late, as Electron's do, follows it from
-  then on.
+- Carried with its card, it keeps its place on it, or the middle if wider, and
+  stays fully on the display.
+- A dialog that names its application late, as Electron's do, then follows it.
 - Switching Cards off gives waiting dialogs back.
 
 ## 4. What you see
@@ -159,7 +157,8 @@ The Active card is the card in use.
   hidden. A new window, once it has drawn, becomes Active over the previous
   card.
 - Apps reopened at sign-in wait unseen until each is on its workspace and
-  display. The one used last then shows.
+  display. The one used last then shows, or Shuffle's start page if it opened
+  by itself.
 
 When a panel takes room or gives it back, a Board or a layout is laid out again.
 
@@ -234,7 +233,7 @@ are ordinary cards.
 - Such a card stands at its own size in the middle of its place. It fills a
   place that is smaller.
 - Maximized, it fills the work area. Restored, it goes back to its own size.
-- Spread marks these cards.
+- The older row's Spread marks them.
 - `kaduncerc` `[SizesItself]` sets this per app or per launcher. Search can set
   it for a window (`TETTEGOUCHE-CONTEXT.md`).
 
@@ -441,14 +440,14 @@ card wakes as Active, or joins the layout shown.
 
 ### Standing whole
 
-A card made full with `Meta+Shift+Up` goes back to the side it left with
-`Meta+Shift+Down`, even if the row has changed, while both cards stand alone.
+`Meta+Shift+Down` returns a card made full with `Meta+Shift+Up` to the side it
+left, even if the row has changed, while both cards stand alone.
 
 ### To the desktop
 
-A window given back to the Plasma desktop leaves its Stack or layout. The key
-does nothing in Spread. On a Board, minimizing the window and waking it also
-makes it a card again. **Board off:** drag it to the top or a side edge.
+A window given back to the desktop leaves its Stack or layout. The key does
+nothing in Spread. On a Board, minimizing and waking it also makes it a card
+again. **Board off:** drag it to the top or a side edge.
 
 ### Cancel
 
@@ -456,9 +455,11 @@ A canceled drag returns the window as it was.
 
 ## 8. Between displays
 
-A card moved to another display takes its Stack along in one step
+A card sent to another display takes its Stack along in one step; its title bar
+takes it alone
 (`ARCHITECTURE.md` § Transfer transaction). If the move fails, or the other
-display can't take one of the Stack's cards, neither display changes.
+display can't take one of the Stack's cards, neither display changes. A Stack on
+its way still arrives if you remove the workspace it left.
 
 On a Board, a carried card lands where you drop it, and one sent by key takes a
 place in the row. A card that comes home gets its old side and width back,
@@ -477,11 +478,11 @@ application stops short (§5). Sized Connected, it plays cards into its layout.
 
 ### Unplugging a display
 
-When you unplug a display, its cards join the row of a display that is left.
+Unplug a display, and its cards join the row of one that is left.
 Cards that shared a view still share one, and Stacks stay whole. An app too
 large for that display keeps its own size, from the top left corner.
 
-When you plug the display in again, its cards go back to it, in the views they
+Plug it in again, and its cards go back to it, in the views they
 had. These stay where they are:
 
 - The other display's own cards
@@ -505,8 +506,7 @@ Spread, to the next workspace with its Stack. A card that shares its view goes
 without the other one. You stay where you are, and the keys go to what is now in
 front, or to the desktop. Only a window on the workspace shown can be sent.
 
-Table moves cards and Stacks too (`TABLE.md`). On a Board, cards that share a
-view move together in Table and share a view again there.
+Table moves cards and Stacks too, and only what you hold (`TABLE.md`).
 
 The other workspace takes the card at once, at the size it will show, and places
 it as it would a new window.

@@ -649,6 +649,25 @@ void linesTextCompanion() {
   }
   w->show();
  }
+ // A bar over everything, clear of the edge, as the tour's stands above the
+ // dock: in the layer system sheets use, and counting what is pressed on it.
+ void overlayBar(int width, int height, int up) {
+  if (qGuiApp->platformName() != "wayland") return;
+  auto *w = new PressCounter; w->setObjectName("overlayBar"); w->setAttribute(Qt::WA_QuitOnClose, false); tint(w, QColor(0xff, 0xff, 0xff)); w->resize(width, height);
+  w->winId();
+  for (QScreen *screen : qGuiApp->screens()) if (screen->name() == "Virtual-0") w->windowHandle()->setScreen(screen);
+  if (auto *layer = LayerShellQt::Window::get(w->windowHandle())) {
+   layer->setScope(QStringLiteral("utility"));
+   layer->setLayer(LayerShellQt::Window::LayerOverlay);
+   layer->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorBottom));
+   layer->setMargins(QMargins(0, 0, 0, up));
+   layer->setExclusiveZone(-1);
+   layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+   layer->setScreenConfiguration(LayerShellQt::Window::ScreenFromQWindow);
+  }
+  w->show();
+ }
+ int overlayPresses() { for (auto *w : QApplication::topLevelWidgets()) if (w->objectName() == "overlayBar") return static_cast<PressCounter *>(w)->presses; return -1; }
  // A dock along the tablet's bottom edge that reserves its height, and gives
  // the reservation up and takes it back as a bottom surface does for the keys.
  // Raised off the edge, it leaves the desktop bare beneath it.

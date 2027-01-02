@@ -4,7 +4,7 @@
 # needs more than that display has goes back where it was. The same for a
 # finger, either way between the displays, on a workspace not used yet, and for
 # a display whose size changed while it held nothing, or that was plugged in
-# since.
+# since. Another finger down while one carries puts the window back.
 #
 # Needs the tablet fixture, for its two displays. Every check is reported, so
 # a failure does not hide the ones after it.
@@ -47,8 +47,11 @@ carry() {
     # Where it is shown to land, while it is still held.
     place=$(board boardState | jq -c --arg id "$(idOf "$title")" 'first(.[] | select(.id == $id)) | .place')
     if [[ -n ${KADUNCE_EMPTY_PICTURES:-} ]]; then python3 /root/ppm.py 0 0 2560 1600 "$KADUNCE_EMPTY_PICTURES-$title-$to.ppm"; fi
+    if [[ ${5:-} == another ]]; then probe down 62 "$ex" $((ey + 200)); sleep .1; probe motion 62 "$ex" $((ey + 210)); probe up 62; sleep .1; fi >/dev/null
     if [[ $hand == pointer ]]; then probe contactButton false; else probe up 61; fi >/dev/null
-    sleep 1.6
+    sleep .3
+    said=$(kad workspaceContext | jq -r '.notice.kind // ""')
+    sleep 1.3
 }
 go() { if [[ $1 == pointer ]]; then probe contactMotion "$2" "$3"; else probe motion 61 "$2" "$3"; fi >/dev/null; }
 # A workspace nothing has been opened on, and a window on one display there.
@@ -81,6 +84,7 @@ client companionMinimumSize Wide 1500 480 >/dev/null; sleep .8
 carry Wide Virtual-0
 check "too wide for the other display, it goes back" is "$(on Wide)" Virtual-1
 check "and no place is shown for it there" is "$place" null
+check "and a note says why" is "$said" refused
 carry Own Virtual-0 own
 check "one with its own top bar goes to a display with no cards yet" is "$(on Own)" Virtual-0
 check "where it was shown to land" landed Own
@@ -92,6 +96,9 @@ carry Own Virtual-0 own
 check "and to a display with a card" is "$(on Own)" Virtual-0
 
 fresh 1 Finger 1900
+at=$(probe windowGeometry "$(idOf Finger)" | jq -c '[.x, .y, .width, .height]')
+carry Finger Virtual-0 title finger another
+check "another finger puts it back" is "$(on Finger) $(probe windowGeometry "$(idOf Finger)" | jq -c '[.x, .y, .width, .height]')" "Virtual-1 $at"
 carry Finger Virtual-0 title finger
 check "a finger takes one to a display not used on this workspace" is "$(on Finger)" Virtual-0
 check "which showed where it lands" landed Finger
