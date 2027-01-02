@@ -177,10 +177,13 @@ public:
     }
     bool touchDown(KWin::TouchDownEvent *event) override
     {
-        // Another finger puts what is carried back, and is nothing else.
+        // A finger whose lift was never heard is held no longer.
+        if (event->id == m_backTouch) m_backTouch = -1;
+        // Another finger puts what is carried back, and is nothing else. A
+        // button still held is let go to nobody.
         if (carrying) {
             m_backTouch = event->id;
-            (void)finish(false);
+            if (finish(false) && KWin::input()->pointer()->areButtonsPressed()) spread.swallow();
             return true;
         }
         if (spread.down(event->id, event->pos)) return true;
