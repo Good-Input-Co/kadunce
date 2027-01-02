@@ -820,7 +820,7 @@ Effect::Effect()
         qWarning() << "Kadunce" << Revision
                    << "could not publish the workspace context interface";
     }
-    m_board = std::make_unique<BoardStage>(this); tellKeysGlassHere(true); m_windowMenu = std::make_unique<WindowMenu>(this);
+    m_board = std::make_unique<BoardStage>(this); tellKeysGlassHere(true); m_windowMenu = std::make_unique<WindowMenu>(this); m_heldWindows = std::make_unique<HeldWindows>(this);
     // Before any window of this sign-in arrives, so the first one opened by
     // hand starts the gathering of apps opened together.
     startWorkspaceMemory();
@@ -1004,7 +1004,7 @@ Effect::~Effect()
     }
     QDBusConnection::sessionBus().unregisterObject(
         QStringLiteral("/Kadunce"));
-    tellKeysGlassHere(false), m_windowMenu.reset(), m_board.reset();
+    tellKeysGlassHere(false), m_heldWindows.reset(), m_windowMenu.reset(), m_board.reset();
     if (m_overviewHeld) {
         // Overview comes back as Kadunce stops, unless the person turned it
         // off. It loads after this effect has gone.
@@ -1355,6 +1355,7 @@ KWin::EffectWindow *Effect::selectedWindow() const
 
 void Effect::handleWindowAdded(KWin::EffectWindow *window)
 {
+    if (m_heldWindows && m_heldWindows->take(window)) return;
     // Gooseberry's notes coming back over the Active card as Spread closes are
     // already on screen as Spread's picture of them, so no opening animation
     // of the desktop's plays on them.

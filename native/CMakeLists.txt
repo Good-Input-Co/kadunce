@@ -102,6 +102,8 @@ kcoreaddons_add_plugin(kwin4_effect_kadunce
         src/BoardStage.h
         src/WindowMenu.cpp
         src/WindowMenu.h
+        src/HeldWindows.cpp
+        src/HeldWindows.h
         src/WorkspaceInputRouter.cpp
         src/WorkspaceInputRouter.h
         src/TouchEdge.h

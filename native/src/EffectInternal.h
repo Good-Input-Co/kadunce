@@ -9,6 +9,7 @@
 #include "Effect.h"
 #include "BoardStage.h"
 #include "WindowMenu.h"
+#include "HeldWindows.h"
 #include "EffectShared.h"
 #include "LeftPlaces.h"
 #include "LogName.h"

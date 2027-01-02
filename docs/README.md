@@ -34,7 +34,7 @@ Find the page for your subject:
 | Page | What it covers |
 | --- | --- |
 | `TETTEGOUCHE-CONTEXT.md` | Kadunce's D-Bus interface: reading its state, guests, claims, menus and notes |
-| `REQUESTS.md` | Calls that open apps at a place, bring them back and arrange saved layouts |
+| `REQUESTS.md` | Calls that open apps at a place, bring them back, arrange saved layouts and hold a window beside the cards |
 
 ### The project
 

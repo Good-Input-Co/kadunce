@@ -724,6 +724,7 @@ public:
     // The Active card gutter changed in the settings: every card on this
     // display stands where the Active card does, so each takes the new one now.
     int applyGutter();
+    [[nodiscard]] int cardGutter() const { return m_settings.gutter(); }
     // §3: a window KWin moved onto this display because the display it stood
     // on went away arrives as one card. It is admitted unselected, so the
     // caller decides which arrival, if any, is presented.

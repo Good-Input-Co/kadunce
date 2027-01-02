@@ -1486,7 +1486,7 @@ private:
     int m_scopeDepth = 0;
     QString m_inUseKey;
     DesktopStageController *m_desktopStage = nullptr;
-    BoardStage *boardStage() const override { return m_board.get(); } std::unique_ptr<BoardStage> m_board; friend class BoardStage; std::unique_ptr<class WindowMenu> m_windowMenu; friend class WindowMenu;
+    BoardStage *boardStage() const override { return m_board.get(); } std::unique_ptr<BoardStage> m_board; friend class BoardStage; std::unique_ptr<class WindowMenu> m_windowMenu; friend class WindowMenu; std::unique_ptr<class HeldWindows> m_heldWindows; friend class HeldWindows;
     CardStageController *m_cardStage = nullptr;
     KWin::LogicalOutput *m_paintingOutput = nullptr;
     std::unique_ptr<AreaPaint> m_areaPaint;

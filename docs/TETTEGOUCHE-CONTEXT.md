@@ -58,6 +58,7 @@ Only the desktop's own programs may make these calls:
 | Placement | Every call of `REQUESTS.md`, except the version numbers and the settings in § Opened from a card |
 | Window menu | `claim` |
 | The Board | `slideTo`, `goTo`, `page`, `carryApplication` |
+| Held windows | `hold`, `show`, `place`, `fold`, `follow`, `close`, `release` |
 
 Those programs are `plasmashell`, `kscreenlocker_greet`, `tettegouche`,
 `shuffle-keyboard`, `plasma-keyboard`, `split-rock-core` and `shuffle-settings`.
