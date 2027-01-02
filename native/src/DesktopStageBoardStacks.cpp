@@ -572,6 +572,7 @@ bool DesktopStageController::boardPairOrPart(KWin::EffectWindow *window)
         return boardShowFront(key, window, true);
     }
     qInfo() << "Kadunce" << Revision << "Board on" << key << "has no card with room beside" << logNameOf(window);
+    if (BoardStage *stage = m_host->boardStage()) stage->saysUnpaired(!beside.isEmpty());
     return false;
 }
 
