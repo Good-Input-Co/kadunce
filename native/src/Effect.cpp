@@ -1645,7 +1645,7 @@ void Effect::handleWindowActivated(KWin::EffectWindow *window)
         m_lastActiveApplication = window;
         m_activationOrder.insert(windowIdentity(window), ++m_activationSequence);
         Q_EMIT workspaceContextChanged();
-    } else if (isNotesSurface(window)) {
+    } else if (isNotesSurface(window) || (window && m_heldWindows && m_heldWindows->holds(window->window()))) {
         Q_EMIT workspaceContextChanged();
     }
     if (notesKeysBack) {

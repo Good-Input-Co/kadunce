@@ -619,10 +619,17 @@ QString Effect::workspaceContext() const
     // stuck to stays the one in use: focus names that window and says so.
     KWin::EffectWindow *notesHost = notesSurfaceHost(focused);
     // So does the last one used, in sight behind a window held beside the cards.
-    KWin::EffectWindow *last = m_lastActiveApplication;
-    const bool behind = focused && m_heldWindows && m_heldWindows->holds(focused->window())
-        && isApplicationWindow(last) && last->isOnCurrentDesktop() && !last->isMinimized();
-    KWin::EffectWindow *inUse = notesHost ? notesHost : behind ? last : focused;
+    KWin::EffectWindow *behind = nullptr;
+    if (focused && m_heldWindows && m_heldWindows->holds(focused->window())) {
+        quint64 latest = 0;
+        for (KWin::EffectWindow *candidate : KWin::effects->stackingOrder()) {
+            const quint64 used = m_activationOrder.value(windowIdentity(candidate));
+            if (used <= latest || candidate->isMinimized() || !candidate->isOnCurrentDesktop() || !isApplicationWindow(candidate)) continue;
+            behind = candidate;
+            latest = used;
+        }
+    }
+    KWin::EffectWindow *inUse = notesHost ? notesHost : behind ? behind : focused;
     QJsonObject focus;
     if (inUse && isApplicationWindow(inUse)) {
         const bool focusedHasCard = viewHolding(inUse) != nullptr;
