@@ -458,7 +458,8 @@ A canceled drag returns the window as it was.
 
 A card moved to another display takes its Stack along in one step
 (`ARCHITECTURE.md` § Transfer transaction). If the move fails, or the other
-display can't take one of the Stack's cards, neither display changes.
+display can't take one of the Stack's cards, neither display changes. A Stack on
+its way still arrives if you remove the workspace it left.
 
 On a Board, a carried card lands where you drop it, and one sent by key takes a
 place in the row. A card that comes home gets its old side and width back,
@@ -477,12 +478,11 @@ application stops short (§5). Sized Connected, it plays cards into its layout.
 
 ### Unplugging a display
 
-When you unplug a display, its cards join the row of a display that is left.
+Unplug a display, and its cards join the row of one that is left.
 Cards that shared a view still share one, and Stacks stay whole. An app too
 large for that display keeps its own size, from the top left corner.
 
-When you plug the display in again, its cards go back to it, in the views they
-had. These stay where they are:
+Plug it in again, and its cards go back to it, in the views they had. These stay where they are:
 
 - The other display's own cards
 - A card you have moved to another display since

@@ -239,6 +239,8 @@ an app, Search, Kadunce and KWin's own moves never take each other's releases.
 
 - Canceling touch or pointer never clears the other's hold, timer or window.
 - Every timer names its device and stroke, and checks both before it acts.
+- A Board's waiting steps belong to its workspace's `DesktopStageController`,
+  never to the `BoardStage`, which outlives it when a workspace is removed.
 - A canceled touch is followed until the finger lifts, so its release goes where
   it began.
 - A pointer keeps its owner until the last button is released.
