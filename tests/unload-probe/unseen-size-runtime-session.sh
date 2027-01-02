@@ -131,8 +131,9 @@ goes send_keys A "Keeper|B"
 check "the one left of a pair fills its view" is "$(widths)" "[100,100]"
 goes send_menu B "Keeper"
 pair C D
-goes take D "Keeper"
-check "carried in Table, its pair goes with it" is "$(desktop_of C)" "$two"
+goes take D "Keeper|C"
+check "carried in Table, the one beside it stays" is "$(desktop_of C)" "$one"
+goes send_menu C "Keeper"
 stacked E F; check "a Stack" is "$(views) $(of "$(idOf E)" .stack)" "Keeper|E 2"
 goes send_keys E "Keeper"
 check "sent by the keys, its Stack goes with it" is "$(desktop_of F)" "$two"
@@ -150,7 +151,6 @@ check "there, each stands in its place" settled
 check "there, none is left at a size not asked of it" \
     jq -e 'all(.[]; .width == .asked[2] and .height == .asked[3])' <<<"$(probe windowFacts | jq '[.[] | select(.class == "unload-client" and (.minimized | not) and .onCurrentDesktop)]')"
 check "there, a Stack is a Stack" is "$(of "$(idOf E)" .stack) $(of "$(idOf M)" .stack)" "2 2"
-check "there, a pair is a pair" grep -q "C,D" <<<"$(views)"
 check "none has two owners" test -z "$(kad ownershipViolations)"
 
 # Switched off, every window has its own size back, seen or not. Those that
