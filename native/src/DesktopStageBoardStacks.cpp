@@ -213,7 +213,7 @@ bool DesktopStageController::boardShowFront(const QString &key, KWin::EffectWind
     return done;
 }
 
-bool DesktopStageController::boardStack(KWin::EffectWindow *window, KWin::EffectWindow *onto, int at)
+bool DesktopStageController::boardStack(KWin::EffectWindow *window, KWin::EffectWindow *onto, int at, bool use)
 {
     const QString key = boardHolding(window);
     auto board = m_boards.find(key);
@@ -228,11 +228,11 @@ bool DesktopStageController::boardStack(KWin::EffectWindow *window, KWin::Effect
     if (KWin::EffectWindow *front = boardFrontOf(window)) {
         qInfo() << "Kadunce" << Revision << "Board on" << key << "puts" << logNameOf(window) << "in the Stack of" << logNameOf(front)
                 << "at" << boardBehind(front).indexOf(window) + 2 << "of" << boardBehind(front).size() + 1;
-        return boardShowFront(key, front, true);
+        return boardShowFront(key, front, use);
     }
     qInfo() << "Kadunce" << Revision << "Board on" << key << "stacks" << logNameOf(window) << "in front of" << logNameOf(onto)
             << "with" << boardBehind(window).size() << "behind it";
-    return boardShowFront(key, window, true);
+    return boardShowFront(key, window, use);
 }
 
 QSizeF DesktopStageController::boardSizeBefore(const KWin::EffectWindow *window) const
@@ -314,6 +314,8 @@ bool DesktopStageController::boardTakeCard(KWin::EffectWindow *window, KWin::Eff
     const Board::WindowId id = boardId(window);
     const auto windows = board->windows;
     const auto behind = board->behind;
+    const auto spread = board->spread;
+    const auto taken = board->taken;
     const Board::Layout layout = board->layout;
     KWin::EffectWindow *left = boardFrontOf(window);
     if (left) {
@@ -330,8 +332,11 @@ bool DesktopStageController::boardTakeCard(KWin::EffectWindow *window, KWin::Eff
         board->windows = windows;
         board->behind = behind;
         board->layout = layout;
+        board->spread = spread;
+        board->taken = taken;
         return false;
     }
+    if (!board->spread) board->view.settle(board->layout);
     qInfo() << "Kadunce" << Revision << "Board on" << key << "takes" << logNameOf(window) << "from the Stack of" << logNameOf(left)
             << (onto ? QStringLiteral("for the one of %1").arg(logNameOf(onto)) : QStringLiteral("for a place of its own"));
     return boardShowFront(key, window, use);

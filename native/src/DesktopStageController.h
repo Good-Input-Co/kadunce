@@ -904,7 +904,7 @@ public:
     // A window goes in front of another's Stack, its own behind it coming
     // too. Refused where the place cannot give one of them its size.
     [[nodiscard]] bool boardStacksOn(const QString &key, const KWin::EffectWindow *window, Board::WindowId onto, QSizeF need = {}) const;
-    bool boardStack(KWin::EffectWindow *window, KWin::EffectWindow *onto, int at = 0);
+    bool boardStack(KWin::EffectWindow *window, KWin::EffectWindow *onto, int at = 0, bool use = true);
     bool boardOrderStack(KWin::EffectWindow *front, const QList<KWin::EffectWindow *> &order);
     bool boardStepStack(KWin::EffectWindow *front, int delta);
     bool boardCallForward(KWin::EffectWindow *window);

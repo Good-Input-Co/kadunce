@@ -136,6 +136,29 @@ bool Effect::stackTableCard(const TableAction &action)
             return std::any_of(pending.cbegin(), pending.cend(), [&deck](const auto &window) { return deck.contains(window); });
         });
     KWin::VirtualDesktop *current = KWin::effects->currentDesktop();
+    const bool one = carried.size() == 1 && from.windows.size() > 1;
+    KWin::EffectWindow *anchor = onto.windows.value(0);
+    DesktopSession *there = sessionFor(destination);
+    if (const QString board = source == destination && there && anchor ? there->layouts->boardHolding(anchor) : QString(); !board.isEmpty()) {
+        DesktopStageController &layouts = *there->layouts;
+        bool stacked = true;
+        if (layouts.boardHolding(face) == board) {
+            SessionScope scope(this, there, board);
+            const bool among = layouts.boardFrontOf(face) || !layouts.boardBehind(face).isEmpty();
+            stacked = one && among ? layouts.boardTakeCard(face, anchor, destination == current)
+                                   : layouts.boardStack(face, anchor, 0, destination == current);
+        } else {
+            // From another display each is sent as any card is, and they
+            // stack once that display's Board holds them all.
+            m_pendingDecks[destination->id()].append(deck);
+            for (auto window = carried.crbegin(); window != carried.crend(); ++window)
+                if (*window && !(*window)->isDeleted()) m_board->sendAway(*window, anchor->screen());
+            QTimer::singleShot(motion(300), this, [this] { restackCarriedDecks(); });
+        }
+        if (!stacked) sayOnContextLine(QStringLiteral("hint"), gestureRefusalText(GestureRefusal::NoRoom));
+        landTableCard(destination, face);
+        return stacked;
+    }
     if (destination != current) {
         // A desktop not shown holds its cards for when it is: the Stack is made as that desktop is next entered.
         m_pendingDecks[destination->id()].append(deck);
@@ -157,25 +180,7 @@ bool Effect::stackTableCard(const TableAction &action)
     }
     // Both on the desktop shown: one card out of a Stack leaves it first; a card on another display goes
     // there with its Stack; then they stack on the display of the card stacked onto.
-    KWin::EffectWindow *anchor = onto.windows.value(0);
     if (!anchor || anchor->isDeleted()) return false;
-    const bool one = carried.size() == 1 && from.windows.size() > 1;
-    if (const QString board = m_desktopStage->boardHolding(anchor); !board.isEmpty()) {
-        bool stacked = true;
-        if (m_desktopStage->boardHolding(face) == board) {
-            stacked = one ? m_desktopStage->boardTakeCard(face, anchor, true) : m_desktopStage->boardStack(face, anchor);
-        } else {
-            // From another display each is sent as any card is, and they
-            // stack once that display's Board holds them all.
-            m_pendingDecks[destination->id()].append(deck);
-            for (auto window = carried.crbegin(); window != carried.crend(); ++window)
-                if (*window && !(*window)->isDeleted()) m_board->sendAway(*window, anchor->screen());
-            QTimer::singleShot(motion(300), this, [this] { restackCarriedDecks(); });
-        }
-        if (!stacked) sayOnContextLine(QStringLiteral("hint"), gestureRefusalText(GestureRefusal::NoRoom));
-        landTableCard(destination, face);
-        return stacked;
-    }
     if (one) {
         // Out of a pane's Stack, the pane keeps the rest.
         if (CardStageController *stage = stageHolding(face); stage && stage->paneHolding(face)) {

@@ -138,6 +138,36 @@ press $Escape; sleep .5
 check "and the one shown stays shown" is "$(vdm org.kde.KWin.VirtualDesktopManager.current)" "$one"
 show "$two"
 check "where they stand each on its own" is "$(stacks)" "A D"
+
+# On a workspace not shown, the front card of a Stack goes alone onto another.
+client titledCompanion E 240 160; sleep 1
+probe activateWindowId "$(idOf D)" >/dev/null; sleep .8; probe activateWindowId "$(idOf A)" >/dev/null; sleep .8
+probe keyHeld $S 1 $Meta $Shift >/dev/null; sleep 1.4
+check "a Stack there again, and one beside it" is "$(stacks)" "A+D E"
+show "$one"
+member 1 A 0
+probe keyState $Shift true >/dev/null; press $Left; press $Right; press $Down
+aim=$(at 1 E); while ((aim-- > 0)); do press $Right; done
+probe keyState $Shift false >/dev/null; sleep 1
+check "its front card goes onto another there" is "$(listed 1)" "A+1 D"
+press $Escape; sleep .5
+check "and nothing of it is shown" is "$(vdm org.kde.KWin.VirtualDesktopManager.current) $(stacks)" "$one C+B"
+show "$two"
+check "where it stands in front of that one" is "$(stacks)" "A+E D"
+
+# A card of a Stack on the other display comes alone.
+show "$one"
+probe activateWindowId "$(idOf C)" >/dev/null; sleep .8
+for n in {1..5}; do [[ $(display C) == Virtual-1 ]] && break; probe keyHeld $Right 1 $Meta $Shift >/dev/null; sleep 1; done
+probe pointer 640 400 >/dev/null; client titledCompanion F 240 160; sleep 1.2
+echo "displays C $(display C) B $(display B) F $(display F): $(stacks)"
+check "the Stack is on the other display" is "$(display F) $(display C) $(stacks)" "Virtual-0 Virtual-1 C+B F"
+member 0 C 1
+probe keyState $Shift true >/dev/null; press $Right; press $Left; press $Down
+aim=$(at 0 F); while ((aim-- > 0)); do press $Right; done
+probe keyState $Shift false >/dev/null; sleep 1.5
+press $Escape; sleep .8
+check "one of it comes alone onto a card of this one" is "$(display B) $(display C) $(stacks)" "Virtual-0 Virtual-1 B+F C"
 check "none has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board table stack: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: a Stack on a Board is one card in Table'
