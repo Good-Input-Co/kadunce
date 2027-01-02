@@ -295,8 +295,7 @@ other call returns `busy`.
 
 ## A window held beside the cards
 
-A shell can keep an app's live window as a popup of its own. Folded, it is out
-of sight and goes on running.
+A shell can keep an app's live window as a popup of its own.
 
 ```text
 path:      /Kadunce/Held
@@ -310,7 +309,8 @@ signal changed(window)
 signal gone(id)
 ```
 
-Call `hold` with an id of your own, then start the app with `KADUNCE_HOLD=id` in
-its environment. Its first window within 20 seconds is held. `show` brings it to the workspace shown. `follow` takes it along to
-every workspace. Docked keys that type into it give it the room above them.
-A released window becomes a card, and turning Kadunce off releases every one.
+Call `hold` with your own id, then start the app within 20 seconds with
+`KADUNCE_HOLD=id` in its environment. Folded, it is hidden and goes on running.
+`show` brings it to this workspace; `follow` takes it to every one. Docked keys
+typing into it give it the room above them. Released, it becomes a card, as all
+do when Kadunce stops.
