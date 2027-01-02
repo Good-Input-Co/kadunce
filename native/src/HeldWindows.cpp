@@ -27,27 +27,26 @@ constexpr int DrawMs = 400;
 // The smallest place a window is held at.
 constexpr double Least = 120.0;
 
-// Whether `process` is `ancestor`, or was started by it. A launcher often
-// starts an application through a script or a wrapper of its own.
-bool startedBy(qint64 process, qint64 ancestor)
+// Whether a process carries this hold's id in its environment, which whatever
+// it starts inherits: a launcher often starts an application through a script
+// or a wrapper of its own. Asked for before the application starts, a hold
+// can't come too late for a window that opens at once.
+bool carries(qint64 process, const QString &id)
 {
-    for (int depth = 0; depth < 12 && process > 1; ++depth) {
-        if (process == ancestor) return true;
-        QFile stat(QStringLiteral("/proc/%1/stat").arg(process));
-        if (!stat.open(QIODevice::ReadOnly)) return false;
-        // The program's name stands in brackets and may hold anything.
-        const QByteArray line = stat.readAll();
-        const QList<QByteArray> rest = line.mid(line.lastIndexOf(')') + 2).split(' ');
-        if (rest.size() < 2) return false;
-        process = rest.at(1).toLongLong();
-    }
-    return false;
+    QFile environment(QStringLiteral("/proc/%1/environ").arg(process));
+    return process > 1 && environment.open(QIODevice::ReadOnly)
+        && environment.readAll().split('\0').contains("KADUNCE_HOLD=" + id.toLatin1());
+}
+
+bool isId(const QString &id)
+{
+    return id.size() >= 16 && id.size() <= 64
+        && std::all_of(id.cbegin(), id.cend(), [](QChar each) { return each == QLatin1Char('-') || (each.unicode() < 128 && each.isLetterOrNumber()); });
 }
 }
 
 struct HeldWindows::Held {
     QString id;
-    qint64 process = 0;
     QRectF place;
     bool along = false;
     bool folded = false;
@@ -86,10 +85,12 @@ HeldWindows::HeldWindows(Effect *effect)
         for (const auto &held : m_held) if (held->window && !held->along) tell(*held);
     });
     panel();
+    Q_EMIT available(true);
 }
 
 HeldWindows::~HeldWindows()
 {
+    Q_EMIT available(false);
     QDBusConnection::sessionBus().unregisterObject(QStringLiteral("/Kadunce/Held"));
     // Nothing that runs in them is lost: each is left in sight, an ordinary
     // window with its own title bar.
@@ -108,22 +109,20 @@ HeldWindows::Held *HeldWindows::asked(const QString &id)
     return found == m_held.end() ? nullptr : found->get();
 }
 
-QString HeldWindows::hold(uint process, double x, double y, double width, double height)
+bool HeldWindows::hold(const QString &id, double x, double y, double width, double height)
 {
-    const QRectF place(x, y, width, height);
-    if (!m_effect->callerMayDrive(this) || process < 2 || width < Least || height < Least) return {};
+    if (!m_effect->callerMayDrive(this) || !isId(id) || width < Least || height < Least
+        || std::any_of(m_held.cbegin(), m_held.cend(), [&id](const auto &held) { return held->id == id; })) return false;
     auto held = std::make_unique<Held>();
-    held->id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    held->process = process;
-    held->place = place;
+    held->id = id;
+    held->place = QRectF(x, y, width, height);
     held->await.setSingleShot(true);
     connect(&held->await, &QTimer::timeout, this, [this, waiting = held.get()] {
         if (!waiting->window) drop(waiting);
     });
     held->await.start(AwaitMs);
-    const QString id = held->id;
     m_held.push_back(std::move(held));
-    return id;
+    return true;
 }
 
 bool HeldWindows::take(KWin::EffectWindow *added)
@@ -131,7 +130,7 @@ bool HeldWindows::take(KWin::EffectWindow *added)
     KWin::Window *window = added && added->isNormalWindow() ? added->window() : nullptr;
     if (!window || window->isTransient() || window->inherits("KWin::LayerShellV1Window")) return false;
     const auto found = std::find_if(m_held.begin(), m_held.end(), [window](const auto &held) {
-        return !held->window && startedBy(window->pid(), held->process);
+        return !held->window && carries(window->pid(), held->id);
     });
     if (found == m_held.end()) return false;
     Held &held = **found;
@@ -305,7 +304,7 @@ QJsonObject HeldWindows::describe(const Held &held) const
     const KWin::Window *window = held.window;
     return {
         {QStringLiteral("id"), held.id},
-        {QStringLiteral("process"), held.process},
+        {QStringLiteral("process"), window ? window->pid() : 0},
         {QStringLiteral("open"), window != nullptr},
         {QStringLiteral("windowId"), window ? window->internalId().toString(QUuid::WithoutBraces) : QString()},
         {QStringLiteral("title"), window ? window->caption() : QString()},

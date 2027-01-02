@@ -42,9 +42,10 @@ public:
     [[nodiscard]] bool holds(const KWin::Window *window) const;
 
 public Q_SLOTS:
-    // Holds the next window of this process, or of one it starts, at this
-    // place, in the desktop's own coordinates. Answers its id, or nothing.
-    Q_SCRIPTABLE QString hold(uint process, double x, double y, double width, double height);
+    // Holds the next window of a program started with KADUNCE_HOLD=id in its
+    // environment, at this place in the desktop's own coordinates. The caller
+    // makes up the id.
+    Q_SCRIPTABLE bool hold(const QString &id, double x, double y, double width, double height);
     // Brings it up where the person is, in use.
     Q_SCRIPTABLE bool show(const QString &id);
     Q_SCRIPTABLE bool place(const QString &id, double x, double y, double width, double height);
@@ -59,6 +60,8 @@ public Q_SLOTS:
     Q_SCRIPTABLE QString windows() const;
 
 Q_SIGNALS:
+    // Kadunce started, or is about to stop.
+    Q_SCRIPTABLE void available(bool here);
     Q_SCRIPTABLE void changed(const QString &window);
     // Its window closed, or none came.
     Q_SCRIPTABLE void gone(const QString &id);

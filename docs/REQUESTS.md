@@ -301,15 +301,16 @@ of sight and goes on running.
 ```text
 path:      /Kadunce/Held
 interface: co.goodinput.Kadunce.Held
-hold(process, x, y, width, height) -> id
+hold(id, x, y, width, height)
 place(id, x, y, width, height)
 show(id), fold(id), follow(id, along), close(id), release(id)
 windows() -> JSON array
+signal available(here)
 signal changed(window)
 signal gone(id)
 ```
 
-`hold` takes the next window of that process, or of one it starts, within 20
-seconds. `show` brings it to the workspace shown. `follow` takes it along to
+Call `hold` with an id of your own, then start the app with `KADUNCE_HOLD=id` in
+its environment. Its first window within 20 seconds is held. `show` brings it to the workspace shown. `follow` takes it along to
 every workspace. Docked keys that type into it give it the room above them.
 A released window becomes a card, and turning Kadunce off releases every one.
