@@ -770,7 +770,7 @@ std::optional<DesktopStageController::BoardAim> BoardStage::takeLanding(const KW
     // With no place named, or the one it left, it goes where it stood, and the
     // first on a display as any arrival there does.
     using Kind = DesktopStageController::BoardAim::Kind;
-    if (aim.kind == Kind::None || aim.kind == Kind::Home || (aim.kind == Kind::First && aim.wide <= 0.0)) return std::nullopt;
+    if (aim.kind == Kind::None || ((aim.kind == Kind::Home || aim.kind == Kind::First) && aim.wide <= 0.0)) return std::nullopt;
     m_landed = window;
     return aim;
 }
