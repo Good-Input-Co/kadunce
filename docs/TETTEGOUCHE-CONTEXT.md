@@ -1,14 +1,12 @@
 # Kadunce's D-Bus interface
 
-How other programs read what Kadunce shows and tell it what to do. Kadunce, the
-KWin effect that shows windows as cards, talks over D-Bus to the other parts of
-the Shuffle desktop. Most of this page serves Tettegouche, the search app.
+How other programs read what Kadunce shows and tell it what to do. Most of this
+page serves Tettegouche, the search app.
 Placing, bringing back and arranging apps is in [REQUESTS.md](REQUESTS.md).
 
 Read Kadunce's state with `workspaceContext`, and bring a window forward with
 `activateApplicationWindow`. The dock on a display opens and closes its Spread
-with `showCardLineOn(output)` and `showActiveOn(output)`. The later sections
-cover guests, Stacks, claims, menus and notes.
+with `showCardLineOn(output)` and `showActiveOn(output)`.
 
 ## Endpoint
 
@@ -58,7 +56,7 @@ Only the desktop's own programs may make these calls:
 | Placement | Every call of `REQUESTS.md`, except the version numbers and the settings in § Opened from a card |
 | Window menu | `claim` |
 | The Board | `slideTo`, `goTo`, `page`, `carryApplication` |
-| Held windows | `hold`, `show`, `place`, `fold`, `follow`, `close`, `release` |
+| Held windows | `hold`, `show`, `place`, `origin`, `fold`, `follow`, `close`, `release` |
 
 Those programs are `plasmashell`, `kscreenlocker_greet`, `tettegouche`,
 `shuffle-keyboard`, `plasma-keyboard`, `split-rock-core` and `shuffle-settings`.

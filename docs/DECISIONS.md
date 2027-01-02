@@ -5,8 +5,7 @@ before you propose a different approach. What Kadunce does is in
 [CARD-LIFECYCLE.md](CARD-LIFECYCLE.md), its gestures and keys in
 [INPUT.md](INPUT.md) and its code in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-[TERMINOLOGY.md](TERMINOLOGY.md) says what the words mean. Three more are used
-here:
+[TERMINOLOGY.md](TERMINOLOGY.md) says what the words mean. Here are three more:
 
 - **Board off** marks a decision about the older layouts, which `kaduncerc`
   `[Board] Always=false` brings back.
@@ -43,8 +42,8 @@ Every window is a card, and each display has its own Spread
 - Kadunce finds the touchscreen's display by where KWin puts touches, never by
   name. If there are two, the built-in one counts.
 
-**Why:** no card waits on a display that doesn't show it, and each display's
-Context Bar, the line that names the card in use, can describe that display.
+**Why:** no card waits on a display that doesn't show it, and each
+display's Context Bar can describe that display.
 
 **We decided against:**
 
@@ -60,8 +59,8 @@ comes back when there is room. It never moves to another display by itself. An
 app too big for every place takes the Active card's size, because an app you
 just opened has to appear.
 
-**Why:** windows pile up on a monitor under a mouse, and the useful thing is to
-arrange the pile in one move. On a tablet you name each window you pair.
+**Why:** on a monitor the useful thing is to arrange the pile in one move. On a
+tablet you name each window you pair.
 
 **We decided against:**
 
@@ -97,11 +96,10 @@ each other.
 it. Any other layout shows each pane as a card (`CARD-LIFECYCLE.md` § Spread).
 A card's name also lists the panes beside it, or the cards behind it.
 
-**Why:** as two cards, a pair looked like two windows and took two steps to
-pass.
+**Why:** as two cards, a pair took two steps to pass.
 
-**We decided against** two cards with an outline around both. They still take
-two steps. For now, a pane that leads a Stack is still drawn as a separate card.
+**We decided against** two cards with an outline around both. A pane that leads
+a Stack is still a separate card.
 
 ### A Stack is a ring that keeps its room
 
@@ -116,10 +114,8 @@ again after each step.
 
 ### A window from the desktop never lands in a Stack
 
-A window you carry in from the Plasma desktop becomes a card, never part of a
-Stack. Stacking it is a second move.
-
-**Why:** the window has to become a card first anyway.
+A window carried in from the Plasma desktop becomes a card. Stacking it is a
+second move.
 
 ### Opened windows join by ticket
 
@@ -131,12 +127,11 @@ card's ticket (`REQUESTS.md` § Opened from a card).
 ### A dialog waits with its application
 
 A dialog belongs to the app that opened it. It is never a card or a pane. If its
-app isn't in front, the dialog waits, hidden and without focus. The app is marked
-as wanting attention until you've seen the dialog.
+app isn't in front, the dialog waits, hidden and without focus. The app is
+marked as wanting attention until you've seen the dialog.
 
-The mark is Plasma's standard one, so Kadunce and whatever shows it don't depend
-on each other. In Shuffle it shows as something still going on, not as a
-notification.
+The mark is Plasma's standard one. In Shuffle it shows as something still going
+on, not as a notification.
 
 **Why:** bringing the app forward would let any app interrupt you. A dialog can
 go unnoticed this way, so the app is marked.
@@ -179,7 +174,7 @@ you carry and one partner. If there is no partner, the carried window becomes an
 ordinary Active card. There is never a layout of one made this way.
 
 **Why:** one snap used to fill every free place from whatever was open. Kadunce,
-not you, chose the windows, and the ones that didn't fit had no proper place.
+not you, chose the windows.
 
 ### Your last card is the partner, and you choose the side
 
@@ -190,7 +185,7 @@ by a partner you named, never by one Kadunce found.
 
 **We decided against:**
 
-- The neighbor in Spread first. Nobody could predict it from the screen.
+- The neighbor in Spread first. Nobody could predict it.
 - Keeping the partner on its side in Spread. A window dragged right could land
   left.
 
@@ -199,8 +194,8 @@ by a partner you named, never by one Kadunce found.
 `Meta+B` acts on the display in use (`CARD-LIFECYCLE.md` §2). **Board off:** on
 a display with cards it names one partner, as a side snap does.
 
-**Why:** it used to act where the pointer was. On a tablet that is wherever you
-last left it, perhaps on a display you aren't looking at.
+**Why:** on a tablet the pointer is wherever you last left it, perhaps on a
+display you aren't looking at.
 
 ### A display presenting a layout answers every arrival with the layout
 
@@ -228,7 +223,7 @@ never does.
 
 **We decided against:**
 
-- Arranging the whole layout again. It moved two windows when you asked for one.
+- Arranging the whole layout again. It moved two windows for one.
 - Doing this on external displays only, by guessing from the display's name.
 
 ### A big display adds cards to its layout
@@ -245,8 +240,7 @@ A window that Kadunce holds and can't show right now is a card. There is no
 fourth place for it. If no place fits it, it moves to a display that holds
 cards, where you find it in Spread.
 
-**Why:** a list of leftover windows used to belong to a layout, and no part of
-the code was responsible for them.
+**Why:** no part of the code was responsible for a list of leftover windows.
 
 **We decided against:**
 
@@ -306,8 +300,8 @@ place, also on an upright display, and bring back the tests of the removed
 Each display has its own layout (`ARCHITECTURE.md` invariant 6). Changing one
 never disturbs another you are still reading.
 
-**We decided against** one layout across all displays. Every gesture on the
-tablet would then move windows on the monitors.
+**We decided against** one layout across all displays. Gestures on the tablet
+would move windows on the monitors.
 
 ### A display coming or going keeps Spread's cards on its display
 
@@ -349,11 +343,11 @@ down takes a card out, holding picks it up and tapping opens it.
 
 - A long sweep to change the order.
 - Turning pages by waiting at the very edge while you carry a card. A fingertip
-  hardly gets there. The row slides while the card is near a side instead.
+  hardly gets there. The row slides near a side instead.
 - A row that grows back as you raise the card to a place in it. Once zoomed out,
   it stays out until you push the card past it.
 - A shorter sweep. Two moves told apart by distance need a gap your hand can
-  feel. This passed every automated test and failed by hand.
+  feel. This failed by hand.
 
 ### A swipe from the bottom edge opens Spread, not the keys
 
@@ -363,7 +357,7 @@ top edge is still the main way into Table, because three fingers are easy to put
 down by accident while scrolling.
 
 The on-screen keys come from a text field, or from the keyboard's entry in the
-tray. That entry goes through Kadunce, so that it counts as your request.
+tray. That entry goes through Kadunce, so it counts as your request.
 
 **We decided against:**
 

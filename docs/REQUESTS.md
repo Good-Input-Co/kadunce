@@ -302,6 +302,7 @@ path:      /Kadunce/Held
 interface: co.goodinput.Kadunce.Held
 hold(id, x, y, width, height)
 place(id, x, y, width, height)
+origin(id, x, y)
 show(id), fold(id), follow(id, along), close(id), release(id)
 windows() -> JSON array
 signal available(here)
@@ -314,3 +315,8 @@ Call `hold` with your own id, then start the app within 20 seconds with
 `show` brings it to this workspace; `follow` takes it to every one. Docked keys
 typing into it give it the room above them. Released, it becomes a card, as all
 do when Kadunce stops. In Spread it steps aside.
+
+It grows out of `origin`'s point and folds into it. A layer surface with the
+scope `kadunce-held` stays just above it and hides with it, for the shell's own
+controls. `changed` and `windows` say where it is, and whether it is moving, is
+being typed into, or was pressed.

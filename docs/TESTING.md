@@ -1,7 +1,6 @@
 # Testing
 
-How to check Kadunce, from the quickest check to trying it by hand on a
-touchscreen, and what each result tells you.
+How to check Kadunce, and what each result tells you.
 
 Run this first:
 
@@ -29,8 +28,6 @@ A request to test the source or a private run doesn't.
 
 - Report the build, the scenes, the tray control, the installed build and the
   check by hand separately.
-- A source check proves less than a scene, and a scene less than a check by
-  hand.
 - A check you skipped hasn't passed.
 
 `tests/verify.sh` piped into `grep` or `tail` reports the pipe's exit status.
@@ -69,7 +66,6 @@ KADUNCE_GATE_SCENES="output-unplug-runtime desktop-bezel-runtime" bash tests/ver
 - `KADUNCE_GATE_JOBS` sets how many private compositors run at once. The default
   is 4.
 - Every scene runs even after one fails, and each failure names its log.
-- If the full run gets much slower, find out why before you add scenes.
 
 The script copies the source and tests and records their revision and hashes. It
 builds the plugin, a version for a virtual tablet, and the test probe once. Then
@@ -88,10 +84,9 @@ it runs the native tests and the scenes:
 | Table | Touch, pointer and keys, with separate cards for each workspace |
 | Safety | Unloading, giving windows back and the tray control |
 
-Each scene has a private display, runtime folder and D-Bus session. The last
-step reads the live tray control and changes nothing. The script never installs,
-sends input to the real session, switches the effect, restarts Plasma or runs
-repair. Keep the folder it names until the change is accepted or dropped.
+The last step reads the live tray control and changes nothing. The script never
+installs, sends input to the real session, switches the effect, restarts Plasma
+or runs repair. Keep the folder it names until the change is accepted.
 
 A new scene goes into the list in `tests/verify-integrated-carry.sh` in the same
 change. `tests/verify-source.sh` fails for a scene that isn't listed.
@@ -112,8 +107,7 @@ Always=false`. A Board scene switches its Board on.
 
 ### Running one scene
 
-`tests/unload-probe/` holds the scenes and their helper programs. Each is a
-`*-session.sh` script:
+`tests/unload-probe/` holds the scenes and their helper programs. Each is a `*-session.sh` script:
 
 ```bash
 KADUNCE_PROBE_SESSION=start-cards-runtime-session.sh KADUNCE_RUNTIME_BUILD=<build> bash tests/verify-unload-isolated.sh
