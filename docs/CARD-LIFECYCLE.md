@@ -233,7 +233,7 @@ are ordinary cards.
 - Such a card stands at its own size in the middle of its place. It fills a
   place that is smaller.
 - Maximized, it fills the work area. Restored, it goes back to its own size.
-- Spread marks these cards.
+- The older row's Spread marks them.
 - `kaduncerc` `[SizesItself]` sets this per app or per launcher. Search can set
   it for a window (`TETTEGOUCHE-CONTEXT.md`).
 

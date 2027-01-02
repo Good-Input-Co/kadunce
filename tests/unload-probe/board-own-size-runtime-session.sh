@@ -125,21 +125,6 @@ check "a window opened after it, the warning stands in the middle still" is "$(g
 check "and in front of it" is "$(front)" Warning
 use "$later"
 check "the other one in use, it is in front still" is "$(front)" Warning
-
-# In Spread the one that sizes itself is marked at its card's top right.
-mark() {
-    local at
-    read -ra at < <(kad workspaceContext | jq -r --arg id "$1" 'first(.applications[] | select(.windowId == $id)) | .spreadRect | "\(.x + .width - 34 | floor) \(.y + 4 | floor)"')
-    python3 "$(dirname "$0")/capture-band.py" "${at[@]}" 30 30 2e2e2e
-}
-kad showCardLine >/dev/null; sleep 1.2
-use "$later"; kad showCardLine >/dev/null; sleep 1.2
-check "in Spread, an ordinary app has no mark" test "$(mark "$later")" = 0.000
-probe key 1 0 >/dev/null; sleep .8
-check "chosen to size itself" is "$(kad setSizesItselfForWindow "$later" true)" true
-kad showCardLine >/dev/null; sleep 1.2
-marked=$(mark "$later")
-check "in Spread, one that sizes itself is marked" test "${marked:-0.000}" != 0.000
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board own size: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: an app that sizes itself has its own size on a Board'

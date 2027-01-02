@@ -419,15 +419,7 @@ void BoardStage::drawSpread(const KWin::RenderTarget &renderTarget, const KWin::
         const double width = window->frameGeometry().width();
         return float(cardTuning().cornerRadius * (width > 0.0 ? std::min(1.0, box.width() / width) : 1.0));
     };
-    const bool named = spread.showsNames();
-    for (const Drawn &drawn : std::as_const(m_drawn)) {
-        // An app that keeps its own size is marked, as its menu says.
-        if (named || !drawn.window || !drawn.spread || !facesUp(drawn) || drawn.output != screen->name() || carries(drawn.window)
-            || !m_effect->sizesItselfForCardStage(drawn.window)) continue;
-        const QRectF box = drawnNow(drawn);
-        if (box.intersects(QRectF(screen->geometry()))) m_effect->m_cardLabelRenderer.renderMark(renderTarget, viewport, box);
-    }
-    if (named) {
+    if (spread.showsNames()) {
         for (const Drawn &drawn : std::as_const(m_drawn)) {
             if (!drawn.window || !drawn.spread || !facesUp(drawn) || drawn.output != screen->name() || carries(drawn.window)) continue;
             const QRectF box = drawnNow(drawn);
