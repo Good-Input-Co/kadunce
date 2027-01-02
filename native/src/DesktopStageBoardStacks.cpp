@@ -306,6 +306,37 @@ bool DesktopStageController::boardPullOut(KWin::EffectWindow *front)
     return boardShowFront(key, front, true);
 }
 
+bool DesktopStageController::boardTakeCard(KWin::EffectWindow *window, KWin::EffectWindow *onto, bool use)
+{
+    const QString key = boardHolding(window);
+    auto board = m_boards.find(key);
+    if (board == m_boards.end() || (onto && boardHolding(onto) != key)) return false;
+    const Board::WindowId id = boardId(window);
+    const auto windows = board->windows;
+    const auto behind = board->behind;
+    const Board::Layout layout = board->layout;
+    KWin::EffectWindow *left = boardFrontOf(window);
+    if (left) {
+        for (auto &stack : board->behind) stack.removeAll(window);
+        board->behind.removeIf([](const auto &stack) { return stack.value().isEmpty(); });
+    } else if (board->behind.contains(id)) {
+        left = boardTakeOut(*board, id);
+        board->windows.insert(id, window);
+    }
+    if (!left) return false;
+    if (onto && boardFrontOf(onto)) onto = boardFrontOf(onto);
+    if (!onto) (void)board->layout.add(Board::Arrival{id, leastOf(window), boardAppOf(window), window->caption(), boardSelfOf(window)}, boardId(left));
+    else if (!boardJoin(*board, id, boardId(onto), 0)) {
+        board->windows = windows;
+        board->behind = behind;
+        board->layout = layout;
+        return false;
+    }
+    qInfo() << "Kadunce" << Revision << "Board on" << key << "takes" << logNameOf(window) << "from the Stack of" << logNameOf(left)
+            << (onto ? QStringLiteral("for the one of %1").arg(logNameOf(onto)) : QStringLiteral("for a place of its own"));
+    return boardShowFront(key, window, use);
+}
+
 QList<DesktopStageController::BoardStands> DesktopStageController::boardViewOf(KWin::EffectWindow *window, bool wholeRun) const
 {
     const auto board = m_boards.constFind(boardHolding(window));

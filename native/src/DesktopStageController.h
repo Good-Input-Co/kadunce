@@ -909,6 +909,10 @@ public:
     bool boardStepStack(KWin::EffectWindow *front, int delta);
     bool boardCallForward(KWin::EffectWindow *window);
     bool boardPullOut(KWin::EffectWindow *front);
+    // One card of a Stack leaves it, wherever in it, for another card's
+    // Stack, or with none named for a place beside the one it leaves. On a
+    // workspace not shown nothing is used.
+    bool boardTakeCard(KWin::EffectWindow *window, KWin::EffectWindow *onto, bool use);
     // Whether a Board shows there, so a press on a line is its line's.
     [[nodiscard]] bool boardHoldsRailAt(QPointF position);
     // Those in one view with `window`, itself included, from the left and the
