@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QRectF>
+#include <QSet>
 #include <QString>
 #include <QTimer>
 
@@ -15,7 +16,9 @@
 namespace KWin
 {
 class EffectWindow;
+class SurfaceInterface;
 class Window;
+class WindowPaintData;
 }
 
 namespace Kadunce
@@ -34,12 +37,24 @@ class HeldWindows : public QObject, protected QDBusContext
     Q_CLASSINFO("D-Bus Interface", "co.goodinput.Kadunce.Held")
 
 public:
+    static constexpr char Laid[] = "kadunce-held";
+    // Its corners and its edge, those of a popup.
+    static constexpr double Corner = 12.0;
+    static constexpr float Edge = 0.24F;
+
     explicit HeldWindows(Effect *effect);
     ~HeldWindows() override;
 
     // Takes a window waited for, before anything else here sees it.
     bool take(KWin::EffectWindow *window);
     [[nodiscard]] bool holds(const KWin::Window *window) const;
+    // A held window, or a surface its shell lays over one.
+    [[nodiscard]] bool standsWith(const KWin::Window *window) const;
+    // Coming out of its origin or going into it.
+    [[nodiscard]] bool moves(const KWin::EffectWindow *window) const;
+    void move(const KWin::EffectWindow *window, int &mask, KWin::WindowPaintData &data) const;
+    // Ends the moves that are over; whether any goes on.
+    bool step();
 
 public Q_SLOTS:
     // Holds the next window of a program started with KADUNCE_HOLD=id in its
@@ -49,6 +64,8 @@ public Q_SLOTS:
     // Brings it up where the person is, in use.
     Q_SCRIPTABLE bool show(const QString &id);
     Q_SCRIPTABLE bool place(const QString &id, double x, double y, double width, double height);
+    // The point it comes out of as it is shown, and goes into as it is folded.
+    Q_SCRIPTABLE bool origin(const QString &id, double x, double y);
     Q_SCRIPTABLE bool fold(const QString &id);
     // Whether it goes along from workspace to workspace.
     Q_SCRIPTABLE bool follow(const QString &id, bool along);
@@ -68,10 +85,16 @@ Q_SIGNALS:
 
 private:
     struct Held;
+    struct Hands;
     [[nodiscard]] Held *asked(const QString &id);
     [[nodiscard]] QJsonObject describe(const Held &held) const;
     void tell(const Held &held);
     void drop(Held *held);
+    void come(Held &held);
+    void hide(Held &held);
+    // Whether what it last was given was typing, and not a hand on it.
+    void type(Held &held, bool typing);
+    void lay(KWin::Window *surface);
     void letGo(Held &held);
     // Where it stands now: its own place, or all the room over docked keys
     // that type into it.
@@ -80,6 +103,11 @@ private:
 
     Effect *m_effect;
     std::vector<std::unique_ptr<Held>> m_held;
+    // What its shell lays over it, such as its buttons: layer surfaces named
+    // Laid, kept just above and out of sight where it is.
+    QList<QPointer<KWin::Window>> m_laid;
+    QSet<const KWin::SurfaceInterface *> m_covers;
+    std::unique_ptr<Hands> m_hands;
     QTimer m_settle;
     QMetaObject::Connection m_keysMove;
 };

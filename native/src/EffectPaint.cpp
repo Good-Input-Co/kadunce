@@ -200,7 +200,7 @@ void Effect::prePaintScreen(KWin::ScreenPrePaintData &data)
         m_continueRepaint = true;
     }
     // Frames come while a window just opened has yet to draw its pane.
-    if (openingsWait()) m_continueRepaint = true; if (stepKeysSentDown() || stepPageSlide()) { data.mask |= PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS; m_continueRepaint = true; }
+    if (openingsWait()) m_continueRepaint = true; if (const bool held = m_heldWindows && m_heldWindows->step(); stepKeysSentDown() || stepPageSlide() || held) { data.mask |= PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS; m_continueRepaint = true; }
     for (auto it = m_bentoMotions.begin(); it != m_bentoMotions.end();) {
         if (const char *ended = bentoMotionEnd(*it)) {
             reportBentoMotionEnd(*it, ended);
@@ -450,6 +450,7 @@ void Effect::prePaintWindow(KWin::RenderView *view,
     if (m_previewDesktop ? hiddenByDesktopPreview(window) : hiddenOnOtherDesktop(window)) data.setTranslucent();
     // Left undrawn while Spread draws its notes on the card.
     if (notesSurfaceStepsAside(window)) data.setTranslucent();
+    if (m_heldWindows && m_heldWindows->moves(window)) { data.setTransformed(); data.setTranslucent(); }
     if (steppingInUnseen(window) || openingUnseen(window) || openingCardDrawn(window)) { data.setTransformed(); data.setTranslucent(); }
     // Drawn with its card, not where it stands, so it hides nothing there.
     if (m_drawnDialogs.contains(window) || drawnWithCarriedCard(window) || (m_board && m_board->drawsOnCard(window))) data.setTranslucent();
@@ -1231,14 +1232,16 @@ PaintResult Effect::drawTrimmedWindow(const KWin::RenderTarget &renderTarget,
     m_fanApertureShader->setUniform(m_fanApertureOriginLocation, QVector2D(0.0F, 0.0F));
     m_fanApertureShader->setUniform(m_fanApertureSizeLocation,
         QVector2D(static_cast<float>(std::round(frame.width() * scale)), static_cast<float>(std::round(frame.height() * scale))));
-    m_fanApertureShader->setUniform(m_fanApertureRadiusLocation, static_cast<float>(cardCornerRadius() * scale));
+    // A window held beside the cards has a popup's corners and steady edge.
+    const bool beside = m_heldWindows && m_heldWindows->holds(window->window());
+    m_fanApertureShader->setUniform(m_fanApertureRadiusLocation, static_cast<float>((beside ? HeldWindows::Corner : cardCornerRadius()) * scale));
     m_fanApertureShader->setUniform("tiltedSampling", qFuzzyIsNull(data.rotationAngle()) ? 0.0F : 1.0F);
     m_fanApertureShader->setUniform("settledEdges", qFuzzyIsNull(data.rotationAngle()) ? 1.0F : 0.0F);
     // The keyboard's outline is part of the trim, unless a kept picture is fading out over the window: then it lies over both.
     const QColor ink = keyboardOutlineInk();
-    const float rim = m_heldPictures.contains(window) ? 0.0F : keyboardOutlineOpacity(window, data) * float(ink.alphaF());
+    const float rim = m_heldPictures.contains(window) ? 0.0F : beside ? HeldWindows::Edge * float(data.opacity()) : keyboardOutlineOpacity(window, data) * float(ink.alphaF());
     m_fanApertureShader->setUniform("outline", QVector4D(ink.redF(), ink.greenF(), ink.blueF(), rim));
-    m_fanApertureShader->setUniform("outlineWidth", float(keyboardOutlineWidth() * scale));
+    m_fanApertureShader->setUniform("outlineWidth", float((beside ? 1.0 : keyboardOutlineWidth()) * scale));
     glActiveTexture(GL_TEXTURE0);
     const bool drawn = painted([&] { return KWin::OffscreenEffect::drawWindow(
         renderTarget, viewport, window, mask, deviceRegion, data); });
@@ -1408,6 +1411,7 @@ PaintResult Effect::paintWindow(const KWin::RenderTarget &renderTarget,
     drawSignInGlass(renderTarget, viewport, window);
     if (waitsBehindSignInGlass(window, data)) return paintResult(true);
     growSignInFront(window, mask, data);
+    if (m_heldWindows) m_heldWindows->move(window, mask, data);
     // A panel's fade laid under the windows is drawn over the frost instead.
     if (fadeOverSettingsFrost(window)) return paintResult(true);
     if (const auto sent = paintSentAway(renderTarget, viewport, window, mask, deviceRegion, data)) return paintResult(*sent);
