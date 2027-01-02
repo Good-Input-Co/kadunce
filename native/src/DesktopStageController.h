@@ -904,11 +904,15 @@ public:
     // A window goes in front of another's Stack, its own behind it coming
     // too. Refused where the place cannot give one of them its size.
     [[nodiscard]] bool boardStacksOn(const QString &key, const KWin::EffectWindow *window, Board::WindowId onto, QSizeF need = {}) const;
-    bool boardStack(KWin::EffectWindow *window, KWin::EffectWindow *onto, int at = 0);
+    bool boardStack(KWin::EffectWindow *window, KWin::EffectWindow *onto, int at = 0, bool use = true);
     bool boardOrderStack(KWin::EffectWindow *front, const QList<KWin::EffectWindow *> &order);
     bool boardStepStack(KWin::EffectWindow *front, int delta);
     bool boardCallForward(KWin::EffectWindow *window);
     bool boardPullOut(KWin::EffectWindow *front);
+    // One card of a Stack leaves it, wherever in it, for another card's
+    // Stack, or with none named for a place beside the one it leaves. On a
+    // workspace not shown nothing is used.
+    bool boardTakeCard(KWin::EffectWindow *window, KWin::EffectWindow *onto, bool use);
     // Whether a Board shows there, so a press on a line is its line's.
     [[nodiscard]] bool boardHoldsRailAt(QPointF position);
     // Those in one view with `window`, itself included, from the left and the

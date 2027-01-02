@@ -306,6 +306,8 @@ public:
     [[nodiscard]] std::optional<bool> spreadHere() const;
     // Asked for by name, even the window in use: its Spread closes on it.
     void called(KWin::EffectWindow *window);
+    // Meta+Shift+B found no card to stand beside, for want of room if any.
+    void saysUnpaired(bool room);
     bool toggleSpread();
     // A gesture pulls the Board back under the fingers, then keeps it so or
     // lets it spring back.

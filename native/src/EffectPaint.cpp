@@ -1091,6 +1091,7 @@ bool Effect::castsShadow(KWin::EffectWindow *window)
     if (!window || window->isDeleted() || !window->isVisible() || !trimsCorners(window)) return false;
     if (m_table.isOpen()) return false;
     // Each display has its own Spread, and only its own cards stand in it.
+    if (m_board && m_board->spreadOpenOn(window->screen())) return false;
     SessionScope scope(this, m_currentSession, stageKeyOf(window));
     return !(m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread);
 }

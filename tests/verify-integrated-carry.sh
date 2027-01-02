@@ -183,8 +183,10 @@ scenes=(
     board-sent-slow-runtime tablet
     board-sent-quick-runtime tablet
     board-own-size-runtime tablet
+    board-shadow-runtime tablet
     board-asleep-runtime tablet
     board-table-runtime tablet
+    board-table-stack-runtime tablet
     board-left-spread-runtime tablet
     board-home-runtime tablet
     board-unplug-runtime tablet

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # TABLE.md: two windows that share a view on a Board go together when one of
 # them is carried to another workspace in Table, and share a view there, each
-# on the side it was. One alone in its view goes alone.
+# on the side it was. One alone in its view goes alone. Table pulled down over
+# a Board's Spread leaves it in view.
 #
 # Needs the tablet fixture, whose touchscreen gives Kadunce the direct edges.
 set -uo pipefail
@@ -124,5 +125,12 @@ vdm org.freedesktop.DBus.Properties.Set org.kde.KWin.VirtualDesktopManager curre
 echo "all: $(views)"
 check "and has a view of its own, the pair together" test "$(views | tr '|' '\n' | sort | tr '\n' ' ')" = "A C,B "
 check "none has two owners" test -z "$(kad ownershipViolations)"
+# Pulled down over Spread, its tabs leave Spread in view.
+kad showCardLine >/dev/null; sleep 1
+probe down 90 $((mx + mw / 2)) $((my + 4)) >/dev/null
+for pulled in 14 28 44 56; do probe motion 90 $((mx + mw / 2)) $((my + pulled)) >/dev/null; sleep .03; done; sleep .4
+check "over Spread, Table opens on its tabs" is "$(kad tableState | jq -r '"\(.open) \(.level)"')" "true tabs"
+check "and Spread stays in view" is "$(kad tableState | jq -r .preview)" ""
+probe up 90 >/dev/null; sleep .4
 if ((failures)); then echo "FAIL: board table: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: a view on a Board goes whole in Table'

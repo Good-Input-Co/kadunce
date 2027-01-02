@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 
 // A card sent to the workspace or the display beside slides out by the side
-// it went, and on another display in from the edge they share.
+// it went, and on another display in from the edge they share. What Table sends
+// or stacks goes from here too.
 #include "EffectInternal.h"
 #include <cmath>
 
@@ -105,6 +106,144 @@ void Effect::showSentAhead(KWin::VirtualDesktop *current)
     }
 }
 
+bool Effect::stackTableCard(const TableAction &action)
+{
+    const auto valid = [this](int workspace, int card) {
+        return workspace >= 0 && workspace < m_tableWorkspaces.size()
+            && card >= 0 && card < m_tableWorkspaces[workspace].cards.size();
+    };
+    if (!valid(action.workspace, action.card) || !valid(action.destination, action.target)
+        || (action.workspace == action.destination && action.card == action.target)) return false;
+    const TableCard &from = m_tableWorkspaces[action.workspace].cards[action.card];
+    const TableCard &onto = m_tableWorkspaces[action.destination].cards[action.target];
+    KWin::VirtualDesktop *source = m_tableWorkspaces[action.workspace].desktop;
+    KWin::VirtualDesktop *destination = m_tableWorkspaces[action.destination].desktop;
+    if (!source || !destination) return false;
+    // RESTACK: the card carried goes in front, every card of both Stacks kept, as in Spread.
+    QList<QPointer<KWin::EffectWindow>> carried = from.windows;
+    if (action.member >= 0 && action.member < carried.size() && carried.size() > 1)
+        carried = {carried[action.member]};
+    QList<QPointer<KWin::EffectWindow>> deck = carried;
+    for (const auto &window : onto.windows)
+        if (!deck.contains(window)) deck.append(window);
+    deck.removeIf([](const auto &window) { return !window || window->isDeleted(); });
+    if (deck.size() < 2 || carried.isEmpty() || !carried.first()) return false;
+    for (const auto &window : std::as_const(deck)) keepWherePut(window);
+    KWin::EffectWindow *face = carried.first();
+    // Neither Stack waits to be stacked again anywhere else.
+    for (auto &decks : m_pendingDecks)
+        decks.removeIf([&deck](const auto &pending) {
+            return std::any_of(pending.cbegin(), pending.cend(), [&deck](const auto &window) { return deck.contains(window); });
+        });
+    KWin::VirtualDesktop *current = KWin::effects->currentDesktop();
+    const bool one = carried.size() == 1 && from.windows.size() > 1;
+    KWin::EffectWindow *anchor = onto.windows.value(0);
+    DesktopSession *there = sessionFor(destination);
+    if (const QString board = source == destination && there && anchor ? there->layouts->boardHolding(anchor) : QString(); !board.isEmpty()) {
+        DesktopStageController &layouts = *there->layouts;
+        bool stacked = true;
+        if (layouts.boardHolding(face) == board) {
+            SessionScope scope(this, there, board);
+            const bool among = layouts.boardFrontOf(face) || !layouts.boardBehind(face).isEmpty();
+            stacked = one && among ? layouts.boardTakeCard(face, anchor, destination == current)
+                                   : layouts.boardStack(face, anchor, 0, destination == current);
+        } else {
+            // From another display each is sent as any card is, and they
+            // stack once that display's Board holds them all.
+            m_pendingDecks[destination->id()].append(deck);
+            for (auto window = carried.crbegin(); window != carried.crend(); ++window)
+                if (*window && !(*window)->isDeleted()) m_board->sendAway(*window, anchor->screen());
+            QTimer::singleShot(motion(300), this, [this] { restackCarriedDecks(); });
+        }
+        if (!stacked) sayOnContextLine(QStringLiteral("hint"), gestureRefusalText(GestureRefusal::NoRoom));
+        landTableCard(destination, face);
+        return stacked;
+    }
+    if (destination != current) {
+        // A desktop not shown holds its cards for when it is: the Stack is made as that desktop is next entered.
+        m_pendingDecks[destination->id()].append(deck);
+        if (source != destination)
+            for (const auto &window : std::as_const(carried))
+                if (window && !window->isDeleted()) KWin::effects->windowToDesktops(window, {destination});
+        landTableCard(destination, face);
+        return true;
+    }
+    if (source != destination) {
+        // From another desktop the carried cards arrive as any window does, and stack once each is a card here.
+        m_pendingDecks[destination->id()].append(deck);
+        for (const auto &window : std::as_const(carried))
+            if (window && !window->isDeleted()) KWin::effects->windowToDesktops(window, {destination});
+        restackCarriedDecks();
+        QTimer::singleShot(motion(300), this, [this] { restackCarriedDecks(); });
+        landTableCard(destination, face);
+        return true;
+    }
+    // Both on the desktop shown: one card out of a Stack leaves it first; a card on another display goes
+    // there with its Stack; then they stack on the display of the card stacked onto.
+    if (!anchor || anchor->isDeleted()) return false;
+    if (one) {
+        // Out of a pane's Stack, the pane keeps the rest.
+        if (CardStageController *stage = stageHolding(face); stage && stage->paneHolding(face)) {
+            KWin::EffectWindow *pane = stage->paneHolding(face);
+            QList<KWin::EffectWindow *> rest = stage->paneStack(pane);
+            rest.removeAll(face);
+            stage->forgetPaneStack(pane);
+            if (!rest.isEmpty()) stage->notePaneStack(pane, rest);
+        } else if (CardStageController *stage = stageHolding(face)) {
+            DesktopSession *session = sessionHolding(face);
+            const auto key = session ? session->keyHolding(face) : std::nullopt;
+            if (key) {
+                SessionScope scope(this, session, *key);
+                (void)stage->releaseFromStack(face);
+            }
+        }
+    }
+    DesktopSession *session = sessionHolding(anchor);
+    const auto ontoKey = session ? session->keyHolding(anchor) : std::nullopt;
+    if (!ontoKey) return false;
+    if (stageKeyOf(face) != *ontoKey && anchor->screen())
+        (void)moveCardToDisplay(face, anchor->screen(), false);
+    QList<KWin::EffectWindow *> faceBack;
+    for (const auto &window : std::as_const(carried))
+        if (window && window != face) faceBack.append(window);
+    SessionScope scope(this, session, *ontoKey);
+    const bool stacked = stackOnPlaces(face, anchor, faceBack, one);
+    landTableCard(destination, face);
+    return stacked;
+}
+
+bool Effect::takeTableCardOut(int workspace, int card, int member)
+{
+    if (workspace < 0 || workspace >= m_tableWorkspaces.size() || card < 0
+        || card >= m_tableWorkspaces[workspace].cards.size()) return false;
+    const TableCard &held = m_tableWorkspaces[workspace].cards[card];
+    if (member < 0 || member >= held.windows.size() || held.windows.size() < 2) return false;
+    KWin::EffectWindow *window = held.windows[member];
+    if (!window || window->isDeleted()) return false;
+    KWin::VirtualDesktop *desktop = m_tableWorkspaces[workspace].desktop;
+    // A Stack still waiting to be made there loses that card from its deck.
+    bool pending = false;
+    for (auto &decks : m_pendingDecks) {
+        for (auto &deck : decks)
+            if (deck.removeAll(window) > 0) pending = true;
+        decks.removeIf([](const auto &deck) { return deck.size() < 2; });
+    }
+    bool released = pending;
+    if (DesktopSession *held = desktop ? sessionFor(desktop) : nullptr; held && !held->layouts->boardHolding(window).isEmpty()) {
+        SessionScope scope(this, held, held->layouts->boardHolding(window));
+        released = held->layouts->boardTakeCard(window, nullptr, desktop == KWin::effects->currentDesktop()) || released;
+    }
+    DesktopSession *session = sessionHolding(window);
+    const auto key = session ? session->keyHolding(window) : std::nullopt;
+    if (key) {
+        SessionScope scope(this, session, *key);
+        released = m_cardStage->releaseFromStack(window) || released;
+    }
+    if (!released) qInfo() << "Kadunce could not take a card out of its Stack in Table";
+    landTableCard(desktop, window);
+    return released;
+}
+
 void Effect::moveTableView(int workspace, int card, KWin::VirtualDesktop *destination, int member)
 {
     // Those that share a view on a Board go together, and share one there. A
@@ -122,17 +261,10 @@ void Effect::moveTableView(int workspace, int card, KWin::VirtualDesktop *destin
         qInfo() << "Kadunce" << Revision << "Table takes the" << view.size() << "windows of a view with" << logNameOf(face);
     }
     const QVariantMap carried = m_tableCarried;
-    // Each goes with its Stack, from the back, so none behind steps into its
-    // front's place on the way; the one in the hand last, so Table lands on it.
-    QList<QList<QPointer<KWin::EffectWindow>>> decks;
+    // Each goes with its Stack; the one in the hand last, so Table lands on it.
     QList<QPointer<KWin::EffectWindow>> going;
-    for (const auto &one : view) {
-        QList<QPointer<KWin::EffectWindow>> deck{one.window};
-        for (KWin::EffectWindow *behind : from->layouts->boardBehind(one.window)) deck.append(behind);
-        if (deck.size() > 1) decks.append(deck);
-        for (auto window = deck.crbegin(); window != deck.crend(); ++window)
-            if (*window && !moved.windows.contains(*window)) going.append(*window);
-    }
+    for (const auto &one : view)
+        if (one.window && !moved.windows.contains(one.window)) going.append(one.window);
     for (const auto &window : std::as_const(going)) {
         for (int at = 0; workspace < m_tableWorkspaces.size() && at < m_tableWorkspaces[workspace].cards.size(); ++at) {
             if (m_tableWorkspaces[workspace].desktop != source || !m_tableWorkspaces[workspace].cards[at].windows.contains(window)) continue;
@@ -145,8 +277,6 @@ void Effect::moveTableView(int workspace, int card, KWin::VirtualDesktop *destin
         for (int at = 0; m_tableWorkspaces[row].desktop == source && at < m_tableWorkspaces[row].cards.size(); ++at)
             if (face && m_tableWorkspaces[row].cards[at].windows.contains(face)) {
                 moveTableCard(row, at, destination, member);
-                // Stacked again there, as a Stack sent by the keys is.
-                m_pendingDecks[destination->id()].append(decks);
                 return;
             }
 }

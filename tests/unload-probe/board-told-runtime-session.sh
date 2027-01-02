@@ -160,6 +160,10 @@ use One; use Two
 goto_ "$second"
 client titledCompanion There 400 300; sleep 1
 check "a window opened on the other workspace has the keys" is "$(active)" There
+python3 "$(dirname "$0")/context-claimer.py" Virtual-0 4 >/dev/null 2>&1 & sleep 1
+probe keyHeld 48 1 125 42 >/dev/null; sleep .4
+check "with no card to pair it with, Meta+Shift+B says so" is "$(kad workspaceContext | jq -r '.notice.text')" "Nothing to pair it with"
+wait $!
 goto_ "$first"; sleep 1
 check "back on the first, the card has them" is "$(active)" Two
 minimize Two
