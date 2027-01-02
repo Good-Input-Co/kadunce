@@ -40,6 +40,18 @@ trap 'kill "$client_pid" 2>/dev/null || true' EXIT
 sleep 1
 kad setDisplaySizing Virtual-0 solo; sleep .5
 
+geometry() { probe windowGeometry "$1" | jq -r '[.x, .y, .width] | map(round) | join(" ")'; }
+front() { probe drawOrder | jq -r 'last(.[] | select(.caption == "Warning" or .caption == "Later")).caption'; }
+
+# A warning from KDialog at sign-in, with no application behind it, before
+# the first app.
+client appCompanion org.kde.kdialog Warning 518 200; sleep 1.2; warning=$(idOf Warning)
+client appCompanion later.app Later 300 200; sleep 1.6; later=$(idOf Later)
+check "before the first app, a warning is no card" is "$(of "$warning" .tier)" ""
+check "the first app opened, the warning stands in the middle still" is "$(geometry "$warning")" "381 $(((800 - 200 - bar) / 2)) 518"
+check "and in front of the first app" is "$(front)" Warning
+client closeTitled Warning; client closeTitled Later; sleep 1
+
 # Smaller than its place, which is 1260 by 780 at 10, 10.
 client rememberingCompanion Game 600 400 0; sleep 1.2; game=$(idOf Game); use "$game"
 check "an ordinary app fills its place" is "$(frame "$game")" "10 10 1260 780"
@@ -103,6 +115,16 @@ probe keyHeld 22 1 125 42 >/dev/null; sleep 1.6
 check "it is chosen not to" is "$(kad setSizesItselfForWindow "$game" false)" true
 sleep 1.4
 check "it fills its place again" is "$(frame "$game")" "10 10 1260 780"
+
+# A warning from KDialog, with no application behind it, then another window.
+client appCompanion org.kde.kdialog Warning 518 200; sleep 1.2; warning=$(idOf Warning)
+check "a warning is no card" is "$(of "$warning" .tier)" ""
+client appCompanion later.app Later 300 200; sleep 1.6; later=$(idOf Later)
+echo "warning: $(probe windowGeometry "$warning" | tr '\n' ' ')"
+check "a window opened after it, the warning stands in the middle still" is "$(geometry "$warning")" "381 $(((800 - 200 - bar) / 2)) 518"
+check "and in front of it" is "$(front)" Warning
+use "$later"
+check "the other one in use, it is in front still" is "$(front)" Warning
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board own size: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: an app that sizes itself has its own size on a Board'
