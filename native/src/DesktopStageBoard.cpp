@@ -328,7 +328,7 @@ bool DesktopStageController::boardRemoved(const QString &key, KWin::EffectWindow
     // KWin picks a window of its own as one closes; the Stack's next is what
     // now stands where the person was.
     if (wasUsed)
-        QTimer::singleShot(0, drawnBy, [this, key, front = QPointer<KWin::EffectWindow>(next)] {
+        QTimer::singleShot(0, &m_settleTimer, [this, key, front = QPointer<KWin::EffectWindow>(next)] {
             const auto now = m_boards.constFind(key);
             if (front && !front->isDeleted() && now != m_boards.cend() && !now->spread && !boardFrontOf(front) && front->isOnCurrentDesktop()) KWin::effects->activateWindow(front);
         });
@@ -1042,7 +1042,7 @@ void DesktopStageController::boardReveal(KWin::EffectWindow *window, bool handed
             if (handedBack) return;
             // Chosen from the dock or Alt+Tab, it is what Spread closes on.
             // Told apart next turn, once a window closing has said so.
-            QTimer::singleShot(0, m_host->boardStage(), [this, key = board.key(), chosen = QPointer<KWin::EffectWindow>(window)] {
+            QTimer::singleShot(0, &m_settleTimer, [this, key = board.key(), chosen = QPointer<KWin::EffectWindow>(window)] {
                 const auto now = m_boards.constFind(key);
                 if (!chosen || now == m_boards.cend() || !now->spread || now->pulled < 1.0 || chosen == now->inUse
                     || (now->lost.isValid() && now->lost.elapsed() < 600) || m_host->boardStage()->leadOf(KWin::effects->activeWindow()) != chosen) return;
@@ -1514,7 +1514,7 @@ void DesktopStageController::boardFill(KWin::EffectWindow *window)
     BoardStage *stage = m_host->boardStage();
     if (!stage || !window) return;
     // Next turn, once it stands on this display and in use.
-    QTimer::singleShot(0, stage, [this, guarded = QPointer<KWin::EffectWindow>(window)] {
+    QTimer::singleShot(0, &m_settleTimer, [this, guarded = QPointer<KWin::EffectWindow>(window)] {
         KWin::Window *client = guarded && !guarded->isDeleted() ? guarded->window() : nullptr;
         if (!client || boardHolding(guarded).isEmpty() || !client->isMaximizable()) return;
         qInfo() << "Kadunce" << Revision << "Board gives" << logNameOf(guarded) << "the whole screen";
@@ -1556,7 +1556,7 @@ void DesktopStageController::boardFillChanged(KWin::EffectWindow *window)
             for (RestoreSnapshot &saved : session->snapshots)
                 if (saved.window == window) saved.maximizeMode = client->requestedMaximizeMode();
             qInfo() << "Kadunce" << Revision << "Board keeps" << logNameOf(window) << "in its place: it opened in its saved state";
-            QTimer::singleShot(0, stage, [this, key = board.key(), guarded = QPointer<KWin::EffectWindow>(window)] {
+            QTimer::singleShot(0, &m_settleTimer, [this, key = board.key(), guarded = QPointer<KWin::EffectWindow>(window)] {
                 boardStandDown(guarded);
                 boardSettle(key);
             });
@@ -1566,7 +1566,7 @@ void DesktopStageController::boardFillChanged(KWin::EffectWindow *window)
                 << (fills ? "fills the screen over the Board" : "goes back to its place");
         board->filled = fills ? window : nullptr;
         // Told next turn, outside KWin's own change to the window.
-        if (stage) QTimer::singleShot(0, stage, [this, key = board.key()] { boardSettle(key); });
+        if (stage) QTimer::singleShot(0, &m_settleTimer, [this, key = board.key()] { boardSettle(key); });
         return;
     }
 }

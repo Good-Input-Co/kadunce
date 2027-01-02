@@ -206,6 +206,7 @@ scenes=(
     board-safety-runtime tablet
     board-stack-runtime tablet
     board-two-runtime tablet
+    board-two-gone-runtime tablet
     first-entry-runtime tablet
     bottom-release-runtime tablet
     divider-tablet-runtime tablet

@@ -799,7 +799,7 @@ void DesktopStageController::boardLeaves(const QList<KWin::EffectWindow *> &memb
         gone.append(member);
     }
     // One whose move never came would have no place anywhere.
-    if (!gone.isEmpty()) QTimer::singleShot(LeavesWithinMs, m_host->boardStage(), [this, gone] { boardLeaversStay(gone); });
+    if (!gone.isEmpty()) QTimer::singleShot(LeavesWithinMs, &m_settleTimer, [this, gone] { boardLeaversStay(gone); });
 }
 
 void DesktopStageController::boardLeaversStay(const QList<QPointer<KWin::EffectWindow>> &leavers)

@@ -88,7 +88,7 @@ void DesktopStageController::boardNeedGrew(KWin::EffectWindow *window)
         const QSizeF least(client->minSize());
         if (!board->layout.books() || (least.width() <= place->minimum.width() && least.height() <= place->minimum.height())) return;
         qInfo() << "Kadunce" << Revision << "Board on" << board.key() << ":" << logNameOf(window) << "now needs" << least;
-        if (BoardStage *stage = m_host->boardStage()) QTimer::singleShot(0, stage, [this, key = board.key()] { boardSettle(key); });
+        if (m_host->boardStage()) QTimer::singleShot(0, &m_settleTimer, [this, key = board.key()] { boardSettle(key); });
         return;
     }
 }
