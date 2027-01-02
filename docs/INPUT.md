@@ -85,9 +85,9 @@ Cards that share one view.
 | Drag it to a card's top or bottom | One stands above the other. |
 | Let it go over a card's middle | The two trade places. |
 | Hold it over a card's middle | They become a Stack. |
-| Hold it at the display's left or right edge | The view turns, one stop at a time. |
+| Hold it at the display's left or right edge | The view turns stop by stop. |
 | Let it go at the top edge | It fills the screen. |
-| Let it go at the bottom edge | It goes back to the Plasma desktop. |
+| Let it go at the bottom edge | It returns to the Plasma desktop. |
 | Turn the wheel while holding it | It gets narrower or wider, over either display. |
 | `Escape` or another finger while dragging | The drag is canceled. |
 | `Meta+Shift+B` | The card parts from the one beside it, or a neighbor joins it. |
