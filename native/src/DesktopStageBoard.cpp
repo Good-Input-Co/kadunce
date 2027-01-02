@@ -724,6 +724,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
             if (landing->kind == BoardAim::Kind::Stack) (void)boardJoinFrom(*board, before, coming, landing->target, landing->rung.value_or(0));
             else if (landing->kind == BoardAim::Kind::Whole)
                 boardFill(window);
+            else if (landing->kind == BoardAim::Kind::First) {}
             else if (before)
                 (void)board->layout.landFrom(*before, coming, [&](Board::Layout &layout) { return boardLand(layout, id, *landing); });
             else if (landing->kind == BoardAim::Kind::Edge)
@@ -731,6 +732,9 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
             else if (landing->kind != BoardAim::Kind::None && board->layout.contains(landing->target))
                 (void)board->layout.moveBeside(id, landing->target,
                     landing->kind == BoardAim::Kind::Beside ? landing->side : Board::Side::Right);
+            // As wide as the wheel made it in the hand.
+            if (landing->wide > 0.0 && landing->kind != BoardAim::Kind::Stack && landing->kind != BoardAim::Kind::Whole)
+                (void)board->layout.widen(id, landing->wide);
         }
         else boardBackInFront(*board, window, id, reclaimed);
         if (!landing) boardStandTogether(*board, window, id);

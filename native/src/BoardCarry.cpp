@@ -254,6 +254,7 @@ void BoardStage::carryAim()
         return;
     }
     if (!m_carry->asked && everywhere()) {
+        if (m_visitor) m_carry->forgetWidth();
         m_visitor.reset();
         seeOffGuest();
     }
@@ -472,7 +473,10 @@ double BoardStage::carryWide() const
 bool BoardStage::carrySizes(double turned)
 {
     if (!m_carry || m_carry->asked || m_carry->fromSpread || m_carry->up || !m_carry->window || !m_effect->m_desktopStage) return false;
-    const auto has = m_effect->m_desktopStage->boardWidthOf(m_carry->output, m_carry->window);
+    // Over another display it is sized for the place that one offers.
+    const bool visits = m_visitor && m_visitor->window == m_carry->window && !m_visitor->since.isValid();
+    const auto has = visits ? m_effect->m_desktopStage->boardGuestWidth(m_visitor->output, m_carry->window, m_visitor->aim)
+                            : m_effect->m_desktopStage->boardWidthOf(m_carry->output, m_carry->window);
     if (!has) return false;
     // A fine wheel sends a notch in parts. Away from the person widens.
     m_carry->notches -= turned;
@@ -487,7 +491,8 @@ bool BoardStage::carrySizes(double turned)
     // The card keeps its size in the hand. What it would have is lit under it,
     // at once: turning the wheel asks for it, as resting there does.
     carryAim();
-    m_carry->light.asked = true;
+    if (!visits) m_carry->light.asked = true;
+    else if (m_visitorLight) m_visitorLight->asked = true;
     KWin::effects->addRepaintFull();
     return true;
 }
@@ -686,6 +691,8 @@ bool BoardStage::visit(KWin::EffectWindow *window, KWin::LogicalOutput *output, 
     const bool here = m_visitor && m_visitor->window == window && m_visitor->output == output->name()
         && !m_visitor->since.isValid();
     Visitor next{window, output->name(), {}, {}, here ? m_visitor->came : at};
+    // A width is for the display it was asked on.
+    if (!here && m_carry && m_carry->window == window) m_carry->forgetWidth();
     const bool guest = m_effect->m_desktopStage->boardCanHold(next.output, window)
         && m_effect->m_desktopStage->boardHost(next.output);
     // Let go on a display it is too big for, it goes back where it was.
@@ -761,7 +768,7 @@ std::optional<DesktopStageController::BoardAim> BoardStage::takeLanding(const KW
     // With no place named, or the one it left, it goes where it stood, and the
     // first on a display as any arrival there does.
     using Kind = DesktopStageController::BoardAim::Kind;
-    if (aim.kind == Kind::None || aim.kind == Kind::Home || aim.kind == Kind::First) return std::nullopt;
+    if (aim.kind == Kind::None || aim.kind == Kind::Home || (aim.kind == Kind::First && aim.wide <= 0.0)) return std::nullopt;
     m_landed = window;
     return aim;
 }

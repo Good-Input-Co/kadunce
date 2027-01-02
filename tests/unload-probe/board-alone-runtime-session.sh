@@ -203,6 +203,36 @@ check "the two share a book" test "$(views | tr -cd / | wc -c)" = 1
 read -r x y w h < <(part "$b"); echo "it has $x $y $w $h"
 check "which has all of the view" about "$w" 99 1
 probe minimizeWindow "$a" true >/dev/null; sleep 1.2
+
+# Carried over another display, the wheel sizes it for the place there, be it
+# empty or beside another; back over its own it is as it was.
+board setBoard Virtual-0 true >/dev/null; sleep .6
+read -r ox oy ow oh < <(kad workspaceContext | jq -r '.displayContext.displays[] | select(.name == "Virtual-0") | .geometry | "\(.x) \(.y) \(.width) \(.height)"')
+there() { of "$1" '"\(.output) \(.frame[2] / '"$ow"' * 100 | round)"' | tr -d '"'; }
+for id in $(board boardState | jq -r '.[] | select(.output == "Virtual-0") | .id'); do probe minimizeWindow "$id" true >/dev/null; sleep .5; done
+open O; o=$(idOf O); probe serverDecorate "$o" >/dev/null; sleep .4
+[[ $(app "$o" .output) == Virtual-1 ]] || { probe sendCaptionToOutput O Virtual-1 >/dev/null; sleep 1.2; }
+use "$o"
+carry_to "$o" $((ox + ow / 2)) $((oy + oh / 2)) .3 held
+for i in 1 2 3 4 5 6 7 8 9; do probe wheel 1 >/dev/null; sleep .2; done
+probe contactButton false >/dev/null; sleep 1.6
+read -r on w < <(there "$o"); echo "across, onto an empty display: $on $w"
+check "let go on the empty display" is "$on" Virtual-0
+check "as narrow as the wheel made it" test "$w" -lt 80
+check "and no less than a third" test "$w" -gt 30
+use "$b"; was=$(size "$b")
+carry_to "$b" $((ox + ow - 12)) $((oy + oh / 2)) .5 held
+for i in 1 2 3; do probe wheel 1 >/dev/null; sleep .2; done
+probe contactMotion "$cx" "$cy" >/dev/null; sleep .4
+probe contactButton false >/dev/null; sleep 1.2
+check "taken there, sized, and brought back: as it was" is "$(size "$b")" "$was"
+use "$b"
+carry_to "$b" $((ox + ow - 12)) $((oy + oh / 2)) .5 held
+for i in 1 2 3; do probe wheel 1 >/dev/null; sleep .2; done
+probe contactButton false >/dev/null; sleep 1.6
+read -r on w < <(there "$b"); echo "across, beside another: $on $w; $(there "$o")"
+check "let go beside the one there" is "$on" Virtual-0
+check "narrower than half" test "$w" -lt 48
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board alone: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: a card alone on a monitor is sized by its edges, and any by the wheel in the hand'

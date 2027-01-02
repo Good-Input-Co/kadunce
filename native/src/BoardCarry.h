@@ -132,6 +132,7 @@ struct BoardCarry {
     std::optional<WheelWidthKnob> knob;
     double notches = 0.0;
     QElapsedTimer cranked;
+    void forgetWidth() { knob.reset(); notches = 0.0; }
     // It filled the screen when taken up. KWin's own move can end that before
     // it is itself ended, so Escape gives it back.
     bool filled = false;
