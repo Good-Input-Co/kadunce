@@ -103,8 +103,7 @@ be a card becomes one, on every display, for the workspace shown. The window in
 use stays in use. On a Board the others take places in the row, in the order
 they stood. With the windows setting, only the primary display does this.
 
-Kadunce takes all the windows or none: if one can't be prepared safely, every
-window stays Native.
+If one window can't be prepared safely, every window stays Native.
 
 When a display holds no card, the next app window that opens or arrives there
 becomes its first card.
@@ -129,6 +128,7 @@ These don't become cards:
 - Screenshot captures, desktop portal dialogs and, on a Board, a finished
   screenshot
 - Windows that keep their own size and float in the center
+- Ownerless KDialog messages, centered in front
 
 Shuffle's start page, Settings and wallpaper window are cards like any app's.
 

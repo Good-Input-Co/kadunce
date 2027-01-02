@@ -1149,19 +1149,6 @@ bool Effect::isCardWindow(const KWin::EffectWindow *window) const
         && (!window->isHidden() || window->data(CardAsideRole).toBool());
 }
 
-bool Effect::floatsAtItsOwnSize(const KWin::EffectWindow *window) const
-{
-    if (!window || window->isDeleted() || !window->window() || !window->isNormalWindow()) return false;
-    // Shuffle's own surfaces, Settings and Welcome, are drawn frameless at
-    // one size on every display, as Search is.
-    if (isShuffleSurface(window) && !window->hasDecoration()) return true;
-    if (m_board && m_board->floatsOver(window, applicationIdentity(window))) return true;
-    // A window that cannot be resized fills no pane and no Active card; a game a launcher starts is a card all the same (§4).
-    const QSizeF least = window->window()->minSize();
-    const QSizeF most = window->window()->maxSize();
-    return least.width() > 0.0 && least.height() > 0.0 && least == most && (sizesItselfForCardStage(window), !m_sizesItself.value(window).launched);
-}
-
 void Effect::centreFloatingWindow(KWin::EffectWindow *window, KWin::LogicalOutput *on)
 {
     if (!floatsAtItsOwnSize(window) || window->isFullScreen() || window->isUserMove()) return;
@@ -1393,6 +1380,8 @@ void Effect::handleWindowAdded(KWin::EffectWindow *window)
         return;
     }
     if (floatsAtItsOwnSize(window)) {
+        // It waits for its answer over whatever opens after it.
+        if (isMessageWindow(window)) window->window()->setKeepAbove(true);
         centreFloatingWindow(window);
         return;
     }
