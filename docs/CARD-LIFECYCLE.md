@@ -505,8 +505,7 @@ Spread, to the next workspace with its Stack. A card that shares its view goes
 without the other one. You stay where you are, and the keys go to what is now in
 front, or to the desktop. Only a window on the workspace shown can be sent.
 
-Table moves cards and Stacks too (`TABLE.md`). On a Board, cards that share a
-view move together in Table and share a view again there.
+Table moves cards and Stacks too, and only what you hold (`TABLE.md`).
 
 The other workspace takes the card at once, at the size it will show, and places
 it as it would a new window.

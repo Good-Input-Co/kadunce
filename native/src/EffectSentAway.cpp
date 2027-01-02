@@ -244,41 +244,4 @@ bool Effect::takeTableCardOut(int workspace, int card, int member)
     return released;
 }
 
-void Effect::moveTableView(int workspace, int card, KWin::VirtualDesktop *destination, int member)
-{
-    // Those that share a view on a Board go together, and share one there. A
-    // card drawn out of its Stack goes alone.
-    if (workspace < 0 || workspace >= m_tableWorkspaces.size() || card < 0 || card >= m_tableWorkspaces[workspace].cards.size()) return;
-    const TableCard moved = m_tableWorkspaces[workspace].cards[card];
-    const QPointer<KWin::VirtualDesktop> source = m_tableWorkspaces[workspace].desktop;
-    const QPointer<KWin::EffectWindow> face = moved.windows.value(0);
-    DesktopSession *from = source ? sessionFor(source) : nullptr;
-    DesktopSession *into = destination && destination != source ? sessionFor(destination) : nullptr;
-    const bool alone = !m_board || !m_board->everywhere() || !face || !from || !into || (member >= 0 && moved.windows.size() > 1);
-    const auto view = alone ? QList<DesktopStageController::BoardStands>() : from->layouts->boardViewOf(face);
-    if (view.size() > 1) {
-        into->layouts->boardKeepTogether(view);
-        qInfo() << "Kadunce" << Revision << "Table takes the" << view.size() << "windows of a view with" << logNameOf(face);
-    }
-    const QVariantMap carried = m_tableCarried;
-    // Each goes with its Stack; the one in the hand last, so Table lands on it.
-    QList<QPointer<KWin::EffectWindow>> going;
-    for (const auto &one : view)
-        if (one.window && !moved.windows.contains(one.window)) going.append(one.window);
-    for (const auto &window : std::as_const(going)) {
-        for (int at = 0; workspace < m_tableWorkspaces.size() && at < m_tableWorkspaces[workspace].cards.size(); ++at) {
-            if (m_tableWorkspaces[workspace].desktop != source || !m_tableWorkspaces[workspace].cards[at].windows.contains(window)) continue;
-            moveTableCard(workspace, at, destination);
-            break;
-        }
-    }
-    m_tableCarried = carried;
-    for (int row = 0; row < m_tableWorkspaces.size(); ++row)
-        for (int at = 0; m_tableWorkspaces[row].desktop == source && at < m_tableWorkspaces[row].cards.size(); ++at)
-            if (face && m_tableWorkspaces[row].cards[at].windows.contains(face)) {
-                moveTableCard(row, at, destination, member);
-                return;
-            }
-}
-
 } // namespace Kadunce

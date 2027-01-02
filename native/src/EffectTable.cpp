@@ -1438,7 +1438,7 @@ void Effect::applyTableAction(const TableAction &action)
         return;
     }
     case TableAction::Kind::Move:
-        moveTableView(action.workspace, action.card, desktopAt(action.destination), action.member);
+        moveTableCard(action.workspace, action.card, desktopAt(action.destination), action.member);
         return;
     case TableAction::Kind::Stack:
         if (!stackTableCard(action)) {
@@ -1477,7 +1477,7 @@ void Effect::applyTableAction(const TableAction &action)
         nameAfterApplication(created, application);
         if (m_namedDesktops.removeAll(created->id()) > 0) saveNamedDesktops();
         m_unenteredDesktops.remove(created->id());
-        moveTableView(action.workspace, action.card, created, action.member);
+        moveTableCard(action.workspace, action.card, created, action.member);
         return;
     }
     case TableAction::Kind::New: {

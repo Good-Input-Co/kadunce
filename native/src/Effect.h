@@ -698,7 +698,7 @@ private:
     void closeTable(), finishTable(), relayoutTable(), refreshTable();
     void applyTableAction(const TableAction &action);
     void openTableLayout(int layout), applyTableKey(TableGesture::Key key);
-    void moveTableCard(int workspace, int card, KWin::VirtualDesktop *destination, int member = -1), moveTableView(int workspace, int card, KWin::VirtualDesktop *destination, int member);
+    void moveTableCard(int workspace, int card, KWin::VirtualDesktop *destination, int member = -1);
     // TABLE.md: stacking, a Stack's card out, rest and aim timers, landing.
     bool stackTableCard(const TableAction &action), takeTableCardOut(int workspace, int card, int member);
     void connectTableTimers(), restTable(), aimTable(), sendCardToWorkspace(int step, KWin::VirtualDesktop *to = nullptr);

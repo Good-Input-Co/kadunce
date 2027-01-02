@@ -23,8 +23,8 @@ handles your input.
 ### Moving cards
 
 Moving a card to another workspace moves its window there. A Stack moves whole,
-with the same card in front. A pane leaves its layout. On a Board, the row of
-cards a display has by default, cards that share a view move together.
+with the same card in front. A pane leaves its layout. Only what you hold moves:
+a card beside it in its view stays.
 
 ### Names
 
