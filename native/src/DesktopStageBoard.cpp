@@ -715,7 +715,8 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
         stage->forgetOpenedFrom(window);
         // Where every view is whole that is its only place: not first the one
         // it was minimized from.
-        if (before && landing && landing->kind != BoardAim::Kind::None) m_boardAddresses.remove(window);
+        const bool home = landing && landing->kind == BoardAim::Kind::Home;
+        if (before && landing && !home && landing->kind != BoardAim::Kind::None) m_boardAddresses.remove(window);
         else (void)boardReturn(*board, window, coming, before);
         stage->noteNeed(window, minimum);
         if (landing) {
@@ -724,7 +725,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
             if (landing->kind == BoardAim::Kind::Stack) (void)boardJoinFrom(*board, before, coming, landing->target, landing->rung.value_or(0));
             else if (landing->kind == BoardAim::Kind::Whole)
                 boardFill(window);
-            else if (landing->kind == BoardAim::Kind::First) {}
+            else if (home || landing->kind == BoardAim::Kind::First) {} // Where it stood, or alone.
             else if (before)
                 (void)board->layout.landFrom(*before, coming, [&](Board::Layout &layout) { return boardLand(layout, id, *landing); });
             else if (landing->kind == BoardAim::Kind::Edge)
@@ -737,7 +738,7 @@ bool DesktopStageController::applyBoard(Session &session, bool activate, KWin::E
                 (void)board->layout.widen(id, landing->wide);
         }
         else boardBackInFront(*board, window, id, reclaimed);
-        if (!landing) boardStandTogether(*board, window, id);
+        if (!landing || home) boardStandTogether(*board, window, id);
         if (reclaimed || !board->opened.isValid()) {
             board->opened.start();
             if (board->kept || !board->stacksKept.isEmpty()) stage->forgetPlacesIn(BoardKeepsPlacesMs + 100);

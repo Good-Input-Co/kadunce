@@ -281,7 +281,7 @@ std::optional<DesktopStageController::BoardWidth> DesktopStageController::boardG
     const auto board = m_boards.constFind(key);
     if (!window || board == m_boards.cend() || board->spread || board->filled || !board->layout.books()) return std::nullopt;
     const bool alone = aim.kind == Kind::First || aim.kind == Kind::Alone;
-    if (alone ? !board->layout.books()->sizesAlone() || keepsOneSize(window) : aim.kind != Kind::Beside && aim.kind != Kind::Edge) return std::nullopt;
+    if (alone ? !board->layout.books()->sizesAlone() || keepsOneSize(window) : aim.kind != Kind::Beside && aim.kind != Kind::Edge && aim.kind != Kind::Home) return std::nullopt;
     const double across = board->layout.area().width();
     if (across <= 0.0) return std::nullopt;
     BoardWidth width;
@@ -399,6 +399,9 @@ DesktopStageController::BoardAim DesktopStageController::boardAimHome(const QStr
         || !board->layout.books() || !board->layout.books()->isAway(home->id)) return aim;
     Board::Layout after = board->layout;
     (void)after.add({home->id, boardNeed(*board, window), QString(), QString()}, Board::NoWindow);
+    const BoardStage *stage = m_host->boardStage();
+    const double asked = stage ? stage->carryWide() : 0.0;
+    const double wide = asked > 0.0 && after.widen(home->id, asked) ? asked : 0.0;
     for (const Board::Slot &slot : board->layout.placed()) {
         if (!board->view.fullyShown(board->layout, slot.rect) || after.viewOf(slot.window) != after.viewOf(home->id)) continue;
         BoardAim beside;
@@ -409,6 +412,7 @@ DesktopStageController::BoardAim DesktopStageController::boardAimHome(const QStr
         boardAimShows(*board, after, home->id, beside);
         if (beside.lands.isEmpty()) continue;
         beside.kind = BoardAim::Kind::Home;
+        beside.wide = wide;
         return beside;
     }
     return aim;

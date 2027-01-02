@@ -167,6 +167,14 @@ probe contactButton false >/dev/null; sleep 1.6
 read -r on w < <(on_there "$b"); echo "sized across, beside another: $on $w, with $(on_there "$c")"
 check "sized across: beside the one there" is "$on $(views)" "Virtual-1 B,C"
 check "sized across: narrower than half" test "$w" -lt 48
+# Carried over again, its old place there is offered first, and sized too.
+was=$w; send B Virtual-0
+hold_over "$b" $((mx + 40)) "$cy" 0
+for i in 1 2 3; do probe wheel -1 >/dev/null; sleep .2; done
+probe contactButton false >/dev/null; sleep 1.6
+read -r on w < <(on_there "$b"); echo "sized at its old place: $on $w, was $was; $(views) $(widths)"
+check "sized at its old place: there" is "$on $(views)" "Virtual-1 B,C"
+check "sized at its old place: wider than it was" test "$w" -gt "$was"
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board home: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: a window come home to its Board has its old place'
