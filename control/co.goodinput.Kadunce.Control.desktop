@@ -2,6 +2,10 @@
 Type=Application
 Name=Kadunce Control
 Comment=Enable, pause, repair, and configure your card workspace
+Comment[de]=Ihren Karten-Arbeitsbereich einschalten, anhalten, reparieren und einrichten
+Comment[es]=Activa, pausa, repara y configura tu espacio de tarjetas
+Comment[fr]=Activer, suspendre, réparer et configurer votre espace de travail en cartes
+Comment[pt_BR]=Ativar, pausar, reparar e configurar seu espaço de trabalho em cartões
 Exec=kadunce-control
 Icon=co.goodinput.kadunce-logo
 Terminal=false

@@ -1,24 +1,25 @@
 # Known limits
 
-What Kadunce doesn't do yet, and what it won't do.
+What Kadunce doesn't do yet, or won't do.
 
 ## Things you may notice
 
 - **You have to rebuild it after every KWin update.** The plugin is built for
-  the KWin on your computer, and KWin loads it only for that exact version.
-  Until then you have the ordinary Plasma desktop. Run `./install.sh` again,
+  your KWin, which loads it only for that exact version.
+  Until then you have plain Plasma. Run `./install.sh` again,
   then sign out and back in.
 - **Bringing apps back returns one window for each app.** This is about apps
-  that a program such as Shuffle starts again for you. Two cards side by side on
+  that Shuffle or another program starts again. Two cards side by side on
   a workspace that isn't shown come back as separate cards, in the order their
   windows open. Windows that KDE reopens at sign-in all go back to their places.
 - **Some windows don't join the card that opened them** (`REQUESTS.md` § Opened
   from a card). It works only if the app passes on a launch ticket. X11 apps
-  don't, and neither do some apps when they open a file in another.
+  don't, nor do some apps that open a file in another.
 - **A few dialogs could become cards.** A Wayland dialog that doesn't name its
-  parent window looks like an ordinary window. We haven't found an app that does
-  this.
-- **We haven't tested one case of switching off:** whether windows return to the
+  parent window looks like an ordinary window. We know of none.
+- **It speaks English, German, French, Spanish and Brazilian Portuguese.** No
+  native speaker has checked these yet.
+- **One case of switching off is untested:** whether windows return to the
   right place after you rearrange your displays in Plasma's settings.
 
 ## Technical detail

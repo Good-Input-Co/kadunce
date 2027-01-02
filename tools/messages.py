@@ -26,6 +26,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# The languages people see. Another joins them once someone who speaks it has
+# read its words; until then its translations stay out of here.
+LANGUAGES = {"de", "es", "fr", "pt_BR"}
+
 REPO = "kadunce"
 
 # Each catalog, and the sources that ask it for words: the Cards switch in
@@ -197,6 +201,23 @@ def unlisted():
     return problems
 
 
+def unread():
+    """Translations and names in a language that isn't to show yet: whatever is
+    here is built and installed, and Plasma picks it by itself."""
+    tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, check=True,
+                             capture_output=True, text=True).stdout.splitlines()
+    found = []
+    for name in tracked:
+        language = re.search(r"(?:^|/)po/([^/]+)/", name)
+        if language and language.group(1) not in LANGUAGES and (ROOT / name).exists():
+            found.append(name)
+        if name.endswith((".desktop", ".desktop.in", ".json")) and (ROOT / name).is_file():
+            text = (ROOT / name).read_text(encoding="utf-8")
+            others = set(re.findall(r'(?m)^\s*"?[A-Za-z-]+\[([A-Za-z_@]+)\]"?\s*[=:]', text)) - LANGUAGES
+            found += [f"{name}: a name in {language}" for language in sorted(others)]
+    return found
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--templates", metavar="DIR", type=Path,
@@ -206,6 +227,10 @@ def main():
         sys.exit("messages: xgettext is missing (install gettext)")
 
     problems = unlisted()
+    waiting = unread()
+    if waiting:
+        problems.append("these are in a language that isn't in LANGUAGES:")
+        problems += ["  " + p for p in waiting]
     loose = loose_words() + loose_literals()
     if loose:
         problems.append("these show words without asking KI18n; wrap them in i18n(), "
