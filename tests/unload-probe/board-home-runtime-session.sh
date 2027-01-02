@@ -136,6 +136,45 @@ send A Virtual-0; use "$b"; use "$a"
 title_carry "$a" "$((mx + 60)) $cy" "$((mx + mw * 9 / 10)) $cy"
 echo "carried on: $(views)"
 check "carried on: the place under the hand" is "$(views)" "B,A|C"
+# 6. Carried over the monitor, the wheel sizes it for the place there, be it
+# empty or beside another; brought back over its own display it is as it was.
+for name in A B C; do send "$name" Virtual-0; done
+on_there() { of "$1" '[.output, (.frame[2] / '"$mw"' * 100 | round)]' | jq -r 'map(tostring) | join(" ")'; }
+hold_over() { # window x y notches
+    local x y i
+    use "$1"; read -r x y <<<"$(probe titleBarOf "$1" | jq -r '[.x, .y] | map(floor) | @tsv')"
+    probe pointer "$x" "$y" >/dev/null; sleep .1
+    probe contactButton true >/dev/null; sleep .15
+    probe contactMotion $((x + 40)) $((y + 20)) >/dev/null; sleep .1
+    probe contactMotion "$2" "$3" >/dev/null; sleep .5
+    for ((i = 0; i < $4; ++i)); do probe wheel 1 >/dev/null; sleep .2; done
+}
+echo "before: here $(views), there $(there)"
+check "the monitor is empty" is "$(views)" ""
+hold_over "$c" "$cx" "$cy" 6
+probe contactButton false >/dev/null; sleep 1.6
+read -r on w < <(on_there "$c"); echo "sized across, onto an empty display: $on $w"
+check "sized across: on the empty display" is "$on" Virtual-1
+check "sized across: narrower there" test "$w" -lt 80
+check "sized across: no less than a third" test "$w" -gt 30
+use "$b"; was=$(of "$b" '[.output, .frame]')
+hold_over "$b" $((mx + 12)) "$cy" 3
+probe contactMotion $((mx - mw / 2)) "$cy" >/dev/null; sleep .4
+probe contactButton false >/dev/null; sleep 1.2
+check "sized there and brought back: as it was" is "$(of "$b" '[.output, .frame]')" "$was"
+hold_over "$b" $((mx + 12)) "$cy" 3
+probe contactButton false >/dev/null; sleep 1.6
+read -r on w < <(on_there "$b"); echo "sized across, beside another: $on $w, with $(on_there "$c")"
+check "sized across: beside the one there" is "$on $(views)" "Virtual-1 B,C"
+check "sized across: narrower than half" test "$w" -lt 48
+# Carried over again, its old place there is offered first, and sized too.
+was=$w; send B Virtual-0
+hold_over "$b" $((mx + 40)) "$cy" 0
+for i in 1 2 3; do probe wheel -1 >/dev/null; sleep .2; done
+probe contactButton false >/dev/null; sleep 1.6
+read -r on w < <(on_there "$b"); echo "sized at its old place: $on $w, was $was; $(views) $(widths)"
+check "sized at its old place: there" is "$on $(views)" "Virtual-1 B,C"
+check "sized at its old place: wider than it was" test "$w" -gt "$was"
 check "no window has two owners" test -z "$(kad ownershipViolations)"
 if ((failures)); then echo "FAIL: board home: $failures checks failed" >&2; exit 1; fi
 echo 'PASS: a window come home to its Board has its old place'

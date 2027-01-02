@@ -128,6 +128,11 @@ public:
     bool glassGone = false;
     // Whether the person has pressed anything since Kadunce started.
     [[nodiscard]] bool anythingPressed() const { return m_pressedHow; }
+    // Whether the latest press came after `at` and not in `window`'s program.
+    [[nodiscard]] bool pressedAwayFrom(const KWin::EffectWindow *window, qint64 at) const
+    {
+        return m_pressedHow && m_pressedAt >= at && m_pressedPid != qint64(window->window()->pid());
+    }
     // The latest press, named for the journal.
     [[nodiscard]] QString latestPress() const { return pressedWords(pressedNow(nullptr)); }
     void keepApart(KWin::EffectWindow *window) { m_apart.append(window); }

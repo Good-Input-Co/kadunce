@@ -142,7 +142,7 @@ bool DesktopStageController::boardCloseSpread(const QString &key, KWin::EffectWi
     // Closed where it was, the one in use as it opened is in use again, unless
     // something else is by then.
     if (!chosen && !wakes && board->inUse)
-        QTimer::singleShot(0, m_host->boardStage(), [this, key, was = board->inUse] {
+        QTimer::singleShot(0, &m_settleTimer, [this, key, was = board->inUse] {
             const auto now = m_boards.constFind(key);
             if (was && !was->isDeleted() && !was->isMinimized() && was->isOnCurrentDesktop() && now != m_boards.cend()
                 && !now->spread && BoardStage::nothingInUse()) KWin::effects->activateWindow(was);

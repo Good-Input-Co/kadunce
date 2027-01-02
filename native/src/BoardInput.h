@@ -177,8 +177,17 @@ public:
     }
     bool touchDown(KWin::TouchDownEvent *event) override
     {
-        if (!carrying && spread.down(event->id, event->pos)) return true;
-        if (carrying || m_gutterTouch >= 0 || !gutterSide || !onBoard || !onBoard(event->pos)) return false;
+        // A finger whose lift was never heard is held no longer.
+        if (event->id == m_backTouch) m_backTouch = -1;
+        // Another finger puts what is carried back, and is nothing else. A
+        // button still held is let go to nobody.
+        if (carrying) {
+            m_backTouch = event->id;
+            if (finish(false) && KWin::input()->pointer()->areButtonsPressed()) spread.swallow();
+            return true;
+        }
+        if (spread.down(event->id, event->pos)) return true;
+        if (m_gutterTouch >= 0 || !gutterSide || !onBoard || !onBoard(event->pos)) return false;
         const bool closes = closesRoom && closesRoom(event->pos);
         const int side = closes ? 0 : gutterSide(event->pos);
         if (side == 0 && !closes) return false;
@@ -193,6 +202,7 @@ public:
     }
     bool touchMotion(KWin::TouchMotionEvent *event) override
     {
+        if (event->id >= 0 && event->id == m_backTouch) return true;
         if (gutterHolds(event->id)) {
             // A tap pages on its lift. A finger drawn in takes the Board with
             // it; one that travels another way pages nothing.
@@ -214,6 +224,10 @@ public:
     }
     bool touchUp(KWin::TouchUpEvent *event) override
     {
+        if (event->id >= 0 && event->id == m_backTouch) {
+            m_backTouch = -1;
+            return true;
+        }
         if (gutterHolds(event->id)) {
             m_gutterTouch = -1;
             if (std::exchange(m_gutterDrawn, false)) letTurn(m_gutterSide, m_gutterAt.x() - m_gutterStart.x(), m_gutterSpeed.speed().x);
@@ -226,7 +240,7 @@ public:
     }
     bool touchCancel() override
     {
-        m_gutterTouch = -1;
+        m_gutterTouch = m_backTouch = -1;
         if (std::exchange(m_gutterDrawn, false)) letTurn(m_gutterSide, 0.0, 0.0);
         spread.cancel();
         if (carrying && ownPress) return finish(false);
@@ -293,6 +307,8 @@ private:
     std::chrono::microseconds m_swipedAt{0};
     bool m_gutterButton = false;
     qint32 m_gutterTouch = -1;
+    // The finger that put a carried window back, until it lifts.
+    qint32 m_backTouch = -1;
     int m_gutterSide = 0;
     QPointF m_gutterStart, m_gutterAt;
     bool m_gutterDrawn = false;

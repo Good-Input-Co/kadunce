@@ -32,12 +32,12 @@ side, and a **Board** its cards in one row, several in view.
 ### One stage per display and workspace
 
 Each virtual desktop has one layout stage, and one card stage for each display
-that holds cards (`Effect::DisplayStage`). The stage is found by the display's
-name, or by one shared key with `[Spread] OtherDisplays=windows`.
+that holds cards (`Effect::DisplayStage`). The stage is found by display name,
+or by one shared key with `[Spread] OtherDisplays=windows`.
 
 A stage calls the effect through its own `StageHost`. That opens a
 `SessionScope` with its desktop and display, so `m_cardStage` and
-`tabletOutput()` mean that display's stage and display. The scope is:
+`tabletOutput()` mean that display's. The scope is:
 
 | During | The display |
 | --- | --- |
@@ -51,7 +51,7 @@ A stage calls the effect through its own `StageHost`. That opens a
 `TableGesture` turns a stroke into an action. `TableLayout` places the tabs and
 cards, so taps and drawing agree. `TablePresenter` draws `table/Table.qml` in
 KWin's frames with `OffscreenQuickScene` and takes no input. Table creates,
-renames and removes desktops through KWin. Kadunce only remembers which names
+renames and removes desktops through KWin. Kadunce remembers only the names
 you typed (`TABLE.md`).
 
 ### Screen readers
@@ -187,7 +187,7 @@ Stack.
   a display with cards it becomes a card, never part of a Stack
   (`CARD-LIFECYCLE.md` §6).
 
-After a window lands on a monitor, Kadunce may go on drawing it briefly while
+After a window lands on a monitor, Kadunce may draw it briefly while
 KWin's display and size still match. The input is already free. This drawing
 never sets sizes, and stops at new input, a change of displays or a cancel.
 
@@ -198,8 +198,7 @@ A carry is one live move between Spread, a layout and the desktop. It holds:
 - The window and the controller it came from
 - The record of where the window stood, taken before anything changed
 - The finger or pointer button, and where it picked the window up
-- The source's windows, Stack order and selection, and a counter that shows if
-  they changed
+- The source's windows, Stack order and selection, and a counter of changes
 - The displays as they are
 - The destination, every window it names, and its prepared plan
 
@@ -209,11 +208,11 @@ Rules:
 - It keeps no copy of the models. What is drawn may follow the hand, but never
   changes who holds a window or where it goes back to. Each display clips its
   own drawing.
-- Preparing never calls a shortcut that changes something, and never brings in
+- Preparing never calls a shortcut that changes something, or brings in
   another window, panel, display or guest.
 - The move uses exactly the windows named and checked. None is looked up again
   on release.
-- Real sizes aren't set again and again during the motion.
+- Real sizes aren't set repeatedly during the motion.
 - Drawing and previews never decide whether a move is accepted.
 
 ## Input ownership
@@ -238,7 +237,9 @@ an app, Search, Kadunce and KWin's own moves never take each other's releases.
 | Glass under keys | Kadunce: `keysGlass`, `keysGlassTone`, `keysGlassHere` |
 
 - Canceling touch or pointer never clears the other's hold, timer or window.
-- Every timer names its device and stroke, and checks both before it acts.
+- Every timer names its device and stroke, and checks both before acting.
+- A Board's waiting steps belong to its `DesktopStageController`, never to the
+  `BoardStage`, which outlives it.
 - A canceled touch is followed until the finger lifts, so its release goes where
   it began.
 - A pointer keeps its owner until the last button is released.
@@ -322,9 +323,9 @@ one checked switch and doesn't handle windows.
 - **Settings** opens from here too, and keeps no settings in the plugin. Its
   words come from the `kadunce-control` translations.
 
-On unload, input stops first while the controllers still exist. Then every
-window is put back, as `CARD-LIFECYCLE.md` §11 lists. The effect goes last. No
-timer, observer or callback outlives its owner.
+On unload, input stops while the controllers still exist, every window is put
+back (`CARD-LIFECYCLE.md` §11), and the effect goes last. No timer,
+observer or callback outlives its owner.
 
 `TESTING.md` says what each check proves and how to use a private compositor.
 

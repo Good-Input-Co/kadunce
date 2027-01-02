@@ -121,6 +121,11 @@ probe spoken >/dev/null
 kad showCardLine >/dev/null; sleep 1.2
 heard=$(probe spoken)
 check "Spread says it opened, and the card chosen" is "$heard" "Spread, unload-client, Three, 3 of 3"
+# Where each card stands and which is chosen, for what points at one there, as
+# the tour's ring does. Known by where a click on it lands.
+told() { kad workspaceContext | jq -r --arg t "$1" "first(.applications[] | select(.title == \$t)) | $2"; }
+check "every card says where Spread has it" is "$(kad workspaceContext | jq '[.applications[] | select(.output == "Virtual-0" and .spreadRect.width > 0)] | length')" 3
+check "and the chosen one that it is" is "$(kad workspaceContext | jq -r '[.applications[] | select(.selected) | .title] | join(" ")')" Three
 probe key 105 0 >/dev/null; sleep .8
 heard=$(probe spoken)
 check "a step says the next card" grep -Eq '^unload-client, (One|Two), 2 of 3$' <<<"$heard"
@@ -128,6 +133,7 @@ sleep .6
 check "which is said once" test -z "$(probe spoken)"
 probe key 1 0 >/dev/null; sleep 1
 check "closed, it says no more of it" test -z "$(probe spoken | grep 'of 3')"
+check "and no card says where Spread has it" is "$(kad workspaceContext | jq '[.applications[] | select(has("spreadRect") or has("selected"))] | length')" 0
 # On a display that is not the card display, as on a computer with only a monitor.
 use Far
 probe spoken >/dev/null
@@ -136,6 +142,11 @@ probe key 31 125 >/dev/null; sleep 1.2
 heard=$(probe spoken)
 check "Spread on the other display says so too" grep -Eq '^Spread, unload-client, Far, [0-9] of [0-9]$' <<<"$heard"
 probe key 1 0 >/dev/null; sleep 1
+use Three
+kad showCardLine >/dev/null; sleep 1.2
+read -r x y < <(told Two '.spreadRect | "\([[.x + .width / 2, 20] | max, 1260] | min | floor) \(.y + .height / 2 | floor)"')
+probe pointer "$x" "$y" >/dev/null; probe button true >/dev/null; sleep .1; probe button false >/dev/null; sleep 1.2
+check "a click where it said Two stands opens Two" is "$(active)" Two
 # Another workspace used meanwhile, the card come back to is the one in use.
 desks() { qdbus6 --literal org.kde.KWin /VirtualDesktopManager org.kde.KWin.VirtualDesktopManager.desktops | grep -o '[0-9a-f-]\{36\}'; }
 goto_() { qdbus6 org.kde.KWin /VirtualDesktopManager org.kde.KWin.VirtualDesktopManager.current "$1" >/dev/null; sleep 1; }
@@ -149,6 +160,10 @@ use One; use Two
 goto_ "$second"
 client titledCompanion There 400 300; sleep 1
 check "a window opened on the other workspace has the keys" is "$(active)" There
+python3 "$(dirname "$0")/context-claimer.py" Virtual-0 4 >/dev/null 2>&1 & sleep 1
+probe keyHeld 48 1 125 42 >/dev/null; sleep .4
+check "with no card to pair it with, Meta+Shift+B says so" is "$(kad workspaceContext | jq -r '.notice.text')" "Nothing to pair it with"
+wait $!
 goto_ "$first"; sleep 1
 check "back on the first, the card has them" is "$(active)" Two
 minimize Two

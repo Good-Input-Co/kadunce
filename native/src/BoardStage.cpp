@@ -428,6 +428,12 @@ bool BoardStage::answerKey(int key, Qt::KeyboardModifiers modifiers, bool repeat
     return false;
 }
 
+void BoardStage::saysUnpaired(bool room)
+{
+    // The key did nothing, so the line says why, once.
+    m_effect->sayOnContextLine(QStringLiteral("hint"), gestureRefusalText(room ? GestureRefusal::NoRoom : GestureRefusal::NoPartner));
+}
+
 bool BoardStage::step(const QString &which)
 {
     static const QHash<QString, BoardStep> steps{{QStringLiteral("in"), BoardStep::In},

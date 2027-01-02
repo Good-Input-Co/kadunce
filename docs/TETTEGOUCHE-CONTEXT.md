@@ -104,12 +104,12 @@ identity.
 | --- | --- |
 | `windowId`, `appId`, `title`, `output` | Its identity, app, title and display |
 | `focused`, `minimized` | Its state |
-| `lastActivated` | A number that rises with each activation while the effect is loaded. Optional: without it, order by focused, selected, then front-most. |
-| `hasCard`, `pane` | Whether it is a card, or a pane in a layout |
+| `lastActivated` | Rises with each activation while the effect is loaded. Without it, order by focused, selected, then front-most. |
+| `hasCard`, `pane` | Whether it is a card or a pane |
 | `stage` | The display whose cards include it, or empty |
-| `cardId`, `cardIndex`, `entry`, `spreadRect`, `selected` | For a card, its place in that display's Spread |
+| `cardId`, `cardIndex`, `entry`, `spreadRect`, `selected` | For a card, its place in that display's Spread. On a Board, the last two, in Spread |
 | `stackId`, `stackPosition`, `stackSize` | For a card, its Stack |
-| `paneStack`, `paneStackPosition` | For a pane, the cards waiting behind it, and which card of the Stack shows |
+| `paneStack`, `paneStackPosition` | For a pane, the cards behind it and which one shows |
 | `sizesItself` | Whether it keeps its own size. `setSizesItselfForWindow(windowId, sizes)` sets that for its app. |
 
 ### A card stage
