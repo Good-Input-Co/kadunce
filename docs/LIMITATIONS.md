@@ -18,6 +18,9 @@ What Kadunce doesn't do yet, and what it won't do.
 - **A few dialogs could become cards.** A Wayland dialog that doesn't name its
   parent window looks like an ordinary window. We haven't found an app that does
   this.
+- **It speaks five languages.** They are English, German, French, Spanish and
+  Brazilian Portuguese, following Plasma's language. In any other, Kadunce stays
+  in English. No native speaker has checked the translations yet.
 - **We haven't tested one case of switching off:** whether windows return to the
   right place after you rearrange your displays in Plasma's settings.
 
