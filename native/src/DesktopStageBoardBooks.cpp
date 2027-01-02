@@ -220,7 +220,9 @@ DesktopStageController::BoardAim DesktopStageController::boardAimBooks(const Boa
         aim.card = whole.intersected(area);
         const double inset = layout.gap() / 2.0;
         aim.named = area.adjusted(inset, inset, -inset, -inset);
-        return boardAimLandsBooks(board, coming, aim) ? aim : BoardAim{};
+        if (!boardAimLandsBooks(board, coming, aim)) return {};
+        if (wide > 0.0) aim.named.adjust(area.width() * (1.0 - wide) / 2.0, 0.0, -area.width() * (1.0 - wide) / 2.0, 0.0);
+        return aim;
     }
     if (p.x() < left) return edge(first, Board::Side::Left);
     if (p.x() > right) return edge(last, Board::Side::Right);
@@ -270,6 +272,25 @@ std::optional<DesktopStageController::BoardWidth> DesktopStageController::boardW
     width.share = board->layout.rectOf(board->layout.placeOf(id)).width() / across;
     width.least = std::min(1.0, (boardNeed(*board, window).width() + width.gap) / across);
     width.most = board->layout.books()->isLone(board->layout.viewOf(id)) ? 1.0 : 1.0 - WheelWidthLeast;
+    return width;
+}
+
+std::optional<DesktopStageController::BoardWidth> DesktopStageController::boardGuestWidth(const QString &key, KWin::EffectWindow *window, const BoardAim &aim) const
+{
+    using Kind = BoardAim::Kind;
+    const auto board = m_boards.constFind(key);
+    if (!window || board == m_boards.cend() || board->spread || board->filled || !board->layout.books()) return std::nullopt;
+    const bool alone = aim.kind == Kind::First || aim.kind == Kind::Alone;
+    if (alone ? !board->layout.books()->sizesAlone() || keepsOneSize(window) : aim.kind != Kind::Beside && aim.kind != Kind::Edge) return std::nullopt;
+    const double across = board->layout.area().width();
+    if (across <= 0.0) return std::nullopt;
+    BoardWidth width;
+    width.across = across;
+    width.gap = board->layout.gap();
+    const QRectF &stands = aim.lands.isEmpty() ? aim.named : aim.lands;
+    width.share = alone || !aim.lands.isEmpty() ? std::min(1.0, (stands.width() + width.gap) / across) : 0.5;
+    width.least = std::min(1.0, (boardNeed(*board, window).width() + width.gap) / across);
+    width.most = alone ? 1.0 : 1.0 - WheelWidthLeast;
     return width;
 }
 
@@ -347,6 +368,8 @@ DesktopStageController::BoardAim DesktopStageController::boardAimFirst(const Boa
     Board::Layout after = board.layout;
     if (after.area().isEmpty() || (boardEverywhere() && after.books() && !after.books()->canHold(coming.minimum))) return aim;
     (void)after.add(coming, Board::NoWindow);
+    const BoardStage *stage = m_host->boardStage();
+    if (const double wide = stage ? stage->carryWide() : 0.0; wide > 0.0 && after.widen(coming.window, wide)) aim.wide = wide;
     aim.kind = BoardAim::Kind::First;
     aim.card = aim.named = board.onScreen(after.rectOf(after.placeOf(coming.window)));
     return aim;

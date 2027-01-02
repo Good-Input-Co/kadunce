@@ -819,6 +819,8 @@ public:
     struct BoardWidth { double share = 1.0; double least = 0.0; double most = 1.0; double across = 0.0; double gap = 0.0; };
     [[nodiscard]] std::optional<BoardWidth> boardWidthOf(const QString &key, const KWin::EffectWindow *window) const;
     bool boardWiden(const QString &key, const KWin::EffectWindow *window, double share);
+    // The same for one carried there from another display, at the place named.
+    [[nodiscard]] std::optional<BoardWidth> boardGuestWidth(const QString &key, KWin::EffectWindow *window, const BoardAim &aim) const;
     [[nodiscard]] bool boardLineHeld() const { return m_boardRail.has_value(); }
     // A layout takes it to another workspace: its place waits for it.
     void boardKeepPlaceOf(const KWin::EffectWindow *window)

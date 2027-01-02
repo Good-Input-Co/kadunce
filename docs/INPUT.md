@@ -88,7 +88,7 @@ Cards that share one view.
 | Hold it at the display's left or right edge | The view turns, one stop at a time. |
 | Let it go at the top edge | It fills the screen. |
 | Let it go at the bottom edge | It goes back to the Plasma desktop. |
-| Turn the wheel while holding it | It gets narrower or wider. |
+| Turn the wheel while holding it | It gets narrower or wider, over either display. |
 | `Escape` or another finger while dragging | The drag is canceled. |
 | `Meta+Shift+B` | The card parts from the one beside it, or a neighbor joins it. |
 | `Meta` and an arrow, or `Meta` and the wheel | You go to the card beside, then to the next display. |
