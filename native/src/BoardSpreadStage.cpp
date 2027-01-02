@@ -115,6 +115,13 @@ KWin::EffectWindow *BoardStage::spreadSelected() const
     return output && m_effect->m_desktopStage ? m_effect->m_desktopStage->boardSpreadSelected(output->name()) : nullptr;
 }
 
+std::optional<QRectF> BoardStage::spreadPlace(const KWin::EffectWindow *window) const
+{
+    const auto drawn = m_drawn.constFind(window);
+    if (drawn == m_drawn.cend() || !drawn->spread || drawn->behind) return std::nullopt;
+    return drawn->to;
+}
+
 KWin::LogicalOutput *BoardStage::spokenDisplay() const
 {
     KWin::LogicalOutput *open = nullptr;

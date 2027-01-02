@@ -325,6 +325,9 @@ public:
     [[nodiscard]] bool spreadTakesKeys() const;
     // What a display's Spread tells the panels.
     [[nodiscard]] KWin::EffectWindow *spreadSelected() const;
+    // Where a display's Spread has a card, or will once it stops moving, for
+    // what points at it; none for one that waits behind a Stack's front.
+    [[nodiscard]] std::optional<QRectF> spreadPlace(const KWin::EffectWindow *window) const;
     // What a screen reader hears of its chosen card; empty with none.
     [[nodiscard]] QString spokenLine(const KWin::LogicalOutput *output) const;
     // The display whose Spread that is: the one in use, else any with it open.
