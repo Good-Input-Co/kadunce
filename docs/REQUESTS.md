@@ -318,5 +318,5 @@ do when Kadunce stops. In Spread it steps aside.
 
 It grows out of `origin`'s point and folds into it. A layer surface with the
 scope `kadunce-held` stays just above it and hides with it, for the shell's own
-controls. `changed` and `windows` say where it is, and whether it is moving, is
-being typed into, or was pressed.
+controls. `changed` and `windows` say where it is, and whether it moves, is typed
+into or was pressed.

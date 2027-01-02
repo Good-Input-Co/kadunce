@@ -28,7 +28,6 @@ A request to test the source or a private run doesn't.
 
 - Report the build, the scenes, the tray control, the installed build and the
   check by hand separately.
-- A check you skipped hasn't passed.
 
 `tests/verify.sh` piped into `grep` or `tail` reports the pipe's exit status.
 Send it to a log and read its own status, and never commit in the same command

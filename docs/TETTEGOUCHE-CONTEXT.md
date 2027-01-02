@@ -77,7 +77,8 @@ never guess at fields.
 
 - `focus`: the focused window's identity, app and title, and whether Kadunce
   holds it as a card, or else `null`. While you type in a Gooseberry note over a
-  window, `focus` names that window, with `notes` set to `true`.
+  window, `focus` names that window, with `notes` set to `true`. Over a held
+  window it names the application last used.
 - `applications`: the app windows on the current workspace, minimized ones too
   (§ Each application).
 - `elsewhere`: other workspaces' application windows (`windowId`, `appId`);
@@ -198,7 +199,7 @@ The Board's `setBoard` is in § The Board, and what opened windows do is in
 
 ## A tab pulled out
 
-An app asks for these while the left button is down on one of its tabs. `pid` is
+An app asks for these while the left button is on one of its tabs. `pid` is
 its process, `grabX` and `grabY` where the tab is held.
 
 - `carryOpenedWindow(token, pid, appId, grabX, grabY)` carries the window that

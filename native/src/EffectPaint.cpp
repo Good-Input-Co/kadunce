@@ -1238,8 +1238,9 @@ PaintResult Effect::drawTrimmedWindow(const KWin::RenderTarget &renderTarget,
     m_fanApertureShader->setUniform("tiltedSampling", qFuzzyIsNull(data.rotationAngle()) ? 0.0F : 1.0F);
     m_fanApertureShader->setUniform("settledEdges", qFuzzyIsNull(data.rotationAngle()) ? 1.0F : 0.0F);
     // The keyboard's outline is part of the trim, unless a kept picture is fading out over the window: then it lies over both.
-    const QColor ink = keyboardOutlineInk();
-    const float rim = m_heldPictures.contains(window) ? 0.0F : beside ? HeldWindows::Edge * float(data.opacity()) : keyboardOutlineOpacity(window, data) * float(ink.alphaF());
+    const SurfaceTone &tone = SurfaceTone::current();
+    const QColor ink = beside ? tone.text : keyboardOutlineInk();
+    const float rim = m_heldPictures.contains(window) ? 0.0F : beside ? (tone.dark() ? HeldWindows::Edge : HeldWindows::LightEdge) * float(data.opacity()) : keyboardOutlineOpacity(window, data) * float(ink.alphaF());
     m_fanApertureShader->setUniform("outline", QVector4D(ink.redF(), ink.greenF(), ink.blueF(), rim));
     m_fanApertureShader->setUniform("outlineWidth", float(beside ? scale - 0.5 : keyboardOutlineWidth() * scale));
     glActiveTexture(GL_TEXTURE0);

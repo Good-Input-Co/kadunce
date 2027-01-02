@@ -618,7 +618,11 @@ QString Effect::workspaceContext() const
     // A note being typed over a window has the keys, and the window it is
     // stuck to stays the one in use: focus names that window and says so.
     KWin::EffectWindow *notesHost = notesSurfaceHost(focused);
-    KWin::EffectWindow *inUse = notesHost ? notesHost : focused;
+    // So does the last one used, in sight behind a window held beside the cards.
+    KWin::EffectWindow *last = m_lastActiveApplication;
+    const bool behind = focused && m_heldWindows && m_heldWindows->holds(focused->window())
+        && isApplicationWindow(last) && last->isOnCurrentDesktop() && !last->isMinimized();
+    KWin::EffectWindow *inUse = notesHost ? notesHost : behind ? last : focused;
     QJsonObject focus;
     if (inUse && isApplicationWindow(inUse)) {
         const bool focusedHasCard = viewHolding(inUse) != nullptr;
