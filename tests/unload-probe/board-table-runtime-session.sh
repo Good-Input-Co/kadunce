@@ -69,7 +69,8 @@ stacks() {
 # the third.
 take() {
     local at tray lift x from=${2:-0} to=${3:-1}
-    pull "$cx"
+    # Away from the line between two that share the view, which a finger takes.
+    pull $((mx + mw / 4))
     slide "$(point ".layout.tabs[$from][0]")" "$(row)"
     tray=$(kad tableState | jq -r '.layout.trayTop + 30 | floor') lift=$(kad tableState | jq -r '.layout.lift + 30 | floor')
     at=$(kad tableState | jq --arg t "$1" --argjson w "$from" '.workspaces[$w].titles | index($t)')
