@@ -65,15 +65,17 @@ pull() {
     for y in 14 28 44 56; do probe motion 90 "$1" "$y" >/dev/null; sleep .02; done
 }
 # Takes the card of that title out of the workspace shown, to the second tab.
+# The finger goes on it and past it at once: rested on, a Stack's cards hang
+# below it, and a pull from there takes one of those, not the Stack.
 take() {
-    local at tray lift
+    local at tray lift from
     pull $((mx + mw / 4))
     slide "$(point '.layout.tabs[0][0]')" "$(row)"
     tray=$(kad tableState | jq -r '.layout.trayTop + 30 | floor') lift=$(kad tableState | jq -r '.layout.lift + 30 | floor')
-    slide "$(point '.layout.tabs[0][0]')" "$tray"
     at=$(kad tableState | jq --arg t "$1" '.workspaces[0].titles | index($t)')
-    slide "$(point ".layout.tray[$at][0]")" "$tray"; sleep .3
-    slide "$(point ".layout.tray[$at][0]")" "$lift"
+    from=$(point ".layout.cards[0][$at][0]")
+    probe motion 90 "$from" "$tray" >/dev/null
+    slide "$from" "$lift"
     slide "$(point '.layout.tabs[1][0]')" 140
     slide "$(point '.layout.tabs[1][0]')" "$(row)"
     probe up 90 >/dev/null; sleep 1
