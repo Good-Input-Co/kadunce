@@ -77,9 +77,8 @@ choose (`kaduncerc` `[Sizing]`).
 
 ### Workspaces
 
-Every virtual desktop has its own cards on every display. They start the first
-time you visit it. Nothing you do on one workspace changes another, except
-sending a window there (§9).
+Every virtual desktop has its own cards on every display, from your first visit.
+Nothing you do on one changes another, except sending a window there (§9).
 
 ### Which display acts
 
@@ -441,14 +440,14 @@ card wakes as Active, or joins the layout shown.
 
 ### Standing whole
 
-A card made full with `Meta+Shift+Up` goes back to the side it left with
-`Meta+Shift+Down`, even if the row has changed, while both cards stand alone.
+`Meta+Shift+Down` returns a card made full with `Meta+Shift+Up` to the side it
+left, even if the row has changed, while both cards stand alone.
 
 ### To the desktop
 
-A window given back to the Plasma desktop leaves its Stack or layout. The key
-does nothing in Spread. On a Board, minimizing the window and waking it also
-makes it a card again. **Board off:** drag it to the top or a side edge.
+A window given back to the desktop leaves its Stack or layout. The key does
+nothing in Spread. On a Board, minimizing and waking it also makes it a card
+again. **Board off:** drag it to the top or a side edge.
 
 ### Cancel
 
@@ -482,7 +481,8 @@ Unplug a display, and its cards join the row of one that is left.
 Cards that shared a view still share one, and Stacks stay whole. An app too
 large for that display keeps its own size, from the top left corner.
 
-Plug it in again, and its cards go back to it, in the views they had. These stay where they are:
+Plug it in again, and its cards go back to it, in the views they
+had. These stay where they are:
 
 - The other display's own cards
 - A card you have moved to another display since
