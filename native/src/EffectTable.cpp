@@ -851,8 +851,8 @@ void Effect::openTable(bool sticky, KWin::LogicalOutput *output)
         if (m_tableWorkspaces[i].current) current = i;
     if (current < 0) return;
     m_tableTime.start();
-    m_tableOverSpread = m_cardStage->isActive()
-        && m_cardStage->presentation() == CardPresentation::Spread;
+    m_tableOverSpread = (m_board && m_board->spreadOpenOn(tableOutput()))
+        || (m_cardStage->isActive() && m_cardStage->presentation() == CardPresentation::Spread);
     m_table.open(current, tableNow(), sticky);
     m_tableKeyboard = KWin::effects->grabKeyboard(this);
     quietCardGap(KWin::effects->cursorPos());
