@@ -11,7 +11,7 @@ before you propose a different approach. What Kadunce does is in
   `[Board] Always=false` brings back.
 - **Card stage** and **desktop stage** are the two parts of the code that hold
   cards and panes.
-- **Shuffle for Plasma** is the desktop that bundles Kadunce with other parts.
+- **Shuffle for Plasma** is the desktop that bundles Kadunce with others.
   Tettegouche is its search, Temperance its status bar and Gooseberry its
   notes app.
 
