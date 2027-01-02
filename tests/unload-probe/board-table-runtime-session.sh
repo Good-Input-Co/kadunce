@@ -74,9 +74,10 @@ take() {
     tray=$(kad tableState | jq -r '.layout.trayTop + 30 | floor') lift=$(kad tableState | jq -r '.layout.lift + 30 | floor')
     at=$(kad tableState | jq --arg t "$1" --argjson w "$from" '.workspaces[$w].titles | index($t)')
     x=$(point ".layout.cards[$from][$at][0]")
-    # On it and off at once: rested on, a Stack's cards hang, and the pull
-    # takes one of those.
-    probe motion 90 "$x" "$tray" >/dev/null
+    # A short stop on it, as a hand makes: longer, and a Stack's cards hang,
+    # and the pull takes one of those.
+    slide "$(point ".layout.tabs[$from][0]")" "$tray"
+    slide "$x" "$tray"; sleep .2
     slide "$x" "$lift"
     slide "$(point ".layout.tabs[$to][0]")" 140
     slide "$(point ".layout.tabs[$to][0]")" "$(row)"
